@@ -659,9 +659,9 @@ func _detonate_fallback_thermite(
 
 	var radius_sq: float = radius_m * radius_m
 	var hit_ids: Dictionary = {}
-	var groups_to_scan: Array[StringName] = [&"enemies", &"vehicles"]
-	if not shell_is_player:
-		groups_to_scan.append(&"player")
+	var groups_to_scan: Array[StringName] = [&"player", &"vehicles"]
+	if shell_is_player:
+		groups_to_scan = [&"enemies", &"vehicles"]
 	for grp: StringName in groups_to_scan:
 		for raw_node: Node in get_tree().get_nodes_in_group(grp):
 			if not is_instance_valid(raw_node) or not (raw_node is Node3D) or raw_node == self:

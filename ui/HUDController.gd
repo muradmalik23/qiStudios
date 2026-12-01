@@ -197,6 +197,7 @@ func _ready() -> void:
 	_connect_event_bus()
 	_hydrate_from_gamestate()
 	mount_optional_overlays()
+	_sync_visor_postfx_visibility()
 
 
 func _exit_tree() -> void:
@@ -868,6 +869,26 @@ func _step_visor_postfx(raw_dt: float, vis_dt: float) -> void:
 				_last_written_emp = _emp_progress
 				_visor_mat.set_shader_parameter(&"emp_progress", _emp_progress)
 
+	_sync_visor_postfx_visibility()
+
+
+func _sync_visor_postfx_visibility() -> void:
+	if _visor_postfx == null or _visor_mat == null:
+		return
+	var live_hack: float = _read_shader_float(&"hack_mode_blend", _hack_blend)
+	var live_trauma: float = _read_shader_float(&"damage_trauma", _damage_trauma)
+	var live_emp: float = _read_shader_float(&"emp_progress", _emp_progress)
+	var active: bool = (
+		live_hack > 0.001
+		or live_trauma > 0.001
+		or (live_emp > 0.001 and live_emp < 1.0)
+		or _hack_animating
+		or _damage_animating
+		or _emp_animating
+	)
+	if _visor_postfx.visible != active:
+		_visor_postfx.visible = active
+
 
 func _read_shader_float(param_name: StringName, fallback: float) -> float:
 	if _visor_mat == null:
@@ -993,6 +1014,7 @@ func _on_player_damaged(amount: float, world_source: Vector3, is_emp: bool) -> v
 		_last_written_emp = _emp_progress
 		_visor_mat.set_shader_parameter(&"emp_screen_uv", _emp_uv)
 		_visor_mat.set_shader_parameter(&"emp_progress", _emp_progress)
+	_sync_visor_postfx_visibility()
 
 
 func _on_weapon_fired(weapon_id: StringName, _muzzle_pos: Vector3, ammo_in_mag: int, reserve: int) -> void:
@@ -1045,6 +1067,7 @@ func _on_hack_mode_toggled(active: bool) -> void:
 	_last_written_hack = _hack_blend
 	if _visor_mat != null:
 		_visor_mat.set_shader_parameter(&"hack_mode_blend", _hack_blend)
+	_sync_visor_postfx_visibility()
 
 	if _visor_badge_lbl != null:
 		_visor_badge_lbl.text = "[TAB] VISOR ACTIVE" if active else "[TAB] VISOR"
@@ -1071,6 +1094,7 @@ func _on_emp_detonated(world_pos: Vector3, _radius: float) -> void:
 	if _visor_mat != null:
 		_visor_mat.set_shader_parameter(&"emp_screen_uv", _emp_uv)
 		_visor_mat.set_shader_parameter(&"emp_progress", _emp_progress)
+	_sync_visor_postfx_visibility()
 
 
 func _on_vehicle_entered(_vehicle: Node3D, vehicle_spec_id: StringName) -> void:

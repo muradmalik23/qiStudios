@@ -54,6 +54,7 @@ var _viewmodels_visible: bool = true
 
 var _pitch_rad: float = 0.0
 var _last_applied_head_pitch: float = 0.0
+var _last_applied_cam_rot: Vector3 = Vector3.ZERO
 var _fallback_yaw_rad: float = 0.0
 var _current_head_y: float = HEAD_HEIGHT_DEFAULT
 
@@ -127,6 +128,7 @@ func _configure_viewmodel_pipeline() -> void:
 		_viewmodel_viewport.own_world_3d = false
 		_viewmodel_viewport.msaa_3d = Viewport.MSAA_DISABLED
 		_viewmodel_viewport.use_taa = false
+		_viewmodel_viewport.positional_shadow_atlas_size = 0
 		_viewmodel_viewport.handle_input_locally = false
 		_viewmodel_viewport.audio_listener_enable_2d = false
 		_viewmodel_viewport.audio_listener_enable_3d = false
@@ -505,9 +507,60 @@ func _process(delta: float) -> void:
 
 
 func _apply_head_transform(adopt_external_pitch: bool = true) -> void:
-	if _head_pivot != null:
-		if adopt_external_pitch and is_finite(_head_pivot.rotation.x) and absf(_head_pivot.rotation.x - _last_applied_head_pitch) > 1e-4:
+	if adopt_external_pitch:
+		var ext_cam_rot: bool = (
+			rotation.is_finite()
+			and (
+				absf(rotation.x - _last_applied_cam_rot.x) > 1e-4
+				or absf(rotation.y - _last_applied_cam_rot.y) > 1e-4
+				or absf(rotation.z - _last_applied_cam_rot.z) > 1e-4
+			)
+		)
+		if ext_cam_rot:
+			if is_inside_tree():
+				var world_fwd: Vector3 = (-global_basis.z).normalized()
+				if world_fwd.is_finite() and world_fwd.length_squared() > 0.5:
+					var ref_fwd: Vector3 = world_fwd
+					if _player_body != null:
+						var body_parent: Node3D = _player_body.get_parent() as Node3D
+						if (
+							body_parent != null
+							and body_parent.is_inside_tree()
+							and absf(body_parent.global_basis.determinant()) > 1e-6
+						):
+							ref_fwd = (body_parent.global_basis.orthonormalized().inverse() * world_fwd).normalized()
+					if ref_fwd.is_finite() and ref_fwd.length_squared() > 0.5:
+						if (ref_fwd.x * ref_fwd.x + ref_fwd.z * ref_fwd.z) > 1e-8:
+							var target_yaw: float = wrapf(atan2(-ref_fwd.x, -ref_fwd.z), -PI, PI)
+							if _player_body != null:
+								_player_body.rotation.y = target_yaw
+							else:
+								_fallback_yaw_rad = target_yaw
+						_pitch_rad = clampf(
+							asin(clampf(ref_fwd.y, -1.0, 1.0)), PITCH_MIN_RAD, PITCH_MAX_RAD
+						)
+						_recoil_pitch = 0.0
+						_recoil_yaw = 0.0
+						_recoil_target_pitch = 0.0
+						_recoil_target_yaw = 0.0
+			else:
+				if is_finite(rotation.x):
+					_pitch_rad = clampf(
+						_pitch_rad + (rotation.x - _last_applied_cam_rot.x),
+						PITCH_MIN_RAD,
+						PITCH_MAX_RAD
+					)
+				if _player_body != null and is_finite(rotation.y):
+					_player_body.rotation.y = wrapf(
+						_player_body.rotation.y + (rotation.y - _last_applied_cam_rot.y), -PI, PI
+					)
+		elif (
+			_head_pivot != null
+			and is_finite(_head_pivot.rotation.x)
+			and absf(_head_pivot.rotation.x - _last_applied_head_pitch) > 1e-4
+		):
 			_pitch_rad = clampf(_head_pivot.rotation.x - _recoil_pitch, PITCH_MIN_RAD, PITCH_MAX_RAD)
+	if _head_pivot != null:
 		_head_pivot.position = Vector3(_lean_x, _current_head_y, 0.0)
 		var clamped_pitch: float = clampf(
 			_pitch_rad + _recoil_pitch, PITCH_MIN_RAD, PITCH_MAX_RAD
@@ -516,6 +569,7 @@ func _apply_head_transform(adopt_external_pitch: bool = true) -> void:
 		_last_applied_head_pitch = clamped_pitch
 	position = Vector3(_bob_offset.x + _shake_offset.x, _bob_offset.y + _shake_offset.y, 0.0)
 	rotation = Vector3(_shake_rot.x, _shake_rot.y, _shake_rot.z + _slide_roll)
+	_last_applied_cam_rot = rotation
 
 
 func _sync_viewmodel_viewport() -> void:

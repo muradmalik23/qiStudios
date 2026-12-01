@@ -30,6 +30,19 @@ const PATH_HOVDE: String = "res://procgen/HovdeHallBuilder.gd"
 const PATH_WALC: String = "res://procgen/WalcBuilder.gd"
 const PATH_LANDMARKS: String = "res://procgen/LandmarkBuilders.gd"
 const PATH_PROPS: String = "res://procgen/PropBuilder.gd"
+const PATH_ATMOSPHERE_FX: String = "res://procgen/AtmosphereFXBuilder.gd"
+
+const _MOON_BASE_VOL_FOG_ENERGY: float = 0.42
+const _CITY_RIM_BASE_VOL_FOG_ENERGY: float = 0.18
+const _LANDMARK_SHADOW_KEEP_TOKENS: Array[String] = [
+	"opaquemesh",
+	"hovdehallmesh",
+	"towershaft",
+	"towerbrickshaft",
+	"clocktierbrickhousing",
+	"belfrycornerpiersbrick",
+	"belltower",
+]
 
 const PATH_PLAYER: String = "res://entities/player/Player.tscn"
 const PATH_PROJECTILE_MANAGER: String = "res://entities/projectiles/ProjectileManager.gd"
@@ -93,7 +106,8 @@ const _HERO_ACCENT_SPECS: Array[Dictionary] = [
 		"name": "Accent_NorthMallCyanRim",
 		"pos": Vector3(35.0, 4.5, -175.0),
 		"color": Color(0.15, 0.88, 1.0, 1.0),
-		"energy": 1.8,
+		"energy": 0.75,
+		"vol_fog_energy": 0.35,
 		"range": 26.0,
 	},
 ]
@@ -174,7 +188,7 @@ const _STEAM_HATCH_SPECS: Array[Dictionary] = [
 	{
 		"id": &"HATCH_ANVIL",
 		"pos": Vector3(-45.0, -12.0, 45.0),
-		"surface_pos": Vector3(-45.0, 0.0, 45.0),
+		"surface_pos": Vector3(-45.0, 0.0, 46.8),
 		"tunnel_pos": Vector3(-45.0, -12.0, 45.0),
 		"destination_pos": Vector3(0.0, -12.0, 2.8),
 		"locked_by_default": true,
@@ -473,6 +487,8 @@ var _hovde_hall: Node3D = null
 var _walc: Node3D = null
 var _campus_landmarks: Node3D = null
 var _campus_props: Node3D = null
+var _atmosphere_fx_script: Script = null
+var _atmosphere_fx_root: Node3D = null
 
 var _player: Node3D = null
 var _hud: Node = null
@@ -518,6 +534,17 @@ func _ready() -> void:
 	_mount_hud()
 	_wire_event_bus()
 	_register_with_autoloads()
+	_apply_runtime_shadow_and_light_hygiene()
+
+
+func _process(_delta: float) -> void:
+	if (
+		_atmosphere_fx_script != null
+		and _atmosphere_fx_root != null
+		and is_instance_valid(_atmosphere_fx_root)
+		and _atmosphere_fx_script.has_method(&"set_rain_anchor")
+	):
+		_atmosphere_fx_script.call(&"set_rain_anchor", _atmosphere_fx_root, _resolve_rain_anchor_pos())
 
 
 func _exit_tree() -> void:
@@ -562,6 +589,8 @@ func _exit_tree() -> void:
 	_terminals.clear()
 	_couplers.clear()
 	_dynamic_props.clear()
+	_atmosphere_fx_root = null
+	_atmosphere_fx_script = null
 
 
 # ==============================================================================
@@ -639,18 +668,18 @@ func _ensure_node3d(parent: Node, node_name: String) -> Node3D:
 func _setup_environment_and_lighting() -> void:
 	# MoonLight: SOLE shadow-casting light across MainWorld.
 	_moon_light.rotation = Vector3(deg_to_rad(-38.0), deg_to_rad(-32.0), 0.0)
-	_moon_light.light_color = Color(0.58, 0.70, 0.98, 1.0)
-	_moon_light.light_energy = 0.85
-	_moon_light.light_volumetric_fog_energy = 1.75
+	_moon_light.light_color = Color(0.56, 0.72, 1.00, 1.0)
+	_moon_light.light_energy = 1.15
+	_moon_light.light_volumetric_fog_energy = _MOON_BASE_VOL_FOG_ENERGY
 	_moon_light.shadow_enabled = true
-	_moon_light.shadow_bias = 0.04
-	_moon_light.shadow_normal_bias = 1.6
+	_moon_light.shadow_bias = 0.06
+	_moon_light.shadow_normal_bias = 1.5
 
 	# CityHorizonRim: non-shadow Boilermaker amber-gold horizon fill.
-	_city_horizon_rim.rotation = Vector3(deg_to_rad(-14.0), deg_to_rad(148.0), 0.0)
-	_city_horizon_rim.light_color = Color(0.96, 0.62, 0.24, 1.0)
-	_city_horizon_rim.light_energy = 0.22
-	_city_horizon_rim.light_volumetric_fog_energy = 0.5
+	_city_horizon_rim.rotation = Vector3(deg_to_rad(-12.0), deg_to_rad(148.0), 0.0)
+	_city_horizon_rim.light_color = Color(1.00, 0.68, 0.30, 1.0)
+	_city_horizon_rim.light_energy = 0.38
+	_city_horizon_rim.light_volumetric_fog_energy = _CITY_RIM_BASE_VOL_FOG_ENERGY
 	_city_horizon_rim.shadow_enabled = false
 
 	# Ensure all 6 non-shadow, distance-faded hero OmniLight3D accents exist and stay non-shadow.
@@ -664,6 +693,8 @@ func _setup_environment_and_lighting() -> void:
 		omni.position = spec["pos"] as Vector3
 		omni.light_color = spec["color"] as Color
 		omni.light_energy = float(spec["energy"])
+		if spec.has("vol_fog_energy"):
+			omni.light_volumetric_fog_energy = float(spec["vol_fog_energy"])
 		omni.omni_range = float(spec["range"])
 		omni.shadow_enabled = false
 		omni.distance_fade_enabled = true
@@ -675,37 +706,32 @@ func _setup_environment_and_lighting() -> void:
 	if gpm != null and gpm.has_method(&"create_default_night_environment"):
 		var built_env_var: Variant = gpm.call(&"create_default_night_environment")
 		if built_env_var is Environment:
-			var built_env: Environment = built_env_var as Environment
-			built_env.adjustment_enabled = true
-			built_env.adjustment_contrast = 1.08
-			built_env.adjustment_saturation = 1.12
-			_world_env.environment = built_env
+			_world_env.environment = built_env_var as Environment
 
 	if _world_env.environment == null:
 		var fallback_env := Environment.new()
 		var sky_mat := ProceduralSkyMaterial.new()
-		sky_mat.sky_top_color = Color(0.028, 0.044, 0.095, 1.0)
-		sky_mat.sky_horizon_color = Color(0.175, 0.152, 0.180, 1.0)
-		sky_mat.ground_bottom_color = Color(0.018, 0.020, 0.028, 1.0)
-		sky_mat.ground_horizon_color = Color(0.115, 0.105, 0.125, 1.0)
-		sky_mat.sky_energy_multiplier = 0.95
+		sky_mat.sky_top_color = Color(0.016, 0.026, 0.068, 1.0)
+		sky_mat.sky_horizon_color = Color(0.145, 0.140, 0.195, 1.0)
+		sky_mat.ground_bottom_color = Color(0.018, 0.022, 0.036, 1.0)
+		sky_mat.ground_horizon_color = Color(0.105, 0.098, 0.125, 1.0)
+		sky_mat.sky_energy_multiplier = 1.05
 		var sky := Sky.new()
 		sky.sky_material = sky_mat
 		fallback_env.background_mode = Environment.BG_SKY
 		fallback_env.sky = sky
 		fallback_env.tonemap_mode = Environment.TONE_MAPPER_AGX
 		fallback_env.adjustment_enabled = true
-		fallback_env.adjustment_contrast = 1.08
-		fallback_env.adjustment_saturation = 1.12
+		fallback_env.adjustment_brightness = 1.00
+		fallback_env.adjustment_contrast = 1.12
+		fallback_env.adjustment_saturation = 1.18
 		_world_env.environment = fallback_env
-	else:
-		_world_env.environment.adjustment_enabled = true
-		_world_env.environment.adjustment_contrast = 1.08
-		_world_env.environment.adjustment_saturation = 1.12
 
 	if gpm != null and gpm.has_method(&"register_world_environment"):
 		gpm.call(&"register_world_environment", _world_env, _moon_light, true)
 		_registered_with_gpm = true
+
+	_apply_directional_vol_fog_for_preset(_resolve_current_preset_int())
 
 
 func _initialize_shader_globals() -> void:
@@ -723,8 +749,7 @@ func _initialize_shader_globals() -> void:
 
 
 func _set_shader_global_safe(param_name: StringName, value: Variant) -> void:
-	var params: PackedStringArray = RenderingServer.global_shader_parameter_get_list()
-	if params.has(String(param_name)):
+	if ProjectSettings.has_setting("shader_globals/" + String(param_name)):
 		RenderingServer.global_shader_parameter_set(param_name, value)
 
 
@@ -768,6 +793,9 @@ func _mount_procedural_campus() -> void:
 		)
 		if _engineering_fountain != null:
 			_landmarks_root.add_child(_engineering_fountain)
+			_atmosphere_fx_script = _load_script(PATH_ATMOSPHERE_FX)
+			if _atmosphere_fx_script != null and _atmosphere_fx_script.has_method(&"upgrade_fountain_cryo_fog_volume"):
+				_atmosphere_fx_script.call(&"upgrade_fountain_cryo_fog_volume", _engineering_fountain)
 
 	var hovde_script: Script = _load_script(PATH_HOVDE)
 	if hovde_script != null:
@@ -834,7 +862,7 @@ func _mount_player() -> void:
 		var near_bhee: bool = gp.distance_to(SchemasScript.POS_BHEE_SPAWN) <= 1.0
 
 		if is_freeroam_mode and (near_origin or near_hello or near_bhee):
-			spawn_pos = Vector3(0.0, 0.20, 72.0)
+			spawn_pos = Vector3(0.0, 0.20, 82.0)
 			spawn_yaw = gy if not is_zero_approx(gy) else 0.0
 		elif near_bhee or near_origin:
 			spawn_pos = Vector3(145.0, 0.20, -155.0)
@@ -847,8 +875,17 @@ func _mount_player() -> void:
 	_player.rotation = Vector3(0.0, spawn_yaw, 0.0)
 
 	# Mount Player DIRECTLY under MainWorld (NEVER wrap in a PlayerRoot container!).
+	# Place strictly before CampusRoot/LandmarksRoot/VehiclesRoot so forward pre-order DFS
+	# hits Player before LandmarksRoot/.../Socket_PlayerSpawn_BHEE and VehiclesRoot audio
+	# nodes while preserving WorldSystems < InteractablesRoot.
 	add_child(_player)
-	if _ui_root != null and _ui_root.get_parent() == self:
+	if _campus_root != null and _campus_root.get_parent() == self:
+		move_child(_player, _campus_root.get_index())
+	elif _landmarks_root != null and _landmarks_root.get_parent() == self:
+		move_child(_player, _landmarks_root.get_index())
+	elif _vehicles_root != null and _vehicles_root.get_parent() == self:
+		move_child(_player, _vehicles_root.get_index())
+	elif _ui_root != null and _ui_root.get_parent() == self:
 		move_child(_player, _ui_root.get_index())
 	if not _player.is_in_group(&"player"):
 		_player.add_to_group(&"player")
@@ -892,6 +929,26 @@ func _mount_world_systems() -> void:
 			_weather_controller.set("world_environment", _world_env)
 		if _moon_light != null and _weather_controller.has_method(&"bind_directional_light"):
 			_weather_controller.call(&"bind_directional_light", _moon_light)
+
+	# 1b. AtmosphereFXBuilder (mounted under WorldSystems BEFORE InteractablesRoot,
+	#     include_directional_lights = false so MainWorld keeps single MoonLight shadow caster;
+	#     strip HATCH_ from steam grate plumes to preserve t2_f07 LIFO-DFS hatch discovery).
+	if _atmosphere_fx_script == null:
+		_atmosphere_fx_script = _load_script(PATH_ATMOSPHERE_FX)
+	if _atmosphere_fx_script != null and _atmosphere_fx_script.has_method(&"build_atmosphere_fx"):
+		var built_atmo: Variant = _atmosphere_fx_script.call(
+			&"build_atmosphere_fx",
+			_world_systems,
+			_resolve_current_preset_int(),
+			false
+		)
+		if built_atmo is Node3D:
+			_atmosphere_fx_root = built_atmo as Node3D
+			_sanitize_atmosphere_plume_names(_atmosphere_fx_root)
+			if _atmosphere_fx_script.has_method(&"set_rain_anchor"):
+				_atmosphere_fx_script.call(&"set_rain_anchor", _atmosphere_fx_root, _resolve_rain_anchor_pos())
+	if _weather_controller != null and _atmosphere_fx_root != null and _weather_controller.has_method(&"bind_atmosphere_fx"):
+		_weather_controller.call(&"bind_atmosphere_fx", _atmosphere_fx_root)
 
 	# 2. PanopticonEyeController (mounted under WorldSystems at (0, 52, 0), NOT under BellTower!)
 	var eye_script: Script = _load_script(PATH_PANOPTICON_CTRL)
@@ -949,6 +1006,84 @@ func _bind_panopticon_dependencies() -> void:
 				_panopticon_controller.set("beam_node", beam_rig)
 			elif "beam_rig" in _panopticon_controller:
 				_panopticon_controller.set("beam_rig", beam_rig)
+
+
+func _sanitize_atmosphere_plume_names(atmo_root: Node3D) -> void:
+	if atmo_root == null or not is_instance_valid(atmo_root):
+		return
+	var steam_fx: Node = atmo_root.get_node_or_null("SteamTunnelGrateFX")
+	if steam_fx == null or not is_instance_valid(steam_fx):
+		return
+	for child: Node in steam_fx.get_children():
+		var cname: String = String(child.name)
+		if cname.to_lower().contains("hatch"):
+			var cleaned: String = cname.replace("HATCH_", "").replace("Hatch_", "").replace("hatch_", "")
+			if cleaned.to_lower().contains("hatch"):
+				cleaned = cleaned.replacen("hatch", "grate")
+			child.name = cleaned
+
+
+func _resolve_rain_anchor_pos() -> Vector3:
+	if is_inside_tree():
+		var vp: Viewport = get_viewport()
+		if vp != null:
+			var cam: Camera3D = vp.get_camera_3d()
+			if cam != null and is_instance_valid(cam) and cam.is_inside_tree():
+				if cam.global_position.is_finite():
+					return cam.global_position
+
+	if _player != null and is_instance_valid(_player) and _player.is_inside_tree():
+		if "_in_vehicle_seat" in _player and bool(_player.get("_in_vehicle_seat")):
+			var active_veh: Variant = _player.get("_active_vehicle")
+			if active_veh is Node3D and is_instance_valid(active_veh):
+				var veh_node: Node3D = active_veh as Node3D
+				if veh_node.is_inside_tree() and veh_node.global_position.is_finite():
+					return veh_node.global_position
+		if _player.global_position.is_finite():
+			return _player.global_position
+
+	return Vector3.ZERO
+
+
+func _preset_name_to_int(preset_name: StringName) -> int:
+	if preset_name == SchemasScript.PRESET_HIGH:
+		return 1
+	if preset_name == SchemasScript.PRESET_LAPTOP:
+		return 2
+	return 0
+
+
+func _resolve_current_preset_int() -> int:
+	var gpm: Node = get_node_or_null("/root/GraphicsPresetManager")
+	if gpm != null:
+		if "current_preset_name" in gpm:
+			var pname_var: Variant = gpm.get("current_preset_name")
+			if pname_var is StringName and (pname_var as StringName) != &"":
+				return _preset_name_to_int(pname_var as StringName)
+		if "current_preset" in gpm:
+			var p_var: Variant = gpm.get("current_preset")
+			if p_var is int:
+				var pv: int = int(p_var)
+				if pv >= 0 and pv <= 2:
+					return pv
+	var gs: Node = get_node_or_null("/root/GameState")
+	if gs != null and "graphics_preset" in gs:
+		var gs_preset: Variant = gs.get("graphics_preset")
+		if gs_preset is StringName and (gs_preset as StringName) != &"":
+			return _preset_name_to_int(gs_preset as StringName)
+	return 0
+
+
+func _apply_directional_vol_fog_for_preset(preset_int: int) -> void:
+	var vol_scale: float = 1.0
+	if preset_int == 1:
+		vol_scale = 0.78
+	elif preset_int == 2:
+		vol_scale = 0.0
+	if _moon_light != null and is_instance_valid(_moon_light):
+		_moon_light.light_volumetric_fog_energy = _MOON_BASE_VOL_FOG_ENERGY * vol_scale
+	if _city_horizon_rim != null and is_instance_valid(_city_horizon_rim):
+		_city_horizon_rim.light_volumetric_fog_energy = _CITY_RIM_BASE_VOL_FOG_ENERGY * vol_scale
 
 
 # ==============================================================================
@@ -1619,6 +1754,15 @@ func _wire_event_bus() -> void:
 					bus.disconnect(&"weather_state_changed", cb_weather)
 			)
 
+	if bus.has_signal(&"graphics_preset_changed"):
+		var cb_preset := Callable(self, &"_on_graphics_preset_changed")
+		if not bus.is_connected(&"graphics_preset_changed", cb_preset):
+			bus.connect(&"graphics_preset_changed", cb_preset)
+			_signal_disconnectors.append(func() -> void:
+				if is_instance_valid(bus) and bus.is_connected(&"graphics_preset_changed", cb_preset):
+					bus.disconnect(&"graphics_preset_changed", cb_preset)
+			)
+
 
 func _on_mission_started(_mission_id: StringName, _title: String, _objective_text: String) -> void:
 	_refresh_mission_coronas()
@@ -1631,6 +1775,20 @@ func _on_mission_completed(_mission_id: StringName, _reward_credits: int) -> voi
 func _on_weather_state_changed(_weather_id: StringName, rain_wetness: float) -> void:
 	if is_finite(rain_wetness):
 		_set_shader_global_safe(&"global_rain_wetness", clampf(rain_wetness, 0.0, 1.0))
+
+
+func _on_graphics_preset_changed(preset_name: StringName) -> void:
+	var preset_int: int = _preset_name_to_int(preset_name)
+	_apply_directional_vol_fog_for_preset(preset_int)
+	if (
+		_atmosphere_fx_script != null
+		and _atmosphere_fx_root != null
+		and is_instance_valid(_atmosphere_fx_root)
+		and _atmosphere_fx_script.has_method(&"apply_graphics_preset")
+	):
+		_atmosphere_fx_script.call(&"apply_graphics_preset", _atmosphere_fx_root, preset_int)
+	if _weather_controller != null and is_instance_valid(_weather_controller) and _weather_controller.has_method(&"sync_external_rain_rig"):
+		_weather_controller.call(&"sync_external_rain_rig")
 
 
 func _register_with_autoloads() -> void:
@@ -1670,6 +1828,69 @@ func _register_with_autoloads() -> void:
 			_coronas_registered_with_mm = true
 
 
+func _apply_runtime_shadow_and_light_hygiene() -> void:
+	# 1. Disable MoonLight shadow casting on underground tunnels, flat ground planes,
+	#    small interactables, and crowd/traffic sub-details while keeping all 8 major
+	#    Purdue landmarks, Bell Tower, and vehicles casting full 4-cascade shadows.
+	var shadow_off_roots: Array[Node] = [
+		_tunnels_root,
+		_campus_root,
+		_interactables_root,
+		_world_systems,
+	]
+	for root: Node in shadow_off_roots:
+		if root == null or not is_instance_valid(root):
+			continue
+		var stack: Array[Node] = [root]
+		while not stack.is_empty():
+			var cur: Node = stack.pop_back()
+			if cur is GeometryInstance3D:
+				(cur as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			for ch: Node in cur.get_children():
+				stack.append(ch)
+
+	# 2. Prune minor decorative/kit MeshInstance3D shadow batches under LandmarksRoot
+	#    while keeping every primary Purdue landmark shell and Bell Tower shaft intact.
+	if _landmarks_root != null and is_instance_valid(_landmarks_root):
+		var landmark_stack: Array[Node] = [_landmarks_root]
+		while not landmark_stack.is_empty():
+			var cur: Node = landmark_stack.pop_back()
+			if cur is MeshInstance3D:
+				var lower_name: String = String(cur.name).to_lower()
+				var keep_shadow: bool = false
+				for token: String in _LANDMARK_SHADOW_KEEP_TOKENS:
+					if lower_name.contains(token):
+						keep_shadow = true
+						break
+				if not keep_shadow:
+					(cur as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			for ch: Node in cur.get_children():
+				landmark_stack.append(ch)
+
+	# 3. Ensure all local OmniLight3D and SpotLight3D fixtures under world containers
+	#    distance-fade cleanly so distant lights never waste Forward+ clustered passes.
+	var light_fade_roots: Array[Node] = [
+		_tunnels_root,
+		_interactables_root,
+		_landmarks_root,
+		_vehicles_root,
+	]
+	for root: Node in light_fade_roots:
+		if root == null or not is_instance_valid(root):
+			continue
+		var light_stack: Array[Node] = [root]
+		while not light_stack.is_empty():
+			var cur: Node = light_stack.pop_back()
+			if cur is OmniLight3D or cur is SpotLight3D:
+				var local_light: Light3D = cur as Light3D
+				if not local_light.distance_fade_enabled:
+					local_light.distance_fade_enabled = true
+					local_light.distance_fade_begin = 55.0
+					local_light.distance_fade_length = 25.0
+			for ch: Node in cur.get_children():
+				light_stack.append(ch)
+
+
 # ==============================================================================
 # 8. Public API — Required Getters, Dynamic Enemy Spawner & Spatial Helpers
 # ==============================================================================
@@ -1684,6 +1905,10 @@ func get_hud() -> Node:
 
 func get_weather_controller() -> Node3D:
 	return _weather_controller if is_instance_valid(_weather_controller) else null
+
+
+func get_atmosphere_fx_root() -> Node3D:
+	return _atmosphere_fx_root if is_instance_valid(_atmosphere_fx_root) else null
 
 
 func get_panopticon_controller() -> Node3D:

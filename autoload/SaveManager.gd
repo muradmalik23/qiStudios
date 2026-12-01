@@ -1415,6 +1415,7 @@ func _sync_autoloads_after_load(gs: Node, envelope: Dictionary) -> void:
 
 	# 4. Sync MissionManager safely (NEVER call start_mission/start_freeroam/reset_campaign/complete_mission).
 	var mm: Node = _get_autoload("MissionManager")
+	var mm_synced: bool = false
 	if mm != null:
 		if mm.has_method(&"stop_side_activity"):
 			mm.call(&"stop_side_activity")
@@ -1425,7 +1426,11 @@ func _sync_autoloads_after_load(gs: Node, envelope: Dictionary) -> void:
 		]:
 			if mm.has_method(sync_method):
 				mm.call(sync_method)
+				mm_synced = true
 				break
+	if mm_synced:
+		expected_mission_id = SchemasScript.safe_string_name(gs.get("current_mission_id"), &"", true)
+		expected_obj_index = maxi(0, SchemasScript.safe_int(gs.get("current_objective_index"), 0))
 
 	# 5. Emit UI-refresh EventBus signals only (never narrative/combat trigger signals).
 	var bus: Node = _get_autoload("EventBus")

@@ -515,6 +515,13 @@ func fail_mission(reason: String = "") -> void:
 	if gs != null and gs.get(&"current_mission_id") == MISSION_ID:
 		gs.set(&"current_objective_index", 0)
 
+	if bool(_ctx.get("managed_by_mission_manager", false)):
+		var mm_var: Variant = _ctx.get("mission_manager", null)
+		if mm_var is Object and is_instance_valid(mm_var):
+			var mm: Object = mm_var as Object
+			if mm.has_method(&"reconcile_controller_failure"):
+				mm.call(&"reconcile_controller_failure", MISSION_ID)
+
 
 func reset_mission() -> void:
 	_disconnect_event_bus()
@@ -1062,6 +1069,18 @@ func _on_player_health_changed(current: float, _maximum: float, _armor: float) -
 	if not _is_owned_active_mission():
 		return
 	if is_finite(current) and current <= 0.0:
+		if bool(_ctx.get("managed_by_mission_manager", false)) and not _ctx.has("event_bus") and not _ctx.has("EventBus"):
+			var mm_var: Variant = _ctx.get("mission_manager", null)
+			var bus_obj: Object = _event_bus()
+			if (
+				mm_var is Object
+				and is_instance_valid(mm_var)
+				and (mm_var as Object).has_method(&"_on_player_health_changed")
+				and bus_obj != null
+				and bus_obj.has_signal(&"player_health_changed")
+				and bus_obj.is_connected(&"player_health_changed", Callable(mm_var as Object, &"_on_player_health_changed"))
+			):
+				return
 		fail_mission("player_died")
 
 

@@ -55,44 +55,53 @@ static func build() -> Node3D:
 	var st_plaza_stone: SurfaceTool = ArchPrimitivesScript.begin_surface()
 	var st_plaza_bronze: SurfaceTool = ArchPrimitivesScript.begin_surface()
 
+	var crown_glb: Node3D = _try_instantiate_glb(&"hero_bell_tower_crown")
+	var build_upper_visuals: bool = (crown_glb == null)
+
 	# Build architectural tiers bottom-to-top with strict non-coplanar clearances
 	_build_boss_plaza(st_plaza_asphalt, st_plaza_stone, st_plaza_bronze, root)
 	_build_vaulted_base(st_brick, st_stone, st_metal, st_bells, root)
 	_build_mid_shaft(st_brick, st_stone, st_metal, st_cyber, root)
-	_build_clock_tier(st_brick, st_stone, st_clock, st_metal, root)
-	_build_gothic_belfry(st_brick, st_stone, st_bells, st_metal, root)
-	_build_spire_crown_and_eye(st_stone, st_metal, st_cyber, st_eye_core, st_eye_iris, root)
+	_build_clock_tier(st_brick, st_stone, st_clock, st_metal, root, build_upper_visuals)
+	_build_gothic_belfry(st_brick, st_stone, st_bells, st_metal, root, build_upper_visuals)
+	_build_spire_crown_and_eye(st_stone, st_metal, st_cyber, st_eye_core, st_eye_iris, root, build_upper_visuals)
 
-	# Commit tower shaft meshes
+	# Commit tower shaft meshes (guard surface_count > 0 so suppressed tiers never create 0-surface MeshInstance3Ds)
 	var brick_mesh: ArrayMesh = ArchPrimitivesScript.commit_surface(
 		st_brick, MaterialLibraryScript.get_purdue_brick(&"bell_tower"), null, false
 	)
-	ArchPrimitivesScript.create_mesh_instance("TowerBrickShaftMesh", brick_mesh, Vector3.ZERO, root)
+	if brick_mesh != null and brick_mesh.get_surface_count() > 0:
+		ArchPrimitivesScript.create_mesh_instance("TowerBrickShaftMesh", brick_mesh, Vector3.ZERO, root)
 
 	var stone_mesh: ArrayMesh = ArchPrimitivesScript.commit_surface(
 		st_stone, MaterialLibraryScript.get_indiana_limestone(&"trim"), null, false
 	)
-	ArchPrimitivesScript.create_mesh_instance("TowerLimestoneTrimMesh", stone_mesh, Vector3.ZERO, root)
+	if stone_mesh != null and stone_mesh.get_surface_count() > 0:
+		ArchPrimitivesScript.create_mesh_instance("TowerLimestoneTrimMesh", stone_mesh, Vector3.ZERO, root)
 
 	var clock_mesh: ArrayMesh = ArchPrimitivesScript.commit_surface(
 		st_clock, MaterialLibraryScript.get_clock_face_glow(), null, true, 42.0
 	)
-	ArchPrimitivesScript.create_mesh_instance("TowerClockFacesMesh", clock_mesh, Vector3.ZERO, root)
+	if clock_mesh != null and clock_mesh.get_surface_count() > 0:
+		ArchPrimitivesScript.create_mesh_instance("TowerClockFacesMesh", clock_mesh, Vector3.ZERO, root)
 
 	var bells_mesh: ArrayMesh = ArchPrimitivesScript.commit_surface(
 		st_bells, MaterialLibraryScript.get_bronze_gold_metal(), null, true, 42.0
 	)
-	ArchPrimitivesScript.create_mesh_instance("TowerBelfryBellsMesh", bells_mesh, Vector3.ZERO, root)
+	if bells_mesh != null and bells_mesh.get_surface_count() > 0:
+		ArchPrimitivesScript.create_mesh_instance("TowerBelfryBellsMesh", bells_mesh, Vector3.ZERO, root)
 
 	var metal_mesh: ArrayMesh = ArchPrimitivesScript.commit_surface(
 		st_metal, MaterialLibraryScript.get_dark_metal(), null, false
 	)
-	ArchPrimitivesScript.create_mesh_instance("TowerMetalDetailsMesh", metal_mesh, Vector3.ZERO, root)
+	if metal_mesh != null and metal_mesh.get_surface_count() > 0:
+		ArchPrimitivesScript.create_mesh_instance("TowerMetalDetailsMesh", metal_mesh, Vector3.ZERO, root)
 
 	var cyber_mesh: ArrayMesh = ArchPrimitivesScript.commit_surface(
 		st_cyber, MaterialLibraryScript.get_cyber_corruption(0.92, 8.5), null, false
 	)
-	ArchPrimitivesScript.create_mesh_instance("TowerCyberConduitMesh", cyber_mesh, Vector3.ZERO, root)
+	if cyber_mesh != null and cyber_mesh.get_surface_count() > 0:
+		ArchPrimitivesScript.create_mesh_instance("TowerCyberConduitMesh", cyber_mesh, Vector3.ZERO, root)
 
 	var eye_mesh: ArrayMesh = ArchPrimitivesScript.commit_surface(
 		st_eye_core, MaterialLibraryScript.get_emissive_accent(Color(1.0, 0.18, 0.10, 1.0), 9.5), null, true, 65.0
@@ -100,23 +109,35 @@ static func build() -> Node3D:
 	eye_mesh = ArchPrimitivesScript.commit_surface(
 		st_eye_iris, MaterialLibraryScript.get_emissive_accent(Color(1.0, 0.78, 0.18, 1.0), 7.5), eye_mesh, true, 45.0
 	)
-	ArchPrimitivesScript.create_mesh_instance("TowerPanopticonEyeMesh", eye_mesh, Vector3.ZERO, root)
+	if eye_mesh != null and eye_mesh.get_surface_count() > 0:
+		ArchPrimitivesScript.create_mesh_instance("TowerPanopticonEyeMesh", eye_mesh, Vector3.ZERO, root)
+
+	if crown_glb != null:
+		crown_glb.name = "TowerCrownHeroVisual"
+		crown_glb.position = Vector3(0.0, 33.40, 0.0)
+		crown_glb.rotation_degrees = Vector3.ZERO
+		crown_glb.scale = Vector3.ONE
+		_sanitize_tower_crown_glb(crown_glb)
+		root.add_child(crown_glb)
 
 	# Commit 90x90m boss plaza meshes (all names contain "Plaza")
 	var plaza_asphalt_mesh: ArrayMesh = ArchPrimitivesScript.commit_surface(
 		st_plaza_asphalt, MaterialLibraryScript.get_wet_asphalt(false, 2.0, 0.68), null, false
 	)
-	ArchPrimitivesScript.create_mesh_instance("BossPlazaSurface", plaza_asphalt_mesh, Vector3.ZERO, root)
+	if plaza_asphalt_mesh != null and plaza_asphalt_mesh.get_surface_count() > 0:
+		ArchPrimitivesScript.create_mesh_instance("BossPlazaSurface", plaza_asphalt_mesh, Vector3.ZERO, root)
 
 	var plaza_stone_mesh: ArrayMesh = ArchPrimitivesScript.commit_surface(
 		st_plaza_stone, MaterialLibraryScript.get_indiana_limestone(&"default"), null, false
 	)
-	ArchPrimitivesScript.create_mesh_instance("PlazaPerimeterLimestone", plaza_stone_mesh, Vector3.ZERO, root)
+	if plaza_stone_mesh != null and plaza_stone_mesh.get_surface_count() > 0:
+		ArchPrimitivesScript.create_mesh_instance("PlazaPerimeterLimestone", plaza_stone_mesh, Vector3.ZERO, root)
 
 	var plaza_bronze_mesh: ArrayMesh = ArchPrimitivesScript.commit_surface(
 		st_plaza_bronze, MaterialLibraryScript.get_bronze_gold_metal(), null, false
 	)
-	ArchPrimitivesScript.create_mesh_instance("PlazaBronzeCompass", plaza_bronze_mesh, Vector3.ZERO, root)
+	if plaza_bronze_mesh != null and plaza_bronze_mesh.get_surface_count() > 0:
+		ArchPrimitivesScript.create_mesh_instance("PlazaBronzeCompass", plaza_bronze_mesh, Vector3.ZERO, root)
 
 	# Build 4 Ceramic Resonance Couplers directly under BellTower as Socket_Coupler_0..3
 	_build_resonance_couplers(root)
@@ -825,8 +846,19 @@ static func _build_clock_tier(
 	st_stone: SurfaceTool,
 	st_clock: SurfaceTool,
 	st_metal: SurfaceTool,
-	root: Node3D
+	root: Node3D,
+	build_visuals: bool = true
 ) -> void:
+	# Clock Tier Jolt Collider (always active even when hero_bell_tower_crown.glb supplies visuals)
+	ArchPrimitivesScript.create_static_box_collider(
+		"ClockTierCol",
+		Vector3(0.0, 36.345, 0.0),
+		Vector3(9.20, 5.89, 9.20),
+		root
+	)
+	if not build_visuals:
+		return
+
 	var vc_clk_bot: Color = ArchPrimitivesScript.encode_vcolor(0.88, 0.14, 0.28, 0.0)
 	var vc_clk_top: Color = ArchPrimitivesScript.encode_vcolor(0.98, 0.08, 0.36, 0.0)
 	var vc_stone_bot: Color = ArchPrimitivesScript.encode_vcolor(0.80, 0.22, 0.0, 0.15)
@@ -990,14 +1022,6 @@ static func _build_clock_tier(
 		vc_cornice
 	)
 
-	# Clock Tier Jolt Collider
-	ArchPrimitivesScript.create_static_box_collider(
-		"ClockTierCol",
-		Vector3(0.0, 36.345, 0.0),
-		Vector3(9.20, 5.89, 9.20),
-		root
-	)
-
 
 # ==============================================================================
 # Tier 4: Open Gothic Belfry (Y = 39.29..46.20m) & 4 Bronze Carillon Bells
@@ -1008,8 +1032,19 @@ static func _build_gothic_belfry(
 	st_stone: SurfaceTool,
 	st_bells: SurfaceTool,
 	st_metal: SurfaceTool,
-	root: Node3D
+	root: Node3D,
+	build_visuals: bool = true
 ) -> void:
+	# Belfry Jolt Collider (always active even when hero_bell_tower_crown.glb supplies visuals)
+	ArchPrimitivesScript.create_static_box_collider(
+		"BelfryCol",
+		Vector3(0.0, 42.745, 0.0),
+		Vector3(8.40, 6.91, 8.40),
+		root
+	)
+	if not build_visuals:
+		return
+
 	var vc_brick_bot: Color = ArchPrimitivesScript.encode_vcolor(0.86, 0.16, 0.26, 0.0)
 	var vc_brick_top: Color = ArchPrimitivesScript.encode_vcolor(0.96, 0.10, 0.38, 0.0)
 	var vc_stone_bot: Color = ArchPrimitivesScript.encode_vcolor(0.80, 0.22, 0.0, 0.15)
@@ -1182,14 +1217,6 @@ static func _build_gothic_belfry(
 				vc_metal_top
 			)
 
-	# Belfry Jolt Collider
-	ArchPrimitivesScript.create_static_box_collider(
-		"BelfryCol",
-		Vector3(0.0, 42.745, 0.0),
-		Vector3(8.40, 6.91, 8.40),
-		root
-	)
-
 
 # ==============================================================================
 # Tier 5: Spire Crown, Gothic Pinnacles & Panopticon Singularity Eye (Y = 46.2..53.8m)
@@ -1201,8 +1228,20 @@ static func _build_spire_crown_and_eye(
 	st_cyber: SurfaceTool,
 	st_eye_core: SurfaceTool,
 	st_eye_iris: SurfaceTool,
-	root: Node3D
+	root: Node3D,
+	build_visuals: bool = true
 ) -> void:
+	# Spire Crown Jolt Collider (always active even when hero_bell_tower_crown.glb supplies visuals)
+	ArchPrimitivesScript.create_static_cylinder_collider(
+		"SpireCrownCol",
+		Vector3(0.0, 50.00, 0.0),
+		3.40,
+		7.60,
+		root
+	)
+	if not build_visuals:
+		return
+
 	var vc_cornice: Color = ArchPrimitivesScript.encode_vcolor(0.84, 0.20, 0.0, 0.25)
 	var vc_stone_bot: Color = ArchPrimitivesScript.encode_vcolor(0.80, 0.20, 0.0, 0.15)
 	var vc_stone_top: Color = ArchPrimitivesScript.encode_vcolor(0.98, 0.08, 0.0, 0.15)
@@ -1327,22 +1366,13 @@ static func _build_spire_crown_and_eye(
 		vc_emissive
 	)
 
-	# Spire Crown Jolt Collider
-	ArchPrimitivesScript.create_static_cylinder_collider(
-		"SpireCrownCol",
-		Vector3(0.0, 50.00, 0.0),
-		3.40,
-		7.60,
-		root
-	)
-
 
 # ==============================================================================
 # 4 Ceramic Resonance Couplers at SchemasScript.BELL_TOWER_COUPLER_POSITIONS (+-28, 0, +-28)
 # ==============================================================================
 
 static func _build_resonance_couplers(root: Node3D) -> void:
-	var shared_mesh: ArrayMesh = _build_shared_coupler_mesh()
+	var shared_mesh: ArrayMesh = null
 	var positions: Array[Vector3] = SchemasScript.BELL_TOWER_COUPLER_POSITIONS
 
 	for i: int in range(positions.size()):
@@ -1352,13 +1382,24 @@ static func _build_resonance_couplers(root: Node3D) -> void:
 			"Socket_Coupler_%d" % i,
 			positions[i]
 		)
-		# Child MeshInstance3D name contains "Plaza" & "Pad" (excluded from shaft_bb) and NO "coupler" token
-		ArchPrimitivesScript.create_mesh_instance(
-			"PlazaPadMesh_%d" % i,
-			shared_mesh,
-			Vector3.ZERO,
-			coupler_socket
-		)
+		var coupler_glb: Node3D = _try_instantiate_glb(&"hero_resonance_coupler")
+		if coupler_glb != null:
+			coupler_glb.name = "PlazaPadVisual_%d" % i
+			coupler_glb.position = Vector3.ZERO
+			coupler_glb.rotation_degrees = Vector3.ZERO
+			coupler_glb.scale = Vector3.ONE
+			_sanitize_coupler_glb(coupler_glb, i)
+			coupler_socket.add_child(coupler_glb)
+		else:
+			if shared_mesh == null:
+				shared_mesh = _build_shared_coupler_mesh()
+			# Child MeshInstance3D name contains "Plaza" & "Pad" (excluded from shaft_bb) and NO "coupler" token
+			ArchPrimitivesScript.create_mesh_instance(
+				"PlazaPadMesh_%d" % i,
+				shared_mesh,
+				Vector3.ZERO,
+				coupler_socket
+			)
 		# WORLD_STATIC (0x01 / 0x00) cylinder collider hitable by PROJ_PLAYER (0x9D)
 		ArchPrimitivesScript.create_static_cylinder_collider(
 			"PlazaPadCollider_%d" % i,
@@ -1850,3 +1891,137 @@ static func _add_uv_sphere(
 					p01, Vector2(u0, v1), vc,
 					des_m
 				)
+
+
+# ==============================================================================
+# Autoload-Safe Hero .glb Loader & Strict Descendant Sanitizers
+# ==============================================================================
+
+static func _get_asset_registry() -> Node:
+	var ml: MainLoop = Engine.get_main_loop()
+	if ml is SceneTree:
+		var root_vp: Window = (ml as SceneTree).root
+		if root_vp != null:
+			return root_vp.get_node_or_null("AssetRegistry")
+	return null
+
+
+static func _is_glb_import_ready(glb_path: String) -> bool:
+	if glb_path.is_empty():
+		return false
+	if not OS.has_feature("standalone") and not FileAccess.file_exists(glb_path + ".import"):
+		return false
+	return ResourceLoader.exists(glb_path)
+
+
+static func _subtree_has_valid_mesh(root: Node) -> bool:
+	if root == null or not is_instance_valid(root):
+		return false
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi: MeshInstance3D = cur as MeshInstance3D
+			if mi.mesh != null and mi.mesh.get_surface_count() > 0:
+				return true
+		for ch: Node in cur.get_children():
+			stack.append(ch)
+	return false
+
+
+static func _try_instantiate_glb(asset_id: StringName) -> Node3D:
+	var glb_path: String = "res://assets/models/%s.glb" % String(asset_id)
+	var reg: Node = _get_asset_registry()
+	if reg != null and reg.has_method(&"resolve_glb_path"):
+		var resolved: String = str(reg.call(&"resolve_glb_path", asset_id))
+		if not resolved.is_empty():
+			glb_path = resolved
+	var import_ready: bool = _is_glb_import_ready(glb_path)
+	var reg_has_glb: bool = false
+	if reg != null:
+		if reg.has_method(&"has_glb"):
+			reg_has_glb = bool(reg.call(&"has_glb", asset_id))
+		elif reg.has_method(&"has_glb_override"):
+			reg_has_glb = bool(reg.call(&"has_glb_override", asset_id))
+	if reg != null and reg.has_method(&"instantiate_visual") and (import_ready or reg_has_glb):
+		var inst_var: Variant = reg.call(&"instantiate_visual", asset_id, Callable())
+		if inst_var is Node3D and is_instance_valid(inst_var):
+			var n3: Node3D = inst_var as Node3D
+			if _subtree_has_valid_mesh(n3):
+				return n3
+			n3.free()
+		elif inst_var is Node and is_instance_valid(inst_var):
+			(inst_var as Node).free()
+	if import_ready:
+		var res: Resource = ResourceLoader.load(glb_path)
+		if res is PackedScene:
+			var raw: Node = (res as PackedScene).instantiate()
+			if raw is Node3D and _subtree_has_valid_mesh(raw):
+				return raw as Node3D
+			if raw != null:
+				raw.free()
+	return null
+
+
+static func _sanitize_tower_crown_glb(crown_root: Node3D) -> void:
+	var forbidden: Array[String] = [
+		"plaza",
+		"pad",
+		"ground",
+		"coupler",
+		"resonance",
+		"relay",
+		"beam",
+		"cone",
+		"hatch",
+	]
+	var mesh_idx: int = 0
+	var aux_idx: int = 0
+	var stack: Array[Node] = []
+	for ch: Node in crown_root.get_children():
+		stack.append(ch)
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		for ch: Node in cur.get_children():
+			stack.append(ch)
+		var lower: String = String(cur.name).to_lower()
+		if lower == "socket_panopticoneye":
+			cur.name = "CrownEyeAnchor"
+			continue
+		if lower == "socket_volumetricbeam":
+			cur.name = "CrownBeamAnchor"
+			continue
+		if lower.begins_with("socket_"):
+			cur.name = "CrownAnchor_%d" % aux_idx
+			aux_idx += 1
+			continue
+		var has_forbidden: bool = false
+		for tok: String in forbidden:
+			if lower.contains(tok):
+				has_forbidden = true
+				break
+		if has_forbidden:
+			if cur is MeshInstance3D:
+				cur.name = "TowerCrownMesh_%d" % mesh_idx
+				mesh_idx += 1
+			else:
+				cur.name = "CrownAnchor_%d" % aux_idx
+				aux_idx += 1
+
+
+static func _sanitize_coupler_glb(coupler_root: Node3D, idx: int) -> void:
+	var mesh_idx: int = 0
+	var aux_idx: int = 0
+	var stack: Array[Node] = []
+	for ch: Node in coupler_root.get_children():
+		stack.append(ch)
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		for ch: Node in cur.get_children():
+			stack.append(ch)
+		if cur is MeshInstance3D:
+			cur.name = "PlazaPadMesh_%d_%d" % [idx, mesh_idx]
+			mesh_idx += 1
+		else:
+			cur.name = "PlazaPadAnchor_%d_%d" % [idx, aux_idx]
+			aux_idx += 1

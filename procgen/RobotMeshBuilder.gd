@@ -16,7 +16,7 @@ extends RefCounted
 ## - Outward CW winding enforced on every triangle for Godot 4.6 Vulkan Forward+ cull_back.
 
 static var _part_mesh_cache: Dictionary = {}  # StringName -> ArrayMesh
-static var _material_cache: Dictionary = {}  # StringName -> StandardMaterial3D
+static var _material_cache: Dictionary = {}  # StringName -> Material
 
 
 # ==============================================================================
@@ -134,6 +134,7 @@ static func build_valkyrie_drone() -> Node3D:
 	)
 	cone_mi.rotation = Vector3(deg_to_rad(22.0), 0.0, 0.0)
 	cone_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cone_mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	root.add_child(cone_mi)
 
 	var sock_wp := _make_socket("Socket_Weakpoint", Vector3(0.0, -0.26, -0.06))
@@ -2310,9 +2311,9 @@ static func _mesh_pete_hammer() -> ArrayMesh:
 # 8. Internal Material Library (Zero M2 Dependency)
 # ==============================================================================
 
-static func _get_material(mat_id: StringName) -> StandardMaterial3D:
+static func _get_material(mat_id: StringName) -> Material:
 	if _material_cache.has(mat_id):
-		return _material_cache[mat_id] as StandardMaterial3D
+		return _material_cache[mat_id] as Material
 
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = false
@@ -2400,6 +2401,15 @@ static func _get_material(mat_id: StringName) -> StandardMaterial3D:
 			mat.emission = Color(1.0, 0.17, 0.04)
 			mat.emission_energy_multiplier = 5.8
 		&"spotlight_cone":
+			if ResourceLoader.exists("res://materials/MaterialLibrary.gd"):
+				var mat_lib: Resource = ResourceLoader.load("res://materials/MaterialLibrary.gd")
+				if mat_lib != null and mat_lib.has_method(&"get_volumetric_beam"):
+					var beam_mat: Variant = mat_lib.call(&"get_volumetric_beam", true)
+					if beam_mat is Material and not (
+						beam_mat is ShaderMaterial and (beam_mat as ShaderMaterial).shader == null
+					):
+						_material_cache[mat_id] = beam_mat
+						return beam_mat as Material
 			mat.albedo_color = Color(1.0, 0.26, 0.20, 0.24)
 			mat.metallic = 0.0
 			mat.roughness = 1.0

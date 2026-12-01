@@ -59,7 +59,7 @@ static func build() -> Node3D:
 static func build_street_lamp() -> Node3D:
 	var root := Node3D.new()
 	root.name = "OldGoldStreetlamp"
-	var mi := ArchPrimitivesScript.create_mesh_instance("StreetlampMesh", _get_streetlamp_mesh(), Vector3.ZERO, root)
+	var mi := _create_prop_mesh_instance("StreetlampMesh", _get_streetlamp_mesh(), Vector3.ZERO, root)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 	ArchPrimitivesScript.create_static_cylinder_collider("StreetlampCollider", Vector3(0.0, 2.65, 0.0), 0.22, 5.30, root)
@@ -80,7 +80,7 @@ static func build_bike_rack() -> Node3D:
 static func build_barricade() -> Node3D:
 	var root := Node3D.new()
 	root.name = "CyberRoadblockBarricade"
-	var mi := ArchPrimitivesScript.create_mesh_instance("BarricadeMesh", _get_barricade_mesh(), Vector3.ZERO, root)
+	var mi := _create_prop_mesh_instance("BarricadeMesh", _get_barricade_mesh(), Vector3.ZERO, root)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 	ArchPrimitivesScript.create_static_box_collider("BarricadeCollider", Vector3(0.0, 0.575, 0.0), Vector3(2.60, 1.15, 0.72), root)
@@ -90,7 +90,7 @@ static func build_barricade() -> Node3D:
 static func build_tree() -> Node3D:
 	var root := Node3D.new()
 	root.name = "StylizedCampusTree"
-	var mi := ArchPrimitivesScript.create_mesh_instance("CampusTreeMesh", _get_tree_mesh(), Vector3.ZERO, root)
+	var mi := _create_prop_mesh_instance("CampusTreeMesh", _get_tree_mesh(), Vector3.ZERO, root)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 	ArchPrimitivesScript.create_static_cylinder_collider("TreeTrunkCollider", Vector3(0.0, 1.60, 0.0), 0.30, 3.20, root)
@@ -182,17 +182,169 @@ static func build_prop(prop_id: StringName) -> Node3D:
 
 
 # ==============================================================================
-# 2. Cached Multi-Surface Prototype ArrayMeshes (Shared by MMIs & Unit Builders)
+# 2. Autoload-Safe .glb Single-Mesh Extraction & Prototype Meshes
 # ==============================================================================
+
+static func _get_asset_registry() -> Node:
+	var ml: MainLoop = Engine.get_main_loop()
+	if ml is SceneTree:
+		var root_vp: Window = (ml as SceneTree).root
+		if root_vp != null:
+			return root_vp.get_node_or_null("AssetRegistry")
+	return null
+
+
+static func _is_glb_import_ready(glb_path: String) -> bool:
+	if glb_path.is_empty():
+		return false
+	# Guard against unimported raw .glb files in source checkout (0 B stderr before --import),
+	# while allowing exported .pck standalone builds where .import sidecars are stripped.
+	if not OS.has_feature("standalone") and not FileAccess.file_exists(glb_path + ".import"):
+		return false
+	return ResourceLoader.exists(glb_path)
+
+
+static func _resolve_glb_path(asset_id: StringName) -> String:
+	var glb_path: String = "res://assets/models/%s.glb" % String(asset_id)
+	var reg: Node = _get_asset_registry()
+	if reg != null and reg.has_method(&"resolve_glb_path"):
+		var resolved: String = str(reg.call(&"resolve_glb_path", asset_id))
+		if not resolved.is_empty():
+			glb_path = resolved
+	return glb_path
+
+
+static func _is_glb_available(asset_id: StringName) -> bool:
+	var reg: Node = _get_asset_registry()
+	if reg != null and reg.has_method(&"has_glb_override") and bool(reg.call(&"has_glb_override", asset_id)):
+		return true
+	return _is_glb_import_ready(_resolve_glb_path(asset_id))
+
+
+static func _subtree_has_mesh(root_node: Node) -> bool:
+	var stack: Array[Node] = [root_node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi: MeshInstance3D = cur as MeshInstance3D
+			if mi.mesh != null and mi.mesh.get_surface_count() > 0:
+				return true
+		for ch: Node in cur.get_children():
+			stack.append(ch)
+	return false
+
+
+static func _try_instantiate_glb(asset_id: StringName) -> Node3D:
+	var reg: Node = _get_asset_registry()
+	var reg_has_glb: bool = (
+		reg != null
+		and reg.has_method(&"has_glb_override")
+		and bool(reg.call(&"has_glb_override", asset_id))
+	)
+	if reg_has_glb and reg.has_method(&"instantiate_visual"):
+		var inst_var: Variant = reg.call(&"instantiate_visual", asset_id, Callable())
+		if inst_var is Node3D and is_instance_valid(inst_var):
+			var inst_3d: Node3D = inst_var as Node3D
+			if _subtree_has_mesh(inst_3d):
+				return inst_3d
+			inst_3d.free()
+		elif inst_var is Node and is_instance_valid(inst_var):
+			(inst_var as Node).free()
+
+	var glb_path: String = _resolve_glb_path(asset_id)
+	if not _is_glb_import_ready(glb_path):
+		return null
+	var res: Resource = ResourceLoader.load(glb_path)
+	if res is PackedScene:
+		var raw: Node = (res as PackedScene).instantiate()
+		if raw is Node3D:
+			var raw_3d: Node3D = raw as Node3D
+			if _subtree_has_mesh(raw_3d):
+				return raw_3d
+			raw_3d.free()
+		elif raw != null:
+			raw.free()
+	return null
+
+
+static func _extract_glb_single_mesh(asset_id: StringName) -> Mesh:
+	var reg: Node = _get_asset_registry()
+	if (
+		reg != null
+		and reg.has_method(&"has_glb_override")
+		and bool(reg.call(&"has_glb_override", asset_id))
+		and reg.has_method(&"get_mesh")
+	):
+		var reg_mesh_var: Variant = reg.call(&"get_mesh", asset_id, Callable())
+		if reg_mesh_var is Mesh and (reg_mesh_var as Mesh).get_surface_count() > 0:
+			return reg_mesh_var as Mesh
+
+	var inst: Node3D = _try_instantiate_glb(asset_id)
+	if inst == null:
+		return null
+	var extracted: Mesh = null
+	var stack: Array[Node] = [inst]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi: MeshInstance3D = cur as MeshInstance3D
+			if mi.mesh != null and mi.mesh.get_surface_count() > 0:
+				var has_override: bool = (mi.material_override != null)
+				if not has_override:
+					for s: int in range(mi.mesh.get_surface_count()):
+						if mi.get_surface_override_material(s) != null:
+							has_override = true
+							break
+				if has_override:
+					var dup: Mesh = mi.mesh.duplicate(false) as Mesh
+					for s: int in range(dup.get_surface_count()):
+						var mat: Material = mi.get_active_material(s)
+						if mat != null:
+							dup.surface_set_material(s, mat)
+					extracted = dup
+				else:
+					extracted = mi.mesh
+				break
+		for ch: Node in cur.get_children():
+			stack.append(ch)
+	# Synchronous free on unparented temp node -> 0 orphan leaks.
+	inst.free()
+	return extracted
+
+
+static func _create_prop_mesh_instance(
+	node_name: String,
+	mesh: Mesh,
+	local_pos: Vector3 = Vector3.ZERO,
+	parent: Node3D = null
+) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name if not node_name.is_empty() else "MeshInstance"
+	mi.mesh = mesh
+	mi.position = local_pos if local_pos.is_finite() else Vector3.ZERO
+	if parent != null:
+		parent.add_child(mi)
+	return mi
+
 
 static func _vc(ao: float, weather: float, corruption: float = 0.0, sub_id: float = 0.0) -> Color:
 	return ArchPrimitivesScript.encode_vcolor(ao, weather, corruption, clampf(sub_id, 0.0, 0.50))
 
 
-static func _get_streetlamp_mesh() -> ArrayMesh:
+static func _get_streetlamp_mesh() -> Mesh:
+	var use_glb: bool = _is_glb_available(&"prop_streetlamp")
+	var glb_key: StringName = &"prop:streetlamp:glb"
+	if use_glb:
+		if _mesh_cache.has(glb_key):
+			return _mesh_cache[glb_key] as Mesh
+		var glb_mesh: Mesh = _extract_glb_single_mesh(&"prop_streetlamp")
+		if glb_mesh != null:
+			_mesh_cache[glb_key] = glb_mesh
+			return glb_mesh
+
 	var key: StringName = &"prop:streetlamp"
 	if _mesh_cache.has(key):
-		return _mesh_cache[key] as ArrayMesh
+		return _mesh_cache[key] as Mesh
 
 	var st_iron: SurfaceTool = ArchPrimitivesScript.begin_surface()
 	var st_bronze: SurfaceTool = ArchPrimitivesScript.begin_surface()
@@ -228,10 +380,20 @@ static func _get_streetlamp_mesh() -> ArrayMesh:
 	return mesh
 
 
-static func _get_tree_mesh() -> ArrayMesh:
+static func _get_tree_mesh() -> Mesh:
+	var use_glb: bool = _is_glb_available(&"prop_purdue_tree")
+	var glb_key: StringName = &"prop:campus_tree:glb"
+	if use_glb:
+		if _mesh_cache.has(glb_key):
+			return _mesh_cache[glb_key] as Mesh
+		var glb_mesh: Mesh = _extract_glb_single_mesh(&"prop_purdue_tree")
+		if glb_mesh != null:
+			_mesh_cache[glb_key] = glb_mesh
+			return glb_mesh
+
 	var key: StringName = &"prop:campus_tree"
 	if _mesh_cache.has(key):
-		return _mesh_cache[key] as ArrayMesh
+		return _mesh_cache[key] as Mesh
 
 	var st_bark: SurfaceTool = ArchPrimitivesScript.begin_surface()
 	var st_leaf: SurfaceTool = ArchPrimitivesScript.begin_surface()
@@ -367,10 +529,20 @@ static func _get_traffic_gantry_mesh() -> ArrayMesh:
 	return mesh
 
 
-static func _get_barricade_mesh() -> ArrayMesh:
+static func _get_barricade_mesh() -> Mesh:
+	var use_glb: bool = _is_glb_available(&"prop_barricade")
+	var glb_key: StringName = &"prop:cyber_barricade:glb"
+	if use_glb:
+		if _mesh_cache.has(glb_key):
+			return _mesh_cache[glb_key] as Mesh
+		var glb_mesh: Mesh = _extract_glb_single_mesh(&"prop_barricade")
+		if glb_mesh != null:
+			_mesh_cache[glb_key] = glb_mesh
+			return glb_mesh
+
 	var key: StringName = &"prop:cyber_barricade"
 	if _mesh_cache.has(key):
-		return _mesh_cache[key] as ArrayMesh
+		return _mesh_cache[key] as Mesh
 
 	var st_conc: SurfaceTool = ArchPrimitivesScript.begin_surface()
 	var st_cyber: SurfaceTool = ArchPrimitivesScript.begin_surface()
@@ -454,6 +626,56 @@ static func _get_hatch_grate_mesh(is_locked: bool) -> ArrayMesh:
 	ArchPrimitivesScript.commit_surface(st_ring, status_mat, mesh, false)
 	_mesh_cache[key] = mesh
 	return mesh
+
+
+static func _get_recessed_hatch_pad_mesh() -> ArrayMesh:
+	var key: StringName = &"prop:hatch_grate_recessed_pad"
+	if _mesh_cache.has(key):
+		return _mesh_cache[key] as ArrayMesh
+
+	var st_pad: SurfaceTool = ArchPrimitivesScript.begin_surface()
+	# Compact recessed sub-foundation pad (2.20 x 0.05 x 2.20m, Y in [-0.04, +0.01m])
+	# Leaves zero coplanar overlap beneath BoilerKeyDoor's prop_steam_hatch.glb.
+	ArchPrimitivesScript.add_box(
+		st_pad,
+		Vector3(0.0, -0.015, 0.0),
+		Vector3(2.20, 0.05, 2.20),
+		_vc(0.45, 0.45, 0.0, 0.30),
+		_vc(0.62, 0.32, 0.0, 0.30)
+	)
+	var mesh := ArrayMesh.new()
+	ArchPrimitivesScript.commit_surface(st_pad, MaterialLibraryScript.get_dark_metal(), mesh, false)
+	_mesh_cache[key] = mesh
+	return mesh
+
+
+static func _build_recessed_hatch_pad(hatch_id: StringName) -> Node3D:
+	var raw_id: String = String(hatch_id)
+	var suffix: String = raw_id.replace("HATCH_", "")
+	if suffix.is_empty():
+		suffix = "GENERIC"
+
+	var root := Node3D.new()
+	root.name = "SteamGrate_%s" % suffix
+	root.set_meta(&"steam_grate_id", hatch_id)
+
+	var mi := ArchPrimitivesScript.create_mesh_instance(
+		"GrateMesh_%s" % suffix,
+		_get_recessed_hatch_pad_mesh(),
+		Vector3.ZERO,
+		root
+	)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
+
+	ArchPrimitivesScript.create_static_box_collider(
+		"GrateRimCol_%s" % suffix,
+		Vector3(0.0, -0.015, 0.0),
+		Vector3(2.20, 0.05, 2.20),
+		root
+	)
+	ArchPrimitivesScript.add_socket(root, "Socket_GratePad_%s" % suffix, Vector3(0.0, 0.01, 0.0))
+	return root
 
 
 static func _get_signage_stanchion_mesh() -> ArrayMesh:
@@ -697,27 +919,27 @@ static func build_campus_props() -> Node3D:
 	_populate_holo_signage(signage_stanchion_xforms, signage_gold_xforms, signage_cyan_xforms, lamp_xforms, tree_xforms)
 
 	# 1. Streetlamps MultiMesh + 20 Non-Shadow Hero OmniLight3D Pools
-	_create_mmi(root, "StreetlampsMMI", _get_streetlamp_mesh(), lamp_xforms, true, true)
+	_create_mmi(root, "StreetlampsMMI", _get_streetlamp_mesh(), lamp_xforms, false, true)
 	_create_hero_omni_lights(root, hero_light_specs)
 
 	# 2. Stylized Campus Trees MultiMesh
-	_create_mmi(root, "CampusTreesMMI", _get_tree_mesh(), tree_xforms, true, true)
+	_create_mmi(root, "CampusTreesMMI", _get_tree_mesh(), tree_xforms, false, true)
 
 	# 3. Metallic Bike Racks & Benches MultiMeshes
-	_create_mmi(root, "BikeRacksMMI", _get_bike_rack_mesh(), bike_xforms, true, true)
-	_create_mmi(root, "CampusBenchesMMI", _get_bench_mesh(), bench_xforms, true, true)
+	_create_mmi(root, "BikeRacksMMI", _get_bike_rack_mesh(), bike_xforms, false, true)
+	_create_mmi(root, "CampusBenchesMMI", _get_bench_mesh(), bench_xforms, false, true)
 
 	# 4. Traffic Signal Gantries MultiMesh (all 4 major intersections)
 	_create_mmi(root, "TrafficGantriesMMI", _get_traffic_gantry_mesh(), gantry_xforms, true, true)
 
 	# 5. Cyber-Corrupted Roadblock Barricades MultiMesh
-	_create_mmi(root, "CyberBarricadesMMI", _get_barricade_mesh(), barricade_xforms, true, true)
+	_create_mmi(root, "CyberBarricadesMMI", _get_barricade_mesh(), barricade_xforms, false, true)
 
 	# 6. 6 Physical Iron Steam Tunnel Hatch Grates (exact Schemas.STEAM_HATCH_POSITIONS)
 	_build_all_steam_grates(root)
 
 	# 7. Holographic Purdue / AURELIUS Campus Signage (Split Opaque Stanchions vs Shadow-Off Holo Banners)
-	_create_mmi(root, "SignageStanchionsMMI", _get_signage_stanchion_mesh(), signage_stanchion_xforms, true, true)
+	_create_mmi(root, "SignageStanchionsMMI", _get_signage_stanchion_mesh(), signage_stanchion_xforms, false, true)
 	_create_mmi(root, "SignageHoloGoldMMI", _get_signage_holo_mesh(false), signage_gold_xforms, false, false)
 	_create_mmi(root, "SignageHoloCyanMMI", _get_signage_holo_mesh(true), signage_cyan_xforms, false, false)
 
@@ -739,7 +961,7 @@ static func build_campus_props() -> Node3D:
 static func _create_mmi(
 	parent: Node3D,
 	node_name: String,
-	mesh: ArrayMesh,
+	mesh: Mesh,
 	xforms: Array[Transform3D],
 	cast_shadows: bool,
 	use_static_gi: bool
@@ -1216,6 +1438,7 @@ static func _build_all_steam_grates(parent: Node3D) -> void:
 	grates_root.name = "SteamTunnelGrates"
 	parent.add_child(grates_root)
 
+	var use_recessed_pad: bool = _is_glb_available(&"prop_steam_hatch")
 	var ordered_ids: Array[StringName] = [
 		&"HATCH_BHEE",
 		&"HATCH_STEW",
@@ -1228,9 +1451,13 @@ static func _build_all_steam_grates(parent: Node3D) -> void:
 		if not SchemasScript.STEAM_HATCH_POSITIONS.has(hid):
 			continue
 		var pos: Vector3 = SchemasScript.STEAM_HATCH_POSITIONS[hid] as Vector3
-		if hid == &"HATCH_WALC":
-			pos = Vector3(pos.x, pos.y + 0.025, pos.z)
-		var grate: Node3D = build_hatch_grate(hid)
+		var grate: Node3D = null
+		if use_recessed_pad:
+			grate = _build_recessed_hatch_pad(hid)
+		else:
+			if hid == &"HATCH_WALC":
+				pos = Vector3(pos.x, pos.y + 0.025, pos.z)
+			grate = build_hatch_grate(hid)
 		grate.position = pos
 		grates_root.add_child(grate)
 

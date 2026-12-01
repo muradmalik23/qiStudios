@@ -262,17 +262,28 @@ static func build() -> Node3D:
 	root.position = SchemasScript.POS_ENGINEERING_FOUNTAIN
 	root.cryo_fog_radius = CRYO_FOG_RADIUS
 
+	var fountain_glb: Node3D = _try_instantiate_glb(&"hero_engineering_fountain")
+	var build_center_visuals: bool = (fountain_glb == null)
+
 	# 1. Terraced 38m Basin + 4 Sector-Skipped Approach Ramps + Parapet + Floor + Trimesh Collider
 	_build_terraced_basin(root)
 
 	# 2. Recessed -196C Frozen LN2 Cryo-Ice Pool + Underwater Cyan Rings + Holo Containment Collar
 	_build_cryo_ice_pool(root)
 
-	# 3. Central Stepped Octagonal Plinth + Cryo Nozzle Core + Rising LN2 Plume
-	_build_central_plinth_and_plume(root)
+	# 3. Central Stepped Octagonal Plinth + Cryo Nozzle Core + Rising LN2 Plume (colliders always active)
+	_build_central_plinth_and_plume(root, build_center_visuals)
 
-	# 4. 12.35m 4-Arch Diagonal Brutalist Monolithic Sculpture + Cyber-Corruption Ribs + Crown
-	_build_brutalist_arch_sculpture(root)
+	# 4. 12.35m 4-Arch Diagonal Brutalist Monolithic Sculpture + Cyber-Corruption Ribs + Crown (trimesh collider always active)
+	_build_brutalist_arch_sculpture(root, build_center_visuals)
+
+	if fountain_glb != null:
+		fountain_glb.name = "FountainHeroSculpture"
+		fountain_glb.position = Vector3.ZERO
+		fountain_glb.rotation_degrees = Vector3.ZERO
+		fountain_glb.scale = Vector3.ONE
+		_sanitize_fountain_glb(fountain_glb)
+		root.add_child(fountain_glb)
 
 	# 5. Exact 3 Cryo-Regulator Pylons around rim (N, SW, SE at r = 16.45m)
 	_build_cryo_regulator_pylons(root)
@@ -410,8 +421,10 @@ static func _emit_revolve_strip(
 	var uv10 := Vector2(circ * u_f1, 0.0)
 	var uv11 := Vector2(circ * u_f1, seg_len)
 	var uv01 := Vector2(circ * u_f0, seg_len)
-	_emit_quad_cw(st_vis, p00, uv00, vc_a, p10, uv10, vc_a, p11, uv11, vc_b, p01, uv01, vc_b, desired_n)
-	_emit_quad_cw(st_col, p00, uv00, vc_a, p10, uv10, vc_a, p11, uv11, vc_b, p01, uv01, vc_b, desired_n)
+	if st_vis != null:
+		_emit_quad_cw(st_vis, p00, uv00, vc_a, p10, uv10, vc_a, p11, uv11, vc_b, p01, uv01, vc_b, desired_n)
+	if st_col != null:
+		_emit_quad_cw(st_col, p00, uv00, vc_a, p10, uv10, vc_a, p11, uv11, vc_b, p01, uv01, vc_b, desired_n)
 
 
 static func _emit_ramp_cheek_pair(
@@ -524,7 +537,14 @@ static func _build_cryo_ice_pool(root: Node3D) -> void:
 # 3. Central Stepped Octagonal Plinth, LN2 Nozzle Core & Rising Cryo-Plume
 # ==============================================================================
 
-static func _build_central_plinth_and_plume(root: Node3D) -> void:
+static func _build_central_plinth_and_plume(root: Node3D, build_visuals: bool = true) -> void:
+	# Jolt colliders for central plinth collar, octagonal plinth & nozzle core (always active)
+	ArchPrimitivesScript.create_static_cylinder_collider("CentralPlinthCollarCollider", Vector3(0.0, 0.27, 0.0), 4.46, 0.30, root)
+	ArchPrimitivesScript.create_static_cylinder_collider("CentralPlinthBaseCollider", Vector3(0.0, 0.885, 0.0), 3.65, 1.53, root)
+	ArchPrimitivesScript.create_static_cylinder_collider("CentralNozzleCollider", Vector3(0.0, 2.25, 0.0), 0.92, 1.20, root)
+	if not build_visuals:
+		return
+
 	var st_fnt: SurfaceTool = ArchPrimitivesScript.begin_surface()
 	var st_trim: SurfaceTool = ArchPrimitivesScript.begin_surface()
 	var st_metal: SurfaceTool = ArchPrimitivesScript.begin_surface()
@@ -565,11 +585,6 @@ static func _build_central_plinth_and_plume(root: Node3D) -> void:
 		st_glow, MaterialLibraryScript.get_emissive_accent(Color(0.15, 0.92, 1.0, 1.0), 5.2), plinth_mesh, true, 45.0
 	)
 	ArchPrimitivesScript.create_mesh_instance("FountainCentralPlinthMesh", plinth_mesh, Vector3.ZERO, root)
-
-	# Jolt colliders for central plinth collar, octagonal plinth & nozzle core
-	ArchPrimitivesScript.create_static_cylinder_collider("CentralPlinthCollarCollider", Vector3(0.0, 0.27, 0.0), 4.46, 0.30, root)
-	ArchPrimitivesScript.create_static_cylinder_collider("CentralPlinthBaseCollider", Vector3(0.0, 0.885, 0.0), 3.65, 1.53, root)
-	ArchPrimitivesScript.create_static_cylinder_collider("CentralNozzleCollider", Vector3(0.0, 2.25, 0.0), 0.92, 1.20, root)
 
 	# Central rising holographic LN2 Cryo-Plume through the open 4-arch vault (Y = 2.98..10.95m)
 	var st_plume: SurfaceTool = ArchPrimitivesScript.begin_surface()
@@ -645,12 +660,12 @@ static func _chamfer_oct_profile(hd: float, hw: float, ch: float) -> Array[Vecto
 	]
 
 
-static func _build_brutalist_arch_sculpture(root: Node3D) -> void:
-	var st_arch: SurfaceTool = ArchPrimitivesScript.begin_surface()
-	var st_crown: SurfaceTool = ArchPrimitivesScript.begin_surface()
-	var st_cyber: SurfaceTool = ArchPrimitivesScript.begin_surface()
-	var st_cyan: SurfaceTool = ArchPrimitivesScript.begin_surface()
-	var st_metal: SurfaceTool = ArchPrimitivesScript.begin_surface()
+static func _build_brutalist_arch_sculpture(root: Node3D, build_visuals: bool = true) -> void:
+	var st_arch: SurfaceTool = ArchPrimitivesScript.begin_surface() if build_visuals else null
+	var st_crown: SurfaceTool = ArchPrimitivesScript.begin_surface() if build_visuals else null
+	var st_cyber: SurfaceTool = ArchPrimitivesScript.begin_surface() if build_visuals else null
+	var st_cyan: SurfaceTool = ArchPrimitivesScript.begin_surface() if build_visuals else null
+	var st_metal: SurfaceTool = ArchPrimitivesScript.begin_surface() if build_visuals else null
 	var st_col: SurfaceTool = ArchPrimitivesScript.begin_surface()
 
 	var vc_trim_lo: Color = ArchPrimitivesScript.encode_vcolor(0.82, 0.16, 0.0, 0.22)
@@ -747,20 +762,22 @@ static func _build_brutalist_arch_sculpture(root: Node3D) -> void:
 				var uv10 := Vector2(perim_u + edge_len, va)
 				var uv11 := Vector2(perim_u + edge_len, vb)
 				var uv01 := Vector2(perim_u, vb)
-				_emit_quad_cw(st_arch, p_a[f], uv00, c_a[f], p_a[fn_i], uv10, c_a[fn_i], p_b[fn_i], uv11, c_b[fn_i], p_b[f], uv01, c_b[f], out_dir)
+				if build_visuals:
+					_emit_quad_cw(st_arch, p_a[f], uv00, c_a[f], p_a[fn_i], uv10, c_a[fn_i], p_b[fn_i], uv11, c_b[fn_i], p_b[f], uv01, c_b[f], out_dir)
 				_emit_quad_cw(st_col, p_a[f], uv00, c_a[f], p_a[fn_i], uv10, c_a[fn_i], p_b[fn_i], uv11, c_b[fn_i], p_b[f], uv01, c_b[f], out_dir)
 				perim_u += edge_len
 
-		# Proud Cyber-Corrupted Conduit Spine Rib running along extrados (dn in [hd+0.11, hd+0.25], clear of collars!)
-		_add_arch_extrados_conduit(st_cyber, er, et, 0.06, 0.94, 12, vc_cyber)
+		if build_visuals:
+			# Proud Cyber-Corrupted Conduit Spine Rib running along extrados (dn in [hd+0.11, hd+0.25], clear of collars!)
+			_add_arch_extrados_conduit(st_cyber, er, et, 0.06, 0.94, 12, vc_cyber)
 
-		# 3 discrete dark-metal standoff brackets supporting the conduit rib (t = 0.15, 0.50, 0.85)
-		for t_br: float in [0.15, 0.50, 0.85]:
-			_add_arch_standoff_bracket(st_metal, er, et, t_br, vc_metal_lo, vc_metal_hi)
+			# 3 discrete dark-metal standoff brackets supporting the conduit rib (t = 0.15, 0.50, 0.85)
+			for t_br: float in [0.15, 0.50, 0.85]:
+				_add_arch_standoff_bracket(st_metal, er, et, t_br, vc_metal_lo, vc_metal_hi)
 
-		# 2 proud glowing cyan LN2 clamp collars encircling the arch (t = 0.35, 0.70, dn offset +0.04..+0.09)
-		for t_col: float in [0.35, 0.70]:
-			_add_arch_clamp_collar(st_cyan, er, et, t_col, vc_cyan)
+			# 2 proud glowing cyan LN2 clamp collars encircling the arch (t = 0.35, 0.70, dn offset +0.04..+0.09)
+			for t_col: float in [0.35, 0.70]:
+				_add_arch_clamp_collar(st_cyan, er, et, t_col, vc_cyan)
 
 	# 16-sided Hollow Monolithic Crown Ring (Y = 11.10..12.15m, r_in = 0.95, r_out = 1.60m)
 	var crown_segs: int = 16
@@ -797,32 +814,34 @@ static func _build_brutalist_arch_sculpture(root: Node3D) -> void:
 			var vc1: Color = vc_trim_lo if qb.y < 11.5 else vc_trim_hi
 			_emit_revolve_strip(st_crown, st_col, c0, s0, c1, s1, uf0, uf1, qa.x, qa.y, qb.x, qb.y, des_n, vc0, vc1)
 
-	# Glowing cyan top emitter halo on crown flat (Y = 12.15..12.35m, r_in = 1.18, r_out = 1.34, open bottom)
-	_add_open_bottom_annulus(st_cyan, 1.18, 1.34, 12.15, 12.35, crown_segs, vc_cyan, vc_cyan)
+	if build_visuals:
+		# Glowing cyan top emitter halo on crown flat (Y = 12.15..12.35m, r_in = 1.18, r_out = 1.34, open bottom)
+		_add_open_bottom_annulus(st_cyan, 1.18, 1.34, 12.15, 12.35, crown_segs, vc_cyan, vc_cyan)
 
-	# 4 Dark-metal cryogenic jet nozzle fins inside oculus (0/90/180/270 deg, r in [0.68, 0.94], Y in [11.20, 11.88])
-	for fin_i: int in range(4):
-		var fa: float = float(fin_i) * PI * 0.5
-		var f_basis := Basis(Vector3.UP, -fa)
-		var f_pos := Vector3(cos(fa) * 0.81, 11.54, sin(fa) * 0.81)
-		ArchPrimitivesScript.add_box(st_metal, f_pos, Vector3(0.26, 0.68, 0.10), vc_metal_lo, vc_metal_hi, 1.0, f_basis)
+		# 4 Dark-metal cryogenic jet nozzle fins inside oculus (0/90/180/270 deg, r in [0.68, 0.94], Y in [11.20, 11.88])
+		for fin_i: int in range(4):
+			var fa: float = float(fin_i) * PI * 0.5
+			var f_basis := Basis(Vector3.UP, -fa)
+			var f_pos := Vector3(cos(fa) * 0.81, 11.54, sin(fa) * 0.81)
+			ArchPrimitivesScript.add_box(st_metal, f_pos, Vector3(0.26, 0.68, 0.10), vc_metal_lo, vc_metal_hi, 1.0, f_basis)
 
-	var sculpt_mesh: ArrayMesh = ArchPrimitivesScript.commit_surface(
-		st_arch, MaterialLibraryScript.get_indiana_limestone(&"fountain"), null, false
-	)
-	sculpt_mesh = ArchPrimitivesScript.commit_surface(
-		st_crown, MaterialLibraryScript.get_indiana_limestone(&"trim"), sculpt_mesh, false
-	)
-	sculpt_mesh = ArchPrimitivesScript.commit_surface(
-		st_cyber, MaterialLibraryScript.get_cyber_corruption(0.65, 6.5), sculpt_mesh, false
-	)
-	sculpt_mesh = ArchPrimitivesScript.commit_surface(
-		st_cyan, MaterialLibraryScript.get_emissive_accent(Color(0.15, 0.92, 1.0, 1.0), 5.2), sculpt_mesh, false
-	)
-	sculpt_mesh = ArchPrimitivesScript.commit_surface(
-		st_metal, MaterialLibraryScript.get_dark_metal(), sculpt_mesh, false
-	)
-	ArchPrimitivesScript.create_mesh_instance("FountainSculptureMesh", sculpt_mesh, Vector3.ZERO, root)
+		var sculpt_mesh: ArrayMesh = ArchPrimitivesScript.commit_surface(
+			st_arch, MaterialLibraryScript.get_indiana_limestone(&"fountain"), null, false
+		)
+		sculpt_mesh = ArchPrimitivesScript.commit_surface(
+			st_crown, MaterialLibraryScript.get_indiana_limestone(&"trim"), sculpt_mesh, false
+		)
+		sculpt_mesh = ArchPrimitivesScript.commit_surface(
+			st_cyber, MaterialLibraryScript.get_cyber_corruption(0.65, 6.5), sculpt_mesh, false
+		)
+		sculpt_mesh = ArchPrimitivesScript.commit_surface(
+			st_cyan, MaterialLibraryScript.get_emissive_accent(Color(0.15, 0.92, 1.0, 1.0), 5.2), sculpt_mesh, false
+		)
+		sculpt_mesh = ArchPrimitivesScript.commit_surface(
+			st_metal, MaterialLibraryScript.get_dark_metal(), sculpt_mesh, false
+		)
+		if sculpt_mesh != null and sculpt_mesh.get_surface_count() > 0:
+			ArchPrimitivesScript.create_mesh_instance("FountainSculptureMesh", sculpt_mesh, Vector3.ZERO, root)
 
 	var sculpt_col_mesh: ArrayMesh = ArchPrimitivesScript.commit_surface(st_col, null, null, false)
 	ArchPrimitivesScript.create_static_trimesh_collider("SculptureArchesCollider", sculpt_col_mesh, Vector3.ZERO, root)
@@ -1450,3 +1469,109 @@ static func _add_polygonal_ring(
 				p01, Vector2(u0, sl), vc,
 				des_n
 			)
+
+
+# ==============================================================================
+# Autoload-Safe Hero .glb Loader & Defensive Descendant Sanitizer
+# ==============================================================================
+
+static func _get_asset_registry() -> Node:
+	var ml: MainLoop = Engine.get_main_loop()
+	if ml is SceneTree:
+		var root_vp: Window = (ml as SceneTree).root
+		if root_vp != null:
+			return root_vp.get_node_or_null("AssetRegistry")
+	return null
+
+
+static func _is_glb_import_ready(glb_path: String) -> bool:
+	if glb_path.is_empty():
+		return false
+	if not OS.has_feature("standalone") and not FileAccess.file_exists(glb_path + ".import"):
+		return false
+	return ResourceLoader.exists(glb_path)
+
+
+static func _subtree_has_valid_mesh(root: Node) -> bool:
+	if root == null or not is_instance_valid(root):
+		return false
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi: MeshInstance3D = cur as MeshInstance3D
+			if mi.mesh != null and mi.mesh.get_surface_count() > 0:
+				return true
+		for ch: Node in cur.get_children():
+			stack.append(ch)
+	return false
+
+
+static func _try_instantiate_glb(asset_id: StringName) -> Node3D:
+	var glb_path: String = "res://assets/models/%s.glb" % String(asset_id)
+	var reg: Node = _get_asset_registry()
+	if reg != null and reg.has_method(&"resolve_glb_path"):
+		var resolved: String = str(reg.call(&"resolve_glb_path", asset_id))
+		if not resolved.is_empty():
+			glb_path = resolved
+	var import_ready: bool = _is_glb_import_ready(glb_path)
+	var reg_has_glb: bool = false
+	if reg != null:
+		if reg.has_method(&"has_glb"):
+			reg_has_glb = bool(reg.call(&"has_glb", asset_id))
+		elif reg.has_method(&"has_glb_override"):
+			reg_has_glb = bool(reg.call(&"has_glb_override", asset_id))
+	if reg != null and reg.has_method(&"instantiate_visual") and (import_ready or reg_has_glb):
+		var inst_var: Variant = reg.call(&"instantiate_visual", asset_id, Callable())
+		if inst_var is Node3D and is_instance_valid(inst_var):
+			var n3: Node3D = inst_var as Node3D
+			if _subtree_has_valid_mesh(n3):
+				return n3
+			n3.free()
+		elif inst_var is Node and is_instance_valid(inst_var):
+			(inst_var as Node).free()
+	if import_ready:
+		var res: Resource = ResourceLoader.load(glb_path)
+		if res is PackedScene:
+			var raw: Node = (res as PackedScene).instantiate()
+			if raw is Node3D and _subtree_has_valid_mesh(raw):
+				return raw as Node3D
+			if raw != null:
+				raw.free()
+	return null
+
+
+static func _sanitize_fountain_glb(fountain_root: Node3D) -> void:
+	var forbidden: Array[String] = [
+		"pylon",
+		"regulator",
+		"valve",
+		"geyser",
+		"ln2",
+		"coupler",
+		"resonance",
+		"relay",
+		"hatch",
+	]
+	var mesh_idx: int = 0
+	var aux_idx: int = 0
+	var stack: Array[Node] = []
+	for ch: Node in fountain_root.get_children():
+		stack.append(ch)
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		for ch: Node in cur.get_children():
+			stack.append(ch)
+		var lower: String = String(cur.name).to_lower()
+		var has_forbidden: bool = false
+		for tok: String in forbidden:
+			if lower.contains(tok):
+				has_forbidden = true
+				break
+		if has_forbidden:
+			if cur is MeshInstance3D:
+				cur.name = "FountainSculptureMesh_%d" % mesh_idx
+				mesh_idx += 1
+			else:
+				cur.name = "FountainSculptureAnchor_%d" % aux_idx
+				aux_idx += 1

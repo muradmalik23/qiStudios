@@ -127,6 +127,10 @@ func start_campaign() -> bool:
 	if is_inside_tree() and get_tree() != null:
 		get_tree().paused = false
 
+	var witt: Node = _professor_witt_advisor()
+	if witt != null and witt.has_method(&"reset_session_state"):
+		witt.call(&"reset_session_state")
+
 	var mm: Node = _mission_manager()
 	var gs: Node = _game_state()
 	if mm != null and mm.has_method(&"start_campaign"):
@@ -144,6 +148,10 @@ func start_free_roam() -> bool:
 	_play_ui_sfx(&"sfx_ui_click")
 	if is_inside_tree() and get_tree() != null:
 		get_tree().paused = false
+
+	var witt: Node = _professor_witt_advisor()
+	if witt != null and witt.has_method(&"reset_session_state"):
+		witt.call(&"reset_session_state")
 
 	var mm: Node = _mission_manager()
 	var gs: Node = _game_state()
@@ -978,3 +986,9 @@ func _save_manager() -> Node:
 	if not is_inside_tree():
 		return null
 	return get_node_or_null("/root/SaveManager")
+
+
+func _professor_witt_advisor() -> Node:
+	if not is_inside_tree():
+		return null
+	return get_node_or_null("/root/ProfessorWittAdvisor")

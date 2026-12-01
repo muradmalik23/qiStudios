@@ -1083,7 +1083,13 @@ func _handle_projectile_impact(
 					should_apply_cryo = false
 				else:
 					if _cryo_shot_applied.size() >= 256:
-						_cryo_shot_applied.clear()
+						var active_prefix: String = "%d:" % cryo_shot_id
+						var stale_keys: Array = []
+						for k_var: Variant in _cryo_shot_applied.keys():
+							if not String(k_var).begins_with(active_prefix):
+								stale_keys.append(k_var)
+						for stale_k: Variant in stale_keys:
+							_cryo_shot_applied.erase(stale_k)
 					_cryo_shot_applied[cryo_key] = true
 			if should_apply_cryo:
 				target.call(&"apply_cryo", cryo_stacks, owner_node)
@@ -2041,8 +2047,7 @@ func _detect_shader_global_support(param_name: StringName) -> bool:
 		return false
 	if RenderingServer.get_video_adapter_name().is_empty():
 		return false
-	var globals_list: Array[StringName] = RenderingServer.global_shader_parameter_get_list()
-	return globals_list.has(param_name)
+	return ProjectSettings.has_setting("shader_globals/" + String(param_name))
 
 
 func _resolve_rain_wetness() -> float:

@@ -5,7 +5,7 @@ extends SubViewport
 ## AND standalone (MinimapSubViewport.new()).
 ## GPU-budgeted for 1440p RTX_ULTRA >= 110 FPS / < 2,800 MB VRAM:
 ##   224x224, shared World3D, MSAA off, TAA off, shadow atlas 0, stripped Environment,
-##   15 Hz UPDATE_ONCE in Vulkan, UPDATE_DISABLED in headless.
+##   6 Hz UPDATE_ONCE in Vulkan, UPDATE_DISABLED in headless.
 ## Full-screen [M] map reuses a single Control overlay (ZERO extra SubViewports created).
 
 const SchemasScript = preload("res://core/Schemas.gd")
@@ -32,8 +32,9 @@ const MINI_ORTHO_SIZE_M: float = 160.0
 const FULL_ORTHO_SIZE_M: float = 840.0
 const MINI_HALF_EXTENT_M: float = 80.0
 const FULL_HALF_EXTENT_M: float = 410.0
-const VULKAN_REFRESH_INTERVAL_SEC: float = 1.0 / 15.0
+const VULKAN_REFRESH_INTERVAL_SEC: float = 1.0 / 6.0
 const ENTITY_POLL_INTERVAL_SEC: float = 0.20
+const MINI_OVERLAY_REDRAW_INTERVAL_SEC: float = 1.0 / 20.0
 
 ## Canonical 8 Major Landmarks + 5 Secondary Campus Structures (docs/04 §2.3).
 const LANDMARK_RECTS: Array[Dictionary] = [
@@ -110,6 +111,7 @@ var _full_map_tunnel_btn: Button = null
 var _is_headless: bool = false
 var _render_accum: float = 0.0
 var _entity_poll_accum: float = 0.0
+var _overlay_redraw_accum: float = 0.0
 var _sweep_angle_rad: float = 0.0
 var _pulse_time: float = 0.0
 var _panopticon_tracking: bool = false
@@ -199,8 +201,11 @@ func _process(delta: float) -> void:
 		_entity_poll_accum = 0.0
 		_refresh_live_entity_markers()
 
-	if _mini_overlay != null and _mini_overlay.is_visible_in_tree():
-		_mini_overlay.queue_redraw()
+	_overlay_redraw_accum += safe_dt
+	if _overlay_redraw_accum >= MINI_OVERLAY_REDRAW_INTERVAL_SEC:
+		_overlay_redraw_accum = 0.0
+		if _mini_overlay != null and _mini_overlay.is_visible_in_tree():
+			_mini_overlay.queue_redraw()
 	if is_full_map and _full_map_canvas != null and _full_map_canvas.is_visible_in_tree():
 		_update_full_map_telemetry_labels()
 		_full_map_canvas.queue_redraw()
@@ -564,6 +569,7 @@ func _sync_camera_pose() -> void:
 		_camera.position = Vector3(0.0, 220.0, 0.0)
 	else:
 		_camera.position = Vector3(_player_pos.x, 140.0, _player_pos.z)
+	_camera.far = 320.0 if (is_full_map or _player_underground) else 148.0
 	_camera.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 
 

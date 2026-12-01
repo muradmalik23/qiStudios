@@ -136,6 +136,7 @@ var _holo_anim_time: float = 0.0
 var _emp_flicker_timer: float = 0.0
 var _player_inside_area: bool = false
 var _glb_override_root: Node3D = null
+var _glb_holo_slots: Array[Dictionary] = []
 var _holo_base_pos: Vector3 = Vector3(0.0, 1.48, 0.24)
 var _type_configured_before_ready: bool = false
 var _terminal_state_epoch: int = 0
@@ -1432,35 +1433,101 @@ func _rebuild_visuals_for_type() -> void:
 		_try_mount_imported_glb(&"prop_holo_terminal")
 
 
-func _try_mount_imported_glb(asset_id: StringName) -> void:
-	if _visual_root == null or not is_inside_tree():
-		return
-	var reg: Node = get_node_or_null("/root/AssetRegistry")
-	if reg == null or not reg.has_method(&"resolve_glb_path") or not reg.has_method(&"instantiate_visual"):
-		return
-	var glb_path: String = str(reg.call(&"resolve_glb_path", asset_id))
+func _is_glb_import_ready(glb_path: String) -> bool:
 	if glb_path.is_empty():
+		return false
+	if not OS.has_feature("standalone") and not FileAccess.file_exists(glb_path + ".import"):
+		return false
+	return ResourceLoader.exists(glb_path)
+
+
+func _instantiate_terminal_glb(asset_id: StringName) -> Node3D:
+	var reg: Node = get_node_or_null("/root/AssetRegistry") if is_inside_tree() else null
+	var reg_has_glb: bool = (
+		reg != null
+		and reg.has_method(&"has_glb_override")
+		and bool(reg.call(&"has_glb_override", asset_id))
+	)
+	if reg_has_glb and reg.has_method(&"instantiate_visual"):
+		var inst_var: Variant = reg.call(&"instantiate_visual", asset_id, Callable())
+		if inst_var is Node3D and is_instance_valid(inst_var):
+			var inst_3d: Node3D = inst_var as Node3D
+			if _subtree_has_mesh(inst_3d):
+				return inst_3d
+			inst_3d.free()
+		elif inst_var is Node and is_instance_valid(inst_var):
+			(inst_var as Node).free()
+
+	var glb_path: String = "res://assets/models/%s.glb" % String(asset_id)
+	if reg != null and reg.has_method(&"resolve_glb_path"):
+		var resolved: String = str(reg.call(&"resolve_glb_path", asset_id))
+		if not resolved.is_empty():
+			glb_path = resolved
+	if not _is_glb_import_ready(glb_path):
+		return null
+	var res: Resource = ResourceLoader.load(glb_path)
+	if res is PackedScene:
+		var raw: Node = (res as PackedScene).instantiate()
+		if raw is Node3D:
+			var raw_3d: Node3D = raw as Node3D
+			if _subtree_has_mesh(raw_3d):
+				return raw_3d
+			raw_3d.free()
+		elif raw != null:
+			raw.free()
+	return null
+
+
+func _cache_glb_holo_slots(root_node: Node) -> void:
+	_glb_holo_slots.clear()
+	var stack: Array[Node] = [root_node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi: MeshInstance3D = cur as MeshInstance3D
+			if mi.mesh != null:
+				var is_named_holo: bool = (String(mi.name) == "Terminal_HoloScreen")
+				var matched_any: bool = false
+				for s: int in range(mi.mesh.get_surface_count()):
+					var surf_mat: Material = mi.mesh.surface_get_material(s)
+					if surf_mat == null:
+						surf_mat = mi.get_active_material(s)
+					var is_holo_mat: bool = (surf_mat != null and surf_mat.resource_name == "HoloScreen")
+					if is_holo_mat or is_named_holo:
+						_glb_holo_slots.append({"mesh_instance": mi, "surface": s})
+						matched_any = true
+				if matched_any:
+					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		for ch: Node in cur.get_children():
+			stack.append(ch)
+
+
+func _try_mount_imported_glb(asset_id: StringName) -> void:
+	if _visual_root == null:
 		return
-	# STRICT import sidecar guard — never load unimported .glb files!
-	if not FileAccess.file_exists(glb_path + ".import"):
+	var inst: Node3D = _instantiate_terminal_glb(asset_id)
+	if inst == null:
 		return
-	if not ResourceLoader.exists(glb_path):
-		return
-	var inst_var: Variant = reg.call(&"instantiate_visual", asset_id, Callable())
-	if inst_var is Node3D and is_instance_valid(inst_var):
-		var inst: Node3D = inst_var as Node3D
-		if _subtree_has_mesh(inst):
-			inst.name = "GlbOverride"
-			_visual_root.add_child(inst)
-			_glb_override_root = inst
-			if _body_mesh != null:
-				_body_mesh.visible = false
-		else:
-			inst.free()
+	inst.name = "GlbOverride"
+	inst.position = Vector3.ZERO
+	inst.rotation_degrees = Vector3(0.0, 180.0, 0.0)
+	inst.scale = Vector3.ONE
+	_cache_glb_holo_slots(inst)
+	_visual_root.add_child(inst)
+	_glb_override_root = inst
+	if _body_mesh != null:
+		_body_mesh.visible = false
+	if _holo_mesh != null:
+		_holo_mesh.visible = false
 
 
 func _clear_glb_override() -> void:
+	_glb_holo_slots.clear()
 	if _glb_override_root != null and is_instance_valid(_glb_override_root):
+		var prev_parent: Node = _glb_override_root.get_parent()
+		if prev_parent != null:
+			prev_parent.remove_child(_glb_override_root)
 		_glb_override_root.queue_free()
 	_glb_override_root = null
 
@@ -1563,9 +1630,19 @@ func _refresh_visual_state() -> void:
 			light_col = Color(0.24, 0.88, 0.96, 1.0)
 			light_energy = 1.7
 
+	var has_glb_override: bool = (_glb_override_root != null and is_instance_valid(_glb_override_root))
 	if _holo_mesh != null:
-		_holo_mesh.visible = holo_vis
+		_holo_mesh.visible = holo_vis and not has_glb_override
 		_holo_mesh.material_override = holo_mat
+
+	if has_glb_override and not _glb_holo_slots.is_empty():
+		for slot: Dictionary in _glb_holo_slots:
+			var mi_var: Variant = slot.get("mesh_instance", null)
+			if mi_var is MeshInstance3D and is_instance_valid(mi_var):
+				var mi: MeshInstance3D = mi_var as MeshInstance3D
+				var surf_idx: int = int(slot.get("surface", 0))
+				mi.visible = holo_vis
+				mi.set_surface_override_material(surf_idx, holo_mat)
 
 	if _status_light != null:
 		_status_light.shadow_enabled = false
@@ -1576,6 +1653,10 @@ func _refresh_visual_state() -> void:
 
 
 func _animate_holo_display(delta: float) -> void:
+	if _emp_flicker_timer > 0.0 and _status_light != null:
+		var pulse: float = 0.2 + 0.8 * absf(sin(_holo_anim_time * 28.0))
+		_status_light.light_energy = 1.8 * pulse
+
 	if _holo_mesh == null or not _holo_mesh.visible:
 		return
 	var bob: float = sin(_holo_anim_time * 2.4) * 0.025
@@ -1585,10 +1666,6 @@ func _animate_holo_display(delta: float) -> void:
 		_holo_mesh.rotate_y(spin_speed * delta)
 	elif _terminal_type == &"acoustic_box" and not is_disabled:
 		_holo_mesh.rotate_z(0.85 * delta)
-
-	if _emp_flicker_timer > 0.0 and _status_light != null:
-		var pulse: float = 0.2 + 0.8 * absf(sin(_holo_anim_time * 28.0))
-		_status_light.light_energy = 1.8 * pulse
 
 
 func _update_plume_vfx() -> void:

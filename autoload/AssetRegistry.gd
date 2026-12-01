@@ -17,8 +17,13 @@ const MODEL_SUBDIRS: Array[String] = [
 	"props",
 	"weapons",
 ]
+const STRINGNAME_EXTRA_KEYS: Dictionary = {
+	"weakpoint_id": true,
+	"steer_axis": true,
+}
 
 var _mesh_cache: Dictionary = {}  # StringName -> Mesh (primary <asset_id> and <asset_id>::<rel_path>)
+var _glb_mesh_keys: Dictionary = {}  # StringName -> bool (tracks .glb-extracted entries in _mesh_cache)
 var _visual_cache: Dictionary = {}  # StringName -> Dictionary (PackedScene/blueprint template entry)
 var _glb_scene_cache: Dictionary = {}  # String (res://assets/models/...glb) -> PackedScene
 
@@ -86,16 +91,20 @@ static func _is_valid_cache_key(cache_key: StringName) -> bool:
 	return true
 
 
+func _glb_file_available(path: String) -> bool:
+	return ResourceLoader.exists(path) or FileAccess.file_exists(path)
+
+
 func resolve_glb_path(asset_id: StringName) -> String:
 	if not is_valid_asset_id(asset_id):
 		return ""
 	var id_str: String = String(asset_id)
 	var primary: String = "%s/%s.glb" % [MODELS_ROOT_DIR, id_str]
-	if ResourceLoader.exists(primary):
+	if _glb_file_available(primary):
 		return primary
 	for subdir: String in MODEL_SUBDIRS:
 		var sub_path: String = "%s/%s/%s.glb" % [MODELS_ROOT_DIR, subdir, id_str]
-		if ResourceLoader.exists(sub_path):
+		if _glb_file_available(sub_path):
 			return sub_path
 	return primary
 
@@ -108,7 +117,7 @@ func _find_existing_glb_path(asset_id: StringName) -> String:
 	var resolved: String = resolve_glb_path(asset_id)
 	if resolved.is_empty():
 		return ""
-	if ResourceLoader.exists(resolved):
+	if _glb_file_available(resolved):
 		return resolved
 	return ""
 
@@ -123,13 +132,33 @@ func get_mesh(asset_id: StringName, fallback_builder: Callable = Callable()) -> 
 		var existing: Mesh = _mesh_cache[asset_id] as Mesh
 		if existing != null:
 			_cache_hits += 1
-			_procedural_hits += 1
+			if _glb_mesh_keys.has(asset_id):
+				_glb_hits += 1
+			else:
+				_procedural_hits += 1
 			return existing
 	elif not valid_key and asset_id != &"":
 		push_warning(
 			"AssetRegistry: Rejected invalid mesh cache key '%s'; using uncached fallback_builder."
 			% String(asset_id).c_escape()
 		)
+
+	# Try extracting primary Mesh from a drop-in .glb override before procedural fallback.
+	if is_valid_asset_id(asset_id):
+		var glb_path: String = _find_existing_glb_path(asset_id)
+		if not glb_path.is_empty():
+			var glb_inst: Node3D = _try_instantiate_glb(asset_id, glb_path)
+			if glb_inst != null:
+				if not _mesh_cache.has(asset_id):
+					_index_meshes_from_hierarchy(asset_id, glb_inst)
+				glb_inst.free()
+				if _mesh_cache.has(asset_id):
+					var glb_mesh: Mesh = _mesh_cache[asset_id] as Mesh
+					if glb_mesh != null:
+						_glb_mesh_keys[asset_id] = true
+						_glb_hits += 1
+						return glb_mesh
+
 	_cache_misses += 1
 	if fallback_builder.is_valid():
 		_fallback_builds += 1
@@ -138,9 +167,37 @@ func get_mesh(asset_id: StringName, fallback_builder: Callable = Callable()) -> 
 			var built_mesh: Mesh = built as Mesh
 			if valid_key:
 				_mesh_cache[asset_id] = built_mesh
+				_glb_mesh_keys.erase(asset_id)
 			return built_mesh
 		if built is Node:
 			(built as Node).free()
+	return null
+
+
+func get_glb_primary_mesh(asset_id: StringName) -> Mesh:
+	if not is_valid_asset_id(asset_id):
+		return null
+	if _mesh_cache.has(asset_id) and _glb_mesh_keys.has(asset_id):
+		var cached: Mesh = _mesh_cache[asset_id] as Mesh
+		if cached != null:
+			_cache_hits += 1
+			_glb_hits += 1
+			return cached
+	var glb_path: String = _find_existing_glb_path(asset_id)
+	if glb_path.is_empty():
+		return null
+	var glb_inst: Node3D = _try_instantiate_glb(asset_id, glb_path)
+	if glb_inst == null:
+		return null
+	if not _mesh_cache.has(asset_id):
+		_index_meshes_from_hierarchy(asset_id, glb_inst)
+	glb_inst.free()
+	if _mesh_cache.has(asset_id):
+		var glb_mesh: Mesh = _mesh_cache[asset_id] as Mesh
+		if glb_mesh != null:
+			_glb_mesh_keys[asset_id] = true
+			_glb_hits += 1
+			return glb_mesh
 	return null
 
 
@@ -237,6 +294,7 @@ func register_procedural_mesh(asset_id: StringName, mesh: Mesh) -> void:
 		if _visual_cache.has(asset_id):
 			_visual_cache.erase(asset_id)
 	_mesh_cache[asset_id] = mesh
+	_glb_mesh_keys.erase(asset_id)
 
 
 func register_cached_mesh(cache_key: StringName, mesh: Mesh) -> void:
@@ -256,6 +314,7 @@ func unregister_mesh(asset_id: StringName) -> void:
 	if asset_id == &"":
 		return
 	_mesh_cache.erase(asset_id)
+	_glb_mesh_keys.erase(asset_id)
 	_erase_mesh_subkeys(String(asset_id))
 	_visual_cache.erase(asset_id)
 	if is_valid_asset_id(asset_id):
@@ -274,10 +333,12 @@ func _erase_mesh_subkeys(prefix_id: String) -> void:
 			keys_to_remove.append(key_sn)
 	for key_sn: StringName in keys_to_remove:
 		_mesh_cache.erase(key_sn)
+		_glb_mesh_keys.erase(key_sn)
 
 
 func clear_cache() -> void:
 	_mesh_cache.clear()
+	_glb_mesh_keys.clear()
 	_visual_cache.clear()
 	_glb_scene_cache.clear()
 	_cache_hits = 0
@@ -365,16 +426,119 @@ func _collect_sockets_recursive(node: Node, sockets: Dictionary) -> void:
 # 5. Internal .glb Instantiation, Indexing & Zero-Orphan Template Engine
 # ==============================================================================
 
+func _load_glb_packed_scene(glb_path: String) -> PackedScene:
+	# Path A: Post---import / exported .pck fast path via ResourceLoader.
+	if ResourceLoader.exists(glb_path):
+		var loaded: Resource = ResourceLoader.load(glb_path)
+		if loaded is PackedScene:
+			return loaded as PackedScene
+
+	# Path B: Pre---import runtime fallback via GLTFDocument (works on disk and in .pck).
+	if not FileAccess.file_exists(glb_path):
+		return null
+	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(glb_path)
+	if bytes.is_empty():
+		return null
+	var doc := GLTFDocument.new()
+	var state := GLTFState.new()
+	if doc.append_from_buffer(bytes, glb_path.get_base_dir(), state) != OK:
+		return null
+	var gen_node: Node = doc.generate_scene(state)
+	if not (gen_node is Node3D):
+		if gen_node != null:
+			gen_node.free()
+		return null
+	# GLTFDocument.generate_scene() leaves descendant owner == null; set owners
+	# before PackedScene.pack() so child nodes are preserved with zero orphan leaks.
+	var saved_owners: Array = []
+	_prepare_pack_owners(gen_node, gen_node, saved_owners)
+	var packed := PackedScene.new()
+	var pack_err: Error = packed.pack(gen_node)
+	gen_node.free()
+	if pack_err != OK or not packed.can_instantiate():
+		return null
+	return packed
+
+
+func _normalize_glb_hierarchy(root: Node3D) -> void:
+	_normalize_glb_node(root)
+
+
+func _normalize_glb_node(node: Node) -> void:
+	# 1. Unpack glTF `extras` across EVERY node and isolate mutable metadata per instance.
+	if node.has_meta(&"extras"):
+		var raw_extras: Variant = node.get_meta(&"extras")
+		if raw_extras is Dictionary:
+			var extras_copy: Dictionary = (raw_extras as Dictionary).duplicate(true)
+			node.set_meta(&"extras", extras_copy)
+			for k_var: Variant in extras_copy.keys():
+				var k_str: String = String(k_var)
+				if k_str.is_empty() or k_str == "extras":
+					continue
+				var val: Variant = extras_copy[k_var]
+				if STRINGNAME_EXTRA_KEYS.has(k_str) and (val is String or val is StringName):
+					val = StringName(String(val))
+				elif val is Dictionary:
+					val = (val as Dictionary).duplicate(true)
+				elif val is Array:
+					val = (val as Array).duplicate(true)
+				node.set_meta(StringName(k_str), val)
+
+	# 2. Auto-promote pure Node3D named `Socket_*` to Marker3D (never MeshInstance3D).
+	var active_node: Node = node
+	var parent: Node = node.get_parent()
+	if (
+		parent != null
+		and node.get_class() == "Node3D"
+		and String(node.name).begins_with("Socket_")
+	):
+		var old_3d: Node3D = node as Node3D
+		var marker := Marker3D.new()
+		marker.transform = old_3d.transform
+		marker.visible = old_3d.visible
+		for grp: StringName in old_3d.get_groups():
+			if not String(grp).begins_with("_"):
+				marker.add_to_group(grp)
+		for meta_key: StringName in old_3d.get_meta_list():
+			var mval: Variant = old_3d.get_meta(meta_key)
+			if mval is Dictionary:
+				marker.set_meta(meta_key, (mval as Dictionary).duplicate(true))
+			elif mval is Array:
+				marker.set_meta(meta_key, (mval as Array).duplicate(true))
+			else:
+				marker.set_meta(meta_key, mval)
+
+		var orig_name: StringName = old_3d.name
+		var orig_idx: int = old_3d.get_index()
+		var orig_owner: Node = old_3d.owner
+		var nested_children: Array[Node] = old_3d.get_children()
+		for ch: Node in nested_children:
+			old_3d.remove_child(ch)
+			marker.add_child(ch)
+		# Remove old_3d BEFORE setting marker.name and add_child to prevent Socket_*2 rename.
+		parent.remove_child(old_3d)
+		marker.name = orig_name
+		parent.add_child(marker)
+		parent.move_child(marker, orig_idx)
+		if orig_owner != null and orig_owner != old_3d and is_instance_valid(orig_owner):
+			marker.owner = orig_owner
+		old_3d.free()
+		active_node = marker
+
+	# 3. Recurse over a child snapshot so in-place node replacement stays safe.
+	var children_snapshot: Array[Node] = active_node.get_children()
+	for child: Node in children_snapshot:
+		_normalize_glb_node(child)
+
+
 func _try_instantiate_glb(asset_id: StringName, glb_path: String) -> Node3D:
 	var scene: PackedScene = null
 	var from_cache: bool = _glb_scene_cache.has(glb_path)
 	if from_cache:
 		scene = _glb_scene_cache[glb_path] as PackedScene
 	else:
-		var loaded: Resource = ResourceLoader.load(glb_path)
-		if loaded is PackedScene:
-			scene = loaded as PackedScene
-		else:
+		scene = _load_glb_packed_scene(glb_path)
+		if scene == null:
 			push_warning(
 				"AssetRegistry: GLB at '%s' for '%s' did not load as PackedScene; falling back to procedural builder."
 				% [glb_path, String(asset_id)]
@@ -403,11 +567,15 @@ func _try_instantiate_glb(asset_id: StringName, glb_path: String) -> Node3D:
 	if not from_cache:
 		_glb_scene_cache[glb_path] = scene
 	var visual_root: Node3D = inst_node as Node3D
+	_normalize_glb_hierarchy(visual_root)
 	if from_cache:
 		_cache_hits += 1
 	else:
 		_cache_misses += 1
+	if not from_cache or not _mesh_cache.has(asset_id):
 		_index_meshes_from_hierarchy(asset_id, visual_root)
+		if _mesh_cache.has(asset_id):
+			_glb_mesh_keys[asset_id] = true
 	return visual_root
 
 

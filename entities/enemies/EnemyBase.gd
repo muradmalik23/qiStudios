@@ -1137,8 +1137,7 @@ func _can_read_shader_globals() -> bool:
 		return false
 	if RenderingServer.get_video_adapter_name().is_empty():
 		return false
-	var globals_list: Array[StringName] = RenderingServer.global_shader_parameter_get_list()
-	return globals_list.has(&"global_rain_wetness")
+	return ProjectSettings.has_setting("shader_globals/global_rain_wetness")
 
 
 func _safe_param_float(params: Dictionary, key: String, fallback: float, min_val: float) -> float:

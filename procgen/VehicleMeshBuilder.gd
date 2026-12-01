@@ -326,12 +326,14 @@ static func update_dashboard_oled(
 			status_tag = "LN2"
 		elif special_active:
 			status_tag = String(oled_node.get_meta(&"special_tag", "ACT"))
-		label.text = "%02d MPH  %s\nHP %3d%%  %s" % [
+		var next_text: String = "%02d MPH  %s\nHP %3d%%  %s" % [
 			int(round(safe_mph)),
 			gear_str,
 			int(round(safe_hull * 100.0)),
 			status_tag,
 		]
+		if label.text != next_text:
+			label.text = next_text
 
 
 static func update_steering_visual(visual_root: Node3D, steer_norm: float) -> void:
@@ -341,9 +343,11 @@ static func update_steering_visual(visual_root: Node3D, steer_norm: float) -> vo
 	if steer_node == null:
 		return
 	var clamped: float = clampf(steer_norm if is_finite(steer_norm) else 0.0, -1.0, 1.0)
-	var axis: StringName = steer_node.get_meta(&"steer_axis", &"z")
+	var axis: StringName = StringName(String(steer_node.get_meta(&"steer_axis", &"z")).to_lower())
 	var max_rad: float = float(steer_node.get_meta(&"max_steer_visual_rad", 1.85))
-	var base_rot: Vector3 = steer_node.get_meta(&"base_rotation", steer_node.rotation)
+	if not steer_node.has_meta(&"base_rotation"):
+		steer_node.set_meta(&"base_rotation", steer_node.rotation)
+	var base_rot: Vector3 = steer_node.get_meta(&"base_rotation", steer_node.rotation) as Vector3
 	if axis == &"y":
 		steer_node.rotation = Vector3(base_rot.x, base_rot.y + clamped * max_rad, base_rot.z)
 	else:
@@ -434,6 +438,91 @@ static func update_damage_visuals(visual_root: Node3D, hull_ratio: float, is_des
 		hmat.emission_energy_multiplier = 0.0 if is_destroyed else base_e
 
 
+static func augment_glb_interactive_nodes(visual_root: Node3D, spec_id: StringName) -> void:
+	if visual_root == null:
+		return
+	var resolved_id: StringName = spec_id if get_supported_ids().has(spec_id) else SchemasScript.VEH_TURBO_GATOR
+
+	# 1. Optional compact Label3D on .glb DashboardOLED if absent.
+	var oled_node := visual_root.find_child("DashboardOLED", true, false) as Node3D
+	if oled_node != null and oled_node.get_node_or_null("OLEDLabel") == null:
+		var is_cyan: bool = bool(oled_node.get_meta(&"oled_is_cyan", false))
+		var label_y: float = -0.0170
+		var label_z: float = 0.0175
+		var pixel_sz: float = 0.00038
+		var font_sz: int = 24
+		match resolved_id:
+			SchemasScript.VEH_SPIN_SCOOTER:
+				label_y = 0.0160
+				label_z = 0.0165
+				pixel_sz = 0.00060
+				font_sz = 26
+			SchemasScript.VEH_TURBO_GATOR:
+				label_y = -0.0170
+				label_z = 0.0175
+				pixel_sz = 0.00038
+				font_sz = 24
+			SchemasScript.VEH_PUPD_INTERCEPTOR:
+				label_y = -0.0380
+				label_z = 0.0200
+				pixel_sz = 0.00072
+				font_sz = 26
+			SchemasScript.VEH_BOILERMAKER_SPECIAL:
+				label_y = 0.0110
+				label_z = 0.0180
+				pixel_sz = 0.00065
+				font_sz = 26
+		var label := Label3D.new()
+		label.name = "OLEDLabel"
+		label.position = Vector3(0.0, label_y, label_z)
+		label.pixel_size = pixel_sz
+		label.font_size = font_sz
+		label.outline_size = 3
+		label.line_spacing = -4.0
+		label.shaded = false
+		label.double_sided = false
+		label.modulate = Color(0.22, 0.94, 1.0, 1.0) if is_cyan else Color(1.0, 0.80, 0.24, 1.0)
+		label.text = "00 MPH  N\nHP 100%  OK"
+		oled_node.add_child(label)
+
+	# 2. Optional non-shadow emergency OmniLight3Ds under .glb SirenBar (Interceptor).
+	var siren_bar := visual_root.find_child("SirenBar", true, false) as Node3D
+	if siren_bar != null:
+		if siren_bar.get_node_or_null("SirenOmniL") == null:
+			var omni_l := OmniLight3D.new()
+			omni_l.name = "SirenOmniL"
+			omni_l.position = Vector3(0.34, 0.12, 0.0)
+			omni_l.light_color = Color(0.063, 0.439, 1.0)
+			omni_l.omni_range = 6.5
+			omni_l.light_energy = 0.0
+			omni_l.shadow_enabled = false
+			siren_bar.add_child(omni_l)
+		if siren_bar.get_node_or_null("SirenOmniR") == null:
+			var omni_r := OmniLight3D.new()
+			omni_r.name = "SirenOmniR"
+			omni_r.position = Vector3(-0.34, 0.12, 0.0)
+			omni_r.light_color = Color(1.0, 0.094, 0.188)
+			omni_r.omni_range = 6.5
+			omni_r.light_energy = 0.0
+			omni_r.shadow_enabled = false
+			siren_bar.add_child(omni_r)
+
+	# 3. Optional low-hull / wreck smoke cluster under .glb DamageSmokeOrigin.
+	var smoke_origin := visual_root.find_child("DamageSmokeOrigin", true, false) as Node3D
+	if smoke_origin != null and smoke_origin.get_node_or_null("DamageSmokePlume") == null:
+		var smoke_r: float = 0.22
+		match resolved_id:
+			SchemasScript.VEH_SPIN_SCOOTER:
+				smoke_r = 0.075
+			SchemasScript.VEH_TURBO_GATOR:
+				smoke_r = 0.22
+			SchemasScript.VEH_PUPD_INTERCEPTOR:
+				smoke_r = 0.25
+			SchemasScript.VEH_BOILERMAKER_SPECIAL:
+				smoke_r = 0.34
+		_build_damage_smoke_plume(smoke_origin, resolved_id, smoke_r)
+
+
 # ==============================================================================
 # 2. Pure StandardMaterial3D PBR Palette (Zero M2 Dependency)
 # ==============================================================================
@@ -514,11 +603,15 @@ static func _get_material(key: StringName) -> StandardMaterial3D:
 			mat.metallic = 0.10
 			mat.roughness = 0.45
 		&"windshield_glass":
-			mat.albedo_color = Color(0.55, 0.75, 0.88, 0.13)
+			mat.albedo_color = Color(0.06, 0.09, 0.13, 0.12)
 			mat.metallic = 0.10
 			mat.roughness = 0.06
 			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.disable_fog = true
+			mat.disable_ambient_light = true
+			mat.disable_receive_shadows = true
+			mat.cull_mode = BaseMaterial3D.CULL_BACK
 			mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 		&"headlight_warm":
 			mat.albedo_color = Color(1.0, 0.961, 0.847)
@@ -1827,7 +1920,7 @@ static func _build_oled_cluster(
 	return oled
 
 
-static func _build_damage_smoke_plume(smoke_origin: Marker3D, spec_id: StringName, base_radius: float) -> Node3D:
+static func _build_damage_smoke_plume(smoke_origin: Node3D, spec_id: StringName, base_radius: float) -> Node3D:
 	var plume := Node3D.new()
 	plume.name = "DamageSmokePlume"
 	plume.visible = false

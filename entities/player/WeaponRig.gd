@@ -97,14 +97,17 @@ var _pose_pivot: Node3D = null
 var _muzzle_light: OmniLight3D = null
 var _weapon_models: Dictionary = {}  # StringName -> Node3D
 var _weapon_muzzles: Dictionary = {}  # StringName -> Marker3D
+var _weapon_optics: Dictionary = {}  # StringName -> Marker3D
 
 var _nailer_led_mat: StandardMaterial3D = null
 var _cryo_glow_mat: StandardMaterial3D = null
 var _cryo_pump_slide: Node3D = null
+var _cryo_pump_base_pos: Vector3 = Vector3.ZERO
 var _zucrow_core_mat: StandardMaterial3D = null
 var _railgun_cap_mat: StandardMaterial3D = null
 var _railgun_reticle_mat: StandardMaterial3D = null
 var _railgun_battery_pack: Node3D = null
+var _railgun_battery_base_pos: Vector3 = Vector3.ZERO
 
 # Procedural viewmodel animation channels
 var _sway_offset: Vector2 = Vector2.ZERO
@@ -1772,7 +1775,10 @@ func _flash_muzzle(col: Color, energy: float) -> void:
 		_muzzle_light.visible = true
 		var muzzle: Marker3D = _weapon_muzzles.get(_active_weapon_id, null) as Marker3D
 		if muzzle != null:
-			_muzzle_light.position = muzzle.position
+			if muzzle.is_inside_tree() and _pose_pivot != null and _pose_pivot.is_inside_tree():
+				_muzzle_light.position = _pose_pivot.to_local(muzzle.global_position)
+			else:
+				_muzzle_light.position = muzzle.position
 
 
 func _add_proximity_trauma(blast_pos: Vector3, max_dist: float, max_trauma: float) -> void:
@@ -1847,14 +1853,14 @@ func _update_animated_parts() -> void:
 		if _pump_timer > 0.0:
 			var pt: float = clampf(1.0 - (_pump_timer / 0.42), 0.0, 1.0)
 			pump_offset_z = sin(pt * PI) * 0.065
-		_cryo_pump_slide.position.z = pump_offset_z
+		_cryo_pump_slide.position.z = _cryo_pump_base_pos.z + pump_offset_z
 
 	if _railgun_battery_pack != null:
 		var eject_y: float = 0.0
 		if _is_reloading and _active_weapon_id == SchemasScript.WEAPON_LORENTZ_RAILGUN:
 			var rt: float = 1.0 - clampf(_reload_remaining / maxf(0.01, _reload_total), 0.0, 1.0)
 			eject_y = -sin(rt * PI) * 0.09
-		_railgun_battery_pack.position.y = eject_y
+		_railgun_battery_pack.position.y = _railgun_battery_base_pos.y + eject_y
 
 
 func _update_dynamic_weapon_materials() -> void:
@@ -1905,15 +1911,141 @@ func _build_all_viewmodels() -> void:
 	_muzzle_light.shadow_enabled = false
 	_pose_pivot.add_child(_muzzle_light)
 
-	_weapon_models[SchemasScript.WEAPON_COIL_NAILER] = _build_coil_nailer_model()
-	_weapon_models[SchemasScript.WEAPON_CRYO_SCATTER] = _build_cryo_scatter_model()
-	_weapon_models[SchemasScript.WEAPON_ZUCROW_CARBINE] = _build_zucrow_carbine_model()
-	_weapon_models[SchemasScript.WEAPON_LORENTZ_RAILGUN] = _build_lorentz_railgun_model()
+	var weapon_fallbacks: Dictionary = {
+		SchemasScript.WEAPON_COIL_NAILER: Callable(self, &"_build_coil_nailer_model"),
+		SchemasScript.WEAPON_CRYO_SCATTER: Callable(self, &"_build_cryo_scatter_model"),
+		SchemasScript.WEAPON_ZUCROW_CARBINE: Callable(self, &"_build_zucrow_carbine_model"),
+		SchemasScript.WEAPON_LORENTZ_RAILGUN: Callable(self, &"_build_lorentz_railgun_model"),
+	}
+	var registry: Node = get_node_or_null("/root/AssetRegistry") if is_inside_tree() else null
 
-	for wid_var: Variant in _weapon_models.keys():
-		var model: Node3D = _weapon_models[wid_var] as Node3D
+	for wid_var: Variant in weapon_fallbacks.keys():
+		var wid: StringName = wid_var as StringName
+		var fallback_cb: Callable = weapon_fallbacks[wid] as Callable
+		var model: Node3D = null
+		if registry != null and registry.has_method(&"instantiate_visual"):
+			model = registry.call(&"instantiate_visual", wid, fallback_cb) as Node3D
+		if model == null:
+			model = fallback_cb.call() as Node3D
+		_weapon_models[wid] = model
 		_pose_pivot.add_child(model)
 		_stamp_viewmodel_subtree(model)
+		_bind_weapon_parts(wid, model, registry)
+
+
+func _find_weapon_socket(model: Node3D, socket_name: StringName, registry: Node) -> Marker3D:
+	if model == null:
+		return null
+	if registry != null and registry.has_method(&"get_socket"):
+		var found: Variant = registry.call(&"get_socket", model, socket_name)
+		if found is Marker3D:
+			return found as Marker3D
+	return model.find_child(String(socket_name), true, false) as Marker3D
+
+
+func _collect_mesh_instances_recursive(node: Node, out: Array[MeshInstance3D]) -> void:
+	if node is MeshInstance3D:
+		out.append(node as MeshInstance3D)
+	for child: Node in node.get_children():
+		_collect_mesh_instances_recursive(child, out)
+
+
+func _bind_unique_emissive_override(
+	root: Node,
+	target_mat_names: Array[String],
+	fallback_node_name: String = ""
+) -> StandardMaterial3D:
+	if root == null:
+		return null
+	var meshes: Array[MeshInstance3D] = []
+	_collect_mesh_instances_recursive(root, meshes)
+
+	var shared_dup: StandardMaterial3D = null
+	for mi: MeshInstance3D in meshes:
+		if mi.mesh == null:
+			continue
+		for s: int in range(mi.mesh.get_surface_count()):
+			var src_mat: Material = mi.get_surface_override_material(s)
+			if src_mat == null:
+				src_mat = mi.mesh.surface_get_material(s)
+			if src_mat is StandardMaterial3D and target_mat_names.has(src_mat.resource_name):
+				if shared_dup == null:
+					shared_dup = (src_mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+					shared_dup.emission_enabled = true
+				mi.set_surface_override_material(s, shared_dup)
+
+	if shared_dup == null and not fallback_node_name.is_empty():
+		var fb_mi := root.find_child(fallback_node_name, true, false) as MeshInstance3D
+		if fb_mi != null and fb_mi.mesh != null:
+			for s: int in range(fb_mi.mesh.get_surface_count()):
+				var fb_mat: Material = fb_mi.get_surface_override_material(s)
+				if fb_mat == null:
+					fb_mat = fb_mi.mesh.surface_get_material(s)
+				if fb_mat is StandardMaterial3D and (fb_mat as StandardMaterial3D).emission_enabled:
+					if shared_dup == null:
+						shared_dup = (fb_mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+					fb_mi.set_surface_override_material(s, shared_dup)
+
+	return shared_dup
+
+
+func _bind_weapon_parts(wid: StringName, model: Node3D, registry: Node) -> void:
+	if model == null:
+		return
+	var muzzle: Marker3D = _find_weapon_socket(model, &"Socket_Muzzle", registry)
+	if muzzle != null:
+		_weapon_muzzles[wid] = muzzle
+
+	var optic: Marker3D = _find_weapon_socket(model, &"Socket_Optic", registry)
+	if optic == null:
+		optic = _find_weapon_socket(model, &"Socket_Sight", registry)
+	if optic != null:
+		_weapon_optics[wid] = optic
+
+	match wid:
+		SchemasScript.WEAPON_COIL_NAILER:
+			var led_override: StandardMaterial3D = _bind_unique_emissive_override(
+				model,
+				["Mat_emissive_amber"],
+				"EmissiveChargeBar"
+			)
+			if led_override != null:
+				_nailer_led_mat = led_override
+		SchemasScript.WEAPON_CRYO_SCATTER:
+			var pump_node := model.find_child("PumpSlide", true, false) as Node3D
+			if pump_node != null:
+				_cryo_pump_slide = pump_node
+				_cryo_pump_base_pos = _cryo_pump_slide.position
+			var cryo_override: StandardMaterial3D = _bind_unique_emissive_override(
+				model,
+				["Mat_emissive_cyan"]
+			)
+			if cryo_override != null:
+				_cryo_glow_mat = cryo_override
+		SchemasScript.WEAPON_ZUCROW_CARBINE:
+			var zucrow_override: StandardMaterial3D = _bind_unique_emissive_override(
+				model,
+				["Mat_emissive_plasma_blue"]
+			)
+			if zucrow_override != null:
+				_zucrow_core_mat = zucrow_override
+		SchemasScript.WEAPON_LORENTZ_RAILGUN:
+			var bat_node := model.find_child("BatteryPack", true, false) as Node3D
+			if bat_node != null:
+				_railgun_battery_pack = bat_node
+				_railgun_battery_base_pos = _railgun_battery_pack.position
+			var cap_override: StandardMaterial3D = _bind_unique_emissive_override(
+				model,
+				["Mat_railgun_cap_gold"]
+			)
+			if cap_override != null:
+				_railgun_cap_mat = cap_override
+			var ret_override: StandardMaterial3D = _bind_unique_emissive_override(
+				model,
+				["Mat_railgun_reticle_gold"]
+			)
+			if ret_override != null:
+				_railgun_reticle_mat = ret_override
 
 
 func _stamp_viewmodel_subtree(node: Node) -> void:

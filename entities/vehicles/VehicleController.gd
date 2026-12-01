@@ -24,6 +24,28 @@ const HORN_STUN_RADIUS_M: float = 35.0
 const HORN_STUN_DURATION_SEC: float = 3.0
 const HORN_STUN_DAMAGE: float = 15.0
 const EXIT_CHECK_MASK: int = 0x15  # WORLD_STATIC | VEHICLES | DYNAMIC_PROPS
+const DYNAMIC_EMISSIVE_NODES: Array[String] = [
+	"OLEDSpeedBar",
+	"OLEDRPMBar",
+	"OLEDHullBar",
+	"TaillightBars",
+	"BoostGlow",
+	"HeadlightLenses",
+	"SirenLightL",
+	"SirenLightR",
+]
+const NO_SHADOW_MESH_TOKENS: Array[String] = [
+	"cockpit",
+	"steer",
+	"oled",
+	"bezel",
+	"brass",
+	"headlight",
+	"taillight",
+	"boost",
+	"handlebar",
+	"siren",
+]
 
 @export var vehicle_spec_id: StringName = SchemasScript.VEH_TURBO_GATOR
 @export var is_locked: bool = false
@@ -92,6 +114,10 @@ var _cockpit_look_pitch: float = 0.0
 var _cockpit_base_rotation: Vector3 = Vector3(0.0, PI, 0.0)
 
 var _telemetry_accum: float = 0.0
+var _visual_feedback_accum: float = 0.0
+var _last_visual_braking: bool = false
+var _last_visual_boosting: bool = false
+var _last_visual_special: bool = false
 var _last_speed_mph: float = 0.0
 var _last_rpm_norm: float = 0.12
 var _last_gear: int = 0
@@ -214,6 +240,7 @@ func _build_visual_rig() -> void:
 		add_child(_visual_mount)
 
 	for child: Node in _visual_mount.get_children():
+		_visual_mount.remove_child(child)
 		child.queue_free()
 
 	var built: Node3D = null
@@ -227,38 +254,143 @@ func _build_visual_rig() -> void:
 	if built != null:
 		_visual_root = built
 		_ensure_unique_material_overrides(_visual_root)
+		_prepare_visual_instance(_visual_root)
 		_visual_mount.add_child(_visual_root)
 
-	# Attach 3D procedural wheels directly under each VehicleWheel3D
+	# Attach sculpted .glb (or procedural fallback) wheels directly under each VehicleWheel3D.
 	var side_map: Dictionary = {
 		"WheelFL": true,
 		"WheelFR": false,
 		"WheelRL": true,
 		"WheelRR": false,
 	}
+	var wheel_asset_id := StringName("%s_wheel" % String(vehicle_spec_id))
+	var fallback_wheel_cb := func() -> Node3D:
+		var wheel_wrap := Node3D.new()
+		wheel_wrap.name = String(wheel_asset_id)
+		var mi := MeshInstance3D.new()
+		mi.name = "ProceduralWheelMesh"
+		mi.mesh = VehicleMeshBuilderScript.build_wheel_mesh(vehicle_spec_id, true)
+		wheel_wrap.add_child(mi)
+		return wheel_wrap
+
 	for w: VehicleWheel3D in _wheels:
 		var existing := w.get_node_or_null("WheelMesh")
 		if existing != null:
+			w.remove_child(existing)
 			existing.queue_free()
 		var is_left: bool = bool(side_map.get(w.name, true))
-		var wmesh_node := MeshInstance3D.new()
-		wmesh_node.name = "WheelMesh"
-		wmesh_node.mesh = VehicleMeshBuilderScript.build_wheel_mesh(vehicle_spec_id, is_left)
-		wmesh_node.position = Vector3.ZERO
-		wmesh_node.rotation = Vector3.ZERO
-		w.add_child(wmesh_node)
+		var wheel_node: Node3D = null
+		if registry != null and registry.has_method(&"instantiate_visual"):
+			wheel_node = registry.call(&"instantiate_visual", wheel_asset_id, fallback_wheel_cb) as Node3D
+		if wheel_node == null:
+			wheel_node = fallback_wheel_cb.call() as Node3D
+		wheel_node.name = "WheelMesh"
+		wheel_node.position = Vector3.ZERO
+		wheel_node.rotation = Vector3.ZERO if is_left else Vector3(0.0, PI, 0.0)
+		_set_subtree_gi_dynamic(wheel_node)
+		w.add_child(wheel_node)
+
+
+func _set_subtree_gi_dynamic(node: Node) -> void:
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
+	for child: Node in node.get_children():
+		_set_subtree_gi_dynamic(child)
 
 
 func _ensure_unique_material_overrides(node: Node) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
 		if mi.material_override != null:
-			var dup_mat := mi.material_override.duplicate() as Material
-			if dup_mat is StandardMaterial3D:
-				(dup_mat as StandardMaterial3D).vertex_color_use_as_albedo = false
-			mi.material_override = dup_mat
+			# Preserve vertex_color_use_as_albedo as authored (procedural=false, .glb baked cavity AO preserved).
+			mi.material_override = mi.material_override.duplicate() as Material
 	for child: Node in node.get_children():
 		_ensure_unique_material_overrides(child)
+
+
+func _prepare_visual_instance(root: Node3D) -> void:
+	if root == null:
+		return
+
+	# 1. Bootstrap per-instance material_override on .glb dynamic single-surface emissive nodes.
+	for node_name: String in DYNAMIC_EMISSIVE_NODES:
+		var mi := root.find_child(node_name, true, false) as MeshInstance3D
+		if mi == null or mi.mesh == null or mi.mesh.get_surface_count() <= 0:
+			continue
+		if mi.material_override == null:
+			var src_mat: Material = mi.mesh.surface_get_material(0)
+			if src_mat != null:
+				var dup_mat: Material = src_mat.duplicate() as Material
+				if dup_mat is StandardMaterial3D:
+					(dup_mat as StandardMaterial3D).emission_enabled = true
+				mi.material_override = dup_mat
+		if node_name == "HeadlightLenses" and not mi.has_meta(&"base_emission"):
+			var default_e: float = 5.5
+			if mi.material_override is StandardMaterial3D:
+				var src_e: float = (mi.material_override as StandardMaterial3D).emission_energy_multiplier
+				if src_e > 0.1:
+					default_e = src_e
+			mi.set_meta(&"base_emission", default_e)
+
+	# 2. Cache SteeringWheel base_rotation once and normalize steer_axis to StringName.
+	var steer_node := root.find_child("SteeringWheel", true, false) as Node3D
+	if steer_node != null:
+		if not steer_node.has_meta(&"base_rotation"):
+			steer_node.set_meta(&"base_rotation", steer_node.rotation)
+		if steer_node.has_meta(&"steer_axis"):
+			steer_node.set_meta(&"steer_axis", StringName(String(steer_node.get_meta(&"steer_axis", &"z")).to_lower()))
+
+	# 3. Augment optional cockpit/siren/damage-smoke interactive nodes if absent on .glb.
+	VehicleMeshBuilderScript.augment_glb_interactive_nodes(root, vehicle_spec_id)
+
+	# 4. Dynamic GI, interior/trim shadow pruning, and unshaded single-sided glass overrides.
+	_optimize_visual_meshes(root)
+
+
+func _optimize_visual_meshes(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
+		var lower_name: String = mi.name.to_lower()
+		var disable_shadow: bool = lower_name.contains("damagesmoke")
+		if not disable_shadow:
+			for token: String in NO_SHADOW_MESH_TOKENS:
+				if lower_name.contains(token):
+					disable_shadow = true
+					break
+		if disable_shadow:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+		if mi.mesh != null and mi.material_override == null:
+			var surf_count: int = mi.mesh.get_surface_count()
+			var glass_surf_count: int = 0
+			for s: int in range(surf_count):
+				var mat: Material = mi.get_active_material(s)
+				if mat is BaseMaterial3D:
+					var bmat := mat as BaseMaterial3D
+					if bmat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and bmat.albedo_color.a < 0.75:
+						var dup := bmat.duplicate() as BaseMaterial3D
+						if dup != null:
+							dup.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+							dup.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+							dup.albedo_color = Color(
+								bmat.albedo_color.r * 0.12,
+								bmat.albedo_color.g * 0.15,
+								bmat.albedo_color.b * 0.20,
+								minf(bmat.albedo_color.a, 0.12)
+							)
+							dup.disable_fog = true
+							dup.disable_ambient_light = true
+							dup.disable_receive_shadows = true
+							dup.cull_mode = BaseMaterial3D.CULL_BACK
+							mi.set_surface_override_material(s, dup)
+							glass_surf_count += 1
+			if glass_surf_count > 0 and glass_surf_count == surf_count:
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	for child: Node in node.get_children():
+		_optimize_visual_meshes(child)
 
 
 func _find_socket(socket_name: StringName) -> Marker3D:
@@ -308,6 +440,9 @@ func _configure_cameras_and_lights() -> void:
 		if sock_hl != null:
 			_headlight_l.position = sock_hl.position
 			_headlight_l.rotation = sock_hl.rotation
+		_headlight_l.distance_fade_enabled = true
+		_headlight_l.distance_fade_begin = 60.0
+		_headlight_l.distance_fade_length = 25.0
 		_base_headlight_energy_l = _headlight_l.light_energy
 
 	if _headlight_r != null:
@@ -315,6 +450,9 @@ func _configure_cameras_and_lights() -> void:
 		if sock_hr != null:
 			_headlight_r.position = sock_hr.position
 			_headlight_r.rotation = sock_hr.rotation
+		_headlight_r.distance_fade_enabled = true
+		_headlight_r.distance_fade_begin = 60.0
+		_headlight_r.distance_fade_length = 25.0
 		_base_headlight_energy_r = _headlight_r.light_energy
 
 
@@ -603,7 +741,15 @@ func _physics_process(delta: float) -> void:
 	elif not _sirens_active:
 		_siren_phase = 0.0
 
-	_refresh_visual_feedback()
+	_visual_feedback_accum += delta
+	var cur_special_on: bool = _sirens_active or _horn_visual_timer > 0.0
+	var visual_state_flipped: bool = (
+		_is_braking != _last_visual_braking
+		or _is_boosting != _last_visual_boosting
+		or cur_special_on != _last_visual_special
+	)
+	if visual_state_flipped or _visual_feedback_accum >= TELEMETRY_INTERVAL_SEC - 1e-5:
+		_refresh_visual_feedback()
 	_prev_physics_pos = global_position
 	_has_prev_physics_pos = true
 
@@ -869,12 +1015,16 @@ func _process(delta: float) -> void:
 
 
 func _refresh_visual_feedback() -> void:
+	_visual_feedback_accum = 0.0
+	_last_visual_braking = _is_braking
+	_last_visual_boosting = _is_boosting
+	var special_on: bool = _sirens_active or _horn_visual_timer > 0.0
+	_last_visual_special = special_on
 	if _visual_root == null:
 		return
 	var steer_norm: float = clampf(_current_steer_rad / maxf(0.05, steer_angle_low_rad), -1.0, 1.0)
 	VehicleMeshBuilderScript.update_steering_visual(_visual_root, steer_norm)
 
-	var special_on: bool = _sirens_active or _horn_visual_timer > 0.0
 	VehicleMeshBuilderScript.update_dashboard_oled(
 		_visual_root,
 		_last_speed_mph,
@@ -953,6 +1103,7 @@ func enter_driver(player: Node3D) -> bool:
 	if bus != null:
 		bus.emit_signal(&"vehicle_entered", self, vehicle_spec_id)
 
+	_refresh_visual_feedback()
 	return true
 
 
@@ -998,6 +1149,7 @@ func exit_driver(_force_eject: bool = false) -> Vector3:
 	if bus != null:
 		bus.emit_signal(&"vehicle_exited", self, exit_pos)
 
+	_refresh_visual_feedback()
 	return exit_pos
 
 
@@ -1257,14 +1409,14 @@ func trigger_horn_action() -> void:
 
 	if _spec != null and _spec.has_siren:
 		_sirens_active = not _sirens_active
-		if _visual_root != null:
-			VehicleMeshBuilderScript.update_siren_visual(_visual_root, _sirens_active and _optic_blind_timer <= 0.0, _siren_phase)
+		_refresh_visual_feedback()
 		_play_world_sfx(&"sfx_siren_toggle", global_position)
 		return
 
 	if _spec != null and _spec.has_train_horn:
 		_play_train_horn_sfx()
 		_horn_visual_timer = 1.2
+		_refresh_visual_feedback()
 		if _horn_stun_cooldown <= 0.0:
 			_horn_stun_cooldown = 3.5
 			_apply_train_horn_stun_wave()
@@ -1421,10 +1573,7 @@ func _handle_vehicle_destroyed() -> void:
 	_restore_wheel_slips_and_clear_wheel_brakes()
 	brake = _get_per_wheel_brake_impulse() * 2.5
 
-	if _visual_root != null:
-		VehicleMeshBuilderScript.update_damage_visuals(_visual_root, 0.0, true)
-		if _spec != null and _spec.has_siren:
-			VehicleMeshBuilderScript.update_siren_visual(_visual_root, false, 0.0)
+	_refresh_visual_feedback()
 	_play_world_sfx(&"sfx_vehicle_disabled", global_position)
 
 	if _current_driver != null:
@@ -1481,8 +1630,7 @@ func apply_quickhack(hack_id: StringName, source: Node = null, params: Dictionar
 		SchemasScript.HACK_OPTIC_BLIND:
 			var blind_sec: float = clampf(SchemasScript.safe_float(params.get("duration_sec", 10.0), 10.0), 1.0, 30.0)
 			_optic_blind_timer = maxf(_optic_blind_timer, blind_sec)
-			if _visual_root != null and _spec != null and _spec.has_siren:
-				VehicleMeshBuilderScript.update_siren_visual(_visual_root, false, _siren_phase)
+			_refresh_visual_feedback()
 			return true
 
 		_:

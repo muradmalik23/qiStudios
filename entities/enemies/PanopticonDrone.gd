@@ -1279,6 +1279,12 @@ func _setup_volumetric_spotlight_cone() -> void:
 			fb_cone.free()
 	else:
 		_spotlight_cone = _build_fallback_spotlight_cone()
+		var sock_spot: Node3D = get_socket(&"Socket_Spotlight")
+		if sock_spot != null:
+			if sock_spot.position.is_finite():
+				_spotlight_cone.position = sock_spot.position
+			if sock_spot.rotation.is_finite():
+				_spotlight_cone.rotation = sock_spot.rotation
 		parent_node.add_child(_spotlight_cone)
 
 	_spotlight_cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

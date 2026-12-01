@@ -58,6 +58,7 @@ static func build_all_landmarks() -> Node3D:
 	root.add_child(build_pmu_stewart())
 	root.add_child(build_birck_and_checkpoint())
 	root.add_child(build_secondary_landmarks())
+	root.add_child(build_campus_archways())
 	return root
 
 
@@ -838,6 +839,11 @@ static func build_lawson_cs() -> Node3D:
 
 	_attach_cached_meshes(root, pack, "Lawson")
 
+	# Hero rooftop HVAC array on open-sky 3F South Cantilever Roof (Y = 17.40m; strictly clear of North solar louvers at Y = 19.44m!)
+	var hvac_lawson: Node3D = _try_instantiate_glb(&"hero_rooftop_hvac_array")
+	if hvac_lawson != null:
+		_mount_hero_glb(root, hvac_lawson, "LawsonRooftopHvacHeroVisual", Vector3(0.5, 17.40, -9.25), 0.0, "HvacAnchor", "HvacMesh")
+
 	# Jolt WORLD_STATIC Colliders (notched around HATCH_LWSN (+20,0,+5) & open 2F Terrace)
 	_add_box_col(root, "LawsonNorthWingCol", -11.2, 34.8, _BASE_Y, 18.6, -42.2, -13.9)
 	_add_box_col(root, "LawsonCommons1FCol", -11.2, 12.2, _BASE_Y, 5.50, -14.0, 10.2)
@@ -951,7 +957,15 @@ static func build_msee_knoy_bidc() -> Node3D:
 	root.name = "MseeKnoyBidc"
 	root.position = POS_MSEE_KNOY_BIDC
 
-	var cache_key: StringName = &"landmark:msee_knoy_bidc"
+	var hvac_msee: Node3D = _try_instantiate_glb(&"hero_rooftop_hvac_array")
+	var hvac_knoy: Node3D = _try_instantiate_glb(&"hero_rooftop_hvac_array")
+	var cache_key: StringName
+	if hvac_msee != null and hvac_knoy != null:
+		cache_key = &"landmark:msee_knoy_bidc:glb"
+	elif hvac_msee == null and hvac_knoy == null:
+		cache_key = &"landmark:msee_knoy_bidc:proc"
+	else:
+		cache_key = StringName("landmark:msee_knoy_bidc:h_%d_%d" % [1 if hvac_msee != null else 0, 1 if hvac_knoy != null else 0])
 	var pack: Dictionary
 	if _mesh_cache.has(cache_key):
 		pack = _mesh_cache[cache_key]
@@ -965,7 +979,8 @@ static func build_msee_knoy_bidc() -> Node3D:
 		_add_window_facade_grid(batch, Vector3(-22.0, 0.0, -2.5), Vector3.BACK, 26.0, 5, [4.2, 14.2], 3.2, 2.8, 3, 2, false, &"limestone_trim")
 		_add_window_facade_grid(batch, Vector3(-5.5, 0.0, -17.0), Vector3.RIGHT, 24.0, 5, [4.2, 9.2, 14.2], 3.0, 2.7, 3, 2, true, &"dark_metal")
 		# Rooftop HVAC & RF mast sit cleanly ON MSEE coping top (Y=19.20m)
-		_add_rooftop_hvac(batch, Vector3(-24.0, 19.20, -18.0), Vector3(12.0, 0.80, 9.0))
+		if hvac_msee == null:
+			_add_rooftop_hvac(batch, Vector3(-24.0, 19.20, -18.0), Vector3(12.0, 0.80, 9.0))
 		ArchPrimitivesScript.add_cylinder(_st_opaque(batch, &"dark_metal", true), Vector3(-13.0, 19.20, -10.0), 0.28, 0.16, 0.80, 10, true, true)
 
 		# 2. Knoy Hall SW Wing: local X[-36.5,+2.5], Z[+10.5,+33.5], H=16.5m
@@ -973,7 +988,8 @@ static func build_msee_knoy_bidc() -> Node3D:
 		_add_window_facade_grid(batch, Vector3(-17.0, 0.0, 33.5), Vector3.BACK, 33.0, 7, [4.0, 8.6, 13.0], 3.2, 2.6, 3, 2, true, &"dark_metal", 3)
 		_add_window_facade_grid(batch, Vector3(-36.5, 0.0, 22.0), Vector3.LEFT, 18.0, 4, [4.0, 8.6, 13.0], 3.0, 2.6, 3, 2, false, &"dark_metal")
 		_add_window_facade_grid(batch, Vector3(-17.0, 0.0, 10.5), Vector3.FORWARD, 32.0, 6, [4.0, 13.0], 3.2, 2.6, 3, 2, true, &"limestone_trim")
-		_add_rooftop_hvac(batch, Vector3(-18.0, 16.70, 22.0), Vector3(10.0, 1.35, 7.5))
+		if hvac_knoy == null:
+			_add_rooftop_hvac(batch, Vector3(-18.0, 16.70, 22.0), Vector3(10.0, 1.35, 7.5))
 
 		# 3. Elevated Architectural Glass & Steel Skybridge: local X[-27,-17], Z[-2.5,+10.5], Y[+7.0,+11.8]
 		#    Ground underneath (Y in [0, 7.0]) stays completely open!
@@ -1056,6 +1072,10 @@ static func build_msee_knoy_bidc() -> Node3D:
 		pack = _commit_batch(cache_key, batch)
 
 	_attach_cached_meshes(root, pack, "MseeKnoyBidc")
+	if hvac_msee != null:
+		_mount_hero_glb(root, hvac_msee, "MseeRooftopHvacHeroVisual", Vector3(-24.0, 19.20, -18.0), 0.0, "HvacAnchor", "HvacMesh")
+	if hvac_knoy != null:
+		_mount_hero_glb(root, hvac_knoy, "KnoyRooftopHvacHeroVisual", Vector3(-18.0, 16.70, 22.0), 180.0, "HvacAnchor", "HvacMesh")
 
 	# Jolt WORLD_STATIC Colliders — STRICTLY HOLLOW GARAGE PORTAL & APRON WEST OF NW AVE (X <= 20.5)!
 	_add_box_col(root, "MseeNorthWestWingCol", -38.7, -5.3, _BASE_Y, 19.4, -31.7, -2.3)
@@ -1084,7 +1104,8 @@ static func build_pmu_stewart() -> Node3D:
 	root.name = "PmuStewartComplex"
 	root.position = POS_PMU_STEW_COMPLEX
 
-	var cache_key: StringName = &"landmark:pmu_stewart"
+	var spire_glb: Node3D = _try_instantiate_glb(&"hero_pmu_spire_roost")
+	var cache_key: StringName = &"landmark:pmu_stewart:glb" if spire_glb != null else &"landmark:pmu_stewart:proc"
 	var pack: Dictionary
 	if _mesh_cache.has(cache_key):
 		pack = _mesh_cache[cache_key]
@@ -1167,96 +1188,98 @@ static func build_pmu_stewart() -> Node3D:
 
 		# 4. Iconic 32.5m PMU Clock/Bell Spire + Sable 99.9 FM Broadcast Roost (Y = 25.5..36.0m)
 		#    Centered at local (+50, 0, +5) -> World (+210, 0, +235) = POS_PMU_SABLE_SPIRE!
-		var sp_x: float = 50.0
-		var sp_z: float = 5.0
-		# Square Gothic Tower Shaft rising through PMU roof to Y=25.0m (coping top 25.20m strictly below 25.20..25.50 deck!)
-		_add_masonry_wing(batch, sp_x - 4.8, sp_x + 4.8, sp_z - 4.8, sp_z + 4.8, 17.75, 25.0, &"brick", &"limestone_portico", 0.0, false, true)
-		# Corner Gothic Buttress Piers stopping cleanly below Spire cornice (Y=17.78..24.12 -> 0 cornice overlap!)
-		for bsx: float in [-1.0, 1.0]:
-			for bsz: float in [-1.0, 1.0]:
-				ArchPrimitivesScript.add_box(
-					_st_opaque(batch, &"limestone_trim"),
-					Vector3(sp_x + bsx * 4.95, 20.95, sp_z + bsz * 4.95),
-					Vector3(1.05, 6.34, 1.05),
-					_vc(0.72, 0.24, 0.0, 0.20), _vc(0.96, 0.08, 0.0, 0.20)
-				)
-				# Corner Spire Pinnacles resting cleanly ON Y=25.50 Sable Roost Deck
-				ArchPrimitivesScript.add_tapered_prism(
-					_st_opaque(batch, &"limestone_portico"),
-					Vector3(sp_x + bsx * 5.65, 25.50, sp_z + bsz * 5.65),
-					Vector2(0.95, 0.95), Vector2(0.18, 0.18), 3.4,
-					_vc(0.78, 0.18, 0.0, 0.20), _vc(1.00, 0.05, 0.0, 0.20)
-				)
-		# Illuminated Old Gold Clock Faces on all 4 faces of Spire at Y=22.1m (visible across State St!)
-		var clock_dirs: Array[Vector3] = [Vector3.BACK, Vector3.FORWARD, Vector3.RIGHT, Vector3.LEFT]
-		for cd: Vector3 in clock_dirs:
-			var cb: Basis = _basis_for_normal(cd)
-			var c_pt: Vector3 = Vector3(sp_x, 22.1, sp_z) + cd * 4.86
-			ArchPrimitivesScript.add_box(_st_opaque(batch, &"bronze"), c_pt, Vector3(3.15, 3.15, 0.14), _vc(0.75, 0.15, 0.0, 0.35), _vc(0.98, 0.05, 0.0, 0.35), 1.0, cb)
-			ArchPrimitivesScript.add_box(_st_opaque(batch, &"clock_glow"), c_pt + cd * 0.10, Vector3(2.65, 2.65, 0.08), _vc(0.95, 0.0, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45), 1.0, cb)
+		#    Suppressed when hero_pmu_spire_roost.glb supplies the spire visual; colliders & Section 5 stairs stay intact.
+		if spire_glb == null:
+			var sp_x: float = 50.0
+			var sp_z: float = 5.0
+			# Square Gothic Tower Shaft rising through PMU roof to Y=25.0m (coping top 25.20m strictly below 25.20..25.50 deck!)
+			_add_masonry_wing(batch, sp_x - 4.8, sp_x + 4.8, sp_z - 4.8, sp_z + 4.8, 17.75, 25.0, &"brick", &"limestone_portico", 0.0, false, true)
+			# Corner Gothic Buttress Piers stopping cleanly below Spire cornice (Y=17.78..24.12 -> 0 cornice overlap!)
+			for bsx: float in [-1.0, 1.0]:
+				for bsz: float in [-1.0, 1.0]:
+					ArchPrimitivesScript.add_box(
+						_st_opaque(batch, &"limestone_trim"),
+						Vector3(sp_x + bsx * 4.95, 20.95, sp_z + bsz * 4.95),
+						Vector3(1.05, 6.34, 1.05),
+						_vc(0.72, 0.24, 0.0, 0.20), _vc(0.96, 0.08, 0.0, 0.20)
+					)
+					# Corner Spire Pinnacles resting cleanly ON Y=25.50 Sable Roost Deck
+					ArchPrimitivesScript.add_tapered_prism(
+						_st_opaque(batch, &"limestone_portico"),
+						Vector3(sp_x + bsx * 5.65, 25.50, sp_z + bsz * 5.65),
+						Vector2(0.95, 0.95), Vector2(0.18, 0.18), 3.4,
+						_vc(0.78, 0.18, 0.0, 0.20), _vc(1.00, 0.05, 0.0, 0.20)
+					)
+			# Illuminated Old Gold Clock Faces on all 4 faces of Spire at Y=22.1m (visible across State St!)
+			var clock_dirs: Array[Vector3] = [Vector3.BACK, Vector3.FORWARD, Vector3.RIGHT, Vector3.LEFT]
+			for cd: Vector3 in clock_dirs:
+				var cb: Basis = _basis_for_normal(cd)
+				var c_pt: Vector3 = Vector3(sp_x, 22.1, sp_z) + cd * 4.86
+				ArchPrimitivesScript.add_box(_st_opaque(batch, &"bronze"), c_pt, Vector3(3.15, 3.15, 0.14), _vc(0.75, 0.15, 0.0, 0.35), _vc(0.98, 0.05, 0.0, 0.35), 1.0, cb)
+				ArchPrimitivesScript.add_box(_st_opaque(batch, &"clock_glow"), c_pt + cd * 0.10, Vector3(2.65, 2.65, 0.08), _vc(0.95, 0.0, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45), 1.0, cb)
 
-		# Walkable Sable 99.9 FM Rooftop Broadcast Roost Deck resting cleanly ON Spire coping (Y = 25.20..25.50m!)
-		ArchPrimitivesScript.add_box(
-			_st_opaque(batch, &"limestone"),
-			Vector3(sp_x, 25.35, sp_z),
-			Vector3(12.4, 0.30, 12.4),
-			_vc(0.74, 0.22, 0.0, 0.15), _vc(0.96, 0.08, 0.0, 0.15)
-		)
-		# Low limestone crenellated parapet around Roost Deck (Y=25.5..26.5), cleanly stopping between Corner Pinnacles
-		# with OPEN North edge for Flight 3 arrival!
-		ArchPrimitivesScript.add_box(_st_opaque(batch, &"limestone_trim"), Vector3(sp_x, 26.0, sp_z + 6.0), Vector3(10.2, 1.0, 0.40), _vc(0.76, 0.20, 0.0, 0.20), _vc(0.96, 0.06, 0.0, 0.20))
-		ArchPrimitivesScript.add_box(_st_opaque(batch, &"limestone_trim"), Vector3(sp_x + 6.0, 26.0, sp_z), Vector3(0.40, 1.0, 10.2), _vc(0.76, 0.20, 0.0, 0.20), _vc(0.96, 0.06, 0.0, 0.20))
-		ArchPrimitivesScript.add_box(_st_opaque(batch, &"limestone_trim"), Vector3(sp_x - 6.0, 26.0, sp_z + 1.5), Vector3(0.40, 1.0, 7.2), _vc(0.76, 0.20, 0.0, 0.20), _vc(0.96, 0.06, 0.0, 0.20))
-		# Sable 99.9 FM Pirate Radio Transmitter Console (strictly clear of SE belfry pillar!) & Zipline Anchor Stanchion
-		ArchPrimitivesScript.add_box(_st_opaque(batch, &"dark_metal"), Vector3(sp_x + 4.5, 26.35, sp_z + 0.5), Vector3(1.4, 1.7, 1.8), _vc(0.62, 0.25, 0.0, 0.35), _vc(0.92, 0.08, 0.0, 0.35))
-		ArchPrimitivesScript.add_box(_st_glass(batch, &"holo_gold"), Vector3(sp_x + 4.5, 27.65, sp_z + 0.5), Vector3(0.08, 0.9, 2.2), _vc(0.95, 0.0, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45))
-		ArchPrimitivesScript.add_box(_st_opaque(batch, &"bronze"), Vector3(46.0, 26.45, 1.0), Vector3(0.36, 1.90, 0.36), _vc(0.78, 0.14, 0.0, 0.40), _vc(1.0, 0.05, 0.0, 0.40))
-		ArchPrimitivesScript.add_box(_st_glass(batch, &"emissive_cyan"), Vector3(46.0, 27.45, 1.0), Vector3(0.42, 0.22, 0.42), _vc(0.95, 0.0, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45))
+			# Walkable Sable 99.9 FM Rooftop Broadcast Roost Deck resting cleanly ON Spire coping (Y = 25.20..25.50m!)
+			ArchPrimitivesScript.add_box(
+				_st_opaque(batch, &"limestone"),
+				Vector3(sp_x, 25.35, sp_z),
+				Vector3(12.4, 0.30, 12.4),
+				_vc(0.74, 0.22, 0.0, 0.15), _vc(0.96, 0.08, 0.0, 0.15)
+			)
+			# Low limestone crenellated parapet around Roost Deck (Y=25.5..26.5), cleanly stopping between Corner Pinnacles
+			# with OPEN North edge for Flight 3 arrival!
+			ArchPrimitivesScript.add_box(_st_opaque(batch, &"limestone_trim"), Vector3(sp_x, 26.0, sp_z + 6.0), Vector3(10.2, 1.0, 0.40), _vc(0.76, 0.20, 0.0, 0.20), _vc(0.96, 0.06, 0.0, 0.20))
+			ArchPrimitivesScript.add_box(_st_opaque(batch, &"limestone_trim"), Vector3(sp_x + 6.0, 26.0, sp_z), Vector3(0.40, 1.0, 10.2), _vc(0.76, 0.20, 0.0, 0.20), _vc(0.96, 0.06, 0.0, 0.20))
+			ArchPrimitivesScript.add_box(_st_opaque(batch, &"limestone_trim"), Vector3(sp_x - 6.0, 26.0, sp_z + 1.5), Vector3(0.40, 1.0, 7.2), _vc(0.76, 0.20, 0.0, 0.20), _vc(0.96, 0.06, 0.0, 0.20))
+			# Sable 99.9 FM Pirate Radio Transmitter Console (strictly clear of SE belfry pillar!) & Zipline Anchor Stanchion
+			ArchPrimitivesScript.add_box(_st_opaque(batch, &"dark_metal"), Vector3(sp_x + 4.5, 26.35, sp_z + 0.5), Vector3(1.4, 1.7, 1.8), _vc(0.62, 0.25, 0.0, 0.35), _vc(0.92, 0.08, 0.0, 0.35))
+			ArchPrimitivesScript.add_box(_st_glass(batch, &"holo_gold"), Vector3(sp_x + 4.5, 27.65, sp_z + 0.5), Vector3(0.08, 0.9, 2.2), _vc(0.95, 0.0, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45))
+			ArchPrimitivesScript.add_box(_st_opaque(batch, &"bronze"), Vector3(46.0, 26.45, 1.0), Vector3(0.36, 1.90, 0.36), _vc(0.78, 0.14, 0.0, 0.40), _vc(1.0, 0.05, 0.0, 0.40))
+			ArchPrimitivesScript.add_box(_st_glass(batch, &"emissive_cyan"), Vector3(46.0, 27.45, 1.0), Vector3(0.42, 0.22, 0.42), _vc(0.95, 0.0, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45))
 
-		# Open 4-Pillar Gothic Belfry Pavilion (Y=25.5..29.2m -> 3.7m clear headroom over Socket_SableRoost!)
-		# + Tapered Octagonal Gothic Spire Steeple (Y=29.2..32.6m) + 99.9 FM Broadcast Mast (Y=32.6..36.0m)
-		for bpx: float in [-3.2, 3.2]:
-			for bpz: float in [-3.2, 3.2]:
-				ArchPrimitivesScript.add_cylinder(
-					_st_opaque(batch, &"limestone_portico", true),
-					Vector3(sp_x + bpx, 25.5, sp_z + bpz),
-					0.44, 0.38, 3.70, 10, true, true,
-					_vc(0.76, 0.22, 0.0, 0.20), _vc(0.98, 0.06, 0.0, 0.20)
-				)
-		# Overhead Gothic Belfry Ring Beam & Glowing Lantern Crown (Y=28.84..29.56m, clears Socket_SableRoost!)
-		ArchPrimitivesScript.add_box(
-			_st_opaque(batch, &"limestone_portico"),
-			Vector3(sp_x, 29.20, sp_z),
-			Vector3(7.4, 0.72, 7.4),
-			_vc(0.76, 0.20, 0.0, 0.20), _vc(0.98, 0.06, 0.0, 0.20)
-		)
-		ArchPrimitivesScript.add_cylinder(
-			_st_glass(batch, &"emissive_gold", true),
-			Vector3(sp_x, 29.56, sp_z),
-			2.70, 2.55, 0.95, 8, false, false,
-			_vc(0.95, 0.0, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45)
-		)
-		ArchPrimitivesScript.add_cylinder(
-			_st_opaque(batch, &"dark_metal", true),
-			Vector3(sp_x, 29.56, sp_z),
-			2.60, 0.22, 3.04, 8, true, true,
-			_vc(0.64, 0.28, 0.0, 0.30), _vc(0.96, 0.08, 0.0, 0.30)
-		)
-		# Broadcast Antenna Mast & Staggered Twin Dipole Crossbars (Y=32.6..36.0m -> 0 crossing coplanarity!)
-		ArchPrimitivesScript.add_cylinder(
-			_st_opaque(batch, &"bronze", true),
-			Vector3(sp_x, 32.6, sp_z),
-			0.14, 0.06, 3.15, 8, true, true,
-			_vc(0.80, 0.12, 0.0, 0.40), _vc(1.0, 0.04, 0.0, 0.40)
-		)
-		ArchPrimitivesScript.add_box(_st_opaque(batch, &"bronze"), Vector3(sp_x, 34.36, sp_z), Vector3(2.4, 0.10, 0.10), _vc(0.8, 0.1, 0.0, 0.4), _vc(1.0, 0.04, 0.0, 0.4))
-		ArchPrimitivesScript.add_box(_st_opaque(batch, &"bronze"), Vector3(sp_x, 34.52, sp_z), Vector3(0.10, 0.10, 2.4), _vc(0.8, 0.1, 0.0, 0.4), _vc(1.0, 0.04, 0.0, 0.4))
-		ArchPrimitivesScript.add_cylinder(
-			_st_glass(batch, &"emissive_crimson", true),
-			Vector3(sp_x, 35.65, sp_z),
-			0.22, 0.22, 0.35, 10, true, true,
-			_vc(0.95, 0.0, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45)
-		)
+			# Open 4-Pillar Gothic Belfry Pavilion (Y=25.5..29.2m -> 3.7m clear headroom over Socket_SableRoost!)
+			# + Tapered Octagonal Gothic Spire Steeple (Y=29.2..32.6m) + 99.9 FM Broadcast Mast (Y=32.6..36.0m)
+			for bpx: float in [-3.2, 3.2]:
+				for bpz: float in [-3.2, 3.2]:
+					ArchPrimitivesScript.add_cylinder(
+						_st_opaque(batch, &"limestone_portico", true),
+						Vector3(sp_x + bpx, 25.5, sp_z + bpz),
+						0.44, 0.38, 3.70, 10, true, true,
+						_vc(0.76, 0.22, 0.0, 0.20), _vc(0.98, 0.06, 0.0, 0.20)
+					)
+			# Overhead Gothic Belfry Ring Beam & Glowing Lantern Crown (Y=28.84..29.56m, clears Socket_SableRoost!)
+			ArchPrimitivesScript.add_box(
+				_st_opaque(batch, &"limestone_portico"),
+				Vector3(sp_x, 29.20, sp_z),
+				Vector3(7.4, 0.72, 7.4),
+				_vc(0.76, 0.20, 0.0, 0.20), _vc(0.98, 0.06, 0.0, 0.20)
+			)
+			ArchPrimitivesScript.add_cylinder(
+				_st_glass(batch, &"emissive_gold", true),
+				Vector3(sp_x, 29.56, sp_z),
+				2.70, 2.55, 0.95, 8, false, false,
+				_vc(0.95, 0.0, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45)
+			)
+			ArchPrimitivesScript.add_cylinder(
+				_st_opaque(batch, &"dark_metal", true),
+				Vector3(sp_x, 29.56, sp_z),
+				2.60, 0.22, 3.04, 8, true, true,
+				_vc(0.64, 0.28, 0.0, 0.30), _vc(0.96, 0.08, 0.0, 0.30)
+			)
+			# Broadcast Antenna Mast & Staggered Twin Dipole Crossbars (Y=32.6..36.0m -> 0 crossing coplanarity!)
+			ArchPrimitivesScript.add_cylinder(
+				_st_opaque(batch, &"bronze", true),
+				Vector3(sp_x, 32.6, sp_z),
+				0.14, 0.06, 3.15, 8, true, true,
+				_vc(0.80, 0.12, 0.0, 0.40), _vc(1.0, 0.04, 0.0, 0.40)
+			)
+			ArchPrimitivesScript.add_box(_st_opaque(batch, &"bronze"), Vector3(sp_x, 34.36, sp_z), Vector3(2.4, 0.10, 0.10), _vc(0.8, 0.1, 0.0, 0.4), _vc(1.0, 0.04, 0.0, 0.4))
+			ArchPrimitivesScript.add_box(_st_opaque(batch, &"bronze"), Vector3(sp_x, 34.52, sp_z), Vector3(0.10, 0.10, 2.4), _vc(0.8, 0.1, 0.0, 0.4), _vc(1.0, 0.04, 0.0, 0.4))
+			ArchPrimitivesScript.add_cylinder(
+				_st_glass(batch, &"emissive_crimson", true),
+				Vector3(sp_x, 35.65, sp_z),
+				0.22, 0.22, 0.35, 10, true, true,
+				_vc(0.95, 0.0, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45)
+			)
 
 		# 5. Walkable M02 Exterior Maintenance Scaffolding Stairs, Elevated Roof Catwalk & Southbound Roost Stair
 		#    Flight 1 (Z=-11.2) and Flight 2 (Z=-13.6) laterally separated by 2.4m c-to-c (>= 9.1m headroom on F1!),
@@ -1325,6 +1348,8 @@ static func build_pmu_stewart() -> Node3D:
 		pack = _commit_batch(cache_key, batch)
 
 	_attach_cached_meshes(root, pack, "PmuStewart")
+	if spire_glb != null:
+		_mount_hero_glb(root, spire_glb, "PmuSpireRoostHeroVisual", Vector3(50.0, 17.20, 5.0), -90.0, "SpireAnchor", "SpireMesh")
 
 	# Jolt WORLD_STATIC Colliders
 	_add_box_col(root, "StewartCenterCol", -71.3, -17.8, _BASE_Y, 17.2, -13.3, 25.3)
@@ -1448,6 +1473,12 @@ static func build_birck_nanotech() -> Node3D:
 		pack = _commit_batch(cache_key, batch)
 
 	_attach_cached_meshes(root, pack, "BirckNanotech")
+	var hvac_birck_w: Node3D = _try_instantiate_glb(&"hero_rooftop_hvac_array")
+	if hvac_birck_w != null:
+		_mount_hero_glb(root, hvac_birck_w, "BirckWestRooftopHvacHeroVisual", Vector3(-20.7, 14.70, 1.25), 0.0, "HvacAnchor", "HvacMesh")
+	var hvac_birck_e: Node3D = _try_instantiate_glb(&"hero_rooftop_hvac_array")
+	if hvac_birck_e != null:
+		_mount_hero_glb(root, hvac_birck_e, "BirckEastRooftopHvacHeroVisual", Vector3(20.7, 14.70, 1.25), 180.0, "HvacAnchor", "HvacMesh")
 
 	# Jolt WORLD_STATIC Colliders (Airlock Bay 4 at local X[-8,+8], Z[-7,+9.5] stays open!)
 	_add_box_col(root, "BirckMainSpineCol", -33.7, 33.7, _BASE_Y, 16.5, -24.2, -7.0)
@@ -1474,71 +1505,76 @@ static func build_state_st_checkpoint() -> Node3D:
 	root.name = "StateStWestCheckpoint"
 	root.position = POS_STATE_ST_CHECKPOINT
 
-	var cache_key: StringName = &"landmark:state_st_checkpoint"
+	var gate_glb: Node3D = _try_instantiate_glb(&"hero_checkpoint_gate")
+	var cache_key: StringName = &"landmark:state_st_checkpoint:glb" if gate_glb != null else &"landmark:state_st_checkpoint:proc"
 	var pack: Dictionary
 	if _mesh_cache.has(cache_key):
 		pack = _mesh_cache[cache_key]
 	else:
 		var batch: Dictionary = _new_batch()
 
-		# 1. Twin Armored Guardhouses strictly OFF 18m State St asphalt (Z[-16.8,-10.6] & Z[+10.6,+16.8])
-		for side_z: float in [-1.0, 1.0]:
-			var cz: float = side_z * 13.7
-			# Heavy sloped concrete blast base
-			ArchPrimitivesScript.add_tapered_prism(
-				_st_opaque(batch, &"concrete"),
-				Vector3(0.0, _BASE_Y, cz),
-				Vector2(11.4, 6.2), Vector2(10.6, 5.6), 2.45,
-				_vc(0.58, 0.38, 0.0, 0.15), _vc(0.86, 0.18, 0.0, 0.15)
-			)
-			# Upper armored steel security booth (Y=2.2..7.0m)
+		if gate_glb == null:
+			# 1. Twin Armored Guardhouses strictly OFF 18m State St asphalt (Z[-16.8,-10.6] & Z[+10.6,+16.8])
+			for side_z: float in [-1.0, 1.0]:
+				var cz: float = side_z * 13.7
+				# Heavy sloped concrete blast base
+				ArchPrimitivesScript.add_tapered_prism(
+					_st_opaque(batch, &"concrete"),
+					Vector3(0.0, _BASE_Y, cz),
+					Vector2(11.4, 6.2), Vector2(10.6, 5.6), 2.45,
+					_vc(0.58, 0.38, 0.0, 0.15), _vc(0.86, 0.18, 0.0, 0.15)
+				)
+				# Upper armored steel security booth (Y=2.2..7.0m)
+				ArchPrimitivesScript.add_box(
+					_st_opaque(batch, &"dark_metal"),
+					Vector3(0.0, 4.60, cz),
+					Vector3(10.2, 4.80, 5.4),
+					_vc(0.60, 0.26, 0.0, 0.35), _vc(0.92, 0.10, 0.0, 0.35)
+				)
+				# Cyber-corruption vertical armor ribs facing State St traffic
+				_add_cyber_strip(batch, Vector3(5.10, 4.60, cz), Vector3.RIGHT, 4.2, 3.6, 0.12, true)
+				_add_cyber_strip(batch, Vector3(-5.10, 4.60, cz), Vector3.LEFT, 4.2, 3.6, 0.12, true)
+				# Glowing crimson observation slit facing roadway
+				var road_n: Vector3 = Vector3.BACK if side_z < 0.0 else Vector3.FORWARD
+				ArchPrimitivesScript.add_box(
+					_st_glass(batch, &"emissive_crimson"),
+					Vector3(0.0, 5.20, cz + road_n.z * 2.78),
+					Vector3(7.4, 0.65, 0.14),
+					_vc(0.95, 0.0, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45)
+				)
+				# Rooftop sensor mast & beacon pod (Y=7.0..12.2m)
+				ArchPrimitivesScript.add_box(_st_opaque(batch, &"dark_metal"), Vector3(0.0, 8.60, cz), Vector3(2.8, 3.2, 2.8), _vc(0.65, 0.20, 0.0, 0.35), _vc(0.94, 0.08, 0.0, 0.35))
+				ArchPrimitivesScript.add_cylinder(_st_opaque(batch, &"bronze", true), Vector3(0.0, 10.2, cz), 0.18, 0.10, 1.80, 10, true, true)
+				ArchPrimitivesScript.add_cylinder(_st_glass(batch, &"emissive_crimson", true), Vector3(0.0, 11.85, cz), 0.28, 0.28, 0.35, 10, true, true)
+
+			# 2. Overhead Armored Security Gantry Bridge spanning 21.2m clear portal (Y = +6.45..+9.80m!)
 			ArchPrimitivesScript.add_box(
 				_st_opaque(batch, &"dark_metal"),
-				Vector3(0.0, 4.60, cz),
-				Vector3(10.2, 4.80, 5.4),
-				_vc(0.60, 0.26, 0.0, 0.35), _vc(0.92, 0.10, 0.0, 0.35)
+				Vector3(0.0, 8.125, 0.0),
+				Vector3(8.6, 3.35, 22.8),
+				_vc(0.58, 0.28, 0.0, 0.35), _vc(0.94, 0.10, 0.0, 0.35)
 			)
-			# Cyber-corruption vertical armor ribs facing State St traffic
-			_add_cyber_strip(batch, Vector3(5.10, 4.60, cz), Vector3.RIGHT, 4.2, 3.6, 0.12, true)
-			_add_cyber_strip(batch, Vector3(-5.10, 4.60, cz), Vector3.LEFT, 4.2, 3.6, 0.12, true)
-			# Glowing crimson observation slit facing roadway
-			var road_n: Vector3 = Vector3.BACK if side_z < 0.0 else Vector3.FORWARD
-			ArchPrimitivesScript.add_box(
-				_st_glass(batch, &"emissive_crimson"),
-				Vector3(0.0, 5.20, cz + road_n.z * 2.78),
-				Vector3(7.4, 0.65, 0.14),
-				_vc(0.95, 0.0, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45)
-			)
-			# Rooftop sensor mast & beacon pod (Y=7.0..12.2m)
-			ArchPrimitivesScript.add_box(_st_opaque(batch, &"dark_metal"), Vector3(0.0, 8.60, cz), Vector3(2.8, 3.2, 2.8), _vc(0.65, 0.20, 0.0, 0.35), _vc(0.94, 0.08, 0.0, 0.35))
-			ArchPrimitivesScript.add_cylinder(_st_opaque(batch, &"bronze", true), Vector3(0.0, 10.2, cz), 0.18, 0.10, 1.80, 10, true, true)
-			ArchPrimitivesScript.add_cylinder(_st_glass(batch, &"emissive_crimson", true), Vector3(0.0, 11.85, cz), 0.28, 0.28, 0.35, 10, true, true)
-
-		# 2. Overhead Armored Security Gantry Bridge spanning 21.2m clear portal (Y = +6.45..+9.80m!)
-		ArchPrimitivesScript.add_box(
-			_st_opaque(batch, &"dark_metal"),
-			Vector3(0.0, 8.125, 0.0),
-			Vector3(8.6, 3.35, 22.8),
-			_vc(0.58, 0.28, 0.0, 0.35), _vc(0.94, 0.10, 0.0, 0.35)
-		)
-		# Bronze lower soffit framing + cyber-corruption chevron trim on East & West faces
-		ArchPrimitivesScript.add_box(_st_opaque(batch, &"bronze"), Vector3(0.0, 6.52, 0.0), Vector3(9.0, 0.24, 21.6), _vc(0.76, 0.14, 0.0, 0.40), _vc(1.0, 0.04, 0.0, 0.40))
-		_add_cyber_strip(batch, Vector3(4.30, 8.15, 0.0), Vector3.RIGHT, 20.0, 0.65, 0.14, true)
-		_add_cyber_strip(batch, Vector3(-4.30, 8.15, 0.0), Vector3.LEFT, 20.0, 0.65, 0.14, true)
-		# AURELIUS Holographic Quarantine Signboards above gantry (Y=9.8..12.1m)
-		ArchPrimitivesScript.add_box(_st_glass(batch, &"holo_crimson"), Vector3(4.45, 10.95, 0.0), Vector3(0.10, 2.15, 16.5), _vc(0.95, 0.0, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45))
-		ArchPrimitivesScript.add_box(_st_glass(batch, &"holo_gold"), Vector3(-4.45, 10.95, 0.0), Vector3(0.10, 2.15, 16.5), _vc(0.95, 0.0, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45))
+			# Bronze lower soffit framing + cyber-corruption chevron trim on East & West faces
+			ArchPrimitivesScript.add_box(_st_opaque(batch, &"bronze"), Vector3(0.0, 6.52, 0.0), Vector3(9.0, 0.24, 21.6), _vc(0.76, 0.14, 0.0, 0.40), _vc(1.0, 0.04, 0.0, 0.40))
+			_add_cyber_strip(batch, Vector3(4.30, 8.15, 0.0), Vector3.RIGHT, 20.0, 0.65, 0.14, true)
+			_add_cyber_strip(batch, Vector3(-4.30, 8.15, 0.0), Vector3.LEFT, 20.0, 0.65, 0.14, true)
+			# AURELIUS Holographic Quarantine Signboards above gantry (Y=9.8..12.1m)
+			ArchPrimitivesScript.add_box(_st_glass(batch, &"holo_crimson"), Vector3(4.45, 10.95, 0.0), Vector3(0.10, 2.15, 16.5), _vc(0.95, 0.0, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45))
+			ArchPrimitivesScript.add_box(_st_glass(batch, &"holo_gold"), Vector3(-4.45, 10.95, 0.0), Vector3(0.10, 2.15, 16.5), _vc(0.95, 0.0, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45))
 
 		# 3. Visual-Only Holographic Laser Scanner Curtain (ZERO collider! Vehicles pass cleanly!)
 		ArchPrimitivesScript.add_box(_st_glass(batch, &"holo_crimson"), Vector3(0.0, 5.10, 0.0), Vector3(0.08, 2.50, 19.6), _vc(0.95, 0.0, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45))
-		# Overhead lane scanner LED bars
-		for lz: float in [-6.0, 0.0, 6.0]:
-			ArchPrimitivesScript.add_box(_st_glass(batch, &"emissive_gold"), Vector3(4.38, 6.85, lz), Vector3(0.14, 0.28, 3.6), _vc(0.95, 0.0, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45))
-			ArchPrimitivesScript.add_box(_st_glass(batch, &"emissive_gold"), Vector3(-4.38, 6.85, lz), Vector3(0.14, 0.28, 3.6), _vc(0.95, 0.0, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45))
+		if gate_glb == null:
+			# Overhead lane scanner LED bars
+			for lz: float in [-6.0, 0.0, 6.0]:
+				ArchPrimitivesScript.add_box(_st_glass(batch, &"emissive_gold"), Vector3(4.38, 6.85, lz), Vector3(0.14, 0.28, 3.6), _vc(0.95, 0.0, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45))
+				ArchPrimitivesScript.add_box(_st_glass(batch, &"emissive_gold"), Vector3(-4.38, 6.85, lz), Vector3(0.14, 0.28, 3.6), _vc(0.95, 0.0, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45))
 
 		pack = _commit_batch(cache_key, batch)
 
 	_attach_cached_meshes(root, pack, "Checkpoint")
+	if gate_glb != null:
+		_mount_hero_glb(root, gate_glb, "CheckpointGateHeroVisual", Vector3.ZERO, 0.0, "GateAnchor", "GateMesh")
 
 	# Jolt WORLD_STATIC Colliders — STRICTLY 3 DISJOINT BOXES (Z[-10.6,+10.6], Y[0,+6.45] 100% OPEN!)
 	_add_box_col(root, "CheckpointNorthGuardhouseCol", -5.7, 5.7, _BASE_Y, 10.2, -16.8, -10.6)
@@ -1561,7 +1597,8 @@ static func build_bhee() -> Node3D:
 	root.name = "BheeFaradayLab"
 	root.position = POS_BHEE_SPAWN
 
-	var cache_key: StringName = &"landmark:bhee"
+	var hvac_bhee: Node3D = _try_instantiate_glb(&"hero_rooftop_hvac_array")
+	var cache_key: StringName = &"landmark:bhee:glb" if hvac_bhee != null else &"landmark:bhee:proc"
 	var pack: Dictionary
 	if _mesh_cache.has(cache_key):
 		pack = _mesh_cache[cache_key]
@@ -1580,7 +1617,8 @@ static func build_bhee() -> Node3D:
 		_add_window_facade_grid(batch, Vector3(0.0, 0.0, -21.5), Vector3.FORWARD, 34.0, 7, [4.0, 8.8, 13.4], 3.0, 2.8, 3, 2, true, &"limestone_trim", 3)
 		_add_window_facade_grid(batch, Vector3(0.0, 0.0, -8.5), Vector3.BACK, 21.0, 4, [9.2, 13.6], 2.8, 2.6, 3, 2, false, &"limestone_trim")
 		# Rooftop HVAC & Faraday RF Antenna Mast resting cleanly ON Y=16.70 coping top!
-		_add_rooftop_hvac(batch, Vector3(-6.0, 16.70, -15.0), Vector3(8.5, 1.0, 6.0))
+		if hvac_bhee == null:
+			_add_rooftop_hvac(batch, Vector3(-6.0, 16.70, -15.0), Vector3(8.5, 1.0, 6.0))
 		ArchPrimitivesScript.add_cylinder(_st_opaque(batch, &"bronze", true), Vector3(11.0, 16.70, -15.0), 0.18, 0.08, 1.0, 10, true, true)
 
 		# 2. West Wing (ends at Z=+4.5 so HATCH_BHEE (-10,0,+10) stays wide open; inset 0.04m on X_min!)
@@ -1632,6 +1670,8 @@ static func build_bhee() -> Node3D:
 		pack = _commit_batch(cache_key, batch)
 
 	_attach_cached_meshes(root, pack, "Bhee")
+	if hvac_bhee != null:
+		_mount_hero_glb(root, hvac_bhee, "BheeRooftopHvacHeroVisual", Vector3(-6.0, 16.70, -15.0), 0.0, "HvacAnchor", "HvacMesh")
 
 	# Jolt WORLD_STATIC Colliders (Courtyard (0,0,0) open & HATCH_BHEE (-10,0,+10) strictly NOTCHED clear!)
 	_add_box_col(root, "BheeNorthWingCol", -19.7, 19.7, _BASE_Y, 16.9, -21.7, -8.4)
@@ -1666,7 +1706,10 @@ static func build_math() -> Node3D:
 	root.name = "MathBuilding"
 	root.position = POS_MATH
 
-	var cache_key: StringName = &"landmark:math"
+	var hvac_math_n: Node3D = _try_instantiate_glb(&"hero_rooftop_hvac_array")
+	var hvac_math_s: Node3D = _try_instantiate_glb(&"hero_rooftop_hvac_array")
+	var use_glb_hvac: bool = (hvac_math_n != null or hvac_math_s != null)
+	var cache_key: StringName = &"landmark:math:glb" if use_glb_hvac else &"landmark:math:proc"
 	var pack: Dictionary
 	if _mesh_cache.has(cache_key):
 		pack = _mesh_cache[cache_key]
@@ -1703,13 +1746,18 @@ static func build_math() -> Node3D:
 		_add_cyber_strip(batch, Vector3(11.5, 19.8, -17.8), Vector3.RIGHT, 0.55, 22.0, 0.14, true)
 
 		# 3. Rooftop Mechanical Penthouse resting ON Y=32.20 tower coping + Beacon resting ON Y=34.78 bronze cap!
-		_add_rooftop_hvac(batch, Vector3(0.0, 32.20, 0.0), Vector3(12.0, 2.40, 18.0))
-		ArchPrimitivesScript.add_cylinder(_st_opaque(batch, &"bronze", true), Vector3(0.0, 34.78, 0.0), 0.24, 0.12, 0.40, 10, true, true)
-		ArchPrimitivesScript.add_box(_st_glass(batch, &"emissive_gold"), Vector3(6.12, 33.4, 0.0), Vector3(0.10, 0.40, 14.0), _vc(0.95, 0.0, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45))
+		if not use_glb_hvac:
+			_add_rooftop_hvac(batch, Vector3(0.0, 32.20, 0.0), Vector3(12.0, 2.40, 18.0))
+			ArchPrimitivesScript.add_cylinder(_st_opaque(batch, &"bronze", true), Vector3(0.0, 34.78, 0.0), 0.24, 0.12, 0.40, 10, true, true)
+			ArchPrimitivesScript.add_box(_st_glass(batch, &"emissive_gold"), Vector3(6.12, 33.4, 0.0), Vector3(0.10, 0.40, 14.0), _vc(0.95, 0.0, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45))
 
 		pack = _commit_batch(cache_key, batch)
 
 	_attach_cached_meshes(root, pack, "Math")
+	if hvac_math_n != null:
+		_mount_hero_glb(root, hvac_math_n, "MathNorthRooftopHvacHeroVisual", Vector3(0.0, 32.20, -4.2), 0.0, "HvacAnchor", "HvacMesh")
+	if hvac_math_s != null:
+		_mount_hero_glb(root, hvac_math_s, "MathSouthRooftopHvacHeroVisual", Vector3(0.0, 32.20, 4.2), 180.0, "HvacAnchor", "HvacMesh")
 
 	# Jolt WORLD_STATIC Colliders
 	_add_box_col(root, "MathPodiumCol", -19.7, 19.7, _BASE_Y, 7.8, -21.7, 21.7)
@@ -1964,3 +2012,167 @@ static func build_wabash_barricade() -> Node3D:
 	# Canonical Socket (1)
 	ArchPrimitivesScript.add_socket(root, "Socket_WabashBarricade", Vector3(-4.0, 0.0, 0.0), Vector3(0.0, -90.0, 0.0))
 	return root
+
+
+# ==============================================================================
+# 13. Ceremonial Purdue Brick-and-Limestone Campus Archways (4 Clear Mall Sites)
+# ==============================================================================
+
+static func build_campus_archways() -> Node3D:
+	var container := Node3D.new()
+	container.name = "CampusArchways"
+	container.position = Vector3.ZERO
+
+	var archway_sites: Array[Dictionary] = [
+		{"name": "PurdueArchway_CentennialNorth", "pos": Vector3(65.0, 0.02, -108.5), "rot_y": 0.0},
+		{"name": "PurdueArchway_CentennialSouth", "pos": Vector3(65.0, 0.02, 178.0), "rot_y": 0.0},
+		{"name": "PurdueArchway_HelloWalkWest", "pos": Vector3(-75.0, 0.02, 50.0), "rot_y": 90.0},
+		{"name": "PurdueArchway_MemorialSouth", "pos": Vector3(0.0, 0.02, 235.0), "rot_y": 0.0},
+	]
+
+	for site: Dictionary in archway_sites:
+		var arch_glb: Node3D = _try_instantiate_glb(&"hero_purdue_archway")
+		if arch_glb == null:
+			continue
+		var arch_node := Node3D.new()
+		arch_node.name = String(site["name"])
+		arch_node.position = site["pos"] as Vector3
+		arch_node.rotation_degrees = Vector3(0.0, float(site["rot_y"]), 0.0)
+		arch_node.scale = Vector3.ONE
+
+		_mount_hero_glb(arch_node, arch_glb, "ArchwayHeroVisual", Vector3.ZERO, 0.0, "ArchwayAnchor", "ArchwayMesh")
+
+		# 3-box WORLD_STATIC (0x01 / 0x00) Jolt colliders preserving exact 5.60 x 5.20m open walk-through portal
+		_add_box_col(arch_node, "LeftPierCol", -5.00, -2.82, 0.0, 6.20, -1.20, 1.20)
+		_add_box_col(arch_node, "RightPierCol", 2.82, 5.00, 0.0, 6.20, -1.20, 1.20)
+		_add_box_col(arch_node, "HeaderArchCol", -5.00, 5.00, 5.25, 7.50, -1.20, 1.20)
+
+		container.add_child(arch_node)
+
+	return container
+
+
+# ==============================================================================
+# 14. Autoload-Safe Hero .glb Loader & Descendant Sanitizers
+# ==============================================================================
+
+static func _get_asset_registry() -> Node:
+	var ml: MainLoop = Engine.get_main_loop()
+	if ml is SceneTree:
+		var root_vp: Window = (ml as SceneTree).root
+		if root_vp != null:
+			return root_vp.get_node_or_null("AssetRegistry")
+	return null
+
+
+static func _is_glb_import_ready(glb_path: String) -> bool:
+	if glb_path.is_empty():
+		return false
+	if not OS.has_feature("standalone") and not FileAccess.file_exists(glb_path + ".import"):
+		return false
+	return ResourceLoader.exists(glb_path)
+
+
+static func _subtree_has_valid_mesh(root: Node) -> bool:
+	if root == null or not is_instance_valid(root):
+		return false
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi: MeshInstance3D = cur as MeshInstance3D
+			if mi.mesh != null and mi.mesh.get_surface_count() > 0:
+				return true
+		for ch: Node in cur.get_children():
+			stack.append(ch)
+	return false
+
+
+static func _try_instantiate_glb(asset_id: StringName) -> Node3D:
+	var glb_path: String = "res://assets/models/%s.glb" % String(asset_id)
+	var reg: Node = _get_asset_registry()
+	if reg != null and reg.has_method(&"resolve_glb_path"):
+		var resolved: String = str(reg.call(&"resolve_glb_path", asset_id))
+		if not resolved.is_empty():
+			glb_path = resolved
+	var import_ready: bool = _is_glb_import_ready(glb_path)
+	var reg_has_glb: bool = false
+	if reg != null:
+		if reg.has_method(&"has_glb"):
+			reg_has_glb = bool(reg.call(&"has_glb", asset_id))
+		elif reg.has_method(&"has_glb_override"):
+			reg_has_glb = bool(reg.call(&"has_glb_override", asset_id))
+	if reg != null and reg.has_method(&"instantiate_visual") and (import_ready or reg_has_glb):
+		var inst_var: Variant = reg.call(&"instantiate_visual", asset_id, Callable())
+		if inst_var is Node3D and is_instance_valid(inst_var):
+			var n3: Node3D = inst_var as Node3D
+			if _subtree_has_valid_mesh(n3):
+				return n3
+			n3.free()
+		elif inst_var is Node and is_instance_valid(inst_var):
+			(inst_var as Node).free()
+	if import_ready:
+		var res: Resource = ResourceLoader.load(glb_path)
+		if res is PackedScene:
+			var raw: Node = (res as PackedScene).instantiate()
+			if raw is Node3D and _subtree_has_valid_mesh(raw):
+				return raw as Node3D
+			if raw != null:
+				raw.free()
+	return null
+
+
+static func _mount_hero_glb(
+	parent: Node3D,
+	glb_node: Node3D,
+	node_name: String,
+	local_pos: Vector3,
+	rot_y_deg: float,
+	anchor_prefix: String,
+	mesh_prefix: String
+) -> void:
+	glb_node.name = node_name
+	glb_node.position = local_pos
+	glb_node.rotation_degrees = Vector3(0.0, rot_y_deg, 0.0)
+	glb_node.scale = Vector3.ONE
+	_sanitize_hero_glb(glb_node, anchor_prefix, mesh_prefix)
+	parent.add_child(glb_node)
+
+
+static func _sanitize_hero_glb(glb_root: Node3D, anchor_prefix: String, mesh_prefix: String) -> void:
+	var forbidden: Array[String] = [
+		"hatch",
+		"coupler",
+		"resonance",
+		"relay",
+		"pylon",
+		"regulator",
+		"callbox",
+		"bluelight",
+	]
+	var anchor_idx: int = 0
+	var mesh_idx: int = 0
+	var stack: Array[Node] = []
+	for ch: Node in glb_root.get_children():
+		stack.append(ch)
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		for ch: Node in cur.get_children():
+			stack.append(ch)
+		var lower: String = String(cur.name).to_lower()
+		if lower.begins_with("socket_"):
+			cur.name = "%s_%d" % [anchor_prefix, anchor_idx]
+			anchor_idx += 1
+			continue
+		var has_forbidden: bool = false
+		for tok: String in forbidden:
+			if lower.contains(tok):
+				has_forbidden = true
+				break
+		if has_forbidden:
+			if cur is MeshInstance3D:
+				cur.name = "%s_%d" % [mesh_prefix, mesh_idx]
+				mesh_idx += 1
+			else:
+				cur.name = "%s_%d" % [anchor_prefix, anchor_idx]
+				anchor_idx += 1

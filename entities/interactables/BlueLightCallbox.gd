@@ -52,6 +52,8 @@ var on_cooldown: bool:
 
 var _dome_mat: StandardMaterial3D = null
 var _panel_mat: StandardMaterial3D = null
+var _glb_dome_mesh: MeshInstance3D = null
+var _glb_oled_mesh: MeshInstance3D = null
 var _channel_actor: Variant = null
 var _has_channel_actor: bool = false
 var _player_in_range: bool = false
@@ -355,22 +357,22 @@ func _execute_heat_wipe(emit_hack_event: bool, hack_action: StringName) -> bool:
 # ==============================================================================
 
 func _setup_instance_materials() -> void:
+	if _beacon_dome_mesh != null and _beacon_dome_mesh.material_override is StandardMaterial3D:
+		_dome_mat = (_beacon_dome_mesh.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
+	else:
+		_dome_mat = StandardMaterial3D.new()
+	_dome_mat.vertex_color_use_as_albedo = false
+	_dome_mat.emission_enabled = true
 	if _beacon_dome_mesh != null:
-		if _beacon_dome_mesh.material_override is StandardMaterial3D:
-			_dome_mat = (_beacon_dome_mesh.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
-		else:
-			_dome_mat = StandardMaterial3D.new()
-		_dome_mat.vertex_color_use_as_albedo = false
-		_dome_mat.emission_enabled = true
 		_beacon_dome_mesh.material_override = _dome_mat
 
+	if _panel_glow_mesh != null and _panel_glow_mesh.material_override is StandardMaterial3D:
+		_panel_mat = (_panel_glow_mesh.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
+	else:
+		_panel_mat = StandardMaterial3D.new()
+	_panel_mat.vertex_color_use_as_albedo = false
+	_panel_mat.emission_enabled = true
 	if _panel_glow_mesh != null:
-		if _panel_glow_mesh.material_override is StandardMaterial3D:
-			_panel_mat = (_panel_glow_mesh.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
-		else:
-			_panel_mat = StandardMaterial3D.new()
-		_panel_mat.vertex_color_use_as_albedo = false
-		_panel_mat.emission_enabled = true
 		_panel_glow_mesh.material_override = _panel_mat
 
 
@@ -461,25 +463,108 @@ func _load_library_material(
 	return fallback
 
 
-func _try_mount_imported_glb_override() -> void:
-	if _visual_root == null:
-		return
-	# Strictly guarded against unimported M_MODELS .glb files to keep headless stderr at 0 B.
-	if not FileAccess.file_exists(OPTIONAL_GLB_PATH + ".import"):
-		return
-	if not ResourceLoader.exists(OPTIONAL_GLB_PATH):
-		return
+func _is_glb_import_ready(glb_path: String) -> bool:
+	if glb_path.is_empty():
+		return false
+	if not OS.has_feature("standalone") and not FileAccess.file_exists(glb_path + ".import"):
+		return false
+	return ResourceLoader.exists(glb_path)
+
+
+func _subtree_has_mesh(root_node: Node) -> bool:
+	var stack: Array[Node] = [root_node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi: MeshInstance3D = cur as MeshInstance3D
+			if mi.mesh != null and mi.mesh.get_surface_count() > 0:
+				return true
+		for ch: Node in cur.get_children():
+			stack.append(ch)
+	return false
+
+
+func _instantiate_callbox_glb() -> Node3D:
 	var registry: Node = _get_autoload(&"AssetRegistry")
-	if registry == null or not registry.has_method(&"instantiate_visual"):
+	var reg_has_glb: bool = (
+		registry != null
+		and registry.has_method(&"has_glb_override")
+		and bool(registry.call(&"has_glb_override", OPTIONAL_GLB_ASSET_ID))
+	)
+	if reg_has_glb and registry.has_method(&"instantiate_visual"):
+		var glb_var: Variant = registry.call(&"instantiate_visual", OPTIONAL_GLB_ASSET_ID, Callable())
+		if glb_var is Node3D and is_instance_valid(glb_var):
+			var glb_3d: Node3D = glb_var as Node3D
+			if _subtree_has_mesh(glb_3d):
+				return glb_3d
+			glb_3d.free()
+		elif glb_var is Node and is_instance_valid(glb_var):
+			(glb_var as Node).free()
+
+	var glb_path: String = OPTIONAL_GLB_PATH
+	if registry != null and registry.has_method(&"resolve_glb_path"):
+		var resolved: String = str(registry.call(&"resolve_glb_path", OPTIONAL_GLB_ASSET_ID))
+		if not resolved.is_empty():
+			glb_path = resolved
+	if not _is_glb_import_ready(glb_path):
+		return null
+	var res: Resource = ResourceLoader.load(glb_path)
+	if res is PackedScene:
+		var raw: Node = (res as PackedScene).instantiate()
+		if raw is Node3D:
+			var raw_3d: Node3D = raw as Node3D
+			if _subtree_has_mesh(raw_3d):
+				return raw_3d
+			raw_3d.free()
+		elif raw != null:
+			raw.free()
+	return null
+
+
+func _bind_glb_accent_meshes(root_node: Node) -> void:
+	_glb_dome_mesh = null
+	_glb_oled_mesh = null
+	var stack: Array[Node] = [root_node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi: MeshInstance3D = cur as MeshInstance3D
+			if String(mi.name) == "Callbox_CobaltBeaconDome":
+				_glb_dome_mesh = mi
+				if _dome_mat != null:
+					mi.material_override = _dome_mat
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			elif String(mi.name) == "Callbox_OLEDScreen":
+				_glb_oled_mesh = mi
+				if _panel_mat != null:
+					mi.material_override = _panel_mat
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		for child: Node in cur.get_children():
+			stack.append(child)
+
+
+func _try_mount_imported_glb_override() -> void:
+	if _visual_root == null or _visual_root.get_node_or_null("HeroStanchionVisual") != null:
 		return
-	var glb_var: Variant = registry.call(&"instantiate_visual", OPTIONAL_GLB_ASSET_ID, Callable())
-	if glb_var is Node3D:
-		var glb_node: Node3D = glb_var as Node3D
-		glb_node.name = "HeroStanchionVisual"
-		_sanitize_descendant_names(glb_node)
-		_visual_root.add_child(glb_node)
-		if _stanchion_mesh != null:
-			_stanchion_mesh.visible = false
+	var glb_node: Node3D = _instantiate_callbox_glb()
+	if glb_node == null:
+		return
+	glb_node.name = "HeroStanchionVisual"
+	glb_node.position = Vector3.ZERO
+	glb_node.rotation_degrees = Vector3(0.0, 180.0, 0.0)
+	glb_node.scale = Vector3.ONE
+	# Capture and bind emissive beacon dome & OLED screen BEFORE sanitizing descendant names.
+	_bind_glb_accent_meshes(glb_node)
+	_sanitize_descendant_names(glb_node)
+	_visual_root.add_child(glb_node)
+	if _stanchion_mesh != null:
+		_stanchion_mesh.visible = false
+	if _beacon_dome_mesh != null:
+		_beacon_dome_mesh.visible = false
+	if _panel_glow_mesh != null:
+		_panel_glow_mesh.visible = false
 
 
 func _sanitize_descendant_names(root: Node) -> void:

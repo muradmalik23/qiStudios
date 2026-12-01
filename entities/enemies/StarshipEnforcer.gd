@@ -74,6 +74,8 @@ var _weakpoint_area: Area3D = null
 var _wheel_nodes: Array[Node3D] = []
 var _hull_mesh: MeshInstance3D = null
 var _mast_mesh: MeshInstance3D = null
+var _hull_emissive_surfaces: Array[int] = []
+var _mast_emissive_surfaces: Array[int] = []
 var _fallback_flash_mesh: MeshInstance3D = null
 var _kamikaze_flash_mat: StandardMaterial3D = null
 var _kamikaze_overlay_mat: StandardMaterial3D = null
@@ -764,25 +766,29 @@ func _update_kamikaze_visuals(dt: float) -> void:
 
 func _apply_kamikaze_flash_overrides(enabled: bool) -> void:
 	_kamikaze_override_applied = enabled
-	var applied_procedural: bool = false
+	var applied_surface_override: bool = false
 
 	if _hull_mesh != null and is_instance_valid(_hull_mesh) and _hull_mesh.mesh != null:
-		if _hull_mesh.mesh.get_surface_count() > HULL_VISOR_SURFACE_IDX:
-			_hull_mesh.set_surface_override_material(
-				HULL_VISOR_SURFACE_IDX,
-				_kamikaze_flash_mat if enabled else null
-			)
-			applied_procedural = true
+		var hull_surf_count: int = _hull_mesh.mesh.get_surface_count()
+		for surf_idx: int in _hull_emissive_surfaces:
+			if surf_idx >= 0 and surf_idx < hull_surf_count:
+				_hull_mesh.set_surface_override_material(
+					surf_idx,
+					_kamikaze_flash_mat if enabled else null
+				)
+				applied_surface_override = true
 
 	if _mast_mesh != null and is_instance_valid(_mast_mesh) and _mast_mesh.mesh != null:
-		if _mast_mesh.mesh.get_surface_count() > MAST_FLAG_SURFACE_IDX:
-			_mast_mesh.set_surface_override_material(
-				MAST_FLAG_SURFACE_IDX,
-				_kamikaze_flash_mat if enabled else null
-			)
-			applied_procedural = true
+		var mast_surf_count: int = _mast_mesh.mesh.get_surface_count()
+		for surf_idx: int in _mast_emissive_surfaces:
+			if surf_idx >= 0 and surf_idx < mast_surf_count:
+				_mast_mesh.set_surface_override_material(
+					surf_idx,
+					_kamikaze_flash_mat if enabled else null
+				)
+				applied_surface_override = true
 
-	if not applied_procedural and _fallback_flash_mesh != null and is_instance_valid(_fallback_flash_mesh):
+	if not applied_surface_override and _fallback_flash_mesh != null and is_instance_valid(_fallback_flash_mesh):
 		_fallback_flash_mesh.material_overlay = _kamikaze_overlay_mat if enabled else null
 
 
@@ -915,6 +921,8 @@ func _cache_visual_parts() -> void:
 	_wheel_nodes.clear()
 	_hull_mesh = null
 	_mast_mesh = null
+	_hull_emissive_surfaces.clear()
+	_mast_emissive_surfaces.clear()
 	_fallback_flash_mesh = null
 
 	if visual_root == null or not is_instance_valid(visual_root):
@@ -937,23 +945,32 @@ func _cache_visual_parts() -> void:
 	if mast_node is MeshInstance3D:
 		_mast_mesh = mast_node as MeshInstance3D
 
-	var has_procedural_hull: bool = (
-		_hull_mesh != null
-		and _hull_mesh.mesh != null
-		and _hull_mesh.mesh.get_surface_count() > HULL_VISOR_SURFACE_IDX
-	)
-	var has_procedural_mast: bool = (
-		_mast_mesh != null
-		and _mast_mesh.mesh != null
-		and _mast_mesh.mesh.get_surface_count() > MAST_FLAG_SURFACE_IDX
-	)
-	if not has_procedural_hull and not has_procedural_mast:
+	_hull_emissive_surfaces = _collect_emissive_surface_indices(_hull_mesh, HULL_VISOR_SURFACE_IDX)
+	_mast_emissive_surfaces = _collect_emissive_surface_indices(_mast_mesh, MAST_FLAG_SURFACE_IDX)
+
+	if _hull_emissive_surfaces.is_empty() and _mast_emissive_surfaces.is_empty():
 		if _hull_mesh != null and _hull_mesh.mesh != null:
 			_fallback_flash_mesh = _hull_mesh
 		elif _mast_mesh != null and _mast_mesh.mesh != null:
 			_fallback_flash_mesh = _mast_mesh
 		else:
 			_fallback_flash_mesh = _find_first_mesh_instance(visual_root)
+
+
+func _collect_emissive_surface_indices(mi: MeshInstance3D, fallback_idx: int) -> Array[int]:
+	var indices: Array[int] = []
+	if mi == null or not is_instance_valid(mi) or mi.mesh == null:
+		return indices
+	var surf_count: int = mi.mesh.get_surface_count()
+	for s: int in range(surf_count):
+		var mat: Material = mi.get_active_material(s)
+		if mat == null:
+			mat = mi.mesh.surface_get_material(s)
+		if mat is BaseMaterial3D and (mat as BaseMaterial3D).emission_enabled:
+			indices.append(s)
+	if indices.is_empty() and fallback_idx >= 0 and fallback_idx < surf_count:
+		indices.append(fallback_idx)
+	return indices
 
 
 func _collect_wheels_fallback(node: Node) -> void:

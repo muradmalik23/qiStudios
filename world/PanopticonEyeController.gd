@@ -1053,8 +1053,7 @@ func _sync_eye_pivot_height() -> void:
 	var eye_origin: Vector3 = _get_eye_world_origin()
 	if eye_origin.distance_squared_to(_last_pushed_origin) > 0.0001:
 		_last_pushed_origin = eye_origin
-		var global_list: PackedStringArray = RenderingServer.global_shader_parameter_get_list()
-		if global_list.has(GLOBAL_PANOPTICON_ORIGIN_NAME):
+		if ProjectSettings.has_setting("shader_globals/" + GLOBAL_PANOPTICON_ORIGIN_NAME):
 			RenderingServer.global_shader_parameter_set(GLOBAL_PANOPTICON_ORIGIN_PARAM, eye_origin)
 
 

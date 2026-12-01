@@ -1259,6 +1259,14 @@ func notify_controller_failed(mission_id: StringName) -> void:
 	refresh_coronas()
 
 
+func reconcile_controller_failure(mission_id: StringName) -> bool:
+	if _in_mission_transition > 0 or _spy_depth > 0:
+		return false
+	if mission_id == &"" or _active_controller_mission_id != mission_id:
+		return false
+	return _reconcile_detached_failed_controller()
+
+
 func _finalize_delegated_completion(mission_id: StringName, spy_delta: Dictionary) -> void:
 	var gs: GameStateScript = _game_state()
 	var spec: Dictionary = get_mission_spec(mission_id)
@@ -2418,6 +2426,24 @@ func _is_controller_completed(ctrl: Object) -> bool:
 	return false
 
 
+func _extract_controller_fail_reason(ctrl: Object) -> String:
+	if ctrl == null or not is_instance_valid(ctrl):
+		return ""
+	if ctrl.has_method(&"get_last_fail_reason"):
+		var method_var: Variant = ctrl.call(&"get_last_fail_reason")
+		if method_var != null:
+			var method_reason: String = String(method_var).strip_edges()
+			if not method_reason.is_empty():
+				return method_reason
+	if _has_property(ctrl, &"last_fail_reason"):
+		var prop_var: Variant = ctrl.get(&"last_fail_reason")
+		if prop_var != null:
+			var prop_reason: String = String(prop_var).strip_edges()
+			if not prop_reason.is_empty():
+				return prop_reason
+	return ""
+
+
 func _reconcile_detached_failed_controller() -> bool:
 	if _active_controller == null:
 		return false
@@ -2434,19 +2460,22 @@ func _reconcile_detached_failed_controller() -> bool:
 	if (
 		not _is_controller_active(_active_controller)
 		and not _is_controller_completed(_active_controller)
-		and get_current_mission_id() == &""
 	):
-		if _has_property(_active_controller, &"last_fail_reason"):
-			var r_str: String = String(_active_controller.get(&"last_fail_reason")).strip_edges()
-			if not r_str.is_empty():
-				_last_fail_reason = r_str
-		_active_controller = null
-		_active_controller_mission_id = &""
-		_fallback_mission_id = &""
-		_fallback_step_index = 0
-		_reset_step_progress_counters()
-		refresh_coronas()
-		return true
+		var cur_mid: StringName = get_current_mission_id()
+		var fail_reason: String = _extract_controller_fail_reason(_active_controller)
+		if cur_mid == &"":
+			if not fail_reason.is_empty():
+				_last_fail_reason = fail_reason
+			_active_controller = null
+			_active_controller_mission_id = &""
+			_fallback_mission_id = &""
+			_fallback_step_index = 0
+			_reset_step_progress_counters()
+			refresh_coronas()
+			return true
+		if cur_mid == _active_controller_mission_id and _active_controller_mission_id != &"":
+			fail_mission(fail_reason if not fail_reason.is_empty() else "mission_failed")
+			return true
 	return false
 
 

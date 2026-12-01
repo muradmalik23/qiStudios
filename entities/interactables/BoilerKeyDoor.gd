@@ -67,7 +67,7 @@ const CANONICAL_HATCH_SPECS: Dictionary = {
 	},
 	&"HATCH_ANVIL": {
 		"label": "Anvil-X Subterranean Blast Door",
-		"surface_pos": Vector3(-45.0, 0.0, 45.0),
+		"surface_pos": Vector3(-45.0, 0.0, 46.8),
 		"tunnel_pos": Vector3(-45.0, -12.0, 45.0),
 		"destination_pos": Vector3(0.0, -12.0, 0.0),
 		"locked_by_default": true,
@@ -184,6 +184,8 @@ var is_alarmed: bool = false
 @onready var _interact_shape: CollisionShape3D = get_node_or_null("InteractArea/InteractShape") as CollisionShape3D
 
 var _status_mat: StandardMaterial3D = null
+var _glb_hatch_visual: Node3D = null
+var _glb_hatch_led_mesh: MeshInstance3D = null
 var _constructed: bool = false
 var _initialized: bool = false
 var _applying_defaults: bool = false
@@ -993,21 +995,115 @@ func _load_library_material(
 	return fallback
 
 
-func _try_mount_imported_hatch_glb() -> void:
-	if _hatch_visual_root == null or _hatch_visual_root.get_node_or_null("HeroHatchVisual") != null:
-		return
-	if not FileAccess.file_exists(OPTIONAL_HATCH_GLB_PATH + ".import"):
-		return
-	if not ResourceLoader.exists(OPTIONAL_HATCH_GLB_PATH):
-		return
+func _is_glb_import_ready(glb_path: String) -> bool:
+	if glb_path.is_empty():
+		return false
+	if not OS.has_feature("standalone") and not FileAccess.file_exists(glb_path + ".import"):
+		return false
+	return ResourceLoader.exists(glb_path)
+
+
+func _subtree_has_mesh(root_node: Node) -> bool:
+	var stack: Array[Node] = [root_node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi: MeshInstance3D = cur as MeshInstance3D
+			if mi.mesh != null and mi.mesh.get_surface_count() > 0:
+				return true
+		for ch: Node in cur.get_children():
+			stack.append(ch)
+	return false
+
+
+func _instantiate_hatch_glb() -> Node3D:
 	var registry: Node = _get_autoload(&"AssetRegistry")
-	if registry == null or not registry.has_method(&"instantiate_visual"):
+	var reg_has_glb: bool = (
+		registry != null
+		and registry.has_method(&"has_glb_override")
+		and bool(registry.call(&"has_glb_override", OPTIONAL_HATCH_GLB_ID))
+	)
+	if reg_has_glb and registry.has_method(&"instantiate_visual"):
+		var glb_var: Variant = registry.call(&"instantiate_visual", OPTIONAL_HATCH_GLB_ID, Callable())
+		if glb_var is Node3D and is_instance_valid(glb_var):
+			var glb_3d: Node3D = glb_var as Node3D
+			if _subtree_has_mesh(glb_3d):
+				return glb_3d
+			glb_3d.free()
+		elif glb_var is Node and is_instance_valid(glb_var):
+			(glb_var as Node).free()
+
+	var glb_path: String = OPTIONAL_HATCH_GLB_PATH
+	if registry != null and registry.has_method(&"resolve_glb_path"):
+		var resolved: String = str(registry.call(&"resolve_glb_path", OPTIONAL_HATCH_GLB_ID))
+		if not resolved.is_empty():
+			glb_path = resolved
+	if not _is_glb_import_ready(glb_path):
+		return null
+	var res: Resource = ResourceLoader.load(glb_path)
+	if res is PackedScene:
+		var raw: Node = (res as PackedScene).instantiate()
+		if raw is Node3D:
+			var raw_3d: Node3D = raw as Node3D
+			if _subtree_has_mesh(raw_3d):
+				return raw_3d
+			raw_3d.free()
+		elif raw != null:
+			raw.free()
+	return null
+
+
+func _bind_hatch_glb_status_trim(root_node: Node) -> void:
+	_glb_hatch_led_mesh = null
+	var stack: Array[Node] = [root_node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D and String(cur.name) == "SecurityPerimeterLEDTrim":
+			var mi: MeshInstance3D = cur as MeshInstance3D
+			_glb_hatch_led_mesh = mi
+			if _status_mat != null:
+				mi.material_override = _status_mat
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			return
+		for child: Node in cur.get_children():
+			stack.append(child)
+
+
+func _sanitize_hatch_descendant_names(root_node: Node) -> void:
+	var stack: Array[Node] = [root_node]
+	var counter: int = 0
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if String(cur.name).to_lower().contains("hatch"):
+			cur.name = "GratePart_%d" % counter
+			counter += 1
+		for child: Node in cur.get_children():
+			stack.append(child)
+
+
+func _try_mount_imported_hatch_glb() -> void:
+	if _hatch_visual_root == null or _hatch_visual_root.get_node_or_null("HeroGrateVisual") != null:
 		return
-	var glb_var: Variant = registry.call(&"instantiate_visual", OPTIONAL_HATCH_GLB_ID, Callable())
-	if glb_var is Node3D:
-		var glb_node: Node3D = glb_var as Node3D
-		glb_node.name = "HeroHatchVisual"
-		_hatch_visual_root.add_child(glb_node)
+	var glb_node: Node3D = _instantiate_hatch_glb()
+	if glb_node == null:
+		return
+	glb_node.name = "HeroGrateVisual"
+	glb_node.position = Vector3(0.0, 0.032, 0.0)
+	glb_node.rotation_degrees = Vector3.ZERO
+	glb_node.scale = Vector3.ONE
+	_bind_hatch_glb_status_trim(glb_node)
+	_sanitize_hatch_descendant_names(glb_node)
+	_hatch_visual_root.add_child(glb_node)
+	_glb_hatch_visual = glb_node
+	if _hatch_collar_mesh != null:
+		_hatch_collar_mesh.visible = false
+	if _hatch_lid_mesh != null:
+		_hatch_lid_mesh.visible = false
+	if _hatch_status_ring_mesh != null:
+		_hatch_status_ring_mesh.visible = false
+	if _status_light != null and is_tunnel_hatch and not _is_anvil_blast_door():
+		_status_light.position = Vector3(0.0, 0.45, -1.05)
 
 
 func _apply_mode_layout() -> void:
@@ -1020,7 +1116,10 @@ func _apply_mode_layout() -> void:
 		_hatch_visual_root.visible = show_hatch
 	if _status_light != null:
 		if is_tunnel_hatch and not _is_anvil_blast_door():
-			_status_light.position = Vector3(1.38, 1.32, 0.22)
+			if _glb_hatch_visual != null and is_instance_valid(_glb_hatch_visual):
+				_status_light.position = Vector3(0.0, 0.45, -1.05)
+			else:
+				_status_light.position = Vector3(1.38, 1.32, 0.22)
 		else:
 			_status_light.position = Vector3(0.0, 2.6, 0.35)
 	if _interact_shape != null and _interact_shape.shape is BoxShape3D:

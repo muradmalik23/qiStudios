@@ -389,21 +389,18 @@ func execute_quickhack(hack_id: Variant = _ARG_UNSET, target_override: Variant =
 		if hack_id == null:
 			_play_sfx_2d(&"sfx_hack_error")
 			return false
-		if hack_id is Node3D:
-			if not is_instance_valid(hack_id):
-				_play_sfx_2d(&"sfx_hack_error")
-				return false
+		if hack_id is StringName or hack_id is String:
+			resolved_hack_id = StringName(hack_id)
+		elif is_instance_valid(hack_id) and hack_id is Node3D:
 			resolved_hack_id = _selected_quickhack
 			has_explicit_target = true
 			resolved_target = hack_id as Node3D
-		elif hack_id is StringName or hack_id is String:
-			resolved_hack_id = StringName(hack_id)
 		else:
 			_play_sfx_2d(&"sfx_hack_error")
 			return false
 	elif not arg0_set and arg1_set:
 		has_explicit_target = true
-		if target_override == null or not (target_override is Node3D) or not is_instance_valid(target_override):
+		if not is_instance_valid(target_override) or not (target_override is Node3D):
 			_play_sfx_2d(&"sfx_hack_error")
 			return false
 		resolved_target = target_override as Node3D
@@ -411,13 +408,13 @@ func execute_quickhack(hack_id: Variant = _ARG_UNSET, target_override: Variant =
 		has_explicit_target = true
 		if hack_id is StringName or hack_id is String:
 			resolved_hack_id = StringName(hack_id)
-			if target_override == null or not (target_override is Node3D) or not is_instance_valid(target_override):
+			if not is_instance_valid(target_override) or not (target_override is Node3D):
 				_play_sfx_2d(&"sfx_hack_error")
 				return false
 			resolved_target = target_override as Node3D
 		elif target_override is StringName or target_override is String:
 			resolved_hack_id = StringName(target_override)
-			if hack_id == null or not (hack_id is Node3D) or not is_instance_valid(hack_id):
+			if not is_instance_valid(hack_id) or not (hack_id is Node3D):
 				_play_sfx_2d(&"sfx_hack_error")
 				return false
 			resolved_target = hack_id as Node3D
@@ -1082,9 +1079,103 @@ func _build_gauntlet_viewmodel() -> void:
 	_gauntlet_pose_pivot.name = "GauntletPosePivot"
 	_gauntlet_scale_pivot.add_child(_gauntlet_pose_pivot)
 
-	_gauntlet_root = Node3D.new()
-	_gauntlet_root.name = "BoilerBreakerGauntlet"
+	var fallback_cb := Callable(self, &"_build_gauntlet_fallback")
+	var registry: Node = get_node_or_null("/root/AssetRegistry") if is_inside_tree() else null
+	if registry != null and registry.has_method(&"instantiate_visual"):
+		_gauntlet_root = registry.call(&"instantiate_visual", &"cyberdeck_boilerbreaker", fallback_cb) as Node3D
+	if _gauntlet_root == null:
+		_gauntlet_root = _build_gauntlet_fallback()
+
 	_gauntlet_pose_pivot.add_child(_gauntlet_root)
+	_stamp_viewmodel_subtree(_gauntlet_root)
+	_bind_gauntlet_parts(registry)
+
+
+func _stamp_viewmodel_subtree(node: Node) -> void:
+	if node is VisualInstance3D:
+		(node as VisualInstance3D).layers = VIEWMODEL_LAYER_MASK
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for child: Node in node.get_children():
+		_stamp_viewmodel_subtree(child)
+
+
+func _bind_gauntlet_parts(registry: Node) -> void:
+	if _gauntlet_root == null:
+		return
+
+	# Cache Socket_AntennaTip (from AssetRegistry promoted Marker3D or procedural fallback).
+	var tip: Marker3D = null
+	if registry != null and registry.has_method(&"get_socket"):
+		var found: Variant = registry.call(&"get_socket", _gauntlet_root, &"Socket_AntennaTip")
+		if found is Marker3D:
+			tip = found as Marker3D
+	if tip == null:
+		tip = _gauntlet_root.find_child("Socket_AntennaTip", true, false) as Marker3D
+	if tip == null:
+		tip = Marker3D.new()
+		tip.name = "Socket_AntennaTip"
+		tip.position = Vector3(0.0, 0.056, -0.245)
+		_gauntlet_root.add_child(tip)
+	_antenna_tip = tip
+
+	# Bind per-instance OLEDDisplay surface override (Mat_oled_display -> _oled_mat).
+	var oled_mi := _gauntlet_root.find_child("OLEDDisplay", true, false) as MeshInstance3D
+	if oled_mi != null and oled_mi.mesh != null and oled_mi.mesh.get_surface_count() > 0:
+		var oled_surf_idx: int = 0
+		for s: int in range(oled_mi.mesh.get_surface_count()):
+			var sm: Material = oled_mi.mesh.surface_get_material(s)
+			if sm is StandardMaterial3D and sm.resource_name == "Mat_oled_display":
+				oled_surf_idx = s
+				break
+		var src_oled: Material = oled_mi.get_surface_override_material(oled_surf_idx)
+		if src_oled == null:
+			src_oled = oled_mi.mesh.surface_get_material(oled_surf_idx)
+		if src_oled is StandardMaterial3D:
+			var dup_oled := (src_oled as StandardMaterial3D).duplicate() as StandardMaterial3D
+			dup_oled.emission_enabled = true
+			oled_mi.set_surface_override_material(oled_surf_idx, dup_oled)
+			_oled_mat = dup_oled
+
+	# Bind per-instance CycloneFPGABay & YagiDirectionalAntenna cyan LEDs -> _fpga_led_mat.
+	var fpga_dup: StandardMaterial3D = null
+	for node_name: String in ["CycloneFPGABay", "YagiDirectionalAntenna"]:
+		var part_mi := _gauntlet_root.find_child(node_name, true, false) as MeshInstance3D
+		if part_mi == null or part_mi.mesh == null:
+			continue
+		for s: int in range(part_mi.mesh.get_surface_count()):
+			var src_led: Material = part_mi.get_surface_override_material(s)
+			if src_led == null:
+				src_led = part_mi.mesh.surface_get_material(s)
+			if src_led is StandardMaterial3D and src_led.resource_name == "Mat_emissive_cyan":
+				if fpga_dup == null:
+					fpga_dup = (src_led as StandardMaterial3D).duplicate() as StandardMaterial3D
+					fpga_dup.emission_enabled = true
+				part_mi.set_surface_override_material(s, fpga_dup)
+	if fpga_dup != null:
+		_fpga_led_mat = fpga_dup
+
+	# Fallback surface binding when procedural mesh comes from AssetRegistry visual cache.
+	if _oled_mat == null or _fpga_led_mat == null:
+		var proc_mi := _gauntlet_root.find_child("BoilerBreakerMesh", true, false) as MeshInstance3D
+		if proc_mi != null and proc_mi.mesh != null:
+			if _fpga_led_mat == null and proc_mi.mesh.get_surface_count() > 6:
+				var p_led: Material = proc_mi.mesh.surface_get_material(6)
+				if p_led is StandardMaterial3D:
+					var dup_p_led := (p_led as StandardMaterial3D).duplicate() as StandardMaterial3D
+					proc_mi.set_surface_override_material(6, dup_p_led)
+					_fpga_led_mat = dup_p_led
+			if _oled_mat == null and proc_mi.mesh.get_surface_count() > 7:
+				var p_oled: Material = proc_mi.mesh.surface_get_material(7)
+				if p_oled is StandardMaterial3D:
+					var dup_p_oled := (p_oled as StandardMaterial3D).duplicate() as StandardMaterial3D
+					proc_mi.set_surface_override_material(7, dup_p_oled)
+					_oled_mat = dup_p_oled
+
+
+func _build_gauntlet_fallback() -> Node3D:
+	var root := Node3D.new()
+	root.name = "BoilerBreakerGauntlet"
 
 	var mat_obsidian: StandardMaterial3D = _make_pbr_mat(COL_OBSIDIAN, 0.25, 0.58)
 	var mat_kapton: StandardMaterial3D = _make_pbr_mat(COL_KAPTON_AMBER, 0.45, 0.35)
@@ -1162,12 +1253,13 @@ func _build_gauntlet_viewmodel() -> void:
 	mesh_inst.mesh = mesh
 	mesh_inst.layers = VIEWMODEL_LAYER_MASK
 	mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_gauntlet_root.add_child(mesh_inst)
+	root.add_child(mesh_inst)
 
-	_antenna_tip = Marker3D.new()
-	_antenna_tip.name = "Socket_AntennaTip"
-	_antenna_tip.position = Vector3(0.0, 0.056, -0.245)
-	_gauntlet_root.add_child(_antenna_tip)
+	var tip := Marker3D.new()
+	tip.name = "Socket_AntennaTip"
+	tip.position = Vector3(0.0, 0.056, -0.245)
+	root.add_child(tip)
+	return root
 
 
 func _make_pbr_mat(
