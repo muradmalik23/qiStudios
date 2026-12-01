@@ -1,0 +1,39 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://entities/enemies/PeteOmegaBoss.gd" id="1_pete_boss"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_pete_body"]
+radius = 0.75
+height = 4.1
+
+[node name="PeteOmegaBoss" type="CharacterBody3D" groups=["boss", "enemies", "hackable"]]
+collision_layer = 8
+collision_mask = 31
+floor_max_angle = 0.820305
+floor_snap_length = 0.35
+wall_min_slide_angle = 0.261799
+script = ExtResource("1_pete_boss")
+enemy_type = &"boss_pete_omega"
+max_hp = 4200.0
+max_shield = 800.0
+move_speed = 7.0
+preferred_range = 7.5
+detection_range = 120.0
+default_weakpoint_multiplier = 2.0
+weakpoint_kill_ram_refund = 1.5
+bounty_credits = 500
+can_be_staggered = false
+is_boss = true
+boss_display_name = "PETE-OMEGA"
+death_despawn_delay_sec = 3.5
+
+[node name="BodyCollisionShape" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.05, 0)
+shape = SubResource("CapsuleShape3D_pete_body")
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="."]
+path_desired_distance = 1.6
+target_desired_distance = 2.2
+radius = 0.9
+height = 4.1
+avoidance_enabled = false

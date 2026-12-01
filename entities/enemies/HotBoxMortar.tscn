@@ -1,0 +1,33 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://entities/enemies/HotBoxMortar.gd" id="1_mortar"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_hull"]
+size = Vector3(1.26, 1.06, 1.54)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_hatch_armor"]
+size = Vector3(0.76, 0.22, 0.76)
+
+[node name="HotBoxMortar" type="CharacterBody3D" groups=["enemies", "hackable"]]
+collision_layer = 8
+collision_mask = 31
+floor_max_angle = 0.785398
+floor_snap_length = 0.2
+script = ExtResource("1_mortar")
+enemy_type = &"enemy_hotbox_mortar"
+display_name = "MK-VI Hot-Box Mortar"
+max_hp = 360.0
+max_shield = 100.0
+move_speed = 4.2
+preferred_range = 32.0
+detection_range = 85.0
+default_weakpoint_multiplier = 2.5
+bounty_credits = 85
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.53, 0)
+shape = SubResource("BoxShape3D_hull")
+
+[node name="HatchArmorCollision" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.17, 0.04)
+shape = SubResource("BoxShape3D_hatch_armor")

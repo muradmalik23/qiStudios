@@ -1,0 +1,533 @@
+class_name FirstPersonCamera3D
+extends Camera3D
+## Strictly First-Person Camera with Layer-20 Shared-World3D Depth-Cleared Viewmodel SubViewport,
+## mouse look (+/-85 deg pitch clamp), headbob, crouch/slide height & roll, non-Q/E peek lean
+## with wall-clipping guard, dynamic FOV warp, spring recoil kick, and quadratic trauma shake.
+## Zero third-person on-foot mode: vehicle_camera_toggle ([V]) is intentionally ignored on foot.
+
+const PhysicsLayersScript = preload("res://core/PhysicsLayers.gd")
+
+const WORLD_CULL_MASK: int = 0x7FFFF        # 524287 — Layers 1..19 (excludes Layer 20 viewmodels)
+const VIEWMODEL_LAYER_MASK: int = 1 << 19   # 524288 — Layer 20 exclusively
+
+const PITCH_MIN_RAD: float = deg_to_rad(-85.0)
+const PITCH_MAX_RAD: float = deg_to_rad(85.0)
+
+const BASE_FOV: float = 82.0
+const SPRINT_FOV_BONUS: float = 7.0
+const SLIDE_FOV_BONUS: float = 12.0
+const FOV_MIN: float = 55.0
+const FOV_MAX: float = 108.0
+const VIEWMODEL_BASE_FOV: float = 68.0
+
+const HEAD_HEIGHT_DEFAULT: float = 1.68
+const LEAN_MAX_OFFSET_M: float = 0.32
+const LEAN_WALL_MARGIN_M: float = 0.14
+const LEAN_MAX_ROLL_RAD: float = deg_to_rad(10.0)
+const SLIDE_ROLL_RAD: float = deg_to_rad(4.5)
+
+const TRAUMA_DECAY_PER_SEC: float = 1.65
+const SHAKE_MAX_PITCH_RAD: float = deg_to_rad(3.2)
+const SHAKE_MAX_YAW_RAD: float = deg_to_rad(2.8)
+const SHAKE_MAX_ROLL_RAD: float = deg_to_rad(4.2)
+const SHAKE_MAX_OFFSET_M: float = 0.028
+
+const RECOIL_SNAP_RATE: float = 28.0
+const RECOIL_RECOVERY_RATE: float = 9.5
+const RECOIL_MAX_PITCH_RAD: float = deg_to_rad(18.0)
+const RECOIL_MAX_YAW_RAD: float = deg_to_rad(8.0)
+
+@export var mouse_sensitivity: float = 0.0022
+@export var auto_capture_mouse: bool = true
+
+var _head_pivot: Node3D = null
+var _player_body: CharacterBody3D = null
+var _viewmodel_anchor: Node3D = null
+var _weapon_rig: Node3D = null
+var _viewmodel_container: SubViewportContainer = null
+var _viewmodel_viewport: SubViewport = null
+var _viewmodel_camera: Camera3D = null
+
+var _is_headless: bool = false
+var _mouse_captured_logical: bool = false
+var _viewmodels_visible: bool = true
+
+var _pitch_rad: float = 0.0
+var _last_applied_head_pitch: float = 0.0
+var _fallback_yaw_rad: float = 0.0
+var _current_head_y: float = HEAD_HEIGHT_DEFAULT
+
+var _lean_x: float = 0.0
+var _lean_roll: float = 0.0
+var _slide_roll: float = 0.0
+
+var _bob_phase: float = 0.0
+var _bob_offset: Vector2 = Vector2.ZERO
+var _extra_fov_deg: float = 0.0
+
+var _trauma: float = 0.0
+var _shake_clock: float = 0.0
+var _shake_offset: Vector2 = Vector2.ZERO
+var _shake_rot: Vector3 = Vector3.ZERO
+
+var _recoil_pitch: float = 0.0
+var _recoil_yaw: float = 0.0
+var _recoil_target_pitch: float = 0.0
+var _recoil_target_yaw: float = 0.0
+
+
+func _ready() -> void:
+	_is_headless = (DisplayServer.get_name() == "headless")
+
+	_head_pivot = get_parent() as Node3D
+	if _head_pivot != null:
+		_current_head_y = _head_pivot.position.y
+		_player_body = _head_pivot.get_parent() as CharacterBody3D
+
+	_viewmodel_anchor = get_node_or_null("ViewmodelAnchor") as Node3D
+	if _viewmodel_anchor != null:
+		_weapon_rig = _viewmodel_anchor.get_node_or_null("WeaponRig") as Node3D
+
+	if _player_body != null:
+		_viewmodel_container = _player_body.get_node_or_null(
+			"ViewmodelCanvasLayer/ViewmodelSubViewportContainer"
+		) as SubViewportContainer
+		if _viewmodel_container != null:
+			_viewmodel_viewport = _viewmodel_container.get_node_or_null(
+				"ViewmodelSubViewport"
+			) as SubViewport
+			if _viewmodel_viewport != null:
+				_viewmodel_camera = _viewmodel_viewport.get_node_or_null(
+					"ViewmodelCamera3D"
+				) as Camera3D
+
+	cull_mask = WORLD_CULL_MASK
+	fov = BASE_FOV
+	near = 0.05
+	far = 1200.0
+
+	_configure_viewmodel_pipeline()
+	refresh_viewmodel_layers()
+	call_deferred(&"refresh_viewmodel_layers")
+
+	if auto_capture_mouse:
+		set_mouse_captured(true)
+
+	_apply_head_transform()
+	_sync_viewmodel_viewport()
+
+
+func _configure_viewmodel_pipeline() -> void:
+	if _viewmodel_container != null:
+		_viewmodel_container.stretch = true
+		_viewmodel_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	if _viewmodel_viewport != null:
+		_viewmodel_viewport.transparent_bg = true
+		_viewmodel_viewport.own_world_3d = false
+		_viewmodel_viewport.msaa_3d = Viewport.MSAA_DISABLED
+		_viewmodel_viewport.use_taa = false
+		_viewmodel_viewport.handle_input_locally = false
+		_viewmodel_viewport.audio_listener_enable_2d = false
+		_viewmodel_viewport.audio_listener_enable_3d = false
+
+	if _viewmodel_camera != null:
+		_viewmodel_camera.cull_mask = VIEWMODEL_LAYER_MASK
+		_viewmodel_camera.near = 0.02
+		_viewmodel_camera.far = 10.0
+		_viewmodel_camera.fov = VIEWMODEL_BASE_FOV
+		_viewmodel_camera.current = true
+		_viewmodel_camera.environment = _build_viewmodel_environment()
+
+
+func _build_viewmodel_environment() -> Environment:
+	var vm_env := Environment.new()
+	vm_env.background_mode = Environment.BG_CLEAR_COLOR
+	vm_env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	vm_env.tonemap_exposure = 1.05
+	vm_env.tonemap_white = 8.0
+	vm_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	vm_env.ambient_light_color = Color(0.20, 0.24, 0.34, 1.0)
+	vm_env.ambient_light_energy = 0.72
+	vm_env.fog_enabled = false
+	vm_env.volumetric_fog_enabled = false
+	vm_env.sdfgi_enabled = false
+	vm_env.ssr_enabled = false
+	vm_env.ssao_enabled = false
+	vm_env.ssil_enabled = false
+	vm_env.glow_enabled = false
+	return vm_env
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Strictly First-Person on foot: NEVER handle vehicle_camera_toggle ([V]).
+	if not current:
+		return
+
+	if event is InputEventMouseMotion:
+		if not _is_mouse_look_active():
+			return
+		var motion: InputEventMouseMotion = event as InputEventMouseMotion
+		var dyaw: float = -motion.relative.x * mouse_sensitivity
+		var dpitch: float = -motion.relative.y * mouse_sensitivity
+		apply_look_delta(dyaw, dpitch)
+	elif event is InputEventMouseButton and auto_capture_mouse and not _is_headless:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+				set_mouse_captured(true)
+
+
+func _is_mouse_look_active() -> bool:
+	if _is_headless:
+		return _mouse_captured_logical
+	return Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED
+
+
+func set_mouse_captured(captured: bool) -> void:
+	_mouse_captured_logical = captured
+	if _is_headless:
+		return
+	Input.set_mouse_mode(
+		Input.MOUSE_MODE_CAPTURED if captured else Input.MOUSE_MODE_VISIBLE
+	)
+
+
+func is_mouse_captured() -> bool:
+	return _is_mouse_look_active()
+
+
+func apply_look_delta(delta_yaw_rad: float, delta_pitch_rad: float) -> void:
+	if not is_finite(delta_yaw_rad) or not is_finite(delta_pitch_rad):
+		return
+
+	if _player_body != null:
+		_player_body.rotation.y = wrapf(_player_body.rotation.y + delta_yaw_rad, -PI, PI)
+	else:
+		_fallback_yaw_rad = wrapf(_fallback_yaw_rad + delta_yaw_rad, -PI, PI)
+
+	if _head_pivot != null and is_finite(_head_pivot.rotation.x) and absf(_head_pivot.rotation.x - _last_applied_head_pitch) > 1e-4:
+		_pitch_rad = clampf(_head_pivot.rotation.x - _recoil_pitch, PITCH_MIN_RAD, PITCH_MAX_RAD)
+
+	_pitch_rad = clampf(_pitch_rad + delta_pitch_rad, PITCH_MIN_RAD, PITCH_MAX_RAD)
+
+	if _weapon_rig == null and _viewmodel_anchor != null:
+		_weapon_rig = _viewmodel_anchor.get_node_or_null("WeaponRig") as Node3D
+	if _weapon_rig != null and _weapon_rig.has_method(&"apply_look_sway"):
+		_weapon_rig.call(&"apply_look_sway", delta_yaw_rad, delta_pitch_rad)
+
+	_apply_head_transform(false)
+
+
+func set_look_angles(yaw_rad: float, pitch_rad: float) -> void:
+	if is_finite(yaw_rad):
+		var wrapped_yaw: float = wrapf(yaw_rad, -PI, PI)
+		if _player_body != null:
+			_player_body.rotation.y = wrapped_yaw
+		else:
+			_fallback_yaw_rad = wrapped_yaw
+	if is_finite(pitch_rad):
+		_pitch_rad = clampf(pitch_rad, PITCH_MIN_RAD, PITCH_MAX_RAD)
+	_apply_head_transform(false)
+
+
+func snap_head_height(target_y: float) -> void:
+	if not is_finite(target_y):
+		return
+	if _head_pivot == null:
+		_head_pivot = get_parent() as Node3D
+	_current_head_y = target_y
+	_lean_x = 0.0
+	_lean_roll = 0.0
+	_slide_roll = 0.0
+	_bob_offset = Vector2.ZERO
+	if _head_pivot != null:
+		_head_pivot.position = Vector3(0.0, _current_head_y, 0.0)
+	_apply_head_transform()
+	_sync_viewmodel_viewport()
+
+
+func get_pitch_rad() -> float:
+	return _pitch_rad
+
+
+func get_yaw_rad() -> float:
+	if _player_body != null:
+		return _player_body.rotation.y
+	return _fallback_yaw_rad
+
+
+func update_locomotion_feedback(
+	delta: float,
+	head_target_y: float,
+	horizontal_speed: float,
+	is_grounded: bool,
+	is_sprinting: bool,
+	is_crouching: bool,
+	is_sliding: bool,
+	slide_strafe_sign: float,
+	lean_input: float
+) -> void:
+	if not is_finite(delta) or delta <= 0.0:
+		return
+	var safe_head_y: float = head_target_y if is_finite(head_target_y) else HEAD_HEIGHT_DEFAULT
+	var safe_speed: float = maxf(0.0, horizontal_speed) if is_finite(horizontal_speed) else 0.0
+	var safe_strafe: float = clampf(slide_strafe_sign, -1.0, 1.0) if is_finite(slide_strafe_sign) else 0.0
+	var safe_lean: float = clampf(lean_input, -1.0, 1.0) if is_finite(lean_input) else 0.0
+
+	# 1. Smooth eye height (1.68m standing <-> 0.95m crouch/slide)
+	var height_alpha: float = 1.0 - exp(-14.0 * delta)
+	_current_head_y = lerpf(_current_head_y, safe_head_y, height_alpha)
+
+	# 2. Non-Q/E peek lean with Jolt wall-clipping guard
+	var desired_lean_x: float = 0.0
+	var desired_lean_roll: float = 0.0
+	if not is_sliding and absf(safe_lean) > 0.01:
+		var lean_sign: float = signf(safe_lean)
+		var max_allowed: float = _compute_safe_lean_distance(lean_sign)
+		desired_lean_x = lean_sign * minf(absf(safe_lean) * LEAN_MAX_OFFSET_M, max_allowed)
+		var lean_ratio: float = desired_lean_x / LEAN_MAX_OFFSET_M if LEAN_MAX_OFFSET_M > 1e-4 else 0.0
+		# Godot right-handed +Z CCW roll: leaning right (+X) tilts head clockwise (-Z).
+		desired_lean_roll = -lean_ratio * LEAN_MAX_ROLL_RAD
+
+	var lean_alpha: float = 1.0 - exp(-12.0 * delta)
+	_lean_x = lerpf(_lean_x, desired_lean_x, lean_alpha)
+	_lean_roll = lerpf(_lean_roll, desired_lean_roll, lean_alpha)
+
+	# 3. Slide roll tilt
+	var desired_slide_roll: float = 0.0
+	if is_sliding:
+		var tilt_dir: float = -safe_strafe if absf(safe_strafe) > 0.1 else -1.0
+		desired_slide_roll = tilt_dir * SLIDE_ROLL_RAD
+	_slide_roll = lerpf(_slide_roll, desired_slide_roll, lean_alpha)
+
+	# 4. Headbob (disabled while sliding, airborne, or idle)
+	var target_bob := Vector2.ZERO
+	if is_grounded and not is_sliding and safe_speed >= 0.25:
+		var bob_freq: float = 9.0
+		var amp_y: float = 0.032
+		var amp_x: float = 0.022
+		if is_crouching:
+			bob_freq = 6.5
+			amp_y = 0.018
+			amp_x = 0.012
+		elif is_sprinting:
+			bob_freq = 13.5
+			amp_y = 0.055
+			amp_x = 0.038
+		var speed_scale: float = clampf(safe_speed / 6.2, 0.35, 1.35)
+		_bob_phase = fmod(_bob_phase + delta * bob_freq, TAU * 64.0)
+		target_bob.x = cos(_bob_phase * 0.5) * amp_x * speed_scale
+		target_bob.y = sin(_bob_phase) * amp_y * speed_scale
+
+	var bob_alpha: float = 1.0 - exp(-14.0 * delta)
+	_bob_offset = _bob_offset.lerp(target_bob, bob_alpha)
+
+	# 5. Dynamic FOV warp
+	var speed_fov_bonus: float = 0.0
+	if is_sliding:
+		speed_fov_bonus = SLIDE_FOV_BONUS * clampf(safe_speed / 14.5, 0.35, 1.15)
+	elif is_sprinting and safe_speed > 5.0:
+		speed_fov_bonus = SPRINT_FOV_BONUS
+	var target_fov: float = clampf(BASE_FOV + _extra_fov_deg + speed_fov_bonus, FOV_MIN, FOV_MAX)
+	fov = lerpf(fov, target_fov, 1.0 - exp(-10.0 * delta))
+
+	_apply_head_transform()
+
+
+func _compute_safe_lean_distance(lean_sign: float) -> float:
+	if _player_body == null or not is_inside_tree():
+		return LEAN_MAX_OFFSET_M
+	var world_3d: World3D = get_world_3d()
+	if world_3d == null:
+		return LEAN_MAX_OFFSET_M
+	var space_state: PhysicsDirectSpaceState3D = world_3d.direct_space_state
+	if space_state == null:
+		return LEAN_MAX_OFFSET_M
+
+	var head_center: Vector3 = _player_body.to_global(Vector3(0.0, _current_head_y, 0.0))
+	var right_world: Vector3 = _player_body.global_transform.basis.x.normalized()
+	var probe_dist: float = LEAN_MAX_OFFSET_M + LEAN_WALL_MARGIN_M
+	var ray_end: Vector3 = head_center + right_world * (lean_sign * probe_dist)
+	var exclude_rids: Array[RID] = [_player_body.get_rid()]
+	var mask_bits: int = (
+		PhysicsLayersScript.WORLD_STATIC
+		| PhysicsLayersScript.VEHICLES
+		| PhysicsLayersScript.DYNAMIC_PROPS
+	)
+	var query: PhysicsRayQueryParameters3D = PhysicsLayersScript.make_ray_query(
+		head_center, ray_end, mask_bits, exclude_rids, false, true
+	)
+	var hit: Dictionary = space_state.intersect_ray(query)
+	if hit.is_empty():
+		return LEAN_MAX_OFFSET_M
+	var hit_pos: Vector3 = hit.get("position", ray_end)
+	var hit_dist: float = head_center.distance_to(hit_pos)
+	return clampf(hit_dist - LEAN_WALL_MARGIN_M, 0.0, LEAN_MAX_OFFSET_M)
+
+
+func add_trauma(amount: float) -> void:
+	if not is_finite(amount) or amount <= 0.0:
+		return
+	_trauma = clampf(_trauma + amount, 0.0, 1.0)
+
+
+func get_trauma() -> float:
+	return _trauma
+
+
+func add_recoil_kick(pitch_rad: float, yaw_rad: float) -> void:
+	if is_finite(pitch_rad):
+		_recoil_target_pitch = clampf(
+			_recoil_target_pitch + pitch_rad, 0.0, RECOIL_MAX_PITCH_RAD
+		)
+	if is_finite(yaw_rad):
+		_recoil_target_yaw = clampf(
+			_recoil_target_yaw + yaw_rad, -RECOIL_MAX_YAW_RAD, RECOIL_MAX_YAW_RAD
+		)
+
+
+func set_fov_modifier(extra_deg: float) -> void:
+	if not is_finite(extra_deg):
+		return
+	_extra_fov_deg = clampf(extra_deg, -25.0, 20.0)
+
+
+func set_viewmodels_visible(visible_flag: bool) -> void:
+	_viewmodels_visible = visible_flag
+	if _viewmodel_anchor != null:
+		_viewmodel_anchor.visible = visible_flag
+	_sync_viewmodel_viewport()
+
+
+func are_viewmodels_visible() -> bool:
+	return _viewmodels_visible
+
+
+func refresh_viewmodel_layers() -> void:
+	if _viewmodel_anchor != null:
+		register_viewmodel_subtree(_viewmodel_anchor)
+
+
+func register_viewmodel_subtree(node: Node) -> void:
+	if node == null:
+		return
+	_apply_viewmodel_node_flags(node)
+	var cb := Callable(self, &"_on_viewmodel_child_entered")
+	if not node.child_entered_tree.is_connected(cb):
+		node.child_entered_tree.connect(cb)
+	for child: Node in node.get_children():
+		register_viewmodel_subtree(child)
+
+
+func _on_viewmodel_child_entered(child: Node) -> void:
+	register_viewmodel_subtree(child)
+
+
+func _apply_viewmodel_node_flags(node: Node) -> void:
+	if node is VisualInstance3D:
+		(node as VisualInstance3D).layers = VIEWMODEL_LAYER_MASK
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func get_aim_origin() -> Vector3:
+	return global_position
+
+
+func get_aim_direction() -> Vector3:
+	var dir: Vector3 = -global_transform.basis.z
+	if dir.length_squared() > 1e-6:
+		return dir.normalized()
+	return Vector3.FORWARD
+
+
+func get_viewmodel_camera() -> Camera3D:
+	return _viewmodel_camera
+
+
+func get_viewmodel_viewport() -> SubViewport:
+	return _viewmodel_viewport
+
+
+func get_viewmodel_container() -> SubViewportContainer:
+	return _viewmodel_container
+
+
+func get_viewmodel_anchor() -> Node3D:
+	return _viewmodel_anchor
+
+
+func get_current_head_height() -> float:
+	return _current_head_y
+
+
+func _process(delta: float) -> void:
+	if not is_finite(delta) or delta <= 0.0:
+		_sync_viewmodel_viewport()
+		return
+
+	# 1. Trauma decay & deterministic multi-harmonic camera shake
+	if _trauma > 0.0:
+		_trauma = maxf(0.0, _trauma - TRAUMA_DECAY_PER_SEC * delta)
+		_shake_clock = fmod(_shake_clock + delta, 1024.0)
+		var shake_mag: float = _trauma * _trauma
+		var t: float = _shake_clock
+		_shake_rot = Vector3(
+			(sin(t * 37.0) * 0.65 + cos(t * 71.0) * 0.35) * SHAKE_MAX_PITCH_RAD * shake_mag,
+			(cos(t * 43.0) * 0.60 + sin(t * 83.0) * 0.40) * SHAKE_MAX_YAW_RAD * shake_mag,
+			(sin(t * 29.0) * 0.55 + cos(t * 61.0) * 0.45) * SHAKE_MAX_ROLL_RAD * shake_mag
+		)
+		_shake_offset = Vector2(
+			cos(t * 53.0) * SHAKE_MAX_OFFSET_M * shake_mag,
+			sin(t * 67.0) * SHAKE_MAX_OFFSET_M * shake_mag
+		)
+	else:
+		_shake_rot = Vector3.ZERO
+		_shake_offset = Vector2.ZERO
+
+	# 2. Spring-damped weapon recoil kick & recovery
+	var snap_alpha: float = 1.0 - exp(-RECOIL_SNAP_RATE * delta)
+	var rec_alpha: float = 1.0 - exp(-RECOIL_RECOVERY_RATE * delta)
+	_recoil_pitch = lerpf(_recoil_pitch, _recoil_target_pitch, snap_alpha)
+	_recoil_yaw = lerpf(_recoil_yaw, _recoil_target_yaw, snap_alpha)
+	_recoil_target_pitch = lerpf(_recoil_target_pitch, 0.0, rec_alpha)
+	_recoil_target_yaw = lerpf(_recoil_target_yaw, 0.0, rec_alpha)
+	if absf(_recoil_pitch) < 1e-5 and absf(_recoil_target_pitch) < 1e-5:
+		_recoil_pitch = 0.0
+		_recoil_target_pitch = 0.0
+	if absf(_recoil_yaw) < 1e-5 and absf(_recoil_target_yaw) < 1e-5:
+		_recoil_yaw = 0.0
+		_recoil_target_yaw = 0.0
+
+	_apply_head_transform()
+	_sync_viewmodel_viewport()
+
+
+func _apply_head_transform(adopt_external_pitch: bool = true) -> void:
+	if _head_pivot != null:
+		if adopt_external_pitch and is_finite(_head_pivot.rotation.x) and absf(_head_pivot.rotation.x - _last_applied_head_pitch) > 1e-4:
+			_pitch_rad = clampf(_head_pivot.rotation.x - _recoil_pitch, PITCH_MIN_RAD, PITCH_MAX_RAD)
+		_head_pivot.position = Vector3(_lean_x, _current_head_y, 0.0)
+		var clamped_pitch: float = clampf(
+			_pitch_rad + _recoil_pitch, PITCH_MIN_RAD, PITCH_MAX_RAD
+		)
+		_head_pivot.rotation = Vector3(clamped_pitch, _recoil_yaw, _lean_roll)
+		_last_applied_head_pitch = clamped_pitch
+	position = Vector3(_bob_offset.x + _shake_offset.x, _bob_offset.y + _shake_offset.y, 0.0)
+	rotation = Vector3(_shake_rot.x, _shake_rot.y, _shake_rot.z + _slide_roll)
+
+
+func _sync_viewmodel_viewport() -> void:
+	var show_vm: bool = current and _viewmodels_visible
+	if _viewmodel_container != null:
+		_viewmodel_container.visible = show_vm
+	if _viewmodel_viewport != null:
+		_viewmodel_viewport.render_target_update_mode = (
+			SubViewport.UPDATE_ALWAYS if show_vm else SubViewport.UPDATE_DISABLED
+		)
+	if show_vm and _viewmodel_camera != null and is_inside_tree():
+		_viewmodel_camera.global_transform = global_transform
+		_viewmodel_camera.fov = clampf(
+			VIEWMODEL_BASE_FOV + (fov - BASE_FOV) * 0.25, 56.0, 78.0
+		)

@@ -1,0 +1,120 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://entities/vehicles/VehicleController.gd" id="1_ctrl"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_chassis"]
+size = Vector3(1.52, 0.92, 2.84)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_entry"]
+size = Vector3(3.4, 1.8, 4.4)
+
+[node name="BaseVehicle" type="VehicleBody3D"]
+collision_layer = 4
+collision_mask = 31
+mass = 780.0
+center_of_mass_mode = 1
+center_of_mass = Vector3(0, 0.08, 0)
+linear_damp = 0.015
+angular_damp = 0.2
+contact_monitor = true
+max_contacts_reported = 8
+script = ExtResource("1_ctrl")
+
+[node name="ChassisCollision" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+shape = SubResource("BoxShape3D_chassis")
+
+[node name="VisualRoot" type="Node3D" parent="."]
+
+[node name="WheelFL" type="VehicleWheel3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.72, 0.5, 1)
+use_as_steering = true
+wheel_roll_influence = 0.08
+wheel_radius = 0.34
+wheel_rest_length = 0.25
+wheel_friction_slip = 2.8
+suspension_travel = 0.22
+suspension_stiffness = 44.0
+suspension_max_force = 14000.0
+damping_compression = 2.8
+damping_relaxation = 3.6
+
+[node name="WheelFR" type="VehicleWheel3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.72, 0.5, 1)
+use_as_steering = true
+wheel_roll_influence = 0.08
+wheel_radius = 0.34
+wheel_rest_length = 0.25
+wheel_friction_slip = 2.8
+suspension_travel = 0.22
+suspension_stiffness = 44.0
+suspension_max_force = 14000.0
+damping_compression = 2.8
+damping_relaxation = 3.6
+
+[node name="WheelRL" type="VehicleWheel3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.72, 0.5, -0.98)
+use_as_traction = true
+wheel_roll_influence = 0.08
+wheel_radius = 0.34
+wheel_rest_length = 0.25
+wheel_friction_slip = 2.4
+suspension_travel = 0.22
+suspension_stiffness = 44.0
+suspension_max_force = 14000.0
+damping_compression = 2.8
+damping_relaxation = 3.6
+
+[node name="WheelRR" type="VehicleWheel3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.72, 0.5, -0.98)
+use_as_traction = true
+wheel_roll_influence = 0.08
+wheel_radius = 0.34
+wheel_rest_length = 0.25
+wheel_friction_slip = 2.4
+suspension_travel = 0.22
+suspension_stiffness = 44.0
+suspension_max_force = 14000.0
+damping_compression = 2.8
+damping_relaxation = 3.6
+
+[node name="EntryZone" type="Area3D" parent="."]
+collision_layer = 128
+collision_mask = 6
+
+[node name="EntryShape" type="CollisionShape3D" parent="EntryZone"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("BoxShape3D_entry")
+
+[node name="CockpitCamera" type="Camera3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 0.994522, 0.104528, 0, 0.104528, -0.994522, 0.34, 1.44, -0.06)
+fov = 75.0
+near = 0.05
+far = 900.0
+
+[node name="ChasePivot" type="Node3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 0.97437, 0.224951, 0, 0.224951, -0.97437, 0, 1.65, -0.3)
+
+[node name="ChaseSpringArm" type="SpringArm3D" parent="ChasePivot"]
+collision_mask = 17
+spring_length = 5.2
+margin = 0.25
+
+[node name="ChaseCamera" type="Camera3D" parent="ChasePivot/ChaseSpringArm"]
+fov = 74.0
+near = 0.08
+far = 900.0
+
+[node name="HeadlightL" type="SpotLight3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 0.992546, 0.121869, 0, 0.121869, -0.992546, 0.5, 0.78, 1.55)
+light_color = Color(1, 0.960784, 0.862745, 1)
+light_energy = 4.2
+spot_range = 42.0
+spot_angle = 36.0
+
+[node name="HeadlightR" type="SpotLight3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 0.992546, 0.121869, 0, 0.121869, -0.992546, -0.5, 0.78, 1.55)
+light_color = Color(1, 0.960784, 0.862745, 1)
+light_energy = 4.2
+spot_range = 42.0
+spot_angle = 36.0

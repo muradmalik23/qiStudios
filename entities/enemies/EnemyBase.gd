@@ -1,0 +1,1190 @@
+class_name EnemyBase
+extends CharacterBody3D
+## Shared Combat, Weakpoint, Status, Quickhack & NaN-Safe AI Base for Robotics & PETE-OMEGA (Wave 2E / M3C-1B).
+## Zero parse-time dependencies outside the frozen M1 Spine (PhysicsLayers, Schemas).
+
+const PhysicsLayersScript = preload("res://core/PhysicsLayers.gd")
+const SchemasScript = preload("res://core/Schemas.gd")
+
+const PLASMA_SHIELD_MULTIPLIER: float = 1.5
+const BRITTLE_FREEZE_THRESHOLD: float = 2.0
+const BRITTLE_FREEZE_DURATION_SEC: float = 6.0
+const BRITTLE_SHATTER_MULTIPLIER: float = 3.0
+const CRYO_MAX_STACKS: float = 6.0
+const CRYO_DECAY_DELAY_SEC: float = 3.0
+const CRYO_DECAY_RATE_PER_SEC: float = 0.35
+
+const SHORT_CIRCUIT_DAMAGE: float = 95.0
+const SHORT_CIRCUIT_STUN_SEC: float = 3.5
+const SHORT_CIRCUIT_RAIN_THRESHOLD: float = 0.4
+const SHORT_CIRCUIT_ARC_RADIUS: float = 8.0
+const SHORT_CIRCUIT_MAX_ARC_TARGETS: int = 6
+
+const OPTIC_BLIND_DURATION_SEC: float = 10.0
+const IFF_FRENZY_DURATION_SEC: float = 18.0
+const CAN_HIJACK_MICRO_STAGGER_SEC: float = 0.35
+
+const DEFAULT_RAIN_WETNESS: float = 0.65
+const MAX_VELOCITY_MPS: float = 60.0
+const WEAKPOINT_SPATIAL_MARGIN_M: float = 0.35
+
+@export var enemy_type: StringName = &"enemy_star_stalker"
+@export var max_hp: float = 100.0
+@export var max_shield: float = 0.0
+@export var move_speed: float = 8.0
+@export var preferred_range: float = 10.0
+@export var detection_range: float = 80.0
+@export var default_weakpoint_multiplier: float = 2.0
+@export var weakpoint_kill_ram_refund: float = 1.5
+@export var bounty_credits: int = 25
+@export var use_gravity: bool = true
+@export var gravity_mps2: float = 22.0
+@export var can_be_staggered: bool = true
+@export var brittle_frozen_speed_scale: float = 0.0
+@export var is_boss: bool = false
+@export var boss_display_name: String = ""
+@export var death_despawn_delay_sec: float = 2.0
+
+## Alias synchronized with default_weakpoint_multiplier for subclass/test ergonomics.
+var weakpoint_multiplier: float:
+	get:
+		return default_weakpoint_multiplier
+	set(value):
+		if is_finite(value) and value > 0.0:
+			default_weakpoint_multiplier = value
+
+## Public read-only current combat target getter (for AI / IFF-Frenzy inspection).
+var current_target: Node3D:
+	get:
+		return _current_target
+
+# Public runtime combat & status state
+var hp: float = 100.0
+var shield: float = 0.0
+var is_dead: bool = false
+var visual_root: Node3D = null
+var cryo_stacks: float = 0.0
+var brittle_frozen_timer: float = 0.0
+var emp_stun_timer: float = 0.0
+var blind_timer: float = 0.0
+var iff_frenzy_timer: float = 0.0
+var stagger_timer: float = 0.0
+
+# Internal state
+var _weakpoint_areas: Array[Area3D] = []
+var _pending_weakpoint_area: Variant = null
+var _current_target: Node3D = null
+var _cached_projectile_manager: Node = null
+var _cryo_decay_delay_timer: float = 0.0
+var _hit_flash_timer: float = 0.0
+var _death_despawn_timer: float = -1.0
+var _last_safe_position: Vector3 = Vector3.ZERO
+var _jolt_spawn_pending: bool = false
+
+
+func _ready() -> void:
+	PhysicsLayersScript.configure_enemy(self)
+	add_to_group(&"enemies")
+	add_to_group(&"hackable")
+	if is_boss:
+		add_to_group(&"boss")
+
+	# Guard initial same-frame spawn repositioning against Jolt kinematic-sweep velocity spikes
+	# and cross-body depenetration shoves (e.g., if Player._physics_process ticks before deferred flush).
+	var spawn_rid: RID = get_rid()
+	if spawn_rid.is_valid():
+		PhysicsServer3D.body_set_mode(spawn_rid, PhysicsServer3D.BODY_MODE_STATIC)
+		PhysicsServer3D.body_set_collision_layer(spawn_rid, 0)
+		PhysicsServer3D.body_set_collision_mask(spawn_rid, 0)
+		_jolt_spawn_pending = true
+		call_deferred(&"_finalize_jolt_spawn_transform")
+
+	max_hp = maxf(1.0, max_hp if is_finite(max_hp) else 100.0)
+	max_shield = maxf(0.0, max_shield if is_finite(max_shield) else 0.0)
+	hp = max_hp
+	shield = max_shield
+	is_dead = false
+	_death_despawn_timer = -1.0
+	_sanitize_root_transform()
+	_last_safe_position = sanitize_vec3(global_position if is_inside_tree() else position)
+
+	_ensure_body_collision_shape()
+	_instantiate_visual()
+	_setup_archetype_visual_and_weakpoints()
+
+	var director: Node = _campus_director()
+	if director != null and director.has_method(&"register_active_enemy"):
+		director.call(&"register_active_enemy", self)
+
+
+func _exit_tree() -> void:
+	var director: Node = _campus_director()
+	if director != null and director.has_method(&"unregister_active_enemy"):
+		director.call(&"unregister_active_enemy", self)
+
+
+func _finalize_jolt_spawn_transform() -> void:
+	if not _jolt_spawn_pending:
+		return
+	_jolt_spawn_pending = false
+	if not is_inside_tree():
+		return
+	_sanitize_root_transform()
+	force_update_transform()
+	var body_rid: RID = get_rid()
+	if body_rid.is_valid():
+		PhysicsServer3D.body_set_state(body_rid, PhysicsServer3D.BODY_STATE_TRANSFORM, global_transform)
+		PhysicsServer3D.body_set_state(body_rid, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3.ZERO)
+		PhysicsServer3D.body_set_state(body_rid, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3.ZERO)
+		PhysicsServer3D.body_set_mode(body_rid, PhysicsServer3D.BODY_MODE_KINEMATIC)
+		var eff_layer: int = 0 if is_dead else collision_layer
+		var eff_mask: int = 0 if is_dead else collision_mask
+		PhysicsServer3D.body_set_collision_layer(body_rid, eff_layer)
+		PhysicsServer3D.body_set_collision_mask(body_rid, eff_mask)
+	reset_physics_interpolation()
+	_last_safe_position = sanitize_vec3(global_position)
+
+
+func _physics_process(delta: float) -> void:
+	if _jolt_spawn_pending:
+		_finalize_jolt_spawn_transform()
+	_sanitize_root_transform()
+	if not is_finite(delta) or delta <= 0.0:
+		return
+	var dt: float = minf(delta, 0.1)
+
+	velocity = sanitize_vec3(velocity)
+	if not rotation.is_finite():
+		rotation = sanitize_vec3(rotation)
+	if is_inside_tree() and not global_position.is_finite():
+		global_position = _last_safe_position
+
+	if is_dead:
+		_dead_physics_tick(dt)
+		if _death_despawn_timer > 0.0:
+			_death_despawn_timer -= dt
+			if _death_despawn_timer <= 0.0:
+				queue_free()
+		return
+
+	_tick_status_timers(dt)
+
+	var safe_gravity: float = maxf(0.0, gravity_mps2) if is_finite(gravity_mps2) else 22.0
+	if use_gravity and not is_on_floor():
+		velocity.y = maxf(velocity.y - safe_gravity * dt, -40.0)
+
+	var frozen_scale: float = brittle_frozen_speed_scale if is_finite(brittle_frozen_speed_scale) else 0.0
+	var frozen_locked: bool = is_brittle_frozen() and frozen_scale <= 0.0
+	if is_emp_stunned() or frozen_locked or is_staggered():
+		velocity.x = move_toward(velocity.x, 0.0, 18.0 * dt)
+		velocity.z = move_toward(velocity.z, 0.0, 18.0 * dt)
+		if not use_gravity:
+			velocity.y = move_toward(velocity.y, 0.0, 18.0 * dt)
+	else:
+		var target: Node3D = acquire_target()
+		_ai_tick(dt, target)
+
+	velocity = sanitize_vec3(velocity)
+	var max_v_sq: float = MAX_VELOCITY_MPS * MAX_VELOCITY_MPS
+	if velocity.length_squared() > max_v_sq:
+		velocity = velocity.normalized() * MAX_VELOCITY_MPS
+
+	if is_inside_tree():
+		move_and_slide()
+		velocity = sanitize_vec3(velocity)
+		if not global_position.is_finite():
+			global_position = _last_safe_position
+		else:
+			_last_safe_position = global_position
+
+
+# ==============================================================================
+# Frozen Universal Combat, Status & Quickhack API (sub_orch_m3/SCOPE.md §1)
+# ==============================================================================
+
+func apply_damage(
+	amount: float,
+	hit_pos: Vector3 = Vector3.ZERO,
+	source: Node = null,
+	damage_type: StringName = &"kinetic",
+	is_weakpoint: bool = false
+) -> float:
+	var explicit_wp: Variant = _pending_weakpoint_area
+	_pending_weakpoint_area = null
+
+	if is_dead or not is_finite(amount) or amount <= 0.0:
+		return 0.0
+
+	var safe_hit_pos: Vector3 = hit_pos if hit_pos.is_finite() else (
+		sanitize_vec3(global_position) if is_inside_tree() else Vector3.ZERO
+	)
+	var raw_dmg: float = amount
+
+	var effective_wp: bool = is_weakpoint
+	var wp_mult: float = 1.0
+	if effective_wp:
+		var wp_res: Dictionary = _resolve_weakpoint_hit(safe_hit_pos, explicit_wp)
+		effective_wp = bool(wp_res["active"])
+		wp_mult = float(wp_res["multiplier"])
+		if effective_wp:
+			raw_dmg *= wp_mult
+
+	var did_shatter: bool = false
+	if is_brittle_frozen() and (damage_type == &"kinetic" or damage_type == &"railgun"):
+		raw_dmg *= BRITTLE_SHATTER_MULTIPLIER
+		did_shatter = true
+		_consume_brittle_frozen()
+
+	var shield_mult: float = PLASMA_SHIELD_MULTIPLIER if damage_type == &"plasma" else 1.0
+	var shield_dealt: float = 0.0
+	var hp_dealt: float = 0.0
+	var remaining_raw: float = raw_dmg
+
+	if shield > 0.0 and remaining_raw > 0.0:
+		var effective_vs_shield: float = remaining_raw * shield_mult
+		if effective_vs_shield <= shield:
+			shield_dealt = effective_vs_shield
+			shield = maxf(0.0, shield - shield_dealt)
+			remaining_raw = 0.0
+		else:
+			shield_dealt = shield
+			var raw_consumed: float = shield / shield_mult
+			shield = 0.0
+			remaining_raw = maxf(0.0, remaining_raw - raw_consumed)
+
+	if remaining_raw > 0.0 and hp > 0.0:
+		hp_dealt = minf(hp, remaining_raw)
+		hp = maxf(0.0, hp - hp_dealt)
+
+	var actual_dealt: float = shield_dealt + hp_dealt
+	_hit_flash_timer = 0.10
+
+	if did_shatter:
+		_on_brittle_shatter()
+
+	_on_damaged(actual_dealt, safe_hit_pos, source, damage_type, effective_wp)
+
+	if hp <= 0.0 and not is_dead:
+		_die(effective_wp, source)
+
+	return actual_dealt
+
+
+func apply_weakpoint_damage(
+	amount: float,
+	weakpoint_area: Variant,
+	hit_pos: Vector3 = Vector3.ZERO,
+	source: Node = null,
+	damage_type: StringName = &"kinetic"
+) -> float:
+	_pending_weakpoint_area = null
+	var wp_active: bool = false
+	if typeof(weakpoint_area) != TYPE_NIL:
+		if is_instance_valid(weakpoint_area) and weakpoint_area is Area3D:
+			var wp_a: Area3D = weakpoint_area as Area3D
+			if _is_weakpoint_area_active(wp_a):
+				wp_active = true
+				_pending_weakpoint_area = wp_a
+	else:
+		wp_active = (not _has_any_valid_weakpoint()) or _has_any_active_weakpoint()
+	return apply_damage(amount, hit_pos, source, damage_type, wp_active)
+
+
+func apply_emp(duration_sec: float, damage: float = 0.0, source: Node = null) -> void:
+	if is_dead:
+		return
+	var safe_dur: float = duration_sec if (is_finite(duration_sec) and duration_sec > 0.0) else 0.0
+	var safe_dmg: float = damage if (is_finite(damage) and damage > 0.0) else 0.0
+	if safe_dur > 0.0:
+		emp_stun_timer = maxf(emp_stun_timer, safe_dur)
+	if safe_dmg > 0.0:
+		var hit_pos: Vector3 = sanitize_vec3(global_position) if is_inside_tree() else Vector3.ZERO
+		apply_damage(safe_dmg, hit_pos, source, &"emp", false)
+	if safe_dur > 0.0 and not is_dead:
+		_on_emp_stunned(safe_dur, source)
+
+
+func apply_cryo(stacks: float = 1.0, _source: Node = null) -> void:
+	if is_dead or not is_finite(stacks) or stacks <= 0.0:
+		return
+	_cryo_decay_delay_timer = CRYO_DECAY_DELAY_SEC
+	cryo_stacks = minf(cryo_stacks + stacks, CRYO_MAX_STACKS)
+	if cryo_stacks >= BRITTLE_FREEZE_THRESHOLD:
+		var was_frozen: bool = is_brittle_frozen()
+		brittle_frozen_timer = maxf(brittle_frozen_timer, BRITTLE_FREEZE_DURATION_SEC)
+		if not was_frozen:
+			_on_brittle_frozen_entered()
+
+
+func apply_brittle_frozen(duration_sec: float = BRITTLE_FREEZE_DURATION_SEC, _source: Node = null) -> void:
+	if is_dead:
+		return
+	var safe_dur: float = duration_sec if (is_finite(duration_sec) and duration_sec > 0.0) else BRITTLE_FREEZE_DURATION_SEC
+	var was_frozen: bool = is_brittle_frozen()
+	cryo_stacks = maxf(cryo_stacks, BRITTLE_FREEZE_THRESHOLD)
+	_cryo_decay_delay_timer = CRYO_DECAY_DELAY_SEC
+	brittle_frozen_timer = maxf(brittle_frozen_timer, safe_dur)
+	if not was_frozen:
+		_on_brittle_frozen_entered()
+
+
+func set_brittle_frozen(frozen: bool, duration_sec: float = BRITTLE_FREEZE_DURATION_SEC) -> void:
+	if frozen:
+		apply_brittle_frozen(duration_sec)
+	else:
+		clear_brittle_frozen()
+
+
+func clear_brittle_frozen() -> void:
+	_consume_brittle_frozen()
+
+
+func apply_stagger(duration_sec: float, bypass_immunity: bool = false) -> bool:
+	if is_dead or not is_finite(duration_sec) or duration_sec <= 0.0:
+		return false
+	if not can_be_staggered and not bypass_immunity:
+		return false
+	stagger_timer = maxf(stagger_timer, duration_sec)
+	return true
+
+
+func apply_quickhack(hack_id: StringName, source: Node = null, params: Dictionary = {}) -> bool:
+	if is_dead:
+		return false
+
+	match hack_id:
+		SchemasScript.HACK_SHORT_CIRCUIT:
+			var dmg: float = _safe_param_float(params, "damage", SHORT_CIRCUIT_DAMAGE, 0.0)
+			var stun: float = _safe_param_float(params, "stun_sec", SHORT_CIRCUIT_STUN_SEC, 0.0)
+			var arc_radius: float = _safe_param_float(params, "arc_radius", SHORT_CIRCUIT_ARC_RADIUS, 0.1)
+			var is_arc: bool = (
+				bool(params.get("_is_arc", false))
+				or bool(params.get("is_rain_arc", false))
+				or bool(params.get("is_arc", false))
+			)
+			var raw_visited: Variant = params.get("_visited_ids", null)
+			var visited: Dictionary = raw_visited if raw_visited is Dictionary else {}
+			# Capture origin & mark visited BEFORE lethal EMP damage so lethal Short-Circuit still arcs in rain.
+			var origin_pos: Vector3 = sanitize_vec3(global_position) if is_inside_tree() else Vector3.ZERO
+			var tree_ref: SceneTree = get_tree() if is_inside_tree() else null
+			visited[get_instance_id()] = true
+			var wetness: float = _resolve_rain_wetness(params)
+
+			apply_emp(stun, dmg, source)
+
+			var caller_handled_arc: bool = bool(params.get("arc_handled_by_caller", false))
+			if not is_arc and not caller_handled_arc and wetness > SHORT_CIRCUIT_RAIN_THRESHOLD and tree_ref != null:
+				var arc_params: Dictionary = params.duplicate()
+				arc_params["_is_arc"] = true
+				arc_params["is_rain_arc"] = true
+				arc_params["_visited_ids"] = visited
+				arc_params["rain_wetness"] = wetness
+
+				var radius_sq: float = arc_radius * arc_radius
+				var candidates: Array[Dictionary] = []
+				for node: Node in tree_ref.get_nodes_in_group(&"enemies"):
+					if not (node is Node3D) or not is_instance_valid(node) or node == self:
+						continue
+					var cid: int = node.get_instance_id()
+					if visited.has(cid):
+						continue
+					if not node.has_method(&"apply_quickhack"):
+						continue
+					if node.has_method(&"is_alive") and not bool(node.call(&"is_alive")):
+						continue
+					if "is_dead" in node and bool(node.get("is_dead")):
+						continue
+					var cpos: Vector3 = sanitize_vec3((node as Node3D).global_position)
+					var dist_sq: float = origin_pos.distance_squared_to(cpos)
+					if dist_sq <= radius_sq:
+						candidates.append({
+							"node": node,
+							"id": cid,
+							"dist_sq": dist_sq,
+						})
+
+				candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+					return float(a["dist_sq"]) < float(b["dist_sq"])
+				)
+
+				var arc_count: int = mini(candidates.size(), SHORT_CIRCUIT_MAX_ARC_TARGETS)
+				for i: int in range(arc_count):
+					visited[candidates[i]["id"]] = true
+				for i: int in range(arc_count):
+					var cand: Node = candidates[i]["node"] as Node
+					if is_instance_valid(cand):
+						cand.call(&"apply_quickhack", SchemasScript.HACK_SHORT_CIRCUIT, source, arc_params)
+			return true
+
+		SchemasScript.HACK_OPTIC_BLIND:
+			var dur: float = _safe_param_float(params, "duration_sec", OPTIC_BLIND_DURATION_SEC, 0.1)
+			blind_timer = maxf(blind_timer, dur)
+			_current_target = null
+			_on_blinded(dur, source)
+			return true
+
+		SchemasScript.HACK_IFF_FRENZY:
+			var dur: float = _safe_param_float(params, "duration_sec", IFF_FRENZY_DURATION_SEC, 0.1)
+			iff_frenzy_timer = maxf(iff_frenzy_timer, dur)
+			_current_target = null
+			_on_iff_frenzy_entered(dur, source)
+			return true
+
+		SchemasScript.HACK_CAN_HIJACK:
+			if can_be_staggered:
+				apply_stagger(CAN_HIJACK_MICRO_STAGGER_SEC, false)
+			return false
+
+		_:
+			return false
+
+
+# ==============================================================================
+# Weakpoint, Socket & Boss Helpers
+# ==============================================================================
+
+func register_weakpoint_area(
+	socket_name: StringName,
+	radius: float,
+	multiplier: float,
+	area_name: String = ""
+) -> Area3D:
+	var socket: Node3D = get_socket(socket_name)
+
+	var resolved_radius: float = radius
+	if not is_finite(resolved_radius) or resolved_radius <= 0.0:
+		if socket != null and socket.has_meta(&"weakpoint_radius"):
+			var raw_r: Variant = socket.get_meta(&"weakpoint_radius")
+			if (raw_r is float or raw_r is int) and is_finite(float(raw_r)) and float(raw_r) > 0.0:
+				resolved_radius = float(raw_r)
+		if not is_finite(resolved_radius) or resolved_radius <= 0.0:
+			resolved_radius = 0.35
+
+	var resolved_mult: float = multiplier
+	if not is_finite(resolved_mult) or resolved_mult <= 0.0:
+		if socket != null and socket.has_meta(&"weakpoint_multiplier"):
+			var raw_m: Variant = socket.get_meta(&"weakpoint_multiplier")
+			if (raw_m is float or raw_m is int) and is_finite(float(raw_m)) and float(raw_m) > 0.0:
+				resolved_mult = float(raw_m)
+		if not is_finite(resolved_mult) or resolved_mult <= 0.0:
+			resolved_mult = default_weakpoint_multiplier if (is_finite(default_weakpoint_multiplier) and default_weakpoint_multiplier > 0.0) else 2.0
+
+	var area := Area3D.new()
+	area.name = area_name if not area_name.is_empty() else ("Weakpoint_%s" % String(socket_name))
+	area.collision_layer = PhysicsLayersScript.ENEMIES_NPCS
+	area.collision_mask = 0
+	area.monitorable = not is_dead
+	area.monitoring = false
+	area.add_to_group(&"weakpoint")
+	area.set_meta(&"is_weakpoint", true)
+	area.set_meta(&"weakpoint_multiplier", resolved_mult)
+	area.set_meta(&"weakpoint_radius", resolved_radius)
+	area.set_meta(&"damage_owner", self)
+	area.set_meta(&"socket_name", socket_name)
+
+	var sphere := SphereShape3D.new()
+	sphere.radius = resolved_radius
+	var shape_node := CollisionShape3D.new()
+	shape_node.name = "WeakpointShape"
+	shape_node.shape = sphere
+	shape_node.disabled = is_dead
+	area.add_child(shape_node)
+
+	if socket != null:
+		socket.add_child(area)
+	else:
+		push_warning(
+			"EnemyBase: socket '%s' missing on '%s'; attaching fallback weakpoint."
+			% [String(socket_name), String(enemy_type)]
+		)
+		area.position = Vector3(0.0, 1.0, 0.0)
+		add_child(area)
+
+	_weakpoint_areas.append(area)
+	return area
+
+
+func set_weakpoint_active(area: Area3D, active: bool) -> void:
+	if area == null or not is_instance_valid(area):
+		return
+	var effective_active: bool = active and not is_dead
+	area.monitorable = effective_active
+	area.monitoring = false
+	area.collision_layer = PhysicsLayersScript.ENEMIES_NPCS if effective_active else 0
+	for child: Node in area.get_children():
+		if child is CollisionShape3D:
+			(child as CollisionShape3D).disabled = not effective_active
+
+
+func get_weakpoint_areas() -> Array[Area3D]:
+	var alive_areas: Array[Area3D] = []
+	for area: Area3D in _weakpoint_areas:
+		if area != null and is_instance_valid(area):
+			alive_areas.append(area)
+	_weakpoint_areas = alive_areas
+	return alive_areas.duplicate()
+
+
+func get_socket(socket_name: StringName) -> Node3D:
+	if socket_name == &"":
+		return null
+	var target_name: String = String(socket_name)
+	if visual_root != null and is_instance_valid(visual_root):
+		var found: Node = visual_root.find_child(target_name, true, false)
+		if found is Node3D:
+			return found as Node3D
+	var self_found: Node = find_child(target_name, true, false)
+	if self_found is Node3D:
+		return self_found as Node3D
+	return null
+
+
+func get_muzzle_position() -> Vector3:
+	var socket: Node3D = get_socket(&"Socket_Muzzle")
+	if socket != null and socket.is_inside_tree():
+		return sanitize_vec3(socket.global_position)
+	var base_pos: Vector3 = sanitize_vec3(global_position) if is_inside_tree() else Vector3.ZERO
+	return base_pos + Vector3(0.0, 1.1, 0.0)
+
+
+func get_eye_position() -> Vector3:
+	var socket: Node3D = get_socket(&"Socket_Eye")
+	if socket != null and socket.is_inside_tree():
+		return sanitize_vec3(socket.global_position)
+	var base_pos: Vector3 = sanitize_vec3(global_position) if is_inside_tree() else Vector3.ZERO
+	return base_pos + Vector3(0.0, 1.4, 0.0)
+
+
+func get_projectile_manager() -> Node:
+	if _cached_projectile_manager != null and is_instance_valid(_cached_projectile_manager):
+		return _cached_projectile_manager
+	if is_inside_tree() and get_tree() != null:
+		_cached_projectile_manager = get_tree().get_first_node_in_group(&"projectile_manager")
+		return _cached_projectile_manager
+	return null
+
+
+func get_projectile_is_player_faction() -> bool:
+	return is_iff_frenzied()
+
+
+func get_effective_move_speed() -> float:
+	var base_spd: float = maxf(0.0, move_speed) if is_finite(move_speed) else 0.0
+	if is_brittle_frozen():
+		var speed_scale: float = clampf(brittle_frozen_speed_scale, 0.0, 1.0) if is_finite(brittle_frozen_speed_scale) else 0.0
+		return base_spd * speed_scale
+	return base_spd
+
+
+func emit_boss_health(phase: int = 1) -> void:
+	var bus: Node = _event_bus()
+	if bus != null and bus.has_signal(&"boss_health_changed"):
+		var display_name: String = boss_display_name if not boss_display_name.is_empty() else String(enemy_type)
+		bus.emit_signal(&"boss_health_changed", display_name, hp, max_hp, shield, max_shield, phase)
+
+
+# ==============================================================================
+# NaN-Safe Math & Targeting Helpers
+# ==============================================================================
+
+static func sanitize_vec3(v: Vector3) -> Vector3:
+	return Vector3(
+		v.x if is_finite(v.x) else 0.0,
+		v.y if is_finite(v.y) else 0.0,
+		v.z if is_finite(v.z) else 0.0
+	)
+
+
+static func safe_direction_to(from: Vector3, to: Vector3) -> Vector3:
+	var safe_from: Vector3 = sanitize_vec3(from)
+	var safe_to: Vector3 = sanitize_vec3(to)
+	var diff: Vector3 = safe_to - safe_from
+	var len_sq: float = diff.length_squared()
+	if not is_finite(len_sq) or len_sq <= 1e-8:
+		return Vector3.ZERO
+	return diff / sqrt(len_sq)
+
+
+func safe_look_at_horizontal(target_pos: Vector3, delta: float, turn_speed: float = 8.0) -> void:
+	if not target_pos.is_finite() or not is_finite(delta) or delta <= 0.0:
+		return
+	var my_pos: Vector3 = sanitize_vec3(global_position if is_inside_tree() else position)
+	var dx: float = target_pos.x - my_pos.x
+	var dz: float = target_pos.z - my_pos.z
+	if dx * dx + dz * dz <= 1e-8:
+		return
+	var target_yaw: float = atan2(-dx, -dz)
+	if not is_finite(target_yaw):
+		return
+	var safe_turn: float = clampf(turn_speed if is_finite(turn_speed) else 8.0, 0.0, 100.0)
+	var current_yaw: float = rotation.y if is_finite(rotation.y) else 0.0
+	var weight: float = clampf(safe_turn * delta, 0.0, 1.0)
+	rotation.y = lerp_angle(current_yaw, target_yaw, weight)
+
+
+func acquire_target() -> Node3D:
+	if is_dead or is_blinded() or not is_inside_tree():
+		_current_target = null
+		return null
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		_current_target = null
+		return null
+
+	var my_pos: Vector3 = sanitize_vec3(global_position)
+	var max_range: float = maxf(1.0, detection_range if is_finite(detection_range) else 80.0)
+	var best_dist_sq: float = max_range * max_range
+	var best_target: Node3D = null
+
+	var search_group: StringName = &"enemies" if is_iff_frenzied() else &"player"
+	for node: Node in tree.get_nodes_in_group(search_group):
+		if not (node is Node3D) or not is_instance_valid(node) or node == self:
+			continue
+		if node.has_method(&"is_alive") and not bool(node.call(&"is_alive")):
+			continue
+		if "is_dead" in node and bool(node.get("is_dead")):
+			continue
+		var n3d: Node3D = node as Node3D
+		if not n3d.global_position.is_finite():
+			continue
+		var dist_sq: float = my_pos.distance_squared_to(n3d.global_position)
+		if dist_sq <= best_dist_sq:
+			best_dist_sq = dist_sq
+			best_target = n3d
+
+	_current_target = best_target
+	return best_target
+
+
+# ==============================================================================
+# Status Getters
+# ==============================================================================
+
+func is_alive() -> bool:
+	return not is_dead
+
+
+func is_brittle_frozen() -> bool:
+	return brittle_frozen_timer > 0.0
+
+
+func is_emp_stunned() -> bool:
+	return emp_stun_timer > 0.0
+
+
+func is_blinded() -> bool:
+	return blind_timer > 0.0
+
+
+func is_iff_frenzied() -> bool:
+	return iff_frenzy_timer > 0.0
+
+
+func is_staggered() -> bool:
+	return stagger_timer > 0.0
+
+
+func get_hp_ratio() -> float:
+	if not is_finite(max_hp) or max_hp <= 0.0 or not is_finite(hp):
+		return 0.0
+	return clampf(hp / max_hp, 0.0, 1.0)
+
+
+func get_shield_ratio() -> float:
+	if not is_finite(max_shield) or max_shield <= 0.0 or not is_finite(shield):
+		return 0.0
+	return clampf(shield / max_shield, 0.0, 1.0)
+
+
+func get_cryo_stacks() -> float:
+	return maxf(0.0, cryo_stacks) if is_finite(cryo_stacks) else 0.0
+
+
+# ==============================================================================
+# Virtual Subclass Extension Hooks (M3C-2A, M3C-2B, M3C-3)
+# ==============================================================================
+
+func _build_visual_fallback() -> Node3D:
+	var root := Node3D.new()
+	root.name = "VisualRoot"
+
+	var body_mesh := BoxMesh.new()
+	body_mesh.size = Vector3(0.8, 1.5, 0.8)
+
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.18, 0.2, 0.24, 1.0)
+	mat.metallic = 0.7
+	mat.roughness = 0.35
+
+	var mesh_inst := MeshInstance3D.new()
+	mesh_inst.name = "BodyMesh"
+	mesh_inst.mesh = body_mesh
+	mesh_inst.material_override = mat
+	mesh_inst.position = Vector3(0.0, 0.75, 0.0)
+	root.add_child(mesh_inst)
+
+	var wp_socket := Marker3D.new()
+	wp_socket.name = "Socket_Weakpoint"
+	wp_socket.position = Vector3(0.0, 1.35, 0.0)
+	wp_socket.set_meta(&"weakpoint_radius", 0.35)
+	wp_socket.set_meta(&"weakpoint_multiplier", default_weakpoint_multiplier)
+	wp_socket.set_meta(&"weakpoint_id", &"weakpoint_core")
+	root.add_child(wp_socket)
+
+	var muzzle_socket := Marker3D.new()
+	muzzle_socket.name = "Socket_Muzzle"
+	muzzle_socket.position = Vector3(0.0, 1.1, -0.5)
+	root.add_child(muzzle_socket)
+
+	var eye_socket := Marker3D.new()
+	eye_socket.name = "Socket_Eye"
+	eye_socket.position = Vector3(0.0, 1.4, -0.4)
+	root.add_child(eye_socket)
+
+	return root
+
+
+func _setup_archetype_visual_and_weakpoints() -> void:
+	if _weakpoint_areas.is_empty():
+		var wp_socket: Node3D = get_socket(&"Socket_Weakpoint")
+		if wp_socket != null:
+			register_weakpoint_area(&"Socket_Weakpoint", 0.0, default_weakpoint_multiplier)
+
+
+func _ai_tick(delta: float, target: Node3D) -> void:
+	if target == null or not is_instance_valid(target):
+		velocity.x = move_toward(velocity.x, 0.0, 12.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 12.0 * delta)
+		return
+
+	var target_pos: Vector3 = sanitize_vec3(target.global_position)
+	var my_pos: Vector3 = sanitize_vec3(global_position)
+	safe_look_at_horizontal(target_pos, delta, 8.0)
+
+	var flat_to := Vector3(target_pos.x - my_pos.x, 0.0, target_pos.z - my_pos.z)
+	var dist: float = flat_to.length()
+	var desired_range: float = maxf(1.0, preferred_range if is_finite(preferred_range) else 10.0)
+	var spd: float = get_effective_move_speed()
+
+	if dist > desired_range:
+		var dir: Vector3 = safe_direction_to(Vector3(my_pos.x, 0.0, my_pos.z), Vector3(target_pos.x, 0.0, target_pos.z))
+		velocity.x = move_toward(velocity.x, dir.x * spd, 20.0 * delta)
+		velocity.z = move_toward(velocity.z, dir.z * spd, 20.0 * delta)
+	else:
+		velocity.x = move_toward(velocity.x, 0.0, 16.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 16.0 * delta)
+
+
+@warning_ignore("unused_parameter")
+func _on_emp_stunned(duration_sec: float, source: Node) -> void:
+	pass
+
+
+func _on_brittle_frozen_entered() -> void:
+	pass
+
+
+func _on_brittle_shatter() -> void:
+	pass
+
+
+@warning_ignore("unused_parameter")
+func _on_damaged(
+	actual_damage: float,
+	hit_pos: Vector3,
+	source: Node,
+	damage_type: StringName,
+	is_weakpoint: bool
+) -> void:
+	pass
+
+
+@warning_ignore("unused_parameter")
+func _on_death(was_weakpoint_kill: bool, source: Node) -> void:
+	pass
+
+
+@warning_ignore("unused_parameter")
+func _on_blinded(duration_sec: float, source: Node) -> void:
+	pass
+
+
+@warning_ignore("unused_parameter")
+func _on_iff_frenzy_entered(duration_sec: float, source: Node) -> void:
+	pass
+
+
+@warning_ignore("unused_parameter")
+func _dead_physics_tick(delta: float) -> void:
+	pass
+
+
+# ==============================================================================
+# Internal Combat, Visual & Autoload Plumbing
+# ==============================================================================
+
+func _sanitize_root_transform() -> void:
+	var root_basis: Basis = transform.basis
+	var root_det: float = root_basis.determinant()
+	var root_lx_sq: float = root_basis.x.length_squared()
+	var root_ly_sq: float = root_basis.y.length_squared()
+	var root_lz_sq: float = root_basis.z.length_squared()
+	if (
+		not root_basis.x.is_finite()
+		or not root_basis.y.is_finite()
+		or not root_basis.z.is_finite()
+		or not is_finite(root_det)
+		or absf(root_det) < 1e-4
+		or absf(root_det) > 1e6
+		or not is_finite(root_lx_sq) or root_lx_sq < 1e-4 or root_lx_sq > 1e4
+		or not is_finite(root_ly_sq) or root_ly_sq < 1e-4 or root_ly_sq > 1e4
+		or not is_finite(root_lz_sq) or root_lz_sq < 1e-4 or root_lz_sq > 1e4
+	):
+		transform.basis = Basis.IDENTITY
+	if not transform.origin.is_finite():
+		transform.origin = sanitize_vec3(transform.origin)
+
+
+func _ensure_body_collision_shape() -> void:
+	for child: Node in get_children():
+		if child is CollisionShape3D:
+			return
+	var shape_node := CollisionShape3D.new()
+	shape_node.name = "BodyCollisionShape"
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.45
+	capsule.height = 1.6
+	shape_node.shape = capsule
+	shape_node.position = Vector3(0.0, 0.8, 0.0)
+	add_child(shape_node)
+
+
+func _instantiate_visual() -> void:
+	if visual_root != null and is_instance_valid(visual_root):
+		if visual_root.get_parent() == null:
+			add_child(visual_root)
+		return
+
+	var existing: Node = get_node_or_null("VisualRoot")
+	if existing is Node3D:
+		visual_root = existing as Node3D
+		return
+
+	var reg: Node = _asset_registry()
+	if reg != null and reg.has_method(&"instantiate_visual"):
+		var built: Variant = reg.call(&"instantiate_visual", enemy_type, Callable(self, "_build_visual_fallback"))
+		if built is Node3D:
+			visual_root = built as Node3D
+
+	if visual_root == null:
+		visual_root = _build_visual_fallback()
+
+	if visual_root != null and visual_root.get_parent() == null:
+		if visual_root.name.is_empty():
+			visual_root.name = "VisualRoot"
+		add_child(visual_root)
+
+
+func _tick_status_timers(dt: float) -> void:
+	if emp_stun_timer > 0.0:
+		emp_stun_timer = maxf(0.0, emp_stun_timer - dt)
+	if blind_timer > 0.0:
+		blind_timer = maxf(0.0, blind_timer - dt)
+	if iff_frenzy_timer > 0.0:
+		iff_frenzy_timer = maxf(0.0, iff_frenzy_timer - dt)
+	if stagger_timer > 0.0:
+		stagger_timer = maxf(0.0, stagger_timer - dt)
+	if _hit_flash_timer > 0.0:
+		_hit_flash_timer = maxf(0.0, _hit_flash_timer - dt)
+
+	if brittle_frozen_timer > 0.0:
+		brittle_frozen_timer = maxf(0.0, brittle_frozen_timer - dt)
+		if brittle_frozen_timer <= 0.0:
+			cryo_stacks = 0.0
+			_cryo_decay_delay_timer = 0.0
+	elif cryo_stacks > 0.0:
+		if _cryo_decay_delay_timer > 0.0:
+			_cryo_decay_delay_timer = maxf(0.0, _cryo_decay_delay_timer - dt)
+		else:
+			cryo_stacks = maxf(0.0, cryo_stacks - CRYO_DECAY_RATE_PER_SEC * dt)
+
+
+func _consume_brittle_frozen() -> void:
+	brittle_frozen_timer = 0.0
+	cryo_stacks = 0.0
+	_cryo_decay_delay_timer = 0.0
+
+
+func _is_weakpoint_area_active(area: Area3D) -> bool:
+	if area == null or not is_instance_valid(area) or is_dead:
+		return false
+	if area.has_meta(&"damage_owner"):
+		var d_owner: Variant = area.get_meta(&"damage_owner")
+		if not is_instance_valid(d_owner) or d_owner != self:
+			return false
+	if not area.monitorable or area.collision_layer == 0:
+		return false
+	var has_shape: bool = false
+	var any_enabled: bool = false
+	for child: Node in area.get_children():
+		if child is CollisionShape3D:
+			has_shape = true
+			if not (child as CollisionShape3D).disabled:
+				any_enabled = true
+	if has_shape and not any_enabled:
+		return false
+	return true
+
+
+func _has_any_valid_weakpoint() -> bool:
+	for area: Area3D in _weakpoint_areas:
+		if area != null and is_instance_valid(area):
+			return true
+	return false
+
+
+func _has_any_active_weakpoint() -> bool:
+	for area: Area3D in _weakpoint_areas:
+		if area == null or not is_instance_valid(area):
+			continue
+		if _is_weakpoint_area_active(area):
+			return true
+	return false
+
+
+func _get_default_weakpoint_mult() -> float:
+	if is_finite(default_weakpoint_multiplier) and default_weakpoint_multiplier > 0.0:
+		return default_weakpoint_multiplier
+	return 2.0
+
+
+func _read_area_weakpoint_multiplier(area: Area3D) -> float:
+	if area != null and is_instance_valid(area) and area.has_meta(&"weakpoint_multiplier"):
+		var raw_m: Variant = area.get_meta(&"weakpoint_multiplier")
+		if (raw_m is float or raw_m is int) and is_finite(float(raw_m)) and float(raw_m) > 0.0:
+			return float(raw_m)
+	return _get_default_weakpoint_mult()
+
+
+func _read_area_weakpoint_radius(area: Area3D) -> float:
+	if area != null and is_instance_valid(area) and area.has_meta(&"weakpoint_radius"):
+		var raw_r: Variant = area.get_meta(&"weakpoint_radius")
+		if (raw_r is float or raw_r is int) and is_finite(float(raw_r)) and float(raw_r) > 0.0:
+			return float(raw_r)
+	return 0.35
+
+
+func _resolve_weakpoint_hit(hit_pos: Vector3, explicit_area: Variant) -> Dictionary:
+	# Case A: explicit weakpoint area supplied via apply_weakpoint_damage().
+	if typeof(explicit_area) != TYPE_NIL:
+		if is_instance_valid(explicit_area) and explicit_area is Area3D:
+			var wp_a: Area3D = explicit_area as Area3D
+			if _is_weakpoint_area_active(wp_a):
+				return {
+					"active": true,
+					"multiplier": _read_area_weakpoint_multiplier(wp_a),
+				}
+		return {"active": false, "multiplier": 1.0}
+
+	# Case B: spatial or synthetic weakpoint hit via apply_damage(..., is_weakpoint = true).
+	if _has_any_valid_weakpoint():
+		if not _has_any_active_weakpoint():
+			return {"active": false, "multiplier": 1.0}
+
+		if hit_pos.is_finite():
+			var best_active_dist: float = INF
+			var best_active_mult: float = -1.0
+			var matched_inactive: bool = false
+
+			for area: Area3D in _weakpoint_areas:
+				if area == null or not is_instance_valid(area):
+					continue
+				var area_pos: Vector3 = area.global_position if area.is_inside_tree() else area.position
+				if not area_pos.is_finite():
+					continue
+				var max_d: float = maxf(0.1, _read_area_weakpoint_radius(area)) + WEAKPOINT_SPATIAL_MARGIN_M
+				var dist: float = area_pos.distance_to(hit_pos)
+				if dist > max_d:
+					continue
+				if _is_weakpoint_area_active(area):
+					if dist < best_active_dist:
+						best_active_dist = dist
+						best_active_mult = _read_area_weakpoint_multiplier(area)
+				else:
+					matched_inactive = true
+
+			if best_active_mult > 0.0:
+				return {"active": true, "multiplier": best_active_mult}
+			if matched_inactive:
+				return {"active": false, "multiplier": 1.0}
+
+		return {"active": true, "multiplier": _get_default_weakpoint_mult()}
+
+	# No registered weakpoint areas at all: fall back to default weakpoint multiplier.
+	return {"active": true, "multiplier": _get_default_weakpoint_mult()}
+
+
+func _die(was_weakpoint_kill: bool, source: Node) -> void:
+	if is_dead:
+		return
+	is_dead = true
+	hp = 0.0
+	shield = 0.0
+	velocity = Vector3.ZERO
+	_current_target = null
+	# Preserve BRITTLE_FROZEN when killed frozen without a kinetic/railgun shatter
+	# (kinetic/railgun shatter already called _consume_brittle_frozen() before _die()).
+	if not is_brittle_frozen():
+		cryo_stacks = 0.0
+		_cryo_decay_delay_timer = 0.0
+
+	collision_layer = 0
+	collision_mask = 0
+	for child: Node in get_children():
+		if child is CollisionShape3D:
+			(child as CollisionShape3D).disabled = true
+
+	var alive_wps: Array[Area3D] = []
+	for area: Area3D in _weakpoint_areas:
+		if area == null or not is_instance_valid(area):
+			continue
+		alive_wps.append(area)
+		set_weakpoint_active(area, false)
+	_weakpoint_areas = alive_wps
+
+	if is_in_group(&"enemies"):
+		remove_from_group(&"enemies")
+	if is_in_group(&"hackable"):
+		remove_from_group(&"hackable")
+
+	var gs: Node = _game_state()
+	var bus: Node = _event_bus()
+
+	# Single-source weakpoint-kill +1.5 Cyber-RAM refund: delegate to source.on_weakpoint_kill()
+	# when available (dedupes against CyberDeckAbility._on_enemy_eliminated), else restore directly.
+	if was_weakpoint_kill and is_finite(weakpoint_kill_ram_refund) and weakpoint_kill_ram_refund > 0.0:
+		if source != null and is_instance_valid(source) and source.has_method(&"on_weakpoint_kill"):
+			source.call(&"on_weakpoint_kill")
+		elif gs != null and gs.has_method(&"restore_cyber_ram"):
+			gs.call(&"restore_cyber_ram", weakpoint_kill_ram_refund)
+		elif bus != null and bus.has_signal(&"cyber_ram_changed"):
+			bus.emit_signal(&"cyber_ram_changed", weakpoint_kill_ram_refund, 8.0)
+
+	# GameState.add_grit_tokens already emits EventBus.grit_tokens_changed (never double-emit).
+	if gs != null:
+		if "enemies_eliminated_total" in gs:
+			gs.set("enemies_eliminated_total", int(gs.get("enemies_eliminated_total")) + 1)
+		if bounty_credits > 0 and gs.has_method(&"add_grit_tokens"):
+			gs.call(&"add_grit_tokens", bounty_credits)
+
+	var director: Node = _campus_director()
+	if director != null and director.has_method(&"unregister_active_enemy"):
+		director.call(&"unregister_active_enemy", self)
+
+	var death_pos: Vector3 = sanitize_vec3(global_position) if is_inside_tree() else Vector3.ZERO
+	if bus != null and bus.has_signal(&"enemy_eliminated"):
+		bus.emit_signal(&"enemy_eliminated", enemy_type, death_pos, bounty_credits)
+	else:
+		_play_sfx_3d(&"sfx_explosion", death_pos, 0.0)
+	_on_death(was_weakpoint_kill, source)
+
+	if is_finite(death_despawn_delay_sec) and death_despawn_delay_sec > 0.0:
+		_death_despawn_timer = death_despawn_delay_sec
+
+
+func _resolve_rain_wetness(params: Dictionary) -> float:
+	if params.has("rain_wetness"):
+		var raw_p: Variant = params["rain_wetness"]
+		if (raw_p is float or raw_p is int) and is_finite(float(raw_p)):
+			return clampf(float(raw_p), 0.0, 1.0)
+
+	var gs_wetness: float = -1.0
+	var gs: Node = _game_state()
+	if gs != null and "rain_wetness" in gs:
+		var raw_gs: Variant = gs.get("rain_wetness")
+		if (raw_gs is float or raw_gs is int) and is_finite(float(raw_gs)):
+			gs_wetness = clampf(float(raw_gs), 0.0, 1.0)
+
+	var rs_wetness: float = -1.0
+	if _can_read_shader_globals():
+		var raw_rs: Variant = RenderingServer.global_shader_parameter_get(&"global_rain_wetness")
+		if (raw_rs is float or raw_rs is int) and is_finite(float(raw_rs)):
+			rs_wetness = clampf(float(raw_rs), 0.0, 1.0)
+
+	if gs_wetness >= 0.0 and rs_wetness >= 0.0:
+		if not is_equal_approx(gs_wetness, DEFAULT_RAIN_WETNESS):
+			return gs_wetness
+		if not is_equal_approx(rs_wetness, DEFAULT_RAIN_WETNESS):
+			return rs_wetness
+		return gs_wetness
+	if gs_wetness >= 0.0:
+		return gs_wetness
+	if rs_wetness >= 0.0:
+		return rs_wetness
+
+	if ProjectSettings.has_setting("shader_globals/global_rain_wetness"):
+		var cfg: Variant = ProjectSettings.get_setting("shader_globals/global_rain_wetness")
+		if cfg is Dictionary and cfg.has("value"):
+			var raw_cfg: Variant = cfg["value"]
+			if (raw_cfg is float or raw_cfg is int) and is_finite(float(raw_cfg)):
+				return clampf(float(raw_cfg), 0.0, 1.0)
+
+	return DEFAULT_RAIN_WETNESS
+
+
+func _can_read_shader_globals() -> bool:
+	if DisplayServer.get_name() == "headless":
+		return false
+	if RenderingServer.get_video_adapter_name().is_empty():
+		return false
+	var globals_list: Array[StringName] = RenderingServer.global_shader_parameter_get_list()
+	return globals_list.has(&"global_rain_wetness")
+
+
+func _safe_param_float(params: Dictionary, key: String, fallback: float, min_val: float) -> float:
+	if params.has(key):
+		var raw: Variant = params[key]
+		if (raw is float or raw is int) and is_finite(float(raw)):
+			return maxf(min_val, float(raw))
+	return maxf(min_val, fallback)
+
+
+func _event_bus() -> Node:
+	if not is_inside_tree():
+		return null
+	return get_node_or_null("/root/EventBus")
+
+
+func _game_state() -> Node:
+	if not is_inside_tree():
+		return null
+	return get_node_or_null("/root/GameState")
+
+
+func _asset_registry() -> Node:
+	if not is_inside_tree():
+		return null
+	return get_node_or_null("/root/AssetRegistry")
+
+
+func _campus_director() -> Node:
+	if not is_inside_tree():
+		return null
+	return get_node_or_null("/root/CampusDirector")
+
+
+func _audio_synth() -> Node:
+	if not is_inside_tree():
+		return null
+	return get_node_or_null("/root/AudioSynthesizer")
+
+
+func _play_sfx_3d(patch_id: StringName, world_pos: Vector3, volume_db: float = 0.0) -> void:
+	var audio: Node = _audio_synth()
+	if audio == null:
+		return
+	var safe_pos: Vector3 = world_pos if world_pos.is_finite() else Vector3.ZERO
+	if audio.has_method(&"play_sfx_3d"):
+		audio.call(&"play_sfx_3d", patch_id, safe_pos, volume_db)
+	elif audio.has_method(&"play_sfx"):
+		audio.call(&"play_sfx", patch_id)

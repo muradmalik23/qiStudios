@@ -1,0 +1,29 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://entities/enemies/StarshipEnforcer.gd" id="1_starship_enforcer"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_hull"]
+size = Vector3(0.85, 0.72, 1.05)
+
+[node name="StarshipEnforcer" type="CharacterBody3D" groups=["enemies", "hackable"]]
+collision_layer = 8
+collision_mask = 31
+floor_max_angle = 0.820305
+floor_snap_length = 0.25
+platform_on_leave = 2
+platform_floor_layers = 1
+script = ExtResource("1_starship_enforcer")
+enemy_type = &"enemy_star_stalker"
+display_name = "MK-IV Star-Stalker"
+max_hp = 90.0
+max_shield = 0.0
+move_speed = 8.5
+preferred_range = 12.0
+detection_range = 80.0
+default_weakpoint_multiplier = 2.0
+bounty_credits = 25
+use_gravity = true
+
+[node name="BodyCollisionShape" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.36, 0)
+shape = SubResource("BoxShape3D_hull")

@@ -1,0 +1,29 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://entities/enemies/PanopticonDrone.gd" id="1_drone_script"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_drone_body"]
+size = Vector3(1.46, 0.36, 1.46)
+
+[node name="PanopticonDrone" type="CharacterBody3D" groups=["enemies", "hackable"]]
+collision_layer = 8
+collision_mask = 31
+motion_mode = 0
+platform_on_leave = 2
+platform_floor_layers = 1
+script = ExtResource("1_drone_script")
+enemy_type = &"enemy_valkyrie_drone"
+display_name = "Valkyrie Hunter-Seeker"
+max_hp = 75.0
+max_shield = 40.0
+move_speed = 14.0
+preferred_range = 16.0
+detection_range = 85.0
+default_weakpoint_multiplier = 2.0
+bounty_credits = 40
+use_gravity = false
+gravity_mps2 = 24.0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
+shape = SubResource("BoxShape3D_drone_body")
