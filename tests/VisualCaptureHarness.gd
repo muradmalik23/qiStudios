@@ -1,0 +1,1631 @@
+extends Node
+
+# Real Vulkan 1.3 Forward+ 2560x1440 Visual Capture & GPU Telemetry Harness.
+# Zero compile-time coupling to implementation files outside tests/.
+# Tracks peak VRAM via Godot 4.6 RENDERING_INFO_VIDEO_MEM_USED / RENDER_VIDEO_MEM_USED.
+
+const TARGET_SIZE: Vector2i = Vector2i(2560, 1440)
+const SAMPLE_FRAMES: int = 30
+const MIN_FPS_THRESHOLD: float = 110.0
+const MAX_VRAM_MB_THRESHOLD: float = 2800.0
+const VALID_PRESETS: Array[String] = ["RTX_ULTRA", "HIGH", "LAPTOP"]
+
+var _preset: String = "RTX_ULTRA"
+var _output_dir_arg: String = "qa_captures"
+var _abs_output_dir: String = ""
+var _poc_mode: bool = false
+var _wait_frames: int = 48
+var _wait_frames_explicit: bool = false
+var _force_subviewport: bool = false
+
+var _using_subviewport: bool = false
+var _capture_vp: Viewport = null
+var _sub_vp: SubViewport = null
+var _sub_cam: Camera3D = null
+var _ui_proxy_host: Node = null
+var _ui_proxy_layer: CanvasLayer = null
+
+var _main_world: Node = null
+var _staging_root: Node3D = null
+var _staged_vehicle: Node3D = null
+var _calibration_cam: Camera3D = null
+var _active_source_camera: Camera3D = null
+
+var _orig_root_disable_3d: bool = false
+var _orig_root_shadow_atlas: int = 8192
+var _rerouted_canvas_layers: Dictionary = {} # cl_id (int) -> {"enter_vp_id": int, "sub_vp_id": int, "from_staging": bool, "hook": Callable}
+var _reparented_controls: Array[Dictionary] = [] # {"ctrl_id": int, "orig_parent_id": int, "orig_index": int, "from_staging": bool}
+
+var _peak_vram_bytes: int = 0
+var _orig_master_muted: bool = false
+var _master_mute_overridden: bool = false
+
+
+func _ready() -> void:
+	process_priority = 1000
+	call_deferred(&"_run_harness")
+
+
+func _exit_tree() -> void:
+	_cleanup()
+
+
+func _process(_delta: float) -> void:
+	if _using_subviewport and is_instance_valid(_sub_cam) and _sub_cam.is_inside_tree():
+		if is_instance_valid(_active_source_camera) and _active_source_camera.is_inside_tree() and not _active_source_camera.is_queued_for_deletion():
+			_copy_camera_state(_active_source_camera, _sub_cam)
+
+
+func _run_harness() -> void:
+	# 1. Parse and validate CLI arguments
+	var cli: Dictionary = _parse_cli_args(OS.get_cmdline_user_args())
+	if not bool(cli.get("ok", false)):
+		push_error("[VCH][ERROR] %s" % str(cli.get("error", "Invalid CLI arguments")))
+		print("[VCH][ERROR] %s" % str(cli.get("error", "Invalid CLI arguments")))
+		await _exit_harness(2)
+		return
+
+	_preset = str(cli["preset"])
+	_output_dir_arg = str(cli["output_dir"])
+	_poc_mode = bool(cli["poc_mode"])
+	_force_subviewport = bool(cli["use_subviewport"])
+	_wait_frames_explicit = bool(cli["wait_frames_explicit"])
+
+	if _wait_frames_explicit:
+		var req_wf: int = int(cli["wait_frames"])
+		var min_wf: int = 10 if _poc_mode else 45
+		if req_wf < min_wf:
+			print("[VCH][WARN] --wait-frames %d < minimum %d for mode '%s'; clamping to %d" % [
+				req_wf, min_wf, "poc" if _poc_mode else "showcase", min_wf,
+			])
+			_wait_frames = min_wf
+		else:
+			_wait_frames = req_wf
+	else:
+		_wait_frames = 30 if _poc_mode else 48
+
+	# 2. Enforce real Vulkan 1.3 Forward+ renderer (reject --headless / dummy immediately)
+	var disp_name: String = DisplayServer.get_name()
+	var rd: RenderingDevice = RenderingServer.get_rendering_device()
+	var adapter: String = RenderingServer.get_video_adapter_name().strip_edges()
+	var vendor: String = RenderingServer.get_video_adapter_vendor().strip_edges()
+	var api_ver: String = RenderingServer.get_video_adapter_api_version().strip_edges()
+	var drv_name: String = ""
+	if RenderingServer.has_method(&"get_current_rendering_driver_name"):
+		drv_name = str(RenderingServer.call(&"get_current_rendering_driver_name")).strip_edges()
+	var method_name: String = ""
+	if RenderingServer.has_method(&"get_current_rendering_method"):
+		method_name = str(RenderingServer.call(&"get_current_rendering_method")).strip_edges()
+
+	var drv_low: String = drv_name.to_lower()
+	var method_low: String = method_name.to_lower()
+	var non_vulkan_showcase: bool = (
+		not _poc_mode
+		and (
+			(not drv_low.is_empty() and drv_low != "vulkan")
+			or (not method_low.is_empty() and method_low != "forward_plus")
+		)
+	)
+	if disp_name.to_lower() == "headless" or rd == null or adapter.is_empty() or drv_low == "dummy" or non_vulkan_showcase:
+		var err_msg: String = "[VCH][ERROR] Real Vulkan 1.3 Forward+ renderer required (DisplayServer=%s, RD=%s, Driver=%s, Method=%s, Adapter=%s). Do NOT run with --headless." % [
+			disp_name, str(rd != null), drv_name, method_name, adapter,
+		]
+		push_error(err_msg)
+		print(err_msg)
+		await _exit_harness(1)
+		return
+
+	# 3. Prepare output directory
+	_abs_output_dir = _resolve_dir_path(_output_dir_arg)
+	var mk_err: int = DirAccess.make_dir_recursive_absolute(_abs_output_dir)
+	if mk_err != OK:
+		var dir_err: String = "[VCH][ERROR] Failed to create output directory '%s' (err=%d)" % [_abs_output_dir, mk_err]
+		push_error(dir_err)
+		print(dir_err)
+		await _exit_harness(1)
+		return
+
+	# 4. Unattended capture hygiene & uncapped GPU benchmarking (disable VSync)
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	_orig_master_muted = AudioServer.is_bus_mute(0)
+	AudioServer.set_bus_mute(0, true)
+	_master_mute_overridden = true
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+
+	print("[VCH] Starting VisualCaptureHarness (mode=%s, preset=%s, wait_frames=%d, adapter='%s', driver=%s, method=%s)" % [
+		"poc" if _poc_mode else "showcase", _preset, _wait_frames, adapter, drv_name, method_name,
+	])
+
+	# 5. Load & instantiate MainWorld.tscn dynamically
+	var world_path: String = "res://world/MainWorld.tscn"
+	if not ResourceLoader.exists(world_path) and not FileAccess.file_exists(world_path):
+		print("[VCH][ERROR] MainWorld scene missing: %s" % world_path)
+		await _exit_harness(1)
+		return
+
+	var world_res: Resource = ResourceLoader.load(world_path)
+	if world_res == null or not (world_res is PackedScene):
+		print("[VCH][ERROR] Failed to load PackedScene: %s" % world_path)
+		await _exit_harness(1)
+		return
+
+	_main_world = (world_res as PackedScene).instantiate()
+	if _main_world == null:
+		print("[VCH][ERROR] Failed to instantiate MainWorld.tscn")
+		await _exit_harness(1)
+		return
+	add_child(_main_world)
+
+	await _step_frames(8)
+	await _step_physics(2)
+
+	# 6. Apply graphics preset via GraphicsPresetManager
+	_apply_graphics_preset(_preset)
+	await _step_frames(4)
+
+	# 7. Create persistent CalibrationCamera & per-viewpoint _staging_root
+	_staging_root = Node3D.new()
+	_staging_root.name = "VCHStagingRoot"
+	_main_world.add_child(_staging_root)
+
+	_calibration_cam = Camera3D.new()
+	_calibration_cam.name = "VCHCalibrationCamera"
+	_calibration_cam.near = 0.08
+	_calibration_cam.far = 1200.0
+	_calibration_cam.fov = 68.0
+	_main_world.add_child(_calibration_cam)
+
+	# 8. Acquire exact 2560x1440 capture viewport (direct root or zero-double-render SubViewport fallback)
+	await _acquire_1440p_viewport()
+	if _capture_vp == null:
+		print("[VCH][ERROR] Unable to initialize 2560x1440 capture viewport")
+		await _exit_harness(1)
+		return
+
+	# 9. Execute viewpoint sequence
+	var vp_specs: Array[Dictionary] = _get_poc_viewpoints() if _poc_mode else _get_showcase_viewpoints()
+	var vp_reports: Array[Dictionary] = []
+	var all_captures_valid: bool = true
+	var fps_sum: float = 0.0
+	var frame_ms_sum: float = 0.0
+	var min_vp_fps: float = 999999.0
+
+	for spec: Dictionary in vp_specs:
+		var vp_res: Dictionary = await _capture_viewpoint(spec)
+		vp_reports.append(vp_res)
+		if not bool(vp_res.get("valid", false)):
+			all_captures_valid = false
+		var s_fps: float = float(vp_res.get("steady_state_fps", 0.0))
+		var a_ms: float = float(vp_res.get("avg_frame_ms", 0.0))
+		fps_sum += s_fps
+		frame_ms_sum += a_ms
+		if s_fps < min_vp_fps:
+			min_vp_fps = s_fps
+
+	var n_vp: int = maxi(1, vp_reports.size())
+	var overall_steady_fps: float = fps_sum / float(n_vp)
+	var overall_avg_ms: float = frame_ms_sum / float(n_vp)
+	if vp_reports.is_empty():
+		min_vp_fps = 0.0
+	var peak_vram_mb: float = float(_peak_vram_bytes) / (1024.0 * 1024.0)
+
+	var steady_fps_pass: bool = overall_steady_fps >= MIN_FPS_THRESHOLD
+	var peak_vram_pass: bool = (peak_vram_mb > 0.0 and peak_vram_mb < MAX_VRAM_MB_THRESHOLD)
+	var is_rtx_3070_ti: bool = adapter.to_lower().contains("3070 ti")
+
+	var overall_pass: bool = false
+	if _poc_mode:
+		overall_pass = all_captures_valid
+	elif _preset == "RTX_ULTRA":
+		overall_pass = all_captures_valid and steady_fps_pass and peak_vram_pass and is_rtx_3070_ti
+	else:
+		overall_pass = all_captures_valid and steady_fps_pass and peak_vram_pass
+
+	# 10. Write telemetry_3070ti.json
+	var telemetry: Dictionary = {
+		"schema_version": "1.0",
+		"timestamp_utc": Time.get_datetime_string_from_system(true) + "Z",
+		"mode": "poc" if _poc_mode else "showcase",
+		"gpu_adapter": adapter,
+		"gpu_vendor": vendor,
+		"gpu_api_version": api_ver,
+		"rendering_driver": drv_name,
+		"rendering_method": method_name,
+		"preset": _preset,
+		"resolution": [TARGET_SIZE.x, TARGET_SIZE.y],
+		"capture_mode": "subviewport_fallback" if _using_subviewport else "root_viewport",
+		"wait_frames": _wait_frames,
+		"sample_frames": SAMPLE_FRAMES,
+		"steady_state_fps": snappedf(overall_steady_fps, 0.01),
+		"min_viewpoint_fps": snappedf(min_vp_fps, 0.01),
+		"avg_frame_ms": snappedf(overall_avg_ms, 0.01),
+		"peak_vram_mb": snappedf(peak_vram_mb, 0.01),
+		"thresholds": {
+			"min_fps": MIN_FPS_THRESHOLD,
+			"max_vram_mb": MAX_VRAM_MB_THRESHOLD,
+		},
+		"checks": {
+			"steady_state_fps_pass": steady_fps_pass,
+			"peak_vram_pass": peak_vram_pass,
+			"is_rtx_3070_ti": is_rtx_3070_ti,
+			"all_captures_valid": all_captures_valid,
+		},
+		"pass": overall_pass,
+		"viewpoints": vp_reports,
+	}
+
+	var tel_path: String = _abs_output_dir.path_join("telemetry_3070ti.json")
+	var f: FileAccess = FileAccess.open(tel_path, FileAccess.WRITE)
+	if f == null:
+		print("[VCH][ERROR] Failed writing telemetry JSON to %s" % tel_path)
+		overall_pass = false
+	else:
+		f.store_string(JSON.stringify(telemetry, "  "))
+		f.close()
+		print("[VCH][TELEMETRY] %s" % tel_path)
+
+	print("[VCH][SUMMARY] mode=%s preset=%s fps=%.2f min_fps=%.2f peak_vram_mb=%.2f valid=%s pass=%s" % [
+		"poc" if _poc_mode else "showcase",
+		_preset,
+		overall_steady_fps,
+		min_vp_fps,
+		peak_vram_mb,
+		str(all_captures_valid),
+		str(overall_pass),
+	])
+
+	await _exit_harness(0 if overall_pass else 1)
+
+
+# =============================================================================
+# Viewport Acquisition & Zero-Double-Render SubViewport Fallback
+# =============================================================================
+
+func _acquire_1440p_viewport() -> void:
+	var root_vp: Window = get_tree().root
+	if not _force_subviewport:
+		if root_vp.content_scale_mode == Window.CONTENT_SCALE_MODE_VIEWPORT:
+			root_vp.content_scale_size = TARGET_SIZE
+
+		await _step_frames(2)
+		await RenderingServer.frame_post_draw
+		var cur_sz: Vector2i = _get_viewport_texture_size(root_vp)
+
+		if cur_sz != TARGET_SIZE:
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
+			DisplayServer.window_set_position(Vector2i(0, 0))
+			DisplayServer.window_set_size(TARGET_SIZE)
+			await _step_frames(4)
+			await RenderingServer.frame_post_draw
+			cur_sz = _get_viewport_texture_size(root_vp)
+
+		if cur_sz != TARGET_SIZE:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+			await _step_frames(4)
+			await RenderingServer.frame_post_draw
+			cur_sz = _get_viewport_texture_size(root_vp)
+
+		if cur_sz == TARGET_SIZE:
+			_using_subviewport = false
+			_capture_vp = root_vp
+			print("[VCH] Using direct root viewport capture at %dx%d" % [cur_sz.x, cur_sz.y])
+			return
+		print("[VCH][INFO] Root framebuffer size is %dx%d (wanted 2560x1440); activating zero-double-render SubViewport fallback" % [
+			cur_sz.x, cur_sz.y,
+		])
+
+	await _setup_subviewport_fallback(root_vp)
+
+
+func _setup_subviewport_fallback(root_vp: Window) -> void:
+	_using_subviewport = true
+	_orig_root_disable_3d = root_vp.disable_3d
+	_orig_root_shadow_atlas = root_vp.positional_shadow_atlas_size
+
+	_sub_vp = SubViewport.new()
+	_sub_vp.name = "VCHSubViewport1440p"
+	_sub_vp.size = TARGET_SIZE
+	_sub_vp.own_world_3d = false
+	_sub_vp.world_3d = root_vp.find_world_3d()
+	_sub_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_sub_vp.transparent_bg = false
+	_sub_vp.gui_disable_input = true
+
+	# Mirror quality properties from root viewport
+	_sub_vp.msaa_3d = root_vp.msaa_3d
+	_sub_vp.use_taa = root_vp.use_taa
+	_sub_vp.screen_space_aa = root_vp.screen_space_aa
+	_sub_vp.scaling_3d_mode = root_vp.scaling_3d_mode
+	_sub_vp.scaling_3d_scale = root_vp.scaling_3d_scale
+	_sub_vp.use_debanding = root_vp.use_debanding
+	_sub_vp.use_occlusion_culling = root_vp.use_occlusion_culling
+	_sub_vp.mesh_lod_threshold = root_vp.mesh_lod_threshold
+	_sub_vp.positional_shadow_atlas_size = maxi(
+		root_vp.positional_shadow_atlas_size,
+		8192 if _preset == "RTX_ULTRA" else 4096
+	)
+	_sub_vp.positional_shadow_atlas_16_bits = root_vp.positional_shadow_atlas_16_bits
+	_sub_vp.positional_shadow_atlas_quad_0 = root_vp.positional_shadow_atlas_quad_0
+	_sub_vp.positional_shadow_atlas_quad_1 = root_vp.positional_shadow_atlas_quad_1
+	_sub_vp.positional_shadow_atlas_quad_2 = root_vp.positional_shadow_atlas_quad_2
+	_sub_vp.positional_shadow_atlas_quad_3 = root_vp.positional_shadow_atlas_quad_3
+	_sub_vp.canvas_item_default_texture_filter = root_vp.canvas_item_default_texture_filter
+
+	add_child(_sub_vp)
+	_ensure_sub_vp_exit_hook()
+
+	_sub_cam = Camera3D.new()
+	_sub_cam.name = "VCHSubViewportCamera"
+	_sub_cam.current = true
+	_sub_vp.add_child(_sub_cam)
+
+	_ui_proxy_host = Node.new()
+	_ui_proxy_host.name = "VCHUiProxyHost"
+	add_child(_ui_proxy_host)
+
+	_ui_proxy_layer = CanvasLayer.new()
+	_ui_proxy_layer.name = "VCHUiProxyLayer"
+	_ui_proxy_layer.layer = 20
+	_ui_proxy_layer.custom_viewport = _sub_vp
+	_ui_proxy_host.add_child(_ui_proxy_layer)
+
+	# Prevent double 3D rendering distortion on GPU telemetry
+	root_vp.disable_3d = true
+	root_vp.positional_shadow_atlas_size = 0
+
+	_capture_vp = _sub_vp
+	_sync_ui_layers_to_subviewport()
+	await _step_frames(3)
+	await RenderingServer.frame_post_draw
+	print("[VCH] Active zero-double-render SubViewport fallback at %dx%d" % [TARGET_SIZE.x, TARGET_SIZE.y])
+
+
+func _ensure_sub_vp_exit_hook() -> void:
+	if not is_instance_valid(_sub_vp):
+		return
+	# Isolate _ui_proxy_layer under a dedicated _ui_proxy_host parent so removing _sub_vp
+	# from its parent never blocks _on_sub_vp_tree_exiting() from detaching _ui_proxy_layer.
+	if is_instance_valid(_ui_proxy_layer) and _ui_proxy_layer.is_inside_tree():
+		var sub_p: Node = _sub_vp.get_parent()
+		var proxy_p: Node = _ui_proxy_layer.get_parent()
+		if is_instance_valid(sub_p) and proxy_p == sub_p:
+			if not is_instance_valid(_ui_proxy_host) or not _ui_proxy_host.is_inside_tree():
+				_ui_proxy_host = Node.new()
+				_ui_proxy_host.name = "VCHUiProxyHost"
+				if is_inside_tree():
+					add_child(_ui_proxy_host)
+				else:
+					sub_p.add_child(_ui_proxy_host)
+			if is_instance_valid(_ui_proxy_host) and _ui_proxy_host != sub_p:
+				proxy_p.remove_child(_ui_proxy_layer)
+				_ui_proxy_host.add_child(_ui_proxy_layer)
+	if not _sub_vp.tree_exiting.is_connected(_on_sub_vp_tree_exiting):
+		_sub_vp.tree_exiting.connect(_on_sub_vp_tree_exiting, CONNECT_ONE_SHOT)
+
+
+func _on_sub_vp_tree_exiting() -> void:
+	# Fires BEFORE _sub_vp's RenderingServer viewport RID is destroyed.
+	# Restore all rerouted CanvasLayers, restore/detach reparented Controls,
+	# and detach _ui_proxy_layer cleanly while _sub_vp is still alive.
+	var tree: SceneTree = get_tree()
+	if tree == null and is_instance_valid(_sub_vp):
+		tree = _sub_vp.get_tree()
+	var root_vp: Window = tree.root if tree != null else null
+	for cl_id_var: Variant in _rerouted_canvas_layers.keys():
+		var entry_var: Variant = _rerouted_canvas_layers[cl_id_var]
+		if entry_var is Dictionary:
+			_restore_rerouted_canvas_layer(int(cl_id_var), entry_var as Dictionary, root_vp)
+	_rerouted_canvas_layers.clear()
+
+	_restore_reparented_controls()
+
+	if is_instance_valid(_ui_proxy_layer) and _ui_proxy_layer.is_inside_tree():
+		var pp: Node = _ui_proxy_layer.get_parent()
+		if is_instance_valid(pp):
+			pp.remove_child(_ui_proxy_layer)
+		if not _ui_proxy_layer.is_queued_for_deletion():
+			_ui_proxy_layer.queue_free()
+
+
+func _restore_reparented_controls() -> void:
+	# Restore remaining reparented Controls in REVERSE order (exact inverse of sequential remove_child)
+	for i: int in range(_reparented_controls.size() - 1, -1, -1):
+		var rec: Dictionary = _reparented_controls[i]
+		var ctrl_id: int = int(rec.get("ctrl_id", 0))
+		var orig_parent_id: int = int(rec.get("orig_parent_id", 0))
+		var from_staging: bool = bool(rec.get("from_staging", false))
+		if ctrl_id == 0 or not is_instance_id_valid(ctrl_id):
+			continue
+		var ctrl_obj: Object = instance_from_id(ctrl_id)
+		if not (is_instance_valid(ctrl_obj) and ctrl_obj is Control):
+			continue
+		var ctrl: Control = ctrl_obj as Control
+		if from_staging:
+			var cur_p: Node = ctrl.get_parent()
+			if is_instance_valid(cur_p):
+				cur_p.remove_child(ctrl)
+			if not ctrl.is_queued_for_deletion():
+				ctrl.queue_free()
+		elif orig_parent_id != 0 and is_instance_id_valid(orig_parent_id):
+			var orig_parent_obj: Object = instance_from_id(orig_parent_id)
+			if is_instance_valid(orig_parent_obj) and orig_parent_obj is Node:
+				var orig_parent: Node = orig_parent_obj as Node
+				var cur_p: Node = ctrl.get_parent()
+				if cur_p != orig_parent:
+					if is_instance_valid(cur_p):
+						cur_p.remove_child(ctrl)
+					orig_parent.add_child(ctrl)
+				var max_idx: int = maxi(0, orig_parent.get_child_count() - 1)
+				orig_parent.move_child(ctrl, clampi(int(rec.get("orig_index", 0)), 0, max_idx))
+	_reparented_controls.clear()
+
+
+static func _on_rerouted_canvas_layer_tree_exiting(cl_id: int, enter_vp_id: int, sub_vp_id: int) -> void:
+	# Godot 4.6 CanvasLayer::set_custom_viewport() does not migrate parent.child_order_changed
+	# from the enter-tree viewport to the custom viewport. Restoring custom_viewport to the
+	# enter-tree viewport on tree_exiting (which fires before NOTIFICATION_EXIT_TREE) ensures
+	# Godot's C++ exit-tree disconnect matches the original connection with zero errors.
+	if not is_instance_id_valid(cl_id) or not is_instance_id_valid(enter_vp_id) or not is_instance_id_valid(sub_vp_id):
+		return
+	var cl_obj: Object = instance_from_id(cl_id)
+	var vp_obj: Object = instance_from_id(enter_vp_id)
+	var sub_obj: Object = instance_from_id(sub_vp_id)
+	if not (is_instance_valid(cl_obj) and cl_obj is CanvasLayer):
+		return
+	if not (is_instance_valid(vp_obj) and vp_obj is Node):
+		return
+	if not is_instance_valid(sub_obj):
+		return
+	var cl: CanvasLayer = cl_obj as CanvasLayer
+	if cl.custom_viewport == sub_obj:
+		cl.custom_viewport = vp_obj as Node
+
+
+func _restore_rerouted_canvas_layer(cl_id: int, entry: Dictionary, root_vp: Variant) -> void:
+	if cl_id == 0 or not is_instance_id_valid(cl_id):
+		return
+	var cl_obj: Object = instance_from_id(cl_id)
+	if not (is_instance_valid(cl_obj) and cl_obj is CanvasLayer):
+		return
+	var cl: CanvasLayer = cl_obj as CanvasLayer
+	var hook_var: Variant = entry.get("hook", Callable())
+	if hook_var is Callable:
+		var hook: Callable = hook_var as Callable
+		if hook.is_valid() and cl.tree_exiting.is_connected(hook):
+			cl.tree_exiting.disconnect(hook)
+	var enter_vp_id: int = int(entry.get("enter_vp_id", 0))
+	var target_vp: Node = null
+	if enter_vp_id != 0 and is_instance_id_valid(enter_vp_id):
+		var vp_obj: Object = instance_from_id(enter_vp_id)
+		if is_instance_valid(vp_obj) and vp_obj is Node:
+			target_vp = vp_obj as Node
+	if target_vp == null and is_instance_valid(root_vp) and root_vp is Node:
+		target_vp = root_vp as Node
+	if target_vp != null and is_instance_valid(_sub_vp) and cl.custom_viewport == _sub_vp:
+		cl.custom_viewport = target_vp
+
+
+func _sync_ui_layers_to_subviewport() -> void:
+	if not _using_subviewport or not is_instance_valid(_sub_vp):
+		return
+	_ensure_sub_vp_exit_hook()
+	var roots: Array[Node] = []
+	if is_instance_valid(_main_world):
+		roots.append(_main_world)
+	var tree: SceneTree = get_tree()
+	var tree_root: Window = tree.root if tree != null else null
+	if is_instance_valid(tree_root):
+		for child: Node in tree_root.get_children():
+			if child != self and child != _main_world:
+				roots.append(child)
+
+	for r: Node in roots:
+		_reroute_ui_recursive(r, false, false)
+
+
+func _reroute_ui_recursive(node: Variant, inside_canvas_or_control: bool, in_staging: bool) -> void:
+	if not is_instance_valid(node) or not (node is Node):
+		return
+	var n: Node = node as Node
+	if n.is_queued_for_deletion() or not n.is_inside_tree():
+		return
+	# Never recurse into any Viewport (protects MinimapSubViewport, ViewmodelSubViewport, and Popup/Window nodes)
+	if n is Viewport:
+		return
+	if n == _ui_proxy_layer or n == _ui_proxy_host:
+		return
+
+	var now_staging: bool = in_staging or (is_instance_valid(_staging_root) and n == _staging_root)
+
+	if n is CanvasLayer:
+		var cl: CanvasLayer = n as CanvasLayer
+		var tree: SceneTree = get_tree()
+		var root_vp: Viewport = tree.root if tree != null else null
+		var existing_vp: Node = cl.custom_viewport
+		# Preserve any CanvasLayer already targeting a dedicated SubViewport (e.g. MinimapSubViewport)
+		if existing_vp != null and existing_vp != root_vp and existing_vp != _sub_vp:
+			return
+		var cl_id: int = cl.get_instance_id()
+		var sub_vp_id: int = _sub_vp.get_instance_id()
+		if not _rerouted_canvas_layers.has(cl_id) or not (_rerouted_canvas_layers[cl_id] is Dictionary):
+			var enter_vp: Node = existing_vp if is_instance_valid(existing_vp) else cl.get_viewport()
+			if not is_instance_valid(enter_vp):
+				enter_vp = root_vp
+			var enter_vp_id: int = enter_vp.get_instance_id() if is_instance_valid(enter_vp) else 0
+			var hook: Callable = _on_rerouted_canvas_layer_tree_exiting.bind(
+				cl_id,
+				enter_vp_id,
+				sub_vp_id
+			)
+			if enter_vp_id != 0 and not cl.tree_exiting.is_connected(hook):
+				cl.tree_exiting.connect(hook, CONNECT_ONE_SHOT)
+			_rerouted_canvas_layers[cl_id] = {
+				"enter_vp_id": enter_vp_id,
+				"sub_vp_id": sub_vp_id,
+				"from_staging": now_staging,
+				"hook": hook,
+			}
+		else:
+			var existing_entry: Dictionary = _rerouted_canvas_layers[cl_id] as Dictionary
+			if now_staging:
+				existing_entry["from_staging"] = true
+			var prev_enter_vp_id: int = int(existing_entry.get("enter_vp_id", 0))
+			var prev_sub_vp_id: int = int(existing_entry.get("sub_vp_id", 0))
+			var enter_vp_id: int = prev_enter_vp_id
+			if cl.custom_viewport != _sub_vp:
+				var refreshed_vp: Node = existing_vp if is_instance_valid(existing_vp) else cl.get_viewport()
+				if not is_instance_valid(refreshed_vp):
+					refreshed_vp = root_vp
+				if is_instance_valid(refreshed_vp):
+					enter_vp_id = refreshed_vp.get_instance_id()
+			var hook_var: Variant = existing_entry.get("hook", Callable())
+			var old_hook: Callable = (hook_var as Callable) if (hook_var is Callable) else Callable()
+			var hook: Callable = old_hook
+			var needs_rebuild: bool = (
+				not hook.is_valid()
+				or enter_vp_id != prev_enter_vp_id
+				or sub_vp_id != prev_sub_vp_id
+			)
+			if needs_rebuild:
+				if old_hook.is_valid() and cl.tree_exiting.is_connected(old_hook):
+					cl.tree_exiting.disconnect(old_hook)
+				hook = _on_rerouted_canvas_layer_tree_exiting.bind(
+					cl_id,
+					enter_vp_id,
+					sub_vp_id
+				)
+			if enter_vp_id != 0 and not cl.tree_exiting.is_connected(hook):
+				cl.tree_exiting.connect(hook, CONNECT_ONE_SHOT)
+			existing_entry["enter_vp_id"] = enter_vp_id
+			existing_entry["sub_vp_id"] = sub_vp_id
+			existing_entry["hook"] = hook
+		if cl.custom_viewport != _sub_vp:
+			cl.custom_viewport = _sub_vp
+		# Children inside this CanvasLayer already render into _sub_vp; still scan for nested CanvasLayers
+		var cl_children: Array[Node] = []
+		cl_children.assign(cl.get_children())
+		for c: Node in cl_children:
+			_reroute_ui_recursive(c, true, now_staging)
+		return
+
+	if n is Control and not inside_canvas_or_control:
+		var ctrl: Control = n as Control
+		var parent: Node = ctrl.get_parent()
+		if is_instance_valid(parent) and parent != _ui_proxy_layer and is_instance_valid(_ui_proxy_layer):
+			var from_staging: bool = now_staging or (
+				is_instance_valid(_staging_root)
+				and (_staging_root == parent or _staging_root.is_ancestor_of(ctrl))
+			)
+			_reparented_controls.append({
+				"ctrl_id": ctrl.get_instance_id(),
+				"orig_parent_id": parent.get_instance_id(),
+				"orig_index": ctrl.get_index(),
+				"from_staging": from_staging,
+			})
+			parent.remove_child(ctrl)
+			_ui_proxy_layer.add_child(ctrl)
+			# Still scan reparented Control's subtree for nested CanvasLayers (they remain bound to root viewport)
+			var ctrl_children: Array[Node] = []
+			ctrl_children.assign(ctrl.get_children())
+			for c: Node in ctrl_children:
+				_reroute_ui_recursive(c, true, from_staging)
+		return
+
+	var next_inside: bool = inside_canvas_or_control or (n is Control)
+	var children_copy: Array[Node] = []
+	children_copy.assign(n.get_children())
+	for c: Node in children_copy:
+		_reroute_ui_recursive(c, next_inside, now_staging)
+
+
+func _get_viewport_texture_size(vp: Variant) -> Vector2i:
+	if not is_instance_valid(vp) or not (vp is Viewport):
+		return Vector2i.ZERO
+	var tex: ViewportTexture = (vp as Viewport).get_texture()
+	if tex == null:
+		return Vector2i.ZERO
+	return Vector2i(tex.get_width(), tex.get_height())
+
+
+func _copy_camera_state(src: Variant, dst: Variant) -> void:
+	if not is_instance_valid(src) or not (src is Camera3D):
+		return
+	if not is_instance_valid(dst) or not (dst is Camera3D):
+		return
+	var src_cam: Camera3D = src as Camera3D
+	var dst_cam: Camera3D = dst as Camera3D
+	if not src_cam.is_inside_tree() or not dst_cam.is_inside_tree():
+		return
+	dst_cam.global_transform = src_cam.global_transform
+	dst_cam.projection = src_cam.projection
+	dst_cam.fov = src_cam.fov
+	dst_cam.size = src_cam.size
+	dst_cam.near = src_cam.near
+	dst_cam.far = src_cam.far
+	dst_cam.h_offset = src_cam.h_offset
+	dst_cam.v_offset = src_cam.v_offset
+	dst_cam.cull_mask = src_cam.cull_mask
+	dst_cam.environment = src_cam.environment
+	dst_cam.attributes = src_cam.attributes
+	dst_cam.compositor = src_cam.compositor
+	dst_cam.current = true
+
+
+func _set_active_camera(cam: Variant) -> void:
+	var cam_3d: Camera3D = (cam as Camera3D) if (is_instance_valid(cam) and cam is Camera3D) else null
+	_active_source_camera = cam_3d
+	if _using_subviewport:
+		if is_instance_valid(_sub_cam) and is_instance_valid(cam_3d):
+			_copy_camera_state(cam_3d, _sub_cam)
+	elif is_instance_valid(cam_3d):
+		cam_3d.current = true
+
+
+# =============================================================================
+# Viewpoint Definitions (7 Showcase + 3 PoC)
+# =============================================================================
+
+func _get_showcase_viewpoints() -> Array[Dictionary]:
+	return [
+		{
+			"id": "01_bell_tower_panopticon_rain",
+			"filename": "01_bell_tower_panopticon_rain.png",
+			"stage": &"vp01_bell_tower",
+		},
+		{
+			"id": "02_state_street_wet_asphalt_ssr",
+			"filename": "02_state_street_wet_asphalt_ssr.png",
+			"stage": &"vp02_state_street",
+		},
+		{
+			"id": "03_landmarks_brick_limestone_cryo_fog",
+			"filename": "03_landmarks_brick_limestone_cryo_fog.png",
+			"stage": &"vp03_landmarks_cryo",
+		},
+		{
+			"id": "04_fp_weapon_hud_professor_witt",
+			"filename": "04_fp_weapon_hud_professor_witt.png",
+			"stage": &"vp04_fp_witt",
+		},
+		{
+			"id": "05_boilermaker_special_cockpit",
+			"filename": "05_boilermaker_special_cockpit.png",
+			"stage": &"vp05_cockpit",
+		},
+		{
+			"id": "06_cyber_corruption_visor_emp",
+			"filename": "06_cyber_corruption_visor_emp.png",
+			"stage": &"vp06_visor_emp",
+		},
+		{
+			"id": "07_pete_omega_boss_arena",
+			"filename": "07_pete_omega_boss_arena.png",
+			"stage": &"vp07_pete_omega",
+		},
+	]
+
+
+func _get_poc_viewpoints() -> Array[Dictionary]:
+	return [
+		{
+			"id": "poc_01_campus_bell_tower",
+			"filename": "poc_01_campus_bell_tower.png",
+			"stage": &"vp01_bell_tower",
+		},
+		{
+			"id": "poc_02_fp_hud_witt",
+			"filename": "poc_02_fp_hud_witt.png",
+			"stage": &"vp04_fp_witt",
+		},
+		{
+			"id": "poc_03_vehicle_or_street",
+			"filename": "poc_03_vehicle_or_street.png",
+			"stage": &"poc03_vehicle_or_street",
+		},
+	]
+
+
+# =============================================================================
+# Capture Pipeline: Stage -> Converge -> Benchmark -> Readback -> Sanity -> Save
+# =============================================================================
+
+func _capture_viewpoint(spec: Dictionary) -> Dictionary:
+	var vp_id: String = str(spec["id"])
+	var fname: String = str(spec["filename"])
+	var stage_id: StringName = spec["stage"] as StringName
+	var abs_png: String = _abs_output_dir.path_join(fname)
+	var errs: Array[String] = []
+
+	_clear_staging()
+	var pin_visor_emp: bool = false
+
+	match stage_id:
+		&"vp01_bell_tower":
+			_stage_vp01_bell_tower()
+		&"vp02_state_street":
+			await _stage_vp02_state_street()
+		&"vp03_landmarks_cryo":
+			_stage_vp03_landmarks_cryo()
+		&"vp04_fp_witt":
+			await _stage_vp04_fp_witt(errs)
+		&"vp05_cockpit":
+			await _stage_vp05_cockpit(errs)
+		&"vp06_visor_emp":
+			_stage_vp06_visor_emp()
+			pin_visor_emp = true
+		&"vp07_pete_omega":
+			await _stage_vp07_pete_omega(errs)
+		&"poc03_vehicle_or_street":
+			if ResourceLoader.exists("res://entities/vehicles/BoilermakerSpecial.tscn"):
+				await _stage_vp05_cockpit(errs)
+			else:
+				await _stage_vp02_state_street()
+
+	if _using_subviewport:
+		_sync_ui_layers_to_subviewport()
+		await _step_frames(2)
+
+	# 1. Convergence frames (SDFGI, Froxel Volumetric Fog, Hi-Z Temporal SSR)
+	for _i: int in range(_wait_frames):
+		if pin_visor_emp:
+			_pin_visor_emp_uniforms()
+		await get_tree().process_frame
+		_sample_peak_vram()
+
+	# 2. Steady-state benchmark window (30 frames timed via Time.get_ticks_usec())
+	var frame_ms_samples: Array[float] = []
+	var prev_us: int = Time.get_ticks_usec()
+	var total_us: int = 0
+	var last_vram_bytes: int = 0
+	var last_tex_bytes: int = 0
+	var last_buf_bytes: int = 0
+	var last_draw_calls: int = 0
+	var last_primitives: int = 0
+	var last_objects: int = 0
+
+	for _f: int in range(SAMPLE_FRAMES):
+		if pin_visor_emp:
+			_pin_visor_emp_uniforms()
+		await get_tree().process_frame
+		var now_us: int = Time.get_ticks_usec()
+		var dt_us: int = maxi(1, now_us - prev_us)
+		prev_us = now_us
+		total_us += dt_us
+		frame_ms_samples.append(float(dt_us) / 1000.0)
+
+		last_vram_bytes = _sample_peak_vram()
+		last_tex_bytes = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED)
+		last_buf_bytes = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED)
+		last_draw_calls = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+		last_primitives = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+		last_objects = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)
+
+	var avg_frame_ms: float = (float(total_us) / float(SAMPLE_FRAMES)) / 1000.0
+	var steady_fps: float = (1000.0 / avg_frame_ms) if avg_frame_ms > 0.0 else 0.0
+	var engine_fps: float = Performance.get_monitor(Performance.TIME_FPS)
+
+	frame_ms_samples.sort()
+	var p95_idx: int = clampi(int(ceil(float(frame_ms_samples.size()) * 0.95)) - 1, 0, frame_ms_samples.size() - 1)
+	var p95_frame_ms: float = frame_ms_samples[p95_idx]
+
+	# 3. Synchronized GPU readback AFTER benchmark window so readback never pollutes FPS
+	if pin_visor_emp:
+		_pin_visor_emp_uniforms()
+	await RenderingServer.frame_post_draw
+	var img: Image = _capture_vp.get_texture().get_image()
+
+	var width: int = 0
+	var height: int = 0
+	var sanity: Dictionary = {
+		"min_luma": 0.0,
+		"max_luma": 0.0,
+		"mean_luma": 0.0,
+		"stddev_luma": 0.0,
+		"magenta_ratio": 0.0,
+		"valid": false,
+		"errors": ["Image readback returned null"],
+	}
+
+	if img == null:
+		errs.append("Viewport get_image() returned null")
+	else:
+		width = img.get_width()
+		height = img.get_height()
+		sanity = _analyze_image_sanity(img)
+		if not bool(sanity["valid"]):
+			var s_errs: Variant = sanity.get("errors", [])
+			if s_errs is Array:
+				for se: Variant in (s_errs as Array):
+					errs.append(str(se))
+		var save_err: int = img.save_png(abs_png)
+		if save_err != OK:
+			errs.append("Failed to save PNG '%s' (err=%d)" % [abs_png, save_err])
+		else:
+			print("[VCH][SAVED] %s" % abs_png)
+
+	var is_valid: bool = errs.is_empty()
+	print("[VCH][VP] id=%s size=%dx%d fps=%.2f vram_mb=%.1f luma=%.3f std=%.3f valid=%s" % [
+		vp_id,
+		width,
+		height,
+		steady_fps,
+		float(last_vram_bytes) / (1024.0 * 1024.0),
+		float(sanity["mean_luma"]),
+		float(sanity["stddev_luma"]),
+		str(is_valid),
+	])
+	for e: String in errs:
+		print("    -> [VCH][FAIL] %s: %s" % [vp_id, e])
+
+	return {
+		"id": vp_id,
+		"filename": fname,
+		"abs_path": abs_png,
+		"width": width,
+		"height": height,
+		"steady_state_fps": snappedf(steady_fps, 0.01),
+		"engine_reported_fps": snappedf(engine_fps, 0.01),
+		"avg_frame_ms": snappedf(avg_frame_ms, 0.01),
+		"p95_frame_ms": snappedf(p95_frame_ms, 0.01),
+		"vram_mb": snappedf(float(last_vram_bytes) / (1024.0 * 1024.0), 0.01),
+		"texture_vram_mb": snappedf(float(last_tex_bytes) / (1024.0 * 1024.0), 0.01),
+		"buffer_vram_mb": snappedf(float(last_buf_bytes) / (1024.0 * 1024.0), 0.01),
+		"draw_calls": last_draw_calls,
+		"primitives": last_primitives,
+		"objects": last_objects,
+		"min_luma": snappedf(float(sanity["min_luma"]), 0.0001),
+		"max_luma": snappedf(float(sanity["max_luma"]), 0.0001),
+		"mean_luma": snappedf(float(sanity["mean_luma"]), 0.0001),
+		"stddev_luma": snappedf(float(sanity["stddev_luma"]), 0.0001),
+		"magenta_ratio": snappedf(float(sanity["magenta_ratio"]), 0.0001),
+		"valid": is_valid,
+		"errors": errs,
+	}
+
+
+# =============================================================================
+# Individual Viewpoint Staging (Open-Air Verified Campus Coordinates)
+# =============================================================================
+
+func _stage_vp01_bell_tower() -> void:
+	_set_hud_visible(false)
+	_dismiss_advisor()
+	_reset_visor_emp_uniforms()
+	_set_global_shader_param(&"global_rain_wetness", 0.85)
+	_set_global_shader_param(&"global_corruption_pulse", 0.25)
+	_set_global_shader_param(&"global_emp_wave", Vector4(0.0, 0.0, 0.0, -1.0))
+	_emit_eb(&"hack_mode_toggled", [false])
+	_emit_eb(&"weather_state_changed", [&"wabash_storm", 0.85])
+
+	_position_calibration_cam(Vector3(-26.0, 6.5, 58.0), Vector3(0.0, 26.0, 0.0), 68.0)
+	_set_active_camera(_calibration_cam)
+
+
+func _stage_vp02_state_street() -> void:
+	_set_hud_visible(false)
+	_dismiss_advisor()
+	_reset_visor_emp_uniforms()
+	_set_global_shader_param(&"global_rain_wetness", 0.92)
+	_set_global_shader_param(&"global_corruption_pulse", 0.20)
+	_set_global_shader_param(&"global_emp_wave", Vector4(0.0, 0.0, 0.0, -1.0))
+	_emit_eb(&"hack_mode_toggled", [false])
+
+	# Optional PUPD Interceptor on State Street to enrich wet-asphalt SSR puddle reflections
+	var ev: Node = _stage_scene("res://entities/vehicles/InterceptorEV.tscn", Vector3(18.0, 0.2, 281.5))
+	if is_instance_valid(ev) and ev is Node3D:
+		(ev as Node3D).look_at(Vector3(-30.0, 0.2, 285.0), Vector3.UP)
+		await _step_physics(2)
+		if is_instance_valid(ev):
+			_freeze_physics_recursive(ev)
+
+	_position_calibration_cam(Vector3(-42.0, 1.35, 285.0), Vector3(55.0, 3.8, 283.0), 58.0)
+	_set_active_camera(_calibration_cam)
+
+
+func _stage_vp03_landmarks_cryo() -> void:
+	_set_hud_visible(false)
+	_dismiss_advisor()
+	_reset_visor_emp_uniforms()
+	_set_global_shader_param(&"global_rain_wetness", 0.65)
+	_set_global_shader_param(&"global_corruption_pulse", 0.15)
+	_set_global_shader_param(&"global_emp_wave", Vector4(0.0, 0.0, 0.0, -1.0))
+	_emit_eb(&"hack_mode_toggled", [false])
+
+	# Southern open edge of Engineering Mall framing Hovde Hall (left) & Engineering Fountain Cryo-Fog (right)
+	_position_calibration_cam(Vector3(16.0, 5.2, -108.0), Vector3(8.0, 8.5, -158.0), 66.0)
+	_set_active_camera(_calibration_cam)
+
+
+func _stage_vp04_fp_witt(errs: Array[String]) -> void:
+	_reset_visor_emp_uniforms()
+	_set_global_shader_param(&"global_rain_wetness", 0.72)
+	_set_global_shader_param(&"global_corruption_pulse", 0.25)
+	_set_global_shader_param(&"global_emp_wave", Vector4(0.0, 0.0, 0.0, -1.0))
+	_emit_eb(&"hack_mode_toggled", [false])
+	_set_hud_visible(true)
+
+	# Locate Player in MainWorld (or instantiate into staging root)
+	var player: Node = _find_node_by_tokens(_main_world, ["Player", "PlayerController"])
+	if player == null and ResourceLoader.exists("res://entities/player/Player.tscn"):
+		player = _stage_scene("res://entities/player/Player.tscn", Vector3(36.0, 0.15, 42.0))
+
+	var fp_cam: Camera3D = null
+	if player is Node3D:
+		var p3d: Node3D = player as Node3D
+		p3d.global_position = Vector3(36.0, 0.15, 42.0)
+		p3d.look_at(Vector3(0.0, 0.15, 0.0), Vector3.UP)
+		# Unlock and equip hero weapon
+		var gs: Node = get_node_or_null("/root/GameState")
+		if gs != null and gs.has_method(&"unlock_weapon"):
+			gs.call(&"unlock_weapon", &"lorentz_railgun")
+			gs.call(&"unlock_weapon", &"coil_nailer_2k1")
+		var rig: Node = _find_node_by_tokens(player, ["WeaponRig", "weapon_rig"])
+		var whost: Node = rig if rig != null else player
+		for m: StringName in [&"equip_weapon", &"select_weapon", &"switch_weapon"]:
+			if whost.has_method(m):
+				whost.call(m, &"lorentz_railgun")
+				break
+		fp_cam = _find_first_camera(player)
+		if fp_cam != null:
+			fp_cam.look_at(Vector3(0.0, 14.0, 0.0), Vector3.UP)
+
+	if fp_cam != null:
+		_set_active_camera(fp_cam)
+	else:
+		if not _poc_mode:
+			errs.append("Viewpoint 04: Player FirstPersonCamera3D not found")
+		_position_calibration_cam(Vector3(36.0, 1.78, 42.0), Vector3(0.0, 14.0, 0.0), 78.0)
+		_set_active_camera(_calibration_cam)
+
+	# Populate HUD telemetry & trigger Professor Witt advisor panel (long duration so visible through 48+ frames)
+	_emit_eb(&"player_health_changed", [86.0, 100.0, 65.0])
+	_emit_eb(&"cyber_ram_changed", [10.0, 12.0])
+	_emit_eb(&"heat_level_changed", [2, 340.0])
+	_emit_eb(&"mission_objective_updated", [&"M01_dead_week_wakeup", 0, "Reach Knoy/BIDC Garage and consult Prof. Witt", Vector3(250.0, 0.0, -140.0)])
+
+	var advisor: Node = get_node_or_null("/root/ProfessorWittAdvisor")
+	var witt_triggered: bool = false
+	if advisor != null and advisor.has_method(&"trigger_cue"):
+		witt_triggered = bool(advisor.call(&"trigger_cue", &"witt_m01_wakeup", true))
+	if not witt_triggered:
+		_emit_eb(&"advisor_message", [
+			&"professor_witt",
+			&"calm",
+			"Stay calm, Maya. Keep out of the Bell Tower sweep and use Blue-Light Callboxes to clear your Academic Probation heat.",
+			&"witt_m01_wakeup",
+			15.0,
+		])
+
+	await _step_frames(3)
+
+	# Verify AdvisorPanel portrait TextureRect has a non-null Texture2D
+	var adv_panel: Node = _find_node_by_tokens(_main_world, ["AdvisorPanel", "advisor_panel"])
+	if adv_panel == null:
+		adv_panel = _find_node_by_tokens(get_tree().root, ["AdvisorPanel", "advisor_panel"])
+	if adv_panel != null:
+		if adv_panel is CanvasItem:
+			(adv_panel as CanvasItem).visible = true
+		var has_portrait_tex: bool = false
+		var stack: Array[Node] = [adv_panel]
+		while not stack.is_empty():
+			var cur: Node = stack.pop_back()
+			if cur is TextureRect and (cur as TextureRect).texture != null:
+				has_portrait_tex = true
+				break
+			for c: Node in cur.get_children():
+				stack.append(c)
+		if not has_portrait_tex and not _poc_mode:
+			errs.append("Viewpoint 04: AdvisorPanel TextureRect.texture is null")
+	elif not _poc_mode:
+		errs.append("Viewpoint 04: AdvisorPanel not found in scene tree")
+
+
+func _stage_vp05_cockpit(errs: Array[String]) -> void:
+	_dismiss_advisor()
+	_reset_visor_emp_uniforms()
+	_set_global_shader_param(&"global_rain_wetness", 0.80)
+	_set_global_shader_param(&"global_corruption_pulse", 0.30)
+	_set_global_shader_param(&"global_emp_wave", Vector4(0.0, 0.0, 0.0, -1.0))
+	_emit_eb(&"hack_mode_toggled", [false])
+	_set_hud_visible(true)
+
+	var special: Node = _stage_scene("res://entities/vehicles/BoilermakerSpecial.tscn", Vector3(0.0, 0.25, 72.0))
+	if special == null:
+		errs.append("Viewpoint 05: Failed to instantiate BoilermakerSpecial.tscn")
+		_position_calibration_cam(Vector3(0.0, 2.2, 72.0), Vector3(0.0, 4.0, 0.0), 74.0)
+		_set_active_camera(_calibration_cam)
+		return
+
+	if special is Node3D:
+		(special as Node3D).look_at(Vector3(0.0, 0.25, 0.0), Vector3.UP)
+
+	# Ensure FP cockpit mode
+	for m: StringName in [&"set_third_person", &"set_camera_mode"]:
+		if special.has_method(m):
+			special.call(m, false)
+			break
+
+	# Stage 3 Star-Stalkers ahead of the cowcatcher
+	var enemy_positions: Array[Vector3] = [
+		Vector3(-5.0, 0.15, 52.0),
+		Vector3(2.5, 0.15, 47.0),
+		Vector3(7.0, 0.15, 54.0),
+	]
+	var staged_enemies: Array[Node] = []
+	for epos: Vector3 in enemy_positions:
+		var en: Node = _stage_scene("res://entities/enemies/StarshipEnforcer.tscn", epos)
+		if en != null:
+			if en is Node3D:
+				(en as Node3D).look_at(Vector3(0.0, 0.15, 72.0), Vector3.UP)
+			staged_enemies.append(en)
+
+	await _step_physics(2)
+	if not is_instance_valid(special):
+		errs.append("Viewpoint 05: BoilermakerSpecial freed during physics settle")
+		_position_calibration_cam(Vector3(0.0, 2.2, 72.0), Vector3(0.0, 4.0, 0.0), 74.0)
+		_set_active_camera(_calibration_cam)
+		return
+	_freeze_physics_recursive(special)
+	for en: Node in staged_enemies:
+		if is_instance_valid(en):
+			_freeze_physics_recursive(en)
+
+	# Activate FP Cockpit Camera (Socket_CockpitCam or descendant Camera3D)
+	var cockpit_cam: Camera3D = null
+	var sock: Node = _find_node_by_tokens(special, ["Socket_CockpitCam", "CockpitCam"])
+	if is_instance_valid(sock) and sock is Camera3D:
+		cockpit_cam = sock as Camera3D
+	elif is_instance_valid(sock) and sock is Node3D:
+		var child_cam: Camera3D = _find_first_camera(sock)
+		if child_cam != null:
+			cockpit_cam = child_cam
+		else:
+			_calibration_cam.global_transform = (sock as Node3D).global_transform
+			_calibration_cam.fov = 74.0
+			cockpit_cam = _calibration_cam
+	if cockpit_cam == null:
+		cockpit_cam = _find_first_camera(special)
+	if cockpit_cam != null:
+		_set_active_camera(cockpit_cam)
+	else:
+		_position_calibration_cam(Vector3(0.0, 2.1, 71.2), Vector3(0.0, 3.0, 0.0), 74.0)
+		_set_active_camera(_calibration_cam)
+
+	if is_instance_valid(special) and special is Node3D:
+		_staged_vehicle = special as Node3D
+		_emit_eb(&"vehicle_entered", [_staged_vehicle, &"veh_boilermaker_special"])
+	_emit_eb(&"vehicle_telemetry_updated", [42.0, 0.68, 3, 0.94])
+
+
+func _stage_vp06_visor_emp() -> void:
+	_dismiss_advisor()
+	_set_hud_visible(true)
+	_set_global_shader_param(&"global_rain_wetness", 0.75)
+	_set_global_shader_param(&"global_corruption_pulse", 0.85)
+	_set_global_shader_param(&"global_emp_wave", Vector4(0.0, 14.0, 0.0, 11.5))
+	_emit_eb(&"hack_mode_toggled", [true])
+	_emit_eb(&"emp_detonated", [Vector3(0.0, 14.0, 0.0), 18.0])
+	_pin_visor_emp_uniforms()
+
+	_position_calibration_cam(Vector3(19.0, 12.0, 21.0), Vector3(0.0, 16.0, 0.0), 64.0)
+	_set_active_camera(_calibration_cam)
+
+
+func _stage_vp07_pete_omega(errs: Array[String]) -> void:
+	_dismiss_advisor()
+	_reset_visor_emp_uniforms()
+	_set_global_shader_param(&"global_rain_wetness", 0.80)
+	_set_global_shader_param(&"global_corruption_pulse", 0.65)
+	_set_global_shader_param(&"global_emp_wave", Vector4(0.0, 0.0, 0.0, -1.0))
+	_emit_eb(&"hack_mode_toggled", [false])
+	_set_hud_visible(true)
+
+	var boss: Node = _stage_scene("res://entities/enemies/PeteOmegaBoss.tscn", Vector3(0.0, 0.05, 22.0))
+	if boss == null:
+		errs.append("Viewpoint 07: Failed to instantiate PeteOmegaBoss.tscn")
+	else:
+		if is_instance_valid(boss) and boss is Node3D:
+			(boss as Node3D).look_at(Vector3(0.0, 0.05, 42.0), Vector3.UP)
+		await _step_physics(2)
+		if is_instance_valid(boss):
+			_freeze_physics_recursive(boss)
+
+	_emit_eb(&"boss_health_changed", ["PETE-OMEGA // WARDEN-1869", 3150.0, 4200.0, 520.0, 800.0, 2])
+	_emit_eb(&"heat_level_changed", [5, 1000.0])
+
+	_position_calibration_cam(Vector3(0.0, 4.8, 42.0), Vector3(0.0, 3.2, 16.0), 66.0)
+	_set_active_camera(_calibration_cam)
+
+
+# =============================================================================
+# Pixel Luma / Variance Sanity Analysis (64x36 Grid)
+# =============================================================================
+
+func _analyze_image_sanity(img: Image) -> Dictionary:
+	var errs: Array[String] = []
+	var w: int = img.get_width()
+	var h: int = img.get_height()
+	if Vector2i(w, h) != TARGET_SIZE:
+		errs.append("Image resolution %dx%d != required 2560x1440" % [w, h])
+
+	var min_luma: float = 1.0
+	var max_luma: float = 0.0
+	var sum_luma: float = 0.0
+	var sum_sq: float = 0.0
+	var magenta_hits: int = 0
+	var n: int = 0
+
+	var step_x: int = maxi(1, int(floor(float(w) / 64.0)))
+	var step_y: int = maxi(1, int(floor(float(h) / 36.0)))
+	var start_x: int = int(floor(float(step_x) / 2.0))
+	var start_y: int = int(floor(float(step_y) / 2.0))
+
+	var y: int = start_y
+	while y < h:
+		var x: int = start_x
+		while x < w:
+			var c: Color = img.get_pixel(x, y)
+			var luma: float = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+			if luma < min_luma:
+				min_luma = luma
+			if luma > max_luma:
+				max_luma = luma
+			sum_luma += luma
+			sum_sq += luma * luma
+			if c.r > 0.85 and c.g < 0.15 and c.b > 0.85:
+				magenta_hits += 1
+			n += 1
+			x += step_x
+		y += step_y
+
+	var mean_luma: float = (sum_luma / float(n)) if n > 0 else 0.0
+	var variance: float = maxf(0.0, (sum_sq / float(n)) - (mean_luma * mean_luma)) if n > 0 else 0.0
+	var stddev_luma: float = sqrt(variance)
+	var magenta_ratio: float = (float(magenta_hits) / float(n)) if n > 0 else 0.0
+
+	if mean_luma < 0.01:
+		errs.append("Frame appears pitch-black (mean_luma=%.5f < 0.01)" % mean_luma)
+	if mean_luma > 0.99:
+		errs.append("Frame appears blown-out white (mean_luma=%.5f > 0.99)" % mean_luma)
+	if stddev_luma < 0.005:
+		errs.append("Frame appears uniform/unrendered (stddev_luma=%.5f < 0.005)" % stddev_luma)
+	if magenta_ratio > 0.25:
+		errs.append("Frame exhibits excessive magenta/missing-shader pixels (magenta_ratio=%.4f > 0.25)" % magenta_ratio)
+
+	return {
+		"min_luma": min_luma,
+		"max_luma": max_luma,
+		"mean_luma": mean_luma,
+		"stddev_luma": stddev_luma,
+		"magenta_ratio": magenta_ratio,
+		"valid": errs.is_empty(),
+		"errors": errs,
+	}
+
+
+# =============================================================================
+# Helpers (Telemetry, Shaders, Presets, Cleanup, CLI)
+# =============================================================================
+
+func _sample_peak_vram() -> int:
+	var rs_bytes: int = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)
+	var perf_bytes: int = int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED))
+	var vram_bytes: int = maxi(rs_bytes, perf_bytes)
+	if vram_bytes > _peak_vram_bytes:
+		_peak_vram_bytes = vram_bytes
+	return vram_bytes
+
+
+func _apply_graphics_preset(preset_name: String) -> void:
+	var gpm: Node = get_node_or_null("/root/GraphicsPresetManager")
+	if gpm == null:
+		print("[VCH][WARN] GraphicsPresetManager autoload not found")
+		return
+
+	var preset_int: int = 0
+	if preset_name == "HIGH":
+		preset_int = 1
+	elif preset_name == "LAPTOP":
+		preset_int = 2
+
+	for mname: StringName in [&"apply_preset", &"set_preset", &"apply_graphics_preset"]:
+		if not gpm.has_method(mname):
+			continue
+		var arg_type: int = _get_first_arg_type(gpm, mname)
+		if arg_type == TYPE_INT:
+			gpm.call(mname, preset_int)
+		elif arg_type == TYPE_STRING_NAME:
+			gpm.call(mname, StringName(preset_name))
+		else:
+			gpm.call(mname, preset_name)
+		return
+
+
+func _get_first_arg_type(obj: Variant, method_name: StringName) -> int:
+	if not is_instance_valid(obj) or not (obj is Object):
+		return TYPE_NIL
+	var target: String = String(method_name)
+	for info: Dictionary in (obj as Object).get_method_list():
+		if str(info.get("name", "")) == target:
+			var args: Variant = info.get("args", [])
+			if args is Array and not (args as Array).is_empty():
+				var first: Variant = (args as Array)[0]
+				if first is Dictionary:
+					return int((first as Dictionary).get("type", TYPE_NIL))
+	return TYPE_NIL
+
+
+func _set_global_shader_param(param_name: StringName, val: Variant) -> void:
+	var existing: PackedStringArray = RenderingServer.global_shader_parameter_get_list()
+	if existing.has(String(param_name)):
+		RenderingServer.global_shader_parameter_set(param_name, val)
+
+
+func _pin_visor_emp_uniforms() -> void:
+	_set_global_shader_param(&"global_corruption_pulse", 0.85)
+	_set_global_shader_param(&"global_emp_wave", Vector4(0.0, 14.0, 0.0, 11.5))
+	var mat: ShaderMaterial = _find_visor_shader_material()
+	if mat != null:
+		mat.set_shader_parameter(&"hack_mode_blend", 0.85)
+		mat.set_shader_parameter(&"emp_progress", 0.42)
+		mat.set_shader_parameter(&"emp_screen_uv", Vector2(0.5, 0.48))
+		mat.set_shader_parameter(&"damage_trauma", 0.15)
+
+
+func _reset_visor_emp_uniforms() -> void:
+	var mat: ShaderMaterial = _find_visor_shader_material()
+	if mat != null:
+		mat.set_shader_parameter(&"hack_mode_blend", 0.0)
+		mat.set_shader_parameter(&"emp_progress", 0.0)
+		mat.set_shader_parameter(&"damage_trauma", 0.0)
+
+
+func _find_visor_shader_material() -> ShaderMaterial:
+	var tree: SceneTree = get_tree()
+	if tree == null or not is_instance_valid(tree.root):
+		return null
+	var stack: Array[Node] = [tree.root]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if not is_instance_valid(cur) or cur.is_queued_for_deletion():
+			continue
+		if cur is CanvasItem:
+			var m: Material = (cur as CanvasItem).material
+			if m is ShaderMaterial:
+				var sm: ShaderMaterial = m as ShaderMaterial
+				if sm.shader != null and sm.shader.resource_path.to_lower().contains("tactical_visor_postfx"):
+					return sm
+		for c: Node in cur.get_children():
+			stack.append(c)
+	return null
+
+
+func _set_hud_visible(vis: bool) -> void:
+	var hud: Node = _find_node_by_tokens(_main_world, ["HUD", "HUDController"])
+	if hud == null:
+		hud = _find_node_by_tokens(get_tree().root, ["HUD", "HUDController"])
+	if hud != null:
+		if hud is CanvasLayer:
+			(hud as CanvasLayer).visible = vis
+		elif hud is CanvasItem:
+			(hud as CanvasItem).visible = vis
+
+
+func _dismiss_advisor() -> void:
+	_emit_eb(&"advisor_dismissed", [])
+	var adv_panel: Node = _find_node_by_tokens(_main_world, ["AdvisorPanel", "advisor_panel"])
+	if adv_panel == null:
+		adv_panel = _find_node_by_tokens(get_tree().root, ["AdvisorPanel", "advisor_panel"])
+	if adv_panel is CanvasItem:
+		(adv_panel as CanvasItem).visible = false
+
+
+func _emit_eb(sig_name: StringName, args: Array) -> void:
+	var eb: Node = get_node_or_null("/root/EventBus")
+	if eb == null or not eb.has_signal(sig_name):
+		return
+	var call_args: Array = [sig_name]
+	call_args.append_array(args)
+	eb.callv(&"emit_signal", call_args)
+
+
+func _position_calibration_cam(pos: Vector3, look_target: Vector3, fov_deg: float) -> void:
+	if not is_instance_valid(_calibration_cam):
+		return
+	_calibration_cam.fov = fov_deg
+	_calibration_cam.global_position = pos
+	_calibration_cam.look_at(look_target, Vector3.UP)
+
+
+func _stage_scene(res_path: String, world_pos: Vector3) -> Node:
+	if not is_instance_valid(_staging_root):
+		return null
+	if not ResourceLoader.exists(res_path) and not FileAccess.file_exists(res_path):
+		return null
+	var res: Resource = ResourceLoader.load(res_path)
+	if res == null or not (res is PackedScene):
+		return null
+	var inst: Node = (res as PackedScene).instantiate()
+	if inst == null:
+		return null
+	_staging_root.add_child(inst)
+	if not is_instance_valid(inst):
+		return null
+	if inst is Node3D:
+		(inst as Node3D).global_position = world_pos
+	return inst
+
+
+func _clear_staging() -> void:
+	# 1. Emit vehicle_exited while staged vehicle is still valid & in tree so VP06/VP07 have zero leaked vehicle HUD
+	if is_instance_valid(_staged_vehicle) and _staged_vehicle.is_inside_tree():
+		_emit_eb(&"vehicle_exited", [_staged_vehicle, _staged_vehicle.global_position])
+	_staged_vehicle = null
+
+	# 2. Drop _active_source_camera if it lives inside _staging_root so _process() never reads a detached Camera3D
+	if not is_instance_valid(_active_source_camera):
+		_active_source_camera = null
+	elif is_instance_valid(_staging_root) and (_active_source_camera == _staging_root or _staging_root.is_ancestor_of(_active_source_camera)):
+		_active_source_camera = null
+
+	# 3. Restore & unhook staged (and prune dead) CanvasLayers BEFORE detaching Controls or _staging_root children
+	var tree: SceneTree = get_tree()
+	var root_vp: Window = tree.root if tree != null else null
+	var erase_cl_ids: Array[int] = []
+	for cl_id_var: Variant in _rerouted_canvas_layers.keys():
+		var cl_id: int = int(cl_id_var)
+		var entry_var: Variant = _rerouted_canvas_layers[cl_id_var]
+		if not (entry_var is Dictionary):
+			erase_cl_ids.append(cl_id)
+			continue
+		var entry: Dictionary = entry_var as Dictionary
+		if cl_id == 0 or not is_instance_id_valid(cl_id):
+			erase_cl_ids.append(cl_id)
+			continue
+		var cl_obj: Object = instance_from_id(cl_id)
+		if not (is_instance_valid(cl_obj) and cl_obj is CanvasLayer):
+			erase_cl_ids.append(cl_id)
+			continue
+		var is_staged: bool = bool(entry.get("from_staging", false))
+		if not is_staged and is_instance_valid(_staging_root) and _staging_root.is_ancestor_of(cl_obj as Node):
+			is_staged = true
+		if is_staged:
+			_restore_rerouted_canvas_layer(cl_id, entry, root_vp)
+			erase_cl_ids.append(cl_id)
+	for sid: int in erase_cl_ids:
+		_rerouted_canvas_layers.erase(sid)
+
+	# 4. Detach & free bare Controls reparented from _staging_root onto _ui_proxy_layer; prune dead non-staging records
+	var kept_controls: Array[Dictionary] = []
+	for rec: Dictionary in _reparented_controls:
+		var ctrl_id: int = int(rec.get("ctrl_id", 0))
+		var from_staging: bool = bool(rec.get("from_staging", false))
+		if from_staging:
+			if ctrl_id != 0 and is_instance_id_valid(ctrl_id):
+				var ctrl_obj: Object = instance_from_id(ctrl_id)
+				if is_instance_valid(ctrl_obj) and ctrl_obj is Control:
+					var ctrl: Control = ctrl_obj as Control
+					var cur_parent: Node = ctrl.get_parent()
+					if is_instance_valid(cur_parent):
+						cur_parent.remove_child(ctrl)
+					if not ctrl.is_queued_for_deletion():
+						ctrl.queue_free()
+		elif ctrl_id != 0 and is_instance_id_valid(ctrl_id):
+			kept_controls.append(rec)
+	_reparented_controls = kept_controls
+
+	# 5. Detach each staged child via remove_child() BEFORE queue_free() so same-frame _sync_ui_layers_to_subviewport()
+	#    never re-traverses queued-for-deletion nodes and NOTIFICATION_EXIT_TREE completes cleanly right now.
+	if is_instance_valid(_staging_root):
+		var staged_children: Array[Node] = []
+		staged_children.assign(_staging_root.get_children())
+		for c: Node in staged_children:
+			if is_instance_valid(c):
+				if c.get_parent() == _staging_root:
+					_staging_root.remove_child(c)
+				if not c.is_queued_for_deletion():
+					c.queue_free()
+
+
+func _freeze_physics_recursive(root: Variant) -> void:
+	if not is_instance_valid(root) or not (root is Node):
+		return
+	var stack: Array[Node] = [root as Node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if not is_instance_valid(cur):
+			continue
+		if cur is RigidBody3D:
+			var rb: RigidBody3D = cur as RigidBody3D
+			rb.freeze = true
+			rb.linear_velocity = Vector3.ZERO
+			rb.angular_velocity = Vector3.ZERO
+		elif cur is CharacterBody3D:
+			var cb: CharacterBody3D = cur as CharacterBody3D
+			cb.velocity = Vector3.ZERO
+			cb.set_physics_process(false)
+			cb.set_process(false)
+		for c: Node in cur.get_children():
+			stack.append(c)
+
+
+func _find_node_by_tokens(root: Variant, tokens: Array[String]) -> Node:
+	if not is_instance_valid(root) or not (root is Node):
+		return null
+	var stack: Array[Node] = [root as Node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if not is_instance_valid(cur):
+			continue
+		var nlow: String = cur.name.to_lower()
+		for tok: String in tokens:
+			if nlow.contains(tok.to_lower()):
+				return cur
+		var children: Array[Node] = cur.get_children()
+		for i: int in range(children.size() - 1, -1, -1):
+			stack.append(children[i])
+	return null
+
+
+func _find_first_camera(root: Variant) -> Camera3D:
+	if not is_instance_valid(root) or not (root is Node):
+		return null
+	var stack: Array[Node] = [root as Node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if not is_instance_valid(cur):
+			continue
+		if cur is Camera3D:
+			return cur as Camera3D
+		for c: Node in cur.get_children():
+			stack.append(c)
+	return null
+
+
+func _step_frames(count: int) -> void:
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return
+	for _i: int in range(maxi(0, count)):
+		await tree.process_frame
+
+
+func _step_physics(count: int) -> void:
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return
+	for _i: int in range(maxi(0, count)):
+		await tree.physics_frame
+
+
+func _parse_cli_args(args: PackedStringArray) -> Dictionary:
+	var preset: String = "RTX_ULTRA"
+	var out_dir: String = "qa_captures"
+	var poc: bool = false
+	var wf: int = 48
+	var wf_explicit: bool = false
+	var use_subvp: bool = false
+
+	var i: int = 0
+	while i < args.size():
+		var raw: String = args[i].strip_edges()
+		if raw == "--preset":
+			if i + 1 >= args.size():
+				return {"ok": false, "error": "Missing value after --preset"}
+			preset = args[i + 1].strip_edges().to_upper()
+			i += 2
+		elif raw.begins_with("--preset="):
+			preset = raw.substr(9).strip_edges().to_upper()
+			i += 1
+		elif raw == "--output-dir":
+			if i + 1 >= args.size():
+				return {"ok": false, "error": "Missing value after --output-dir"}
+			out_dir = args[i + 1].strip_edges()
+			i += 2
+		elif raw.begins_with("--output-dir="):
+			out_dir = raw.substr(13).strip_edges()
+			i += 1
+		elif raw == "--poc-mode":
+			poc = true
+			i += 1
+		elif raw == "--use-subviewport":
+			use_subvp = true
+			i += 1
+		elif raw == "--wait-frames":
+			if i + 1 >= args.size() or not args[i + 1].strip_edges().is_valid_int():
+				return {"ok": false, "error": "Invalid integer value after --wait-frames"}
+			wf = args[i + 1].strip_edges().to_int()
+			wf_explicit = true
+			i += 2
+		elif raw.begins_with("--wait-frames="):
+			var vstr: String = raw.substr(14).strip_edges()
+			if not vstr.is_valid_int():
+				return {"ok": false, "error": "Invalid integer value for --wait-frames=%s" % vstr}
+			wf = vstr.to_int()
+			wf_explicit = true
+			i += 1
+		else:
+			i += 1
+
+	if not VALID_PRESETS.has(preset):
+		return {"ok": false, "error": "Invalid --preset '%s' (expected RTX_ULTRA, HIGH, or LAPTOP)" % preset}
+	if out_dir.is_empty():
+		return {"ok": false, "error": "--output-dir must not be empty"}
+
+	return {
+		"ok": true,
+		"preset": preset,
+		"output_dir": out_dir,
+		"poc_mode": poc,
+		"wait_frames": wf,
+		"wait_frames_explicit": wf_explicit,
+		"use_subviewport": use_subvp,
+	}
+
+
+func _resolve_dir_path(dir_in: String) -> String:
+	var p: String = dir_in.strip_edges().replace("\\", "/")
+	if p.begins_with("user://") or p.begins_with("res://"):
+		return ProjectSettings.globalize_path(p).replace("\\", "/")
+	if p.is_absolute_path():
+		return p
+	var root_abs: String = ProjectSettings.globalize_path("res://").replace("\\", "/")
+	return root_abs.path_join(p)
+
+
+func _cleanup() -> void:
+	# 1. Tear down all staged vehicles, CanvasLayers, Controls, and _staging_root children cleanly first
+	_clear_staging()
+	_active_source_camera = null
+
+	# Disconnect SubViewport exit hook cleanly if still connected
+	if is_instance_valid(_sub_vp) and _sub_vp.tree_exiting.is_connected(_on_sub_vp_tree_exiting):
+		_sub_vp.tree_exiting.disconnect(_on_sub_vp_tree_exiting)
+
+	# 2. Restore all remaining rerouted CanvasLayers & disconnect tree_exiting hooks (never assign custom_viewport = null)
+	var tree: SceneTree = get_tree()
+	var root_vp: Window = tree.root if tree != null else null
+	for cl_id_var: Variant in _rerouted_canvas_layers.keys():
+		var entry_var: Variant = _rerouted_canvas_layers[cl_id_var]
+		if entry_var is Dictionary:
+			_restore_rerouted_canvas_layer(int(cl_id_var), entry_var as Dictionary, root_vp)
+	_rerouted_canvas_layers.clear()
+
+	# 3. Restore remaining reparented Controls in REVERSE order (exact inverse of sequential remove_child)
+	_restore_reparented_controls()
+
+	if _using_subviewport and is_instance_valid(root_vp):
+		root_vp.disable_3d = _orig_root_disable_3d
+		root_vp.positional_shadow_atlas_size = _orig_root_shadow_atlas
+
+	if _master_mute_overridden:
+		AudioServer.set_bus_mute(0, _orig_master_muted)
+		_master_mute_overridden = false
+
+
+func _exit_harness(code: int) -> void:
+	_cleanup()
+	await _step_frames(1)
+	if get_tree() != null:
+		get_tree().quit(code)

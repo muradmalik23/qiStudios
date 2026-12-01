@@ -1,0 +1,35 @@
+# Portable toolchains & local voice-cloning venvs (M1A-1 / M1A-2)
+.tools/
+
+# Godot 4.6 local import & shader cache (keep *.import sidecars tracked!)
+.godot/
+*.translation
+export_credentials.cfg
+
+# Build logs & automated visual capture outputs (keep build/ProtocolBoilermaker.exe!)
+build/*.log
+build/*.pck.tmp
+qa_captures/
+
+# Temporary, backup & log files
+*.tmp
+*.log
+*.bak
+*.orig
+*.swp
+*~
+
+# Python / ML tooling noise
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# OS & IDE noise
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/
+.idea/
+*.suo
+*.user
