@@ -43,6 +43,10 @@ float noise2(vec2 p) {
 	);
 }
 
+float fbm2_stone(vec2 p) {
+	return noise2(p) * 0.65 + noise2(p * 2.09 + vec2(13.7, 29.1)) * 0.35;
+}
+
 vec3 perturb_normal_mikkelsen(vec3 base_n, vec3 dpdx, vec3 dpdy, float dhdx, float dhdy, float scale_m, float max_slope) {
 	vec3 r1 = cross(dpdy, base_n);
 	vec3 r2 = cross(base_n, dpdx);
@@ -61,31 +65,62 @@ vec3 perturb_normal_mikkelsen(vec3 base_n, vec3 dpdx, vec3 dpdy, float dhdx, flo
 	return base_n;
 }
 
-// Returns vec4(albedo.rgb, height) and outputs ashlar seam [0=joint, 1=block face]
-vec4 eval_ashlar(vec2 uv, out float out_seam) {
+// Returns vec4(albedo.rgb, height) and outputs analytical anti-moire ashlar seam [0=joint, 1=block face],
+// chamfered block bevel lip mask, and distance detail_fade.
+vec4 eval_ashlar(vec2 uv, vec2 fw_uv, out float out_seam, out float out_bevel, out float out_detail_fade) {
 	vec2 safe_block = max(block_size, vec2(0.05));
 	float row = floor(uv.y / safe_block.y);
 	float stagger = mod(row, 2.0) * 0.5;
 	float col = floor((uv.x / safe_block.x) + stagger);
 	vec2 local = vec2(fract((uv.x / safe_block.x) + stagger), fract(uv.y / safe_block.y)) * safe_block;
-	float block_rnd = hash12(vec2(col, row));
+	vec2 block_id = vec2(col, row);
+	float block_rnd = hash12(block_id);
+	float block_rnd2 = hash12(block_id + vec2(37.1, 91.7));
 
+	// Analytical fwidth(uv) anti-moire band-limiting on ashlar joints & oolite grain
 	vec2 edge = min(local, safe_block - local);
+	float d = min(edge.x, edge.y);
+	float fw_max = max(fw_uv.x, fw_uv.y);
 	float safe_jw = max(joint_width, 0.0005);
-	float e0 = safe_jw * 0.4;
-	float e1 = max(safe_jw * 1.8, e0 + 1e-4);
-	float seam = smoothstep(e0, e1, min(edge.x, edge.y));
+	float aa_w = max(safe_jw * 1.6, fw_max * 0.85);
+	float e0 = max(safe_jw * 0.35 - fw_max * 0.20, 0.0);
+	float e1 = max(safe_jw * 0.5 + aa_w, e0 + 1e-4);
+	float seam_raw = smoothstep(e0, e1, d);
+	float detail_fade = 1.0 - smoothstep(safe_block.y * 0.18, safe_block.y * 0.78, fw_max);
+	float joint_area = clamp((safe_jw * 2.2 / safe_block.x) + (safe_jw * 2.2 / safe_block.y), 0.0, 0.18);
+	float seam = mix(1.0 - joint_area, seam_raw, detail_fade);
 	out_seam = seam;
+	out_detail_fade = detail_fade;
 
-	// Oolitic sedimentary bedding + fine fossil grain
-	float bedding = noise2(vec2(uv.x * 3.5, uv.y * 26.0 + block_rnd * 9.0));
-	float oolite = noise2(uv * 110.0) * 0.6 + noise2(uv * 260.0) * 0.4;
+	// Chamfered ashlar block bevel profile + grazing arris catchlight
+	float bevel_w = max(safe_jw * 3.5, fw_max * 0.9);
+	float bevel_d = smoothstep(e0, max(e1 + bevel_w, e0 + 1e-4), d);
+	float bevel_lip = seam_raw * (1.0 - smoothstep(e1, max(e1 + bevel_w * 1.35, e1 + 1e-4), d)) * detail_fade;
+	out_bevel = bevel_lip;
 
-	vec3 col_stone = mix(limestone_warm, limestone_light, clamp(0.35 + 0.45 * block_rnd + 0.2 * bedding, 0.0, 1.0));
-	col_stone *= (0.92 + 0.16 * oolite);
-	col_stone = mix(col_stone * 0.62, col_stone, seam);
+	// Bedford oolitic sedimentary horizontal bedding strata + distance-faded fine fossil grain
+	float macro_mineral = fbm2_stone(uv * 1.6 + vec2(4.3, 11.7));
+	float strata_macro = fbm2_stone(vec2(uv.x * 2.2, uv.y * 14.0 + block_rnd * 6.5));
+	float bedding_fine = (detail_fade > 0.002)
+		? mix(0.5, noise2(vec2(uv.x * 4.5, uv.y * 32.0 + block_rnd * 11.0)), detail_fade)
+		: 0.5;
+	float oolite_fade = 1.0 - smoothstep(0.003, 0.018, fw_max);
+	float oolite = (oolite_fade > 0.002)
+		? mix(0.5, noise2(uv * 95.0) * 0.62 + noise2(uv * 220.0) * 0.38, oolite_fade)
+		: 0.5;
 
-	float h = seam * (0.8 + 0.12 * bedding + 0.08 * oolite);
+	// Authentic warm-cream / buff per-block tone variation (0.84..1.14) band-limited at distance
+	float tone_avg = clamp(0.45 + 0.25 * (macro_mineral - 0.5) + 0.22 * (strata_macro - 0.5), 0.0, 1.0);
+	float tone_blk = clamp(0.15 + 0.62 * block_rnd + 0.22 * strata_macro + 0.14 * (bedding_fine - 0.5), 0.0, 1.0);
+	vec3 col_stone = mix(limestone_warm, limestone_light, mix(tone_avg, tone_blk, detail_fade));
+	float block_var = mix(0.95 + 0.10 * macro_mineral, 0.84 + 0.30 * block_rnd2, detail_fade);
+	col_stone *= block_var * (0.93 + 0.14 * oolite);
+	col_stone = mix(col_stone * 0.52, col_stone, seam);
+	col_stone *= (1.0 + bevel_lip * 0.06);
+
+	float h = (bevel_d * (0.82 + 0.18 * block_rnd2)
+		+ seam_raw * (0.14 * strata_macro + 0.08 * bedding_fine + 0.07 * oolite)
+		- (1.0 - seam_raw) * 0.38) * detail_fade;
 	return vec4(col_stone, h);
 }
 
@@ -100,41 +135,89 @@ void fragment() {
 	vec3 world_n = safe_normalize(v_world_normal, vec3(0.0, 1.0, 0.0));
 	vec3 w = triplanar_weights(world_n);
 
-	float seam_x = 1.0;
-	float seam_y = 1.0;
-	float seam_z = 1.0;
-	vec4 sx = eval_ashlar(v_world_pos.zy, seam_x);
-	vec4 sy = eval_ashlar(v_world_pos.xz, seam_y);
-	vec4 sz = eval_ashlar(v_world_pos.xy, seam_z);
+	// Unconditional world-space footprint for derivative-safe axis-gated triplanar AA
+	vec3 fw_wp = fwidth(v_world_pos);
+	float fw_p = max(max(fw_wp.x, fw_wp.y), fw_wp.z);
 
-	vec4 s = sx * w.x + sy * w.y + sz * w.z;
-	float seam_tri = seam_x * w.x + seam_y * w.y + seam_z * w.z;
+	vec4 s = vec4(0.0);
+	float seam_tri = 0.0;
+	float bevel_tri = 0.0;
+	float detail_fade_tri = 0.0;
+	float grime_noise = 0.0;
+	float ws_tri = 0.0;
+	float streak_hi_fade = 1.0 - smoothstep(0.015, 0.075, fw_p);
 
-	// Downward-facing cornice grime + triplanar weathering + vertex AO/soot
+	if (w.x > 0.01) {
+		float seam_x = 1.0;
+		float bev_x = 0.0;
+		float df_x = 1.0;
+		s += eval_ashlar(v_world_pos.zy, fw_wp.zy, seam_x, bev_x, df_x) * w.x;
+		seam_tri += seam_x * w.x;
+		bevel_tri += bev_x * w.x;
+		detail_fade_tri += df_x * w.x;
+		grime_noise += fbm2_stone(vec2(v_world_pos.z * 3.8, v_world_pos.y * 0.42)) * w.x;
+		float ws_x = noise2(vec2(v_world_pos.z * 6.5, v_world_pos.y * 0.75)) * 0.60
+		           + mix(0.5, noise2(vec2(v_world_pos.z * 14.0 + 3.1, v_world_pos.y * 1.4 + TIME * 1.1)), streak_hi_fade) * 0.40;
+		ws_tri += ws_x * w.x;
+	}
+	if (w.y > 0.01) {
+		float seam_y = 1.0;
+		float bev_y = 0.0;
+		float df_y = 1.0;
+		s += eval_ashlar(v_world_pos.xz, fw_wp.xz, seam_y, bev_y, df_y) * w.y;
+		seam_tri += seam_y * w.y;
+		bevel_tri += bev_y * w.y;
+		detail_fade_tri += df_y * w.y;
+		grime_noise += fbm2_stone(v_world_pos.xz * 2.8) * w.y;
+		ws_tri += noise2(v_world_pos.xz * 4.5 + vec2(0.0, TIME * 0.35)) * w.y;
+	}
+	if (w.z > 0.01) {
+		float seam_z = 1.0;
+		float bev_z = 0.0;
+		float df_z = 1.0;
+		s += eval_ashlar(v_world_pos.xy, fw_wp.xy, seam_z, bev_z, df_z) * w.z;
+		seam_tri += seam_z * w.z;
+		bevel_tri += bev_z * w.z;
+		detail_fade_tri += df_z * w.z;
+		grime_noise += fbm2_stone(vec2(v_world_pos.x * 3.8, v_world_pos.y * 0.42)) * w.z;
+		float ws_z = noise2(vec2(v_world_pos.x * 6.5, v_world_pos.y * 0.75)) * 0.60
+		           + mix(0.5, noise2(vec2(v_world_pos.x * 14.0 + 3.1, v_world_pos.y * 1.4 + TIME * 1.1)), streak_hi_fade) * 0.40;
+		ws_tri += ws_z * w.z;
+	}
+
+	// Vertical cornice rain-runoff grime gradients + underside drip + vertex AO/weather
 	float under_drip = clamp(-world_n.y, 0.0, 1.0) * 0.45;
-	float gn_x = noise2(vec2(v_world_pos.z, v_world_pos.y * 0.4) * 3.2);
-	float gn_y = noise2(v_world_pos.xz * 3.2);
-	float gn_z = noise2(vec2(v_world_pos.x, v_world_pos.y * 0.4) * 3.2);
-	float grime_noise = gn_x * w.x + gn_y * w.y + gn_z * w.z;
+	float vert_mask = 1.0 - abs(world_n.y);
 	float ao_v = clamp(v_vert_color.r, 0.0, 1.0);
-	float grime = clamp(((1.0 - ao_v) * 0.65 + clamp(v_vert_color.g, 0.0, 1.0) * 0.55 + under_drip) * grime_noise, 0.0, 0.78);
+	float weather_v = clamp(v_vert_color.g, 0.0, 1.0);
+	float vertical_stain = vert_mask * smoothstep(0.42, 0.82, grime_noise) * (0.20 + 0.55 * (1.0 - ao_v) + 0.45 * weather_v);
+	float grime = clamp(((1.0 - ao_v) * 0.62 + weather_v * 0.52 + under_drip) * (0.55 + 0.75 * grime_noise) + vertical_stain * 0.45, 0.0, 0.76);
 
 	vec3 albedo = mix(s.rgb, grime_color, grime);
-	float rain_w = clamp(global_rain_wetness, 0.0, 1.0);
-	float wet = clamp(rain_w * (0.4 + 0.6 * max(world_n.y, 0.0)), 0.0, 1.0);
-	albedo = pow(max(albedo, vec3(0.001)), vec3(1.0 + 0.30 * wet));
 
-	// Scale-invariant Mikkelsen screen-space derivative normal perturbation
+	// Glossy animated vertical rain-runoff wet streaks
+	float rain_w = clamp(global_rain_wetness, 0.0, 1.0);
+	float wet_streak = smoothstep(0.52, 0.84, ws_tri) * (0.35 + 0.65 * vert_mask);
+	float wet = clamp(rain_w * (0.36 + 0.54 * max(world_n.y, 0.0) + 0.42 * wet_streak), 0.0, 1.0);
+	albedo = pow(max(albedo, vec3(0.001)), vec3(1.0 + 0.26 * wet));
+
+	// Scale-invariant Mikkelsen screen-space derivative normal perturbation (0.026 relief scaled by detail_fade)
 	vec3 dpdx = dFdx(VERTEX);
 	vec3 dpdy = dFdy(VERTEX);
 	float dhdx = dFdx(s.a);
 	float dhdy = dFdy(s.a);
 	vec3 base_n = safe_normalize(NORMAL, vec3(0.0, 0.0, 1.0));
-	NORMAL = perturb_normal_mikkelsen(base_n, dpdx, dpdy, dhdx, dhdy, max(bump_scale, 0.0) * 0.014, 3.5);
+	float bump_m = max(bump_scale, 0.0) * 0.026 * clamp(detail_fade_tri * 0.5 + 0.5, 0.0, 1.0) * (1.0 - 0.30 * wet);
+	NORMAL = perturb_normal_mikkelsen(base_n, dpdx, dpdy, dhdx, dhdy, bump_m, 3.8);
+
+	float dry_rough = mix(0.86, 0.78, seam_tri);
+	float damp_rough = mix(dry_rough, 0.34, wet);
+	float roughness = mix(damp_rough, 0.18, wet_streak * rain_w * seam_tri);
+	roughness = clamp(roughness - bevel_tri * 0.08, 0.14, 0.94);
 
 	ALBEDO = albedo;
-	ROUGHNESS = mix(0.76, 0.22, wet);
-	SPECULAR = mix(0.48, 0.68, wet);
-	AO = mix(0.4, 1.0, ao_v) * (0.85 + 0.15 * seam_tri);
-	AO_LIGHT_AFFECT = 0.45;
+	ROUGHNESS = roughness;
+	SPECULAR = clamp(mix(0.46, 0.76, clamp(wet * 0.75 + wet_streak * rain_w * 0.45, 0.0, 1.0)) + bevel_tri * 0.08, 0.0, 1.0);
+	AO = mix(0.38, 1.0, ao_v) * mix(0.62, 1.0, seam_tri);
+	AO_LIGHT_AFFECT = 0.55;
 }

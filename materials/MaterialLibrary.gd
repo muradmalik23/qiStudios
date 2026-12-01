@@ -17,6 +17,7 @@ const SHADER_CYBER_CORRUPTION: String = "res://shaders/cyber_corruption.gdshader
 const SHADER_HOLOGRAM_UI: String = "res://shaders/hologram_ui.gdshader"
 const SHADER_VOLUMETRIC_BEAM: String = "res://shaders/volumetric_beam.gdshader"
 const SHADER_TACTICAL_VISOR_POSTFX: String = "res://shaders/tactical_visor_postfx.gdshader"
+const SHADER_STORM_SKY: String = "res://shaders/storm_sky.gdshader"
 
 # Static caches store strictly Resource / RefCounted objects (never Nodes).
 static var _shader_cache: Dictionary = {}
@@ -374,15 +375,15 @@ static func get_purdue_brick(variant: StringName = &"default") -> ShaderMaterial
 			}
 		"bell_tower":
 			params = {
-				&"brick_color_a": Color(0.595, 0.198, 0.142, 1.0),
-				&"brick_color_b": Color(0.445, 0.136, 0.098, 1.0),
-				&"clinker_color": Color(0.205, 0.098, 0.080, 1.0),
-				&"mortar_color": Color(0.715, 0.685, 0.630, 1.0),
+				&"brick_color_a": Color(0.620, 0.210, 0.148, 1.0),
+				&"brick_color_b": Color(0.460, 0.142, 0.100, 1.0),
+				&"clinker_color": Color(0.215, 0.100, 0.082, 1.0),
+				&"mortar_color": Color(0.605, 0.578, 0.530, 1.0),
 				&"brick_size": Vector2(0.220, 0.070),
 				&"mortar_thickness": 0.011,
 				&"bevel_width": 0.009,
-				&"normal_strength": 1.85,
-				&"soot_intensity": 0.36,
+				&"normal_strength": 1.95,
+				&"soot_intensity": 0.32,
 			}
 		"dark":
 			params = {
@@ -432,48 +433,48 @@ static func get_indiana_limestone(variant: StringName = &"default") -> ShaderMat
 	match canonical:
 		"weathered":
 			params = {
-				&"limestone_light": Color(0.735, 0.708, 0.648, 1.0),
-				&"limestone_warm": Color(0.640, 0.605, 0.542, 1.0),
-				&"grime_color": Color(0.145, 0.140, 0.128, 1.0),
+				&"limestone_light": Color(0.750, 0.718, 0.652, 1.0),
+				&"limestone_warm": Color(0.635, 0.595, 0.528, 1.0),
+				&"grime_color": Color(0.135, 0.130, 0.118, 1.0),
 				&"block_size": Vector2(0.82, 0.40),
 				&"joint_width": 0.007,
-				&"bump_scale": 1.45,
+				&"bump_scale": 1.60,
 			}
 		"trim":
 			params = {
-				&"limestone_light": Color(0.885, 0.858, 0.798, 1.0),
-				&"limestone_warm": Color(0.805, 0.770, 0.700, 1.0),
-				&"grime_color": Color(0.220, 0.212, 0.198, 1.0),
+				&"limestone_light": Color(0.905, 0.872, 0.805, 1.0),
+				&"limestone_warm": Color(0.798, 0.755, 0.678, 1.0),
+				&"grime_color": Color(0.195, 0.188, 0.175, 1.0),
 				&"block_size": Vector2(0.54, 0.26),
 				&"joint_width": 0.004,
-				&"bump_scale": 1.05,
+				&"bump_scale": 1.25,
 			}
 		"fountain":
 			params = {
-				&"limestone_light": Color(0.795, 0.820, 0.840, 1.0),
-				&"limestone_warm": Color(0.695, 0.725, 0.745, 1.0),
-				&"grime_color": Color(0.175, 0.205, 0.235, 1.0),
+				&"limestone_light": Color(0.810, 0.835, 0.855, 1.0),
+				&"limestone_warm": Color(0.695, 0.728, 0.752, 1.0),
+				&"grime_color": Color(0.155, 0.188, 0.220, 1.0),
 				&"block_size": Vector2(1.20, 0.58),
 				&"joint_width": 0.006,
-				&"bump_scale": 1.25,
+				&"bump_scale": 1.45,
 			}
 		"portico":
 			params = {
-				&"limestone_light": Color(0.895, 0.865, 0.800, 1.0),
-				&"limestone_warm": Color(0.815, 0.775, 0.698, 1.0),
-				&"grime_color": Color(0.210, 0.200, 0.185, 1.0),
+				&"limestone_light": Color(0.910, 0.875, 0.802, 1.0),
+				&"limestone_warm": Color(0.805, 0.760, 0.678, 1.0),
+				&"grime_color": Color(0.190, 0.182, 0.168, 1.0),
 				&"block_size": Vector2(1.05, 0.52),
 				&"joint_width": 0.0035,
-				&"bump_scale": 0.95,
+				&"bump_scale": 1.15,
 			}
 		_:
 			params = {
-				&"limestone_light": Color(0.845, 0.818, 0.758, 1.0),
-				&"limestone_warm": Color(0.765, 0.728, 0.655, 1.0),
-				&"grime_color": Color(0.190, 0.182, 0.168, 1.0),
+				&"limestone_light": Color(0.865, 0.832, 0.765, 1.0),
+				&"limestone_warm": Color(0.760, 0.715, 0.635, 1.0),
+				&"grime_color": Color(0.175, 0.168, 0.155, 1.0),
 				&"block_size": Vector2(0.86, 0.42),
 				&"joint_width": 0.005,
-				&"bump_scale": 1.15,
+				&"bump_scale": 1.35,
 			}
 
 	var mat: ShaderMaterial = _build_shader_material(SHADER_INDIANA_LIMESTONE, params)
@@ -501,7 +502,7 @@ static func get_wet_asphalt(
 		return cached
 
 	var params: Dictionary = {
-		&"asphalt_base": Color(0.115, 0.120, 0.132, 1.0),
+		&"asphalt_base": Color(0.215, 0.222, 0.240, 1.0),
 		&"yellow_paint": Color(0.920, 0.660, 0.095, 1.0),
 		&"white_paint": Color(0.860, 0.875, 0.890, 1.0),
 		&"puddle_coverage": final_puddle,
@@ -623,17 +624,17 @@ static func get_volumetric_beam(is_alert: bool = false) -> ShaderMaterial:
 	var params: Dictionary = {}
 	if is_alert:
 		params = {
-			&"beam_color": Color(1.00, 0.12, 0.20, 0.42),
-			&"beam_energy": 3.2,
-			&"edge_softness": 2.3,
+			&"beam_color": Color(1.00, 0.14, 0.22, 0.42),
+			&"beam_energy": 3.4,
+			&"edge_softness": 2.2,
 			&"near_camera_fade": 2.5,
 			&"soft_depth_fade": 1.6,
 		}
 	else:
 		params = {
-			&"beam_color": Color(1.00, 0.74, 0.18, 0.32),
-			&"beam_energy": 2.5,
-			&"edge_softness": 2.6,
+			&"beam_color": Color(1.00, 0.78, 0.28, 0.34),
+			&"beam_energy": 2.8,
+			&"edge_softness": 2.4,
 			&"near_camera_fade": 2.5,
 			&"soft_depth_fade": 1.6,
 		}
@@ -658,6 +659,114 @@ static func get_tactical_visor_postfx() -> ShaderMaterial:
 		&"hack_tint_cyan": Color(0.12, 0.88, 0.96, 1.0),
 	}
 	var mat: ShaderMaterial = _build_shader_material(SHADER_TACTICAL_VISOR_POSTFX, params)
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_storm_sky_material() -> ShaderMaterial:
+	var cache_key: StringName = &"storm_sky:default"
+	var cached: ShaderMaterial = _get_cached_shader_material(cache_key)
+	if cached != null:
+		if cached.shader == null and ResourceLoader.exists(SHADER_STORM_SKY):
+			var late_shader: Shader = _load_shader(SHADER_STORM_SKY)
+			if late_shader != null:
+				cached.shader = late_shader
+		return cached
+
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	if ResourceLoader.exists(SHADER_STORM_SKY):
+		var shader: Shader = _load_shader(SHADER_STORM_SKY)
+		if shader != null:
+			mat.shader = shader
+
+	var params: Dictionary = {
+		&"zenith_color": Color(0.016, 0.026, 0.068, 1.0),
+		&"horizon_color": Color(0.115, 0.130, 0.195, 1.0),
+		&"city_glow_color": Color(0.88, 0.56, 0.20, 1.0),
+		&"cloud_dark_color": Color(0.024, 0.036, 0.072, 1.0),
+		&"cloud_lit_color": Color(0.28, 0.44, 0.68, 1.0),
+		&"moon_dir": Vector3(-0.42, 0.61, 0.67),
+		&"moon_color": Color(0.68, 0.82, 1.00, 1.0),
+		&"cloud_coverage": 0.64,
+		&"cloud_speed": 0.016,
+		&"city_glow_intensity": 0.62,
+		&"lightning_flash": 0.0,
+		&"heat_crimson_tint": 0.0,
+		&"sky_energy": 1.15,
+	}
+	for key_var: Variant in params.keys():
+		mat.set_shader_parameter(StringName(str(key_var)), params[key_var])
+
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_atmosphere_particle_material(variant: StringName = &"rain") -> Material:
+	var raw_norm: String = String(variant).strip_edges().to_lower()
+	var canonical: String = "rain"
+	match raw_norm:
+		"rain", "splash", "cryo", "steam":
+			canonical = raw_norm
+		_:
+			canonical = "rain"
+
+	var cache_key: StringName = StringName("atmo_particle:" + canonical)
+	var cached: StandardMaterial3D = _get_cached_standard_material(cache_key)
+	if cached != null:
+		return cached
+
+	var mat: StandardMaterial3D = _new_standard_material()
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.billboard_keep_scale = true
+	mat.albedo_texture = _build_atmosphere_particle_texture(canonical)
+
+	match canonical:
+		"splash":
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+			mat.albedo_color = Color(0.76, 0.88, 1.00, 0.42)
+			mat.proximity_fade_enabled = true
+			mat.proximity_fade_distance = 0.18
+		"cryo":
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+			mat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+			mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+			mat.albedo_color = Color(0.64, 0.90, 1.00, 0.30)
+			mat.roughness = 0.92
+			mat.metallic = 0.0
+			mat.metallic_specular = 0.18
+			mat.emission_enabled = true
+			mat.emission = Color(0.24, 0.78, 0.98, 1.0)
+			mat.emission_energy_multiplier = 0.62
+			mat.emission_operator = BaseMaterial3D.EMISSION_OP_ADD
+			mat.proximity_fade_enabled = true
+			mat.proximity_fade_distance = 1.4
+		"steam":
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+			mat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+			mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+			mat.albedo_color = Color(0.78, 0.82, 0.88, 0.32)
+			mat.roughness = 0.96
+			mat.metallic = 0.0
+			mat.metallic_specular = 0.12
+			mat.emission_enabled = true
+			mat.emission = Color(0.24, 0.27, 0.34, 1.0)
+			mat.emission_energy_multiplier = 0.24
+			mat.emission_operator = BaseMaterial3D.EMISSION_OP_ADD
+			mat.proximity_fade_enabled = true
+			mat.proximity_fade_distance = 1.2
+		_:
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			mat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+			mat.albedo_color = Color(0.68, 0.82, 0.98, 0.44)
+			mat.proximity_fade_enabled = true
+			mat.proximity_fade_distance = 0.25
+
 	_material_cache[cache_key] = mat
 	return mat
 
@@ -951,6 +1060,18 @@ static func get_material(material_id: Variant) -> Material:
 		"tactical_visor_postfx", "tactical_visor", "visor", "tactical_visor_postfx:default":
 			return get_tactical_visor_postfx()
 
+		"storm_sky", "storm_sky:default":
+			return get_storm_sky_material()
+
+		"atmo_rain", "atmosphere:rain", "atmo_particle:rain":
+			return get_atmosphere_particle_material(&"rain")
+		"atmo_splash", "atmosphere:splash", "atmo_particle:splash":
+			return get_atmosphere_particle_material(&"splash")
+		"atmo_cryo", "atmosphere:cryo", "atmo_particle:cryo":
+			return get_atmosphere_particle_material(&"cryo")
+		"atmo_steam", "atmosphere:steam", "atmo_particle:steam":
+			return get_atmosphere_particle_material(&"steam")
+
 		"dark_metal", "std:dark_metal":
 			return get_dark_metal()
 		"bronze_gold_metal", "bronze_gold", "std:bronze_gold_metal":
@@ -1039,6 +1160,68 @@ static func _new_standard_material() -> StandardMaterial3D:
 	mat.cull_mode = BaseMaterial3D.CULL_BACK
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 	return mat
+
+
+static func _build_atmosphere_particle_texture(canonical: String) -> GradientTexture2D:
+	var tex: GradientTexture2D = GradientTexture2D.new()
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.use_hdr = false
+
+	var grad: Gradient = Gradient.new()
+	match canonical:
+		"splash":
+			tex.width = 64
+			tex.height = 64
+			tex.fill_from = Vector2(0.5, 0.5)
+			tex.fill_to = Vector2(0.5, 0.0)
+			grad.offsets = PackedFloat32Array([0.0, 0.24, 0.56, 0.78, 1.0])
+			grad.colors = PackedColorArray([
+				Color(1.0, 1.0, 1.0, 0.72),
+				Color(1.0, 1.0, 1.0, 0.20),
+				Color(1.0, 1.0, 1.0, 0.88),
+				Color(1.0, 1.0, 1.0, 0.28),
+				Color(1.0, 1.0, 1.0, 0.0),
+			])
+		"cryo":
+			tex.width = 64
+			tex.height = 64
+			tex.fill_from = Vector2(0.5, 0.5)
+			tex.fill_to = Vector2(0.5, 0.0)
+			grad.offsets = PackedFloat32Array([0.0, 0.35, 0.70, 1.0])
+			grad.colors = PackedColorArray([
+				Color(1.0, 1.0, 1.0, 0.92),
+				Color(1.0, 1.0, 1.0, 0.58),
+				Color(1.0, 1.0, 1.0, 0.18),
+				Color(1.0, 1.0, 1.0, 0.0),
+			])
+		"steam":
+			tex.width = 64
+			tex.height = 64
+			tex.fill_from = Vector2(0.5, 0.5)
+			tex.fill_to = Vector2(0.5, 0.0)
+			grad.offsets = PackedFloat32Array([0.0, 0.40, 0.74, 1.0])
+			grad.colors = PackedColorArray([
+				Color(1.0, 1.0, 1.0, 0.85),
+				Color(1.0, 1.0, 1.0, 0.48),
+				Color(1.0, 1.0, 1.0, 0.14),
+				Color(1.0, 1.0, 1.0, 0.0),
+			])
+		_:
+			# Elongated raindrop streak: luminous leading drop head tapering smoothly upward
+			tex.width = 32
+			tex.height = 64
+			tex.fill_from = Vector2(0.5, 0.65)
+			tex.fill_to = Vector2(0.5, 0.04)
+			grad.offsets = PackedFloat32Array([0.0, 0.28, 0.66, 1.0])
+			grad.colors = PackedColorArray([
+				Color(1.0, 1.0, 1.0, 1.0),
+				Color(1.0, 1.0, 1.0, 0.68),
+				Color(1.0, 1.0, 1.0, 0.22),
+				Color(1.0, 1.0, 1.0, 0.0),
+			])
+
+	tex.gradient = grad
+	return tex
 
 
 static func _strip_shader_comments(code: String) -> String:
