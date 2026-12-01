@@ -1,0 +1,1211 @@
+class_name MaterialLibrary
+extends RefCounted
+
+## Shared static material factory, shader cache, and runtime shader validator
+## for Protocol: Boilermaker — The Bell Tower Singularity (Godot 4.6.3 Forward+).
+##
+## Owns cached ShaderMaterial variants across all 7 custom .gdshader files and
+## all 11 architectural PBR accent StandardMaterial3D definitions. Every
+## StandardMaterial3D explicitly disables vertex_color_use_as_albedo so
+## ArchPrimitives 4-channel vertex data (R=AO, G=Weather, B=Corruption, A=SubID)
+## never corrupts surface albedo or alpha.
+
+const SHADER_PURDUE_BRICK: String = "res://shaders/purdue_brick.gdshader"
+const SHADER_INDIANA_LIMESTONE: String = "res://shaders/indiana_limestone.gdshader"
+const SHADER_WET_ASPHALT: String = "res://shaders/wet_asphalt.gdshader"
+const SHADER_CYBER_CORRUPTION: String = "res://shaders/cyber_corruption.gdshader"
+const SHADER_HOLOGRAM_UI: String = "res://shaders/hologram_ui.gdshader"
+const SHADER_VOLUMETRIC_BEAM: String = "res://shaders/volumetric_beam.gdshader"
+const SHADER_TACTICAL_VISOR_POSTFX: String = "res://shaders/tactical_visor_postfx.gdshader"
+
+# Static caches store strictly Resource / RefCounted objects (never Nodes).
+static var _shader_cache: Dictionary = {}
+static var _material_cache: Dictionary = {}
+
+
+# =============================================================================
+# Registry, Cache Management & Shader Validation
+# =============================================================================
+
+static func get_shader_paths() -> Dictionary:
+	return {
+		&"purdue_brick": SHADER_PURDUE_BRICK,
+		&"indiana_limestone": SHADER_INDIANA_LIMESTONE,
+		&"wet_asphalt": SHADER_WET_ASPHALT,
+		&"cyber_corruption": SHADER_CYBER_CORRUPTION,
+		&"hologram_ui": SHADER_HOLOGRAM_UI,
+		&"volumetric_beam": SHADER_VOLUMETRIC_BEAM,
+		&"tactical_visor_postfx": SHADER_TACTICAL_VISOR_POSTFX,
+	}
+
+
+static func clear_cache() -> void:
+	_material_cache.clear()
+	_shader_cache.clear()
+
+
+static func get_all_cached_materials() -> Dictionary:
+	return _material_cache.duplicate(false)
+
+
+static func validate_all_shaders() -> Dictionary:
+	var globals_report: Dictionary = {}
+	var shaders_report: Dictionary = {}
+	var all_errors: Array[String] = []
+	var globals_all_ok: bool = true
+
+	# 1. Validate all 4 project.godot [shader_globals] via ProjectSettings ONLY
+	# (never call editor-only RenderingServer.global_shader_parameter_get*()).
+	var global_specs: Array[Dictionary] = [
+		{"name": &"global_rain_wetness", "type": "float", "vtype": TYPE_FLOAT},
+		{"name": &"global_corruption_pulse", "type": "float", "vtype": TYPE_FLOAT},
+		{"name": &"global_panopticon_origin", "type": "vec3", "vtype": TYPE_VECTOR3},
+		{"name": &"global_emp_wave", "type": "vec4", "vtype": TYPE_VECTOR4},
+	]
+
+	for gspec: Dictionary in global_specs:
+		var gname: StringName = gspec["name"] as StringName
+		var expected_type: String = str(gspec["type"])
+		var expected_vtype: int = int(gspec["vtype"])
+		var setting_path: String = "shader_globals/" + String(gname)
+		var registered: bool = ProjectSettings.has_setting(setting_path)
+		var actual_type: String = ""
+		var default_value: Variant = null
+		var g_ok: bool = false
+
+		if not registered:
+			all_errors.append("Missing ProjectSettings shader global: %s" % setting_path)
+		else:
+			var raw_setting: Variant = ProjectSettings.get_setting(setting_path)
+			if raw_setting is Dictionary:
+				var setting_dict: Dictionary = raw_setting as Dictionary
+				actual_type = str(setting_dict.get("type", ""))
+				default_value = setting_dict.get("value", null)
+				var has_val_key: bool = setting_dict.has("value")
+				var type_ok: bool = (actual_type == expected_type)
+				var val_type: int = typeof(default_value)
+				var val_ok: bool = has_val_key and (
+					val_type == expected_vtype
+					or (expected_vtype == TYPE_FLOAT and val_type == TYPE_INT)
+				)
+				g_ok = type_ok and val_ok
+				if not type_ok:
+					all_errors.append(
+						"Shader global '%s' type mismatch: expected '%s', got '%s'"
+						% [String(gname), expected_type, actual_type]
+					)
+				if not val_ok:
+					all_errors.append(
+						"Shader global '%s' value type mismatch: expected Variant.Type %d, got %d"
+						% [String(gname), expected_vtype, val_type]
+					)
+			else:
+				all_errors.append(
+					"Shader global '%s' setting is not a Dictionary (type=%d)"
+					% [String(gname), typeof(raw_setting)]
+				)
+
+		if not g_ok:
+			globals_all_ok = false
+
+		globals_report[gname] = {
+			"ok": g_ok,
+			"registered": registered,
+			"expected_type": expected_type,
+			"actual_type": actual_type,
+			"default_value": default_value,
+		}
+
+	# 2. Validate all 7 real .gdshader files with ZERO side effects on caches.
+	# On Vulkan (get_rendering_device() != null), also verify non-null typed
+	# defaults via RenderingServer.shader_get_parameter_default().
+	var defaults_checked: bool = (RenderingServer.get_rendering_device() != null)
+	var shader_specs: Array[Dictionary] = _get_shader_validation_specs()
+	var passed_count: int = 0
+	var total_count: int = shader_specs.size()
+
+	for spec: Dictionary in shader_specs:
+		var shader_id: StringName = spec["id"] as StringName
+		var path: String = str(spec["path"])
+		var expected_shader_type: String = str(spec["shader_type"])
+		var expected_mode: int = int(spec["mode"])
+		var expected_uniforms: Dictionary = spec["uniforms"] as Dictionary
+		var expected_samplers: Array = spec["samplers"] as Array
+		var expected_globals: Array = spec["globals"] as Array
+
+		var loaded: bool = false
+		var rid_valid: bool = false
+		var uniform_count: int = 0
+		var missing_uniforms: Array[String] = []
+		var type_mismatches: Array[String] = []
+		var missing_samplers: Array[String] = []
+		var missing_globals: Array[String] = []
+		var s_errors: Array[String] = []
+
+		if not ResourceLoader.exists(path):
+			s_errors.append("Shader file does not exist: %s" % path)
+		else:
+			var res: Resource = ResourceLoader.load(path)
+			if not (res is Shader):
+				s_errors.append("Resource failed to load as Shader: %s" % path)
+			else:
+				loaded = true
+				var shader: Shader = res as Shader
+				var code: String = shader.code
+				if code.strip_edges().is_empty():
+					s_errors.append("Shader source code is empty: %s" % path)
+
+				var rid: RID = shader.get_rid()
+				rid_valid = rid.is_valid()
+				if not rid_valid:
+					s_errors.append("Shader RID is invalid: %s" % path)
+
+				var actual_mode: int = shader.get_mode()
+				if actual_mode != expected_mode:
+					s_errors.append(
+						"Shader mode mismatch for %s: expected %d, got %d"
+						% [path, expected_mode, actual_mode]
+					)
+
+				# Check uncommented shader_type declaration.
+				var stripped_code: String = _strip_shader_comments(code)
+				var re_type: RegEx = RegEx.new()
+				re_type.compile("\\bshader_type\\s+" + expected_shader_type + "\\s*;")
+				if re_type.search(stripped_code) == null:
+					s_errors.append(
+						"Missing uncommented 'shader_type %s;' declaration in %s"
+						% [expected_shader_type, path]
+					)
+
+				# Verify temporary ShaderMaterial binding without polluting _material_cache.
+				var temp_mat: ShaderMaterial = ShaderMaterial.new()
+				temp_mat.shader = shader
+				if temp_mat.shader != shader:
+					s_errors.append("Temporary ShaderMaterial failed to bind shader: %s" % path)
+
+				# Reflect local user uniforms (engine-bound samplers & globals excluded by Godot).
+				var raw_uniforms: Array = shader.get_shader_uniform_list(false)
+				if raw_uniforms.is_empty() and rid_valid:
+					raw_uniforms = RenderingServer.get_shader_parameter_list(rid)
+
+				var reflected_types: Dictionary = {}
+				for entry_var: Variant in raw_uniforms:
+					if entry_var is Dictionary:
+						var entry: Dictionary = entry_var as Dictionary
+						var uname: String = str(entry.get("name", ""))
+						if not uname.is_empty():
+							reflected_types[uname] = int(entry.get("type", TYPE_NIL))
+
+				uniform_count = reflected_types.size()
+				if uniform_count != expected_uniforms.size():
+					s_errors.append(
+						"Uniform count mismatch for %s: expected %d, reflected %d"
+						% [path, expected_uniforms.size(), uniform_count]
+					)
+
+				for req_name_var: Variant in expected_uniforms.keys():
+					var req_name: String = str(req_name_var)
+					var req_type: int = int(expected_uniforms[req_name_var])
+					if not reflected_types.has(req_name):
+						missing_uniforms.append(req_name)
+						s_errors.append("Missing uniform '%s' in %s" % [req_name, path])
+					else:
+						var got_type: int = int(reflected_types[req_name])
+						if got_type != req_type:
+							var mismatch_msg: String = "%s(expected=%d,got=%d)" % [req_name, req_type, got_type]
+							type_mismatches.append(mismatch_msg)
+							s_errors.append("Uniform type mismatch in %s: %s" % [path, mismatch_msg])
+						elif defaults_checked and rid_valid:
+							var def_val: Variant = RenderingServer.shader_get_parameter_default(
+								rid,
+								StringName(req_name)
+							)
+							if def_val == null or typeof(def_val) != req_type:
+								var def_msg: String = (
+									"Vulkan default mismatch for '%s' in %s: expected Variant.Type %d, got %d"
+									% [req_name, path, req_type, typeof(def_val)]
+								)
+								type_mismatches.append("%s(default_type=%d)" % [req_name, typeof(def_val)])
+								s_errors.append(def_msg)
+
+				for got_name_var: Variant in reflected_types.keys():
+					var got_name: String = str(got_name_var)
+					if not expected_uniforms.has(got_name):
+						s_errors.append("Unexpected extra uniform '%s' in %s" % [got_name, path])
+
+				# Verify uncommented engine-bound hint sampler declarations.
+				for samp_var: Variant in expected_samplers:
+					if samp_var is Dictionary:
+						var samp: Dictionary = samp_var as Dictionary
+						var s_name: String = str(samp["name"])
+						var s_hint: String = str(samp["hint"])
+						var re_samp: RegEx = RegEx.new()
+						re_samp.compile(
+							"\\buniform\\s+sampler2D\\s+" + s_name + "\\s*:[^;]*\\b" + s_hint + "\\b[^;]*;"
+						)
+						if re_samp.search(stripped_code) == null:
+							missing_samplers.append(s_name)
+							s_errors.append(
+								"Missing uncommented sampler '%s' (%s) in %s"
+								% [s_name, s_hint, path]
+							)
+
+				# Verify uncommented global uniform declarations and cross-check ProjectSettings.
+				for g_req_var: Variant in expected_globals:
+					var g_req: String = str(g_req_var)
+					var g_req_sn: StringName = StringName(g_req)
+					var re_glob: RegEx = RegEx.new()
+					re_glob.compile("\\bglobal\\s+uniform\\s+[A-Za-z0-9_]+\\s+" + g_req + "\\s*;")
+					var declared_in_code: bool = (re_glob.search(stripped_code) != null)
+					var reg_ok: bool = false
+					if globals_report.has(g_req_sn):
+						var g_entry: Dictionary = globals_report[g_req_sn] as Dictionary
+						reg_ok = bool(g_entry.get("ok", false))
+					if not declared_in_code or not reg_ok:
+						missing_globals.append(g_req)
+						if not declared_in_code:
+							s_errors.append(
+								"Missing uncommented 'global uniform ... %s;' in %s"
+								% [g_req, path]
+							)
+						if not reg_ok:
+							s_errors.append(
+								"Referenced global uniform '%s' in %s is invalid or unregistered in ProjectSettings"
+								% [g_req, path]
+							)
+
+		var s_ok: bool = (
+			loaded
+			and rid_valid
+			and missing_uniforms.is_empty()
+			and type_mismatches.is_empty()
+			and missing_samplers.is_empty()
+			and missing_globals.is_empty()
+			and s_errors.is_empty()
+		)
+		if s_ok:
+			passed_count += 1
+		else:
+			for err_msg: String in s_errors:
+				all_errors.append("[%s] %s" % [String(shader_id), err_msg])
+
+		shaders_report[shader_id] = {
+			"ok": s_ok,
+			"path": path,
+			"shader_type": expected_shader_type,
+			"loaded": loaded,
+			"rid_valid": rid_valid,
+			"uniform_count": uniform_count,
+			"expected_uniform_count": expected_uniforms.size(),
+			"missing_uniforms": missing_uniforms,
+			"type_mismatches": type_mismatches,
+			"missing_samplers": missing_samplers,
+			"missing_globals": missing_globals,
+			"errors": s_errors,
+		}
+
+	var all_ok: bool = (passed_count == total_count) and globals_all_ok and all_errors.is_empty()
+	return {
+		"ok": all_ok,
+		"passed": passed_count,
+		"total": total_count,
+		"defaults_checked": defaults_checked,
+		"shaders": shaders_report,
+		"globals": globals_report,
+		"errors": all_errors,
+	}
+
+
+# =============================================================================
+# Custom ShaderMaterial Factories (Cached)
+# =============================================================================
+
+static func get_purdue_brick(variant: StringName = &"default") -> ShaderMaterial:
+	var raw_norm: String = String(variant).strip_edges().to_lower()
+	var canonical: String = "default"
+	match raw_norm:
+		"weathered", "corrupted", "tunnel", "bell_tower", "dark":
+			canonical = raw_norm
+		_:
+			canonical = "default"
+
+	var cache_key: StringName = StringName("purdue_brick:" + canonical)
+	var cached: ShaderMaterial = _get_cached_shader_material(cache_key)
+	if cached != null:
+		return cached
+
+	var params: Dictionary = {}
+	match canonical:
+		"weathered":
+			params = {
+				&"brick_color_a": Color(0.465, 0.155, 0.118, 1.0),
+				&"brick_color_b": Color(0.335, 0.108, 0.084, 1.0),
+				&"clinker_color": Color(0.150, 0.078, 0.070, 1.0),
+				&"mortar_color": Color(0.540, 0.515, 0.470, 1.0),
+				&"brick_size": Vector2(0.215, 0.068),
+				&"mortar_thickness": 0.013,
+				&"bevel_width": 0.010,
+				&"normal_strength": 1.95,
+				&"soot_intensity": 0.72,
+			}
+		"corrupted":
+			params = {
+				&"brick_color_a": Color(0.360, 0.115, 0.095, 1.0),
+				&"brick_color_b": Color(0.245, 0.078, 0.068, 1.0),
+				&"clinker_color": Color(0.110, 0.052, 0.050, 1.0),
+				&"mortar_color": Color(0.340, 0.315, 0.295, 1.0),
+				&"brick_size": Vector2(0.215, 0.068),
+				&"mortar_thickness": 0.012,
+				&"bevel_width": 0.009,
+				&"normal_strength": 2.05,
+				&"soot_intensity": 0.78,
+			}
+		"tunnel":
+			params = {
+				&"brick_color_a": Color(0.490, 0.195, 0.145, 1.0),
+				&"brick_color_b": Color(0.365, 0.138, 0.102, 1.0),
+				&"clinker_color": Color(0.180, 0.092, 0.078, 1.0),
+				&"mortar_color": Color(0.585, 0.555, 0.505, 1.0),
+				&"brick_size": Vector2(0.230, 0.074),
+				&"mortar_thickness": 0.013,
+				&"bevel_width": 0.010,
+				&"normal_strength": 1.85,
+				&"soot_intensity": 0.26,
+			}
+		"bell_tower":
+			params = {
+				&"brick_color_a": Color(0.595, 0.198, 0.142, 1.0),
+				&"brick_color_b": Color(0.445, 0.136, 0.098, 1.0),
+				&"clinker_color": Color(0.205, 0.098, 0.080, 1.0),
+				&"mortar_color": Color(0.715, 0.685, 0.630, 1.0),
+				&"brick_size": Vector2(0.220, 0.070),
+				&"mortar_thickness": 0.011,
+				&"bevel_width": 0.009,
+				&"normal_strength": 1.85,
+				&"soot_intensity": 0.36,
+			}
+		"dark":
+			params = {
+				&"brick_color_a": Color(0.275, 0.125, 0.108, 1.0),
+				&"brick_color_b": Color(0.195, 0.092, 0.082, 1.0),
+				&"clinker_color": Color(0.115, 0.068, 0.064, 1.0),
+				&"mortar_color": Color(0.420, 0.405, 0.388, 1.0),
+				&"brick_size": Vector2(0.225, 0.065),
+				&"mortar_thickness": 0.009,
+				&"bevel_width": 0.006,
+				&"normal_strength": 1.45,
+				&"soot_intensity": 0.50,
+			}
+		_:
+			params = {
+				&"brick_color_a": Color(0.545, 0.180, 0.133, 1.0),
+				&"brick_color_b": Color(0.412, 0.125, 0.094, 1.0),
+				&"clinker_color": Color(0.195, 0.095, 0.082, 1.0),
+				&"mortar_color": Color(0.680, 0.655, 0.605, 1.0),
+				&"brick_size": Vector2(0.215, 0.068),
+				&"mortar_thickness": 0.011,
+				&"bevel_width": 0.008,
+				&"normal_strength": 1.65,
+				&"soot_intensity": 0.45,
+			}
+
+	var mat: ShaderMaterial = _build_shader_material(SHADER_PURDUE_BRICK, params)
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_indiana_limestone(variant: StringName = &"default") -> ShaderMaterial:
+	var raw_norm: String = String(variant).strip_edges().to_lower()
+	var canonical: String = "default"
+	match raw_norm:
+		"weathered", "trim", "fountain", "portico":
+			canonical = raw_norm
+		_:
+			canonical = "default"
+
+	var cache_key: StringName = StringName("indiana_limestone:" + canonical)
+	var cached: ShaderMaterial = _get_cached_shader_material(cache_key)
+	if cached != null:
+		return cached
+
+	var params: Dictionary = {}
+	match canonical:
+		"weathered":
+			params = {
+				&"limestone_light": Color(0.735, 0.708, 0.648, 1.0),
+				&"limestone_warm": Color(0.640, 0.605, 0.542, 1.0),
+				&"grime_color": Color(0.145, 0.140, 0.128, 1.0),
+				&"block_size": Vector2(0.82, 0.40),
+				&"joint_width": 0.007,
+				&"bump_scale": 1.45,
+			}
+		"trim":
+			params = {
+				&"limestone_light": Color(0.885, 0.858, 0.798, 1.0),
+				&"limestone_warm": Color(0.805, 0.770, 0.700, 1.0),
+				&"grime_color": Color(0.220, 0.212, 0.198, 1.0),
+				&"block_size": Vector2(0.54, 0.26),
+				&"joint_width": 0.004,
+				&"bump_scale": 1.05,
+			}
+		"fountain":
+			params = {
+				&"limestone_light": Color(0.795, 0.820, 0.840, 1.0),
+				&"limestone_warm": Color(0.695, 0.725, 0.745, 1.0),
+				&"grime_color": Color(0.175, 0.205, 0.235, 1.0),
+				&"block_size": Vector2(1.20, 0.58),
+				&"joint_width": 0.006,
+				&"bump_scale": 1.25,
+			}
+		"portico":
+			params = {
+				&"limestone_light": Color(0.895, 0.865, 0.800, 1.0),
+				&"limestone_warm": Color(0.815, 0.775, 0.698, 1.0),
+				&"grime_color": Color(0.210, 0.200, 0.185, 1.0),
+				&"block_size": Vector2(1.05, 0.52),
+				&"joint_width": 0.0035,
+				&"bump_scale": 0.95,
+			}
+		_:
+			params = {
+				&"limestone_light": Color(0.845, 0.818, 0.758, 1.0),
+				&"limestone_warm": Color(0.765, 0.728, 0.655, 1.0),
+				&"grime_color": Color(0.190, 0.182, 0.168, 1.0),
+				&"block_size": Vector2(0.86, 0.42),
+				&"joint_width": 0.005,
+				&"bump_scale": 1.15,
+			}
+
+	var mat: ShaderMaterial = _build_shader_material(SHADER_INDIANA_LIMESTONE, params)
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_wet_asphalt(
+	enable_lanes: bool = true,
+	road_lanes: float = 2.0,
+	puddle_coverage: float = 0.58
+) -> ShaderMaterial:
+	var safe_lanes: float = clampf(road_lanes if is_finite(road_lanes) else 2.0, 1.0, 4.0)
+	var safe_puddle: float = clampf(puddle_coverage if is_finite(puddle_coverage) else 0.58, 0.0, 1.0)
+	var q_lanes: int = int(roundf(safe_lanes * 100.0))
+	var q_puddle: int = int(roundf(safe_puddle * 100.0))
+	var final_lanes: float = float(q_lanes) / 100.0
+	var final_puddle: float = float(q_puddle) / 100.0
+
+	var cache_key: StringName = StringName(
+		"wet_asphalt:%d:%d:%d" % [1 if enable_lanes else 0, q_lanes, q_puddle]
+	)
+	var cached: ShaderMaterial = _get_cached_shader_material(cache_key)
+	if cached != null:
+		return cached
+
+	var params: Dictionary = {
+		&"asphalt_base": Color(0.115, 0.120, 0.132, 1.0),
+		&"yellow_paint": Color(0.920, 0.660, 0.095, 1.0),
+		&"white_paint": Color(0.860, 0.875, 0.890, 1.0),
+		&"puddle_coverage": final_puddle,
+		&"enable_lane_markings": enable_lanes,
+		&"road_lanes": final_lanes,
+	}
+	var mat: ShaderMaterial = _build_shader_material(SHADER_WET_ASPHALT, params)
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_cyber_corruption(
+	corruption_level: float = 0.75,
+	emission_energy: float = 7.5
+) -> ShaderMaterial:
+	var safe_level: float = clampf(corruption_level if is_finite(corruption_level) else 0.75, 0.0, 1.0)
+	var safe_energy: float = clampf(emission_energy if is_finite(emission_energy) else 7.5, 1.0, 14.0)
+	var q_level: int = int(roundf(safe_level * 100.0))
+	var q_energy: int = int(roundf(safe_energy * 10.0))
+	var final_level: float = float(q_level) / 100.0
+	var final_energy: float = float(q_energy) / 10.0
+
+	var cache_key: StringName = StringName("cyber_corruption:%d:%d" % [q_level, q_energy])
+	var cached: ShaderMaterial = _get_cached_shader_material(cache_key)
+	if cached != null:
+		return cached
+
+	var params: Dictionary = {
+		&"chassis_albedo": Color(0.055, 0.058, 0.068, 1.0),
+		&"gold_emission": Color(1.00, 0.72, 0.11, 1.0),
+		&"crimson_emission": Color(1.00, 0.07, 0.20, 1.0),
+		&"corruption_level": final_level,
+		&"emission_energy": final_energy,
+		&"vertex_pulse_amp": 0.028,
+		&"circuit_scale": 6.0,
+	}
+	var mat: ShaderMaterial = _build_shader_material(SHADER_CYBER_CORRUPTION, params)
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_hologram_gold() -> ShaderMaterial:
+	var cache_key: StringName = &"hologram_ui:gold"
+	var cached: ShaderMaterial = _get_cached_shader_material(cache_key)
+	if cached != null:
+		return cached
+
+	var params: Dictionary = {
+		&"holo_primary": Color(1.00, 0.74, 0.14, 0.82),
+		&"holo_secondary": Color(0.15, 0.88, 1.00, 0.82),
+		&"fresnel_power": 2.6,
+		&"scanline_density": 85.0,
+		&"glitch_rate": 0.22,
+		&"contact_glow_width": 0.45,
+		&"hdr_boost": 2.8,
+	}
+	var mat: ShaderMaterial = _build_shader_material(SHADER_HOLOGRAM_UI, params)
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_hologram_cyan() -> ShaderMaterial:
+	var cache_key: StringName = &"hologram_ui:cyan"
+	var cached: ShaderMaterial = _get_cached_shader_material(cache_key)
+	if cached != null:
+		return cached
+
+	var params: Dictionary = {
+		&"holo_primary": Color(0.12, 0.88, 1.00, 0.82),
+		&"holo_secondary": Color(1.00, 0.78, 0.22, 0.82),
+		&"fresnel_power": 2.4,
+		&"scanline_density": 95.0,
+		&"glitch_rate": 0.18,
+		&"contact_glow_width": 0.45,
+		&"hdr_boost": 2.7,
+	}
+	var mat: ShaderMaterial = _build_shader_material(SHADER_HOLOGRAM_UI, params)
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_hologram_crimson() -> ShaderMaterial:
+	var cache_key: StringName = &"hologram_ui:crimson"
+	var cached: ShaderMaterial = _get_cached_shader_material(cache_key)
+	if cached != null:
+		return cached
+
+	var params: Dictionary = {
+		&"holo_primary": Color(1.00, 0.10, 0.22, 0.85),
+		&"holo_secondary": Color(1.00, 0.62, 0.12, 0.85),
+		&"fresnel_power": 2.2,
+		&"scanline_density": 110.0,
+		&"glitch_rate": 0.40,
+		&"contact_glow_width": 0.55,
+		&"hdr_boost": 3.0,
+	}
+	var mat: ShaderMaterial = _build_shader_material(SHADER_HOLOGRAM_UI, params)
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_hologram_ui(variant: StringName = &"gold") -> ShaderMaterial:
+	var raw_norm: String = String(variant).strip_edges().to_lower()
+	match raw_norm:
+		"cyan", "side_op", "sable", "hack":
+			return get_hologram_cyan()
+		"crimson", "alert", "aurelius", "barrier", "red":
+			return get_hologram_crimson()
+		_:
+			return get_hologram_gold()
+
+
+static func get_volumetric_beam(is_alert: bool = false) -> ShaderMaterial:
+	var cache_key: StringName = &"volumetric_beam:alert" if is_alert else &"volumetric_beam:patrol"
+	var cached: ShaderMaterial = _get_cached_shader_material(cache_key)
+	if cached != null:
+		return cached
+
+	var params: Dictionary = {}
+	if is_alert:
+		params = {
+			&"beam_color": Color(1.00, 0.12, 0.20, 0.42),
+			&"beam_energy": 3.2,
+			&"edge_softness": 2.3,
+			&"near_camera_fade": 2.5,
+			&"soft_depth_fade": 1.6,
+		}
+	else:
+		params = {
+			&"beam_color": Color(1.00, 0.74, 0.18, 0.32),
+			&"beam_energy": 2.5,
+			&"edge_softness": 2.6,
+			&"near_camera_fade": 2.5,
+			&"soft_depth_fade": 1.6,
+		}
+
+	var mat: ShaderMaterial = _build_shader_material(SHADER_VOLUMETRIC_BEAM, params)
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_tactical_visor_postfx() -> ShaderMaterial:
+	var cache_key: StringName = &"tactical_visor_postfx:default"
+	var cached: ShaderMaterial = _get_cached_shader_material(cache_key)
+	if cached != null:
+		return cached
+
+	var params: Dictionary = {
+		&"damage_trauma": 0.0,
+		&"hack_mode_blend": 0.0,
+		&"emp_screen_uv": Vector2(0.5, 0.5),
+		&"emp_progress": 0.0,
+		&"hack_tint_gold": Color(1.00, 0.74, 0.16, 1.0),
+		&"hack_tint_cyan": Color(0.12, 0.88, 0.96, 1.0),
+	}
+	var mat: ShaderMaterial = _build_shader_material(SHADER_TACTICAL_VISOR_POSTFX, params)
+	_material_cache[cache_key] = mat
+	return mat
+
+
+# =============================================================================
+# Architectural PBR Accent Materials (Cached StandardMaterial3D)
+# =============================================================================
+
+static func get_dark_metal() -> StandardMaterial3D:
+	var cache_key: StringName = &"std:dark_metal"
+	var cached: StandardMaterial3D = _get_cached_standard_material(cache_key)
+	if cached != null:
+		return cached
+
+	var mat: StandardMaterial3D = _new_standard_material()
+	mat.albedo_color = Color(0.11, 0.12, 0.145, 1.0)
+	mat.metallic = 0.86
+	mat.roughness = 0.36
+	mat.metallic_specular = 0.55
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_bronze_gold_metal() -> StandardMaterial3D:
+	var cache_key: StringName = &"std:bronze_gold_metal"
+	var cached: StandardMaterial3D = _get_cached_standard_material(cache_key)
+	if cached != null:
+		return cached
+
+	var mat: StandardMaterial3D = _new_standard_material()
+	mat.albedo_color = Color(0.808, 0.722, 0.533, 1.0)
+	mat.metallic = 0.90
+	mat.roughness = 0.24
+	mat.metallic_specular = 0.60
+	mat.clearcoat_enabled = true
+	mat.clearcoat = 0.25
+	mat.clearcoat_roughness = 0.20
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_glass_atrium(emissive_interior: bool = true) -> StandardMaterial3D:
+	var cache_key: StringName = &"std:glass_atrium:1" if emissive_interior else &"std:glass_atrium:0"
+	var cached: StandardMaterial3D = _get_cached_standard_material(cache_key)
+	if cached != null:
+		return cached
+
+	var mat: StandardMaterial3D = _new_standard_material()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.metallic = 0.15
+	mat.roughness = 0.06
+	mat.metallic_specular = 0.75
+	mat.rim_enabled = true
+	mat.rim = 0.25
+	mat.rim_tint = 0.4
+	if emissive_interior:
+		mat.albedo_color = Color(0.18, 0.28, 0.36, 0.44)
+		mat.emission_enabled = true
+		mat.emission = Color(0.72, 0.58, 0.32, 1.0)
+		mat.emission_energy_multiplier = 0.65
+		mat.emission_operator = BaseMaterial3D.EMISSION_OP_ADD
+	else:
+		mat.albedo_color = Color(0.08, 0.13, 0.19, 0.62)
+		mat.emission_enabled = false
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_window_lit(warm_gold: bool = true) -> StandardMaterial3D:
+	var cache_key: StringName = &"std:window_lit:1" if warm_gold else &"std:window_lit:0"
+	var cached: StandardMaterial3D = _get_cached_standard_material(cache_key)
+	if cached != null:
+		return cached
+
+	var mat: StandardMaterial3D = _new_standard_material()
+	mat.metallic = 0.05
+	mat.roughness = 0.12
+	mat.metallic_specular = 0.65
+	mat.emission_enabled = true
+	mat.emission_operator = BaseMaterial3D.EMISSION_OP_ADD
+	if warm_gold:
+		mat.albedo_color = Color(0.98, 0.80, 0.42, 1.0)
+		mat.emission = Color(1.00, 0.76, 0.32, 1.0)
+		mat.emission_energy_multiplier = 2.2
+	else:
+		mat.albedo_color = Color(0.45, 0.86, 0.96, 1.0)
+		mat.emission = Color(0.22, 0.84, 1.00, 1.0)
+		mat.emission_energy_multiplier = 2.4
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_sidewalk_concrete() -> StandardMaterial3D:
+	var cache_key: StringName = &"std:sidewalk_concrete"
+	var cached: StandardMaterial3D = _get_cached_standard_material(cache_key)
+	if cached != null:
+		return cached
+
+	var mat: StandardMaterial3D = _new_standard_material()
+	mat.albedo_color = Color(0.46, 0.46, 0.445, 1.0)
+	mat.metallic = 0.0
+	mat.roughness = 0.62
+	mat.metallic_specular = 0.52
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_grass_turf() -> StandardMaterial3D:
+	var cache_key: StringName = &"std:grass_turf"
+	var cached: StandardMaterial3D = _get_cached_standard_material(cache_key)
+	if cached != null:
+		return cached
+
+	var mat: StandardMaterial3D = _new_standard_material()
+	mat.albedo_color = Color(0.135, 0.265, 0.120, 1.0)
+	mat.metallic = 0.0
+	mat.roughness = 0.86
+	mat.metallic_specular = 0.35
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_foliage() -> StandardMaterial3D:
+	var cache_key: StringName = &"std:foliage"
+	var cached: StandardMaterial3D = _get_cached_standard_material(cache_key)
+	if cached != null:
+		return cached
+
+	var mat: StandardMaterial3D = _new_standard_material()
+	mat.albedo_color = Color(0.115, 0.240, 0.130, 1.0)
+	mat.metallic = 0.0
+	mat.roughness = 0.82
+	mat.metallic_specular = 0.30
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_bark_wood() -> StandardMaterial3D:
+	var cache_key: StringName = &"std:bark_wood"
+	var cached: StandardMaterial3D = _get_cached_standard_material(cache_key)
+	if cached != null:
+		return cached
+
+	var mat: StandardMaterial3D = _new_standard_material()
+	mat.albedo_color = Color(0.225, 0.165, 0.120, 1.0)
+	mat.metallic = 0.0
+	mat.roughness = 0.90
+	mat.metallic_specular = 0.25
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_cryo_ice() -> StandardMaterial3D:
+	var cache_key: StringName = &"std:cryo_ice"
+	var cached: StandardMaterial3D = _get_cached_standard_material(cache_key)
+	if cached != null:
+		return cached
+
+	var mat: StandardMaterial3D = _new_standard_material()
+	mat.albedo_color = Color(0.62, 0.88, 0.98, 0.86)
+	mat.metallic = 0.05
+	mat.roughness = 0.14
+	mat.metallic_specular = 0.80
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS
+	mat.clearcoat_enabled = true
+	mat.clearcoat = 0.70
+	mat.clearcoat_roughness = 0.08
+	mat.rim_enabled = true
+	mat.rim = 0.45
+	mat.rim_tint = 0.2
+	mat.emission_enabled = true
+	mat.emission = Color(0.28, 0.78, 1.00, 1.0)
+	mat.emission_energy_multiplier = 0.85
+	mat.emission_operator = BaseMaterial3D.EMISSION_OP_ADD
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_clock_face_glow() -> StandardMaterial3D:
+	var cache_key: StringName = &"std:clock_face_glow"
+	var cached: StandardMaterial3D = _get_cached_standard_material(cache_key)
+	if cached != null:
+		return cached
+
+	var mat: StandardMaterial3D = _new_standard_material()
+	mat.albedo_color = Color(1.00, 0.88, 0.56, 1.0)
+	mat.metallic = 0.0
+	mat.roughness = 0.20
+	mat.metallic_specular = 0.50
+	mat.emission_enabled = true
+	mat.emission = Color(1.00, 0.78, 0.24, 1.0)
+	mat.emission_energy_multiplier = 3.8
+	mat.emission_operator = BaseMaterial3D.EMISSION_OP_ADD
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_emissive_accent(color: Color, energy: float = 4.0) -> StandardMaterial3D:
+	var safe_r: float = clampf(color.r if is_finite(color.r) else 0.0, 0.0, 1.0)
+	var safe_g: float = clampf(color.g if is_finite(color.g) else 0.0, 0.0, 1.0)
+	var safe_b: float = clampf(color.b if is_finite(color.b) else 0.0, 0.0, 1.0)
+	var safe_energy: float = clampf(energy if is_finite(energy) else 4.0, 0.0, 20.0)
+
+	var rq: int = int(roundf(safe_r * 255.0))
+	var gq: int = int(roundf(safe_g * 255.0))
+	var bq: int = int(roundf(safe_b * 255.0))
+	var eq: int = int(roundf(safe_energy * 10.0))
+
+	var cache_key: StringName = StringName("std:emissive:%d:%d:%d:%d" % [rq, gq, bq, eq])
+	var cached: StandardMaterial3D = _get_cached_standard_material(cache_key)
+	if cached != null:
+		return cached
+
+	var q_color: Color = Color(float(rq) / 255.0, float(gq) / 255.0, float(bq) / 255.0, 1.0)
+	var q_energy: float = float(eq) / 10.0
+
+	var mat: StandardMaterial3D = _new_standard_material()
+	mat.albedo_color = q_color
+	mat.metallic = 0.08
+	mat.roughness = 0.22
+	mat.metallic_specular = 0.50
+	mat.emission_enabled = true
+	mat.emission = q_color
+	mat.emission_energy_multiplier = q_energy
+	mat.emission_operator = BaseMaterial3D.EMISSION_OP_ADD
+	_material_cache[cache_key] = mat
+	return mat
+
+
+# =============================================================================
+# Generic Material Lookup (Strictly Additive E2E-Compatibility Dispatcher)
+# =============================================================================
+
+static func get_material(material_id: Variant) -> Material:
+	if typeof(material_id) != TYPE_STRING and typeof(material_id) != TYPE_STRING_NAME:
+		return null
+
+	var key: String = String(material_id).strip_edges().to_lower()
+	if key.is_empty():
+		return null
+
+	match key:
+		"purdue_brick", "brick", "purdue_brick:default", "purdue_brick_default":
+			return get_purdue_brick(&"default")
+		"purdue_brick:weathered", "purdue_brick_weathered":
+			return get_purdue_brick(&"weathered")
+		"purdue_brick:corrupted", "purdue_brick_corrupted":
+			return get_purdue_brick(&"corrupted")
+		"purdue_brick:tunnel", "purdue_brick_tunnel":
+			return get_purdue_brick(&"tunnel")
+		"purdue_brick:bell_tower", "purdue_brick_bell_tower":
+			return get_purdue_brick(&"bell_tower")
+		"purdue_brick:dark", "purdue_brick_dark":
+			return get_purdue_brick(&"dark")
+
+		"indiana_limestone", "limestone", "indiana_limestone:default", "indiana_limestone_default":
+			return get_indiana_limestone(&"default")
+		"indiana_limestone:weathered", "indiana_limestone_weathered":
+			return get_indiana_limestone(&"weathered")
+		"indiana_limestone:trim", "indiana_limestone_trim":
+			return get_indiana_limestone(&"trim")
+		"indiana_limestone:fountain", "indiana_limestone_fountain":
+			return get_indiana_limestone(&"fountain")
+		"indiana_limestone:portico", "indiana_limestone_portico":
+			return get_indiana_limestone(&"portico")
+
+		"wet_asphalt", "asphalt", "wet_asphalt:default", "wet_asphalt_default":
+			return get_wet_asphalt()
+		"wet_asphalt_plaza", "wet_asphalt:plaza":
+			return get_wet_asphalt(false, 2.0, 0.58)
+
+		"cyber_corruption", "corruption", "cyber_corruption:default", "cyber_corruption_default":
+			return get_cyber_corruption()
+
+		"hologram_ui", "hologram", "hologram_gold", "hologram_ui:gold", "hologram_ui_gold":
+			return get_hologram_gold()
+		"hologram_cyan", "hologram_ui:cyan", "hologram_ui_cyan":
+			return get_hologram_cyan()
+		"hologram_crimson", "hologram_ui:crimson", "hologram_ui_crimson":
+			return get_hologram_crimson()
+
+		"volumetric_beam", "beam", "volumetric_beam:patrol", "volumetric_beam_patrol":
+			return get_volumetric_beam(false)
+		"volumetric_beam_alert", "volumetric_beam:alert", "beam_alert":
+			return get_volumetric_beam(true)
+
+		"tactical_visor_postfx", "tactical_visor", "visor", "tactical_visor_postfx:default":
+			return get_tactical_visor_postfx()
+
+		"dark_metal", "std:dark_metal":
+			return get_dark_metal()
+		"bronze_gold_metal", "bronze_gold", "std:bronze_gold_metal":
+			return get_bronze_gold_metal()
+		"glass_atrium", "std:glass_atrium", "std:glass_atrium:1":
+			return get_glass_atrium(true)
+		"glass_atrium_dark", "std:glass_atrium:0":
+			return get_glass_atrium(false)
+		"window_lit", "window_lit_warm", "std:window_lit", "std:window_lit:1":
+			return get_window_lit(true)
+		"window_lit_cool", "std:window_lit:0":
+			return get_window_lit(false)
+		"sidewalk_concrete", "concrete", "std:sidewalk_concrete":
+			return get_sidewalk_concrete()
+		"grass_turf", "grass", "std:grass_turf":
+			return get_grass_turf()
+		"foliage", "std:foliage":
+			return get_foliage()
+		"bark_wood", "bark", "std:bark_wood":
+			return get_bark_wood()
+		"cryo_ice", "std:cryo_ice":
+			return get_cryo_ice()
+		"clock_face_glow", "std:clock_face_glow":
+			return get_clock_face_glow()
+		_:
+			return null
+
+
+# =============================================================================
+# Internal Helpers
+# =============================================================================
+
+static func _load_shader(shader_path: String) -> Shader:
+	if _shader_cache.has(shader_path):
+		var cached_val: Variant = _shader_cache[shader_path]
+		if cached_val is Shader:
+			return cached_val as Shader
+
+	if not ResourceLoader.exists(shader_path):
+		push_error("MaterialLibrary: Shader resource not found at '%s'" % shader_path)
+		return null
+
+	var loaded: Resource = ResourceLoader.load(shader_path)
+	if loaded is Shader:
+		var shader: Shader = loaded as Shader
+		_shader_cache[shader_path] = shader
+		return shader
+
+	push_error("MaterialLibrary: Resource at '%s' is not a Shader" % shader_path)
+	return null
+
+
+static func _build_shader_material(shader_path: String, params: Dictionary) -> ShaderMaterial:
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	var shader: Shader = _load_shader(shader_path)
+	if shader != null:
+		mat.shader = shader
+	for key_var: Variant in params.keys():
+		mat.set_shader_parameter(StringName(str(key_var)), params[key_var])
+	return mat
+
+
+static func _get_cached_shader_material(cache_key: StringName) -> ShaderMaterial:
+	if _material_cache.has(cache_key):
+		var val: Variant = _material_cache[cache_key]
+		if val is ShaderMaterial:
+			return val as ShaderMaterial
+	return null
+
+
+static func _get_cached_standard_material(cache_key: StringName) -> StandardMaterial3D:
+	if _material_cache.has(cache_key):
+		var val: Variant = _material_cache[cache_key]
+		if val is StandardMaterial3D:
+			return val as StandardMaterial3D
+	return null
+
+
+static func _new_standard_material() -> StandardMaterial3D:
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = false
+	mat.vertex_color_is_srgb = false
+	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
+	mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	mat.cull_mode = BaseMaterial3D.CULL_BACK
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+	return mat
+
+
+static func _strip_shader_comments(code: String) -> String:
+	var out: PackedStringArray = PackedStringArray()
+	var n: int = code.length()
+	var i: int = 0
+	var in_line_comment: bool = false
+	var in_block_comment: bool = false
+
+	while i < n:
+		var ch: String = code.substr(i, 1)
+		if in_line_comment:
+			if ch == "\n":
+				in_line_comment = false
+				out.append("\n")
+			else:
+				out.append(" ")
+			i += 1
+		elif in_block_comment:
+			if ch == "*" and i + 1 < n and code.substr(i + 1, 1) == "/":
+				in_block_comment = false
+				out.append("  ")
+				i += 2
+			else:
+				out.append("\n" if ch == "\n" else " ")
+				i += 1
+		else:
+			if ch == "/" and i + 1 < n:
+				var nxt: String = code.substr(i + 1, 1)
+				if nxt == "/":
+					in_line_comment = true
+					out.append("  ")
+					i += 2
+					continue
+				if nxt == "*":
+					in_block_comment = true
+					out.append("  ")
+					i += 2
+					continue
+			out.append(ch)
+			i += 1
+
+	return "".join(out)
+
+
+static func _get_shader_validation_specs() -> Array[Dictionary]:
+	return [
+		{
+			"id": &"purdue_brick",
+			"path": SHADER_PURDUE_BRICK,
+			"shader_type": "spatial",
+			"mode": Shader.MODE_SPATIAL,
+			"uniforms": {
+				"brick_color_a": TYPE_COLOR,
+				"brick_color_b": TYPE_COLOR,
+				"clinker_color": TYPE_COLOR,
+				"mortar_color": TYPE_COLOR,
+				"brick_size": TYPE_VECTOR2,
+				"mortar_thickness": TYPE_FLOAT,
+				"bevel_width": TYPE_FLOAT,
+				"normal_strength": TYPE_FLOAT,
+				"soot_intensity": TYPE_FLOAT,
+			},
+			"samplers": [],
+			"globals": ["global_rain_wetness"],
+		},
+		{
+			"id": &"indiana_limestone",
+			"path": SHADER_INDIANA_LIMESTONE,
+			"shader_type": "spatial",
+			"mode": Shader.MODE_SPATIAL,
+			"uniforms": {
+				"limestone_light": TYPE_COLOR,
+				"limestone_warm": TYPE_COLOR,
+				"grime_color": TYPE_COLOR,
+				"block_size": TYPE_VECTOR2,
+				"joint_width": TYPE_FLOAT,
+				"bump_scale": TYPE_FLOAT,
+			},
+			"samplers": [],
+			"globals": ["global_rain_wetness"],
+		},
+		{
+			"id": &"wet_asphalt",
+			"path": SHADER_WET_ASPHALT,
+			"shader_type": "spatial",
+			"mode": Shader.MODE_SPATIAL,
+			"uniforms": {
+				"asphalt_base": TYPE_COLOR,
+				"yellow_paint": TYPE_COLOR,
+				"white_paint": TYPE_COLOR,
+				"puddle_coverage": TYPE_FLOAT,
+				"enable_lane_markings": TYPE_BOOL,
+				"road_lanes": TYPE_FLOAT,
+			},
+			"samplers": [],
+			"globals": ["global_rain_wetness"],
+		},
+		{
+			"id": &"cyber_corruption",
+			"path": SHADER_CYBER_CORRUPTION,
+			"shader_type": "spatial",
+			"mode": Shader.MODE_SPATIAL,
+			"uniforms": {
+				"chassis_albedo": TYPE_COLOR,
+				"gold_emission": TYPE_COLOR,
+				"crimson_emission": TYPE_COLOR,
+				"corruption_level": TYPE_FLOAT,
+				"emission_energy": TYPE_FLOAT,
+				"vertex_pulse_amp": TYPE_FLOAT,
+				"circuit_scale": TYPE_FLOAT,
+			},
+			"samplers": [],
+			"globals": ["global_corruption_pulse", "global_emp_wave"],
+		},
+		{
+			"id": &"hologram_ui",
+			"path": SHADER_HOLOGRAM_UI,
+			"shader_type": "spatial",
+			"mode": Shader.MODE_SPATIAL,
+			"uniforms": {
+				"holo_primary": TYPE_COLOR,
+				"holo_secondary": TYPE_COLOR,
+				"fresnel_power": TYPE_FLOAT,
+				"scanline_density": TYPE_FLOAT,
+				"glitch_rate": TYPE_FLOAT,
+				"contact_glow_width": TYPE_FLOAT,
+				"hdr_boost": TYPE_FLOAT,
+			},
+			"samplers": [
+				{"name": "depth_texture", "hint": "hint_depth_texture"},
+			],
+			"globals": [],
+		},
+		{
+			"id": &"volumetric_beam",
+			"path": SHADER_VOLUMETRIC_BEAM,
+			"shader_type": "spatial",
+			"mode": Shader.MODE_SPATIAL,
+			"uniforms": {
+				"beam_color": TYPE_COLOR,
+				"beam_energy": TYPE_FLOAT,
+				"edge_softness": TYPE_FLOAT,
+				"near_camera_fade": TYPE_FLOAT,
+				"soft_depth_fade": TYPE_FLOAT,
+			},
+			"samplers": [
+				{"name": "depth_texture", "hint": "hint_depth_texture"},
+			],
+			"globals": [],
+		},
+		{
+			"id": &"tactical_visor_postfx",
+			"path": SHADER_TACTICAL_VISOR_POSTFX,
+			"shader_type": "canvas_item",
+			"mode": Shader.MODE_CANVAS_ITEM,
+			"uniforms": {
+				"damage_trauma": TYPE_FLOAT,
+				"hack_mode_blend": TYPE_FLOAT,
+				"emp_screen_uv": TYPE_VECTOR2,
+				"emp_progress": TYPE_FLOAT,
+				"hack_tint_gold": TYPE_COLOR,
+				"hack_tint_cyan": TYPE_COLOR,
+			},
+			"samplers": [
+				{"name": "screen_tex", "hint": "hint_screen_texture"},
+			],
+			"globals": [],
+		},
+	]
