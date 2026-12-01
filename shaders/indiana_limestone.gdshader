@@ -191,7 +191,7 @@ void fragment() {
 	float ao_v = clamp(v_vert_color.r, 0.0, 1.0);
 	float weather_v = clamp(v_vert_color.g, 0.0, 1.0);
 	float vertical_stain = vert_mask * smoothstep(0.42, 0.82, grime_noise) * (0.20 + 0.55 * (1.0 - ao_v) + 0.45 * weather_v);
-	float grime = clamp(((1.0 - ao_v) * 0.62 + weather_v * 0.52 + under_drip) * (0.55 + 0.75 * grime_noise) + vertical_stain * 0.45, 0.0, 0.76);
+	float grime = clamp(((1.0 - ao_v) * 0.62 + weather_v * 0.52 + under_drip) * (0.55 + 0.75 * grime_noise) + vertical_stain * 0.45, 0.0, 0.48);
 
 	vec3 albedo = mix(s.rgb, grime_color, grime);
 
@@ -199,7 +199,7 @@ void fragment() {
 	float rain_w = clamp(global_rain_wetness, 0.0, 1.0);
 	float wet_streak = smoothstep(0.52, 0.84, ws_tri) * (0.35 + 0.65 * vert_mask);
 	float wet = clamp(rain_w * (0.36 + 0.54 * max(world_n.y, 0.0) + 0.42 * wet_streak), 0.0, 1.0);
-	albedo = pow(max(albedo, vec3(0.001)), vec3(1.0 + 0.26 * wet));
+	albedo = pow(max(albedo, vec3(0.001)), vec3(1.0 + 0.12 * wet));
 
 	// Scale-invariant Mikkelsen screen-space derivative normal perturbation (0.026 relief scaled by detail_fade)
 	vec3 dpdx = dFdx(VERTEX);
@@ -211,13 +211,13 @@ void fragment() {
 	NORMAL = perturb_normal_mikkelsen(base_n, dpdx, dpdy, dhdx, dhdy, bump_m, 3.8);
 
 	float dry_rough = mix(0.86, 0.78, seam_tri);
-	float damp_rough = mix(dry_rough, 0.34, wet);
-	float roughness = mix(damp_rough, 0.18, wet_streak * rain_w * seam_tri);
-	roughness = clamp(roughness - bevel_tri * 0.08, 0.14, 0.94);
+	float damp_rough = mix(dry_rough, 0.36, wet);
+	float roughness = mix(damp_rough, 0.22, wet_streak * rain_w * seam_tri);
+	roughness = clamp(roughness - bevel_tri * 0.06, 0.18, 0.90);
 
 	ALBEDO = albedo;
 	ROUGHNESS = roughness;
 	SPECULAR = clamp(mix(0.46, 0.76, clamp(wet * 0.75 + wet_streak * rain_w * 0.45, 0.0, 1.0)) + bevel_tri * 0.08, 0.0, 1.0);
-	AO = mix(0.38, 1.0, ao_v) * mix(0.62, 1.0, seam_tri);
-	AO_LIGHT_AFFECT = 0.55;
+	AO = mix(0.58, 1.0, ao_v) * mix(0.74, 1.0, seam_tri);
+	AO_LIGHT_AFFECT = 0.38;
 }

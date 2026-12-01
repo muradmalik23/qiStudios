@@ -4,7 +4,7 @@ extends Node
 ## across WorldEnvironment, Environment, DirectionalLight3D, RenderingServer, and
 ## Viewport settings, plus the canonical West Lafayette cyberpunk noir night-storm
 ## Environment builder (procedural storm_sky.gdshader, AgX noir grading, 6-cascade
-## SDFGI, 128^3 Froxel Volumetric Fog, Hi-Z SSR, Ultra SSAO+SSIL) for Godot 4.6.3
+## SDFGI, 96^3 Froxel Volumetric Fog, Hi-Z SSR, Medium SSAO + Low SSIL) for Godot 4.6.3
 ## Vulkan 1.3+ Forward+.
 ## IMPORTANT: Must NOT declare `class_name` (collides with [autoload] GraphicsPresetManager).
 
@@ -85,9 +85,9 @@ const _LAPTOP_IGPU_TOKENS: PackedStringArray = [
 	"integrated",
 ]
 
-const _GLOW_LEVELS_ULTRA: PackedFloat32Array = [0.0, 0.85, 1.0, 0.90, 0.68, 0.42, 0.18]
-const _GLOW_LEVELS_HIGH: PackedFloat32Array = [0.0, 0.78, 0.95, 0.80, 0.50, 0.24, 0.0]
-const _GLOW_LEVELS_LAPTOP: PackedFloat32Array = [0.0, 0.80, 0.65, 0.35, 0.0, 0.0, 0.0]
+const _GLOW_LEVELS_ULTRA: PackedFloat32Array = [0.0, 0.60, 0.45, 0.28, 0.14, 0.06, 0.02]
+const _GLOW_LEVELS_HIGH: PackedFloat32Array = [0.0, 0.52, 0.36, 0.20, 0.08, 0.0, 0.0]
+const _GLOW_LEVELS_LAPTOP: PackedFloat32Array = [0.0, 0.45, 0.26, 0.10, 0.0, 0.0, 0.0]
 
 var current_preset: Preset = Preset.RTX_ULTRA
 var current_preset_name: StringName = PRESET_RTX_ULTRA
@@ -354,42 +354,44 @@ func apply_to_environment(env: Environment, preset: int = -1) -> void:
 		env.sky = _create_default_night_sky()
 	_apply_storm_sky_preset(env.sky, target)
 
-	# AgX Tonemapper + Cinematic Cyberpunk Noir Environment Color Grading
-	# (always active inside Environment so HUD-hidden showcase captures keep full contrast).
+	# AgX Tonemapper + Grounded Filmic Wet-Night Environment Color Grading
+	# (always active inside Environment so HUD-hidden showcase captures keep balanced dynamic range).
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.adjustment_enabled = true
 	env.adjustment_brightness = 1.00
-	env.adjustment_contrast = 1.12
-	env.adjustment_saturation = 1.18
+	env.adjustment_contrast = 1.03
+	env.adjustment_saturation = 0.94
 
 	match target:
 		Preset.RTX_ULTRA:
-			env.tonemap_exposure = 1.09
+			env.tonemap_exposure = 1.02
 			env.tonemap_white = 8.0
 			env.tonemap_agx_white = 8.0
-			env.tonemap_agx_contrast = 1.34
+			env.tonemap_agx_contrast = 1.20
 
 			# SDFGI: set sdfgi_cascades FIRST and sdfgi_min_cell_size SECOND.
 			# Never write sdfgi_max_distance afterward (auto-derived: c0=12.8, max=819.2).
 			env.sdfgi_enabled = true
 			env.sdfgi_cascades = 6
 			env.sdfgi_min_cell_size = 0.2
-			env.sdfgi_bounce_feedback = 0.85
-			env.sdfgi_energy = 1.05
+			env.sdfgi_bounce_feedback = 0.58
+			env.sdfgi_energy = 1.20
+			env.sdfgi_normal_bias = 1.35
+			env.sdfgi_probe_bias = 1.15
 			env.sdfgi_use_occlusion = true
 			env.sdfgi_read_sky_light = true
 			env.sdfgi_y_scale = Environment.SDFGI_Y_SCALE_75_PERCENT
 
-			# 128^3 Froxel Volumetric Fog: crisp deep-indigo noir atmosphere, zero milky washout.
+			# 96^3 Froxel Volumetric Fog: grounded cool wet-night rain mist, zero milky washout.
 			env.volumetric_fog_enabled = true
-			env.volumetric_fog_density = 0.018
-			env.volumetric_fog_anisotropy = 0.54
-			env.volumetric_fog_gi_inject = 0.48
-			env.volumetric_fog_albedo = Color(0.36, 0.44, 0.58, 1.0)
-			env.volumetric_fog_emission = Color(0.006, 0.009, 0.018, 1.0)
-			env.volumetric_fog_emission_energy = 0.04
-			env.volumetric_fog_ambient_inject = 0.06
-			env.volumetric_fog_sky_affect = 0.12
+			env.volumetric_fog_density = 0.0145
+			env.volumetric_fog_anisotropy = 0.56
+			env.volumetric_fog_gi_inject = 0.65
+			env.volumetric_fog_albedo = Color(0.46, 0.52, 0.60, 1.0)
+			env.volumetric_fog_emission = Color(0.012, 0.016, 0.024, 1.0)
+			env.volumetric_fog_emission_energy = 0.022
+			env.volumetric_fog_ambient_inject = 0.14
+			env.volumetric_fog_sky_affect = 0.18
 			env.volumetric_fog_length = 220.0
 			env.volumetric_fog_detail_spread = 2.2
 			env.volumetric_fog_temporal_reprojection_enabled = true
@@ -406,51 +408,56 @@ func apply_to_environment(env: Environment, preset: int = -1) -> void:
 			env.ssr_fade_out = 1.8
 			env.ssr_depth_tolerance = 0.22
 
-			# Ultra SSAO + SSIL.
+			# Tamed SSAO + Realistic SSIL.
 			env.ssao_enabled = true
-			env.ssao_radius = 1.35
-			env.ssao_intensity = 2.4
-			env.ssao_ao_channel_affect = 1.0
+			env.ssao_radius = 1.10
+			env.ssao_intensity = 1.35
+			env.ssao_power = 1.35
+			env.ssao_ao_channel_affect = 0.35
 			env.ssil_enabled = true
-			env.ssil_radius = 5.5
-			env.ssil_intensity = 1.25
+			env.ssil_radius = 5.0
+			env.ssil_intensity = 0.85
 			env.ssil_normal_rejection = 1.0
 
-			# AgX HDR Glow / Soft Halation (0-based level indices 0..6).
+			# AgX Tight Physical Optical Bloom (0-based level indices 0..6).
 			env.glow_enabled = true
 			env.glow_blend_mode = Environment.GLOW_BLEND_MODE_MIX
-			env.glow_mix = 0.075
-			env.glow_bloom = 0.08
-			env.glow_intensity = 0.72
-			env.glow_hdr_threshold = 1.08
+			env.glow_mix = 0.032
+			env.glow_bloom = 0.025
+			env.glow_intensity = 0.38
+			env.glow_strength = 0.72
+			env.glow_hdr_threshold = 1.55
+			env.glow_hdr_scale = 2.0
 			_apply_glow_levels(env, _GLOW_LEVELS_ULTRA)
 
 		Preset.HIGH:
-			env.tonemap_exposure = 1.09
+			env.tonemap_exposure = 1.02
 			env.tonemap_white = 8.0
 			env.tonemap_agx_white = 8.0
-			env.tonemap_agx_contrast = 1.34
+			env.tonemap_agx_contrast = 1.20
 
 			# SDFGI: 4 cascades + 0.25 min cell size (auto-derived: c0=16.0, max=256.0).
 			env.sdfgi_enabled = true
 			env.sdfgi_cascades = 4
 			env.sdfgi_min_cell_size = 0.25
-			env.sdfgi_bounce_feedback = 0.78
-			env.sdfgi_energy = 1.02
+			env.sdfgi_bounce_feedback = 0.55
+			env.sdfgi_energy = 1.15
+			env.sdfgi_normal_bias = 1.40
+			env.sdfgi_probe_bias = 1.20
 			env.sdfgi_use_occlusion = true
 			env.sdfgi_read_sky_light = true
 			env.sdfgi_y_scale = Environment.SDFGI_Y_SCALE_50_PERCENT
 
 			# 64^3 Froxel Volumetric Fog; analytical depth fog disabled.
 			env.volumetric_fog_enabled = true
-			env.volumetric_fog_density = 0.017
-			env.volumetric_fog_anisotropy = 0.52
-			env.volumetric_fog_gi_inject = 0.42
-			env.volumetric_fog_albedo = Color(0.36, 0.44, 0.58, 1.0)
-			env.volumetric_fog_emission = Color(0.006, 0.009, 0.018, 1.0)
-			env.volumetric_fog_emission_energy = 0.04
-			env.volumetric_fog_ambient_inject = 0.06
-			env.volumetric_fog_sky_affect = 0.12
+			env.volumetric_fog_density = 0.0140
+			env.volumetric_fog_anisotropy = 0.54
+			env.volumetric_fog_gi_inject = 0.58
+			env.volumetric_fog_albedo = Color(0.46, 0.52, 0.60, 1.0)
+			env.volumetric_fog_emission = Color(0.012, 0.016, 0.024, 1.0)
+			env.volumetric_fog_emission_energy = 0.022
+			env.volumetric_fog_ambient_inject = 0.14
+			env.volumetric_fog_sky_affect = 0.18
 			env.volumetric_fog_length = 150.0
 			env.volumetric_fog_detail_spread = 2.0
 			env.volumetric_fog_temporal_reprojection_enabled = true
@@ -469,25 +476,28 @@ func apply_to_environment(env: Environment, preset: int = -1) -> void:
 
 			# Medium SSAO, SSIL disabled.
 			env.ssao_enabled = true
-			env.ssao_radius = 1.15
-			env.ssao_intensity = 2.0
-			env.ssao_ao_channel_affect = 0.85
+			env.ssao_radius = 1.05
+			env.ssao_intensity = 1.25
+			env.ssao_power = 1.35
+			env.ssao_ao_channel_affect = 0.30
 			env.ssil_enabled = false
 
-			# AgX HDR Glow.
+			# AgX Tight Physical Optical Bloom.
 			env.glow_enabled = true
 			env.glow_blend_mode = Environment.GLOW_BLEND_MODE_MIX
-			env.glow_mix = 0.06
-			env.glow_bloom = 0.06
-			env.glow_intensity = 0.64
-			env.glow_hdr_threshold = 1.12
+			env.glow_mix = 0.028
+			env.glow_bloom = 0.020
+			env.glow_intensity = 0.34
+			env.glow_strength = 0.68
+			env.glow_hdr_threshold = 1.60
+			env.glow_hdr_scale = 2.0
 			_apply_glow_levels(env, _GLOW_LEVELS_HIGH)
 
 		Preset.LAPTOP:
-			env.tonemap_exposure = 1.10
+			env.tonemap_exposure = 1.04
 			env.tonemap_white = 6.5
 			env.tonemap_agx_white = 6.5
-			env.tonemap_agx_contrast = 1.24
+			env.tonemap_agx_contrast = 1.17
 
 			# Heavy GPU features off for iGPU / laptop 60-90 FPS target.
 			env.sdfgi_enabled = false
@@ -503,17 +513,20 @@ func apply_to_environment(env: Environment, preset: int = -1) -> void:
 
 			# Fast low-cost SSAO, SSIL off.
 			env.ssao_enabled = true
-			env.ssao_radius = 1.0
-			env.ssao_intensity = 1.6
-			env.ssao_ao_channel_affect = 0.65
+			env.ssao_radius = 0.90
+			env.ssao_intensity = 1.05
+			env.ssao_power = 1.40
+			env.ssao_ao_channel_affect = 0.25
 			env.ssil_enabled = false
 
-			# Lightweight 3-mip Screen Glow.
+			# Lightweight 3-mip Physical Screen Bloom.
 			env.glow_enabled = true
 			env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
-			env.glow_bloom = 0.045
-			env.glow_intensity = 0.56
-			env.glow_hdr_threshold = 1.18
+			env.glow_bloom = 0.018
+			env.glow_intensity = 0.28
+			env.glow_strength = 0.65
+			env.glow_hdr_threshold = 1.65
+			env.glow_hdr_scale = 2.0
 			_apply_glow_levels(env, _GLOW_LEVELS_LAPTOP)
 
 
@@ -529,23 +542,23 @@ func create_default_night_environment(preset_override: StringName = &"") -> Envi
 	env.background_energy_multiplier = 1.0
 	env.sky = _create_default_night_sky()
 
-	# Balanced West Lafayette cyberpunk noir ambient & reflection response:
-	# velvety indigo night shadows with popping Old Gold / Electric Cyan / Crimson accents.
+	# Grounded Midwest storm-night overcast sky ambient & reflection response:
+	# lifts unlit masonry, limestone, and oak foliage out of pitch-black voids.
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_color = Color(0.11, 0.145, 0.24, 1.0)
-	env.ambient_light_energy = 0.50
-	env.ambient_light_sky_contribution = 0.75
+	env.ambient_light_color = Color(0.24, 0.29, 0.38, 1.0)
+	env.ambient_light_energy = 0.62
+	env.ambient_light_sky_contribution = 0.82
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
-	# Crisp dark-slate volumetric & analytical fog tint that catches Purdue Old Gold
-	# Panopticon searchlights and campus streetlamps without milky washout.
-	env.volumetric_fog_albedo = Color(0.36, 0.44, 0.58, 1.0)
-	env.volumetric_fog_emission = Color(0.006, 0.009, 0.018, 1.0)
-	env.volumetric_fog_emission_energy = 0.04
-	env.volumetric_fog_ambient_inject = 0.06
-	env.volumetric_fog_sky_affect = 0.12
+	# Grounded cool wet-night volumetric & analytical fog tint catching warm streetlamps
+	# and Panopticon searchlights without milky washout.
+	env.volumetric_fog_albedo = Color(0.46, 0.52, 0.60, 1.0)
+	env.volumetric_fog_emission = Color(0.012, 0.016, 0.024, 1.0)
+	env.volumetric_fog_emission_energy = 0.022
+	env.volumetric_fog_ambient_inject = 0.14
+	env.volumetric_fog_sky_affect = 0.18
 
-	env.fog_light_color = Color(0.11, 0.135, 0.21, 1.0)
+	env.fog_light_color = Color(0.16, 0.19, 0.24, 1.0)
 	env.fog_light_energy = 0.78
 	env.fog_sun_scatter = 0.16
 	env.fog_sky_affect = 0.36
@@ -574,19 +587,38 @@ func get_preset_summary(preset: int = -1) -> Dictionary:
 				"shadow_atlas_size": 8192,
 				"implemented": true,
 				"tonemap_mode": "AGX",
-				"tonemap_exposure": 1.09,
+				"tonemap_exposure": 1.02,
 				"tonemap_white": 8.0,
 				"tonemap_agx_white": 8.0,
-				"tonemap_agx_contrast": 1.34,
+				"tonemap_agx_contrast": 1.20,
+				"adjustment_contrast": 1.03,
+				"adjustment_saturation": 0.94,
+				"ambient_light_energy": 0.62,
 				"sdfgi_enabled": true,
 				"sdfgi_min_cell_size": 0.2,
-				"volumetric_fog_size": 128,
-				"volumetric_fog_density": 0.018,
+				"sdfgi_bounce_feedback": 0.58,
+				"sdfgi_energy": 1.20,
+				"sdfgi_normal_bias": 1.35,
+				"sdfgi_probe_bias": 1.15,
+				"volumetric_fog_size": 96,
+				"volumetric_fog_density": 0.0145,
 				"volumetric_fog_length": 220.0,
+				"volumetric_fog_anisotropy": 0.56,
+				"volumetric_fog_gi_inject": 0.65,
 				"analytical_fog": false,
 				"ssr_enabled": true,
 				"ssr_half_size": false,
 				"ssr_max_steps": 96,
+				"ssao_quality": "MEDIUM",
+				"ssao_radius": 1.10,
+				"ssao_intensity": 1.35,
+				"ssao_ao_channel_affect": 0.35,
+				"ssil_quality": "LOW",
+				"ssil_radius": 5.0,
+				"ssil_intensity": 0.85,
+				"glow_intensity": 0.38,
+				"glow_strength": 0.72,
+				"glow_hdr_threshold": 1.55,
 				"glow_bicubic_upscale": true,
 				"msaa_3d": "MSAA_2X",
 				"use_taa": true,
@@ -604,19 +636,38 @@ func get_preset_summary(preset: int = -1) -> Dictionary:
 				"shadow_atlas_size": 4096,
 				"implemented": true,
 				"tonemap_mode": "AGX",
-				"tonemap_exposure": 1.09,
+				"tonemap_exposure": 1.02,
 				"tonemap_white": 8.0,
 				"tonemap_agx_white": 8.0,
-				"tonemap_agx_contrast": 1.34,
+				"tonemap_agx_contrast": 1.20,
+				"adjustment_contrast": 1.03,
+				"adjustment_saturation": 0.94,
+				"ambient_light_energy": 0.62,
 				"sdfgi_enabled": true,
 				"sdfgi_min_cell_size": 0.25,
+				"sdfgi_bounce_feedback": 0.55,
+				"sdfgi_energy": 1.15,
+				"sdfgi_normal_bias": 1.40,
+				"sdfgi_probe_bias": 1.20,
 				"volumetric_fog_size": 64,
-				"volumetric_fog_density": 0.017,
+				"volumetric_fog_density": 0.0140,
 				"volumetric_fog_length": 150.0,
+				"volumetric_fog_anisotropy": 0.54,
+				"volumetric_fog_gi_inject": 0.58,
 				"analytical_fog": false,
 				"ssr_enabled": true,
 				"ssr_half_size": true,
 				"ssr_max_steps": 48,
+				"ssao_quality": "MEDIUM",
+				"ssao_radius": 1.05,
+				"ssao_intensity": 1.25,
+				"ssao_ao_channel_affect": 0.30,
+				"ssil_quality": "DISABLED",
+				"ssil_radius": 0.0,
+				"ssil_intensity": 0.0,
+				"glow_intensity": 0.34,
+				"glow_strength": 0.68,
+				"glow_hdr_threshold": 1.60,
 				"glow_bicubic_upscale": true,
 				"msaa_3d": "MSAA_2X",
 				"use_taa": true,
@@ -634,19 +685,38 @@ func get_preset_summary(preset: int = -1) -> Dictionary:
 				"shadow_atlas_size": 2048,
 				"implemented": true,
 				"tonemap_mode": "AGX",
-				"tonemap_exposure": 1.10,
+				"tonemap_exposure": 1.04,
 				"tonemap_white": 6.5,
 				"tonemap_agx_white": 6.5,
-				"tonemap_agx_contrast": 1.24,
+				"tonemap_agx_contrast": 1.17,
+				"adjustment_contrast": 1.03,
+				"adjustment_saturation": 0.94,
+				"ambient_light_energy": 0.62,
 				"sdfgi_enabled": false,
 				"sdfgi_min_cell_size": 0.0,
+				"sdfgi_bounce_feedback": 0.0,
+				"sdfgi_energy": 0.0,
+				"sdfgi_normal_bias": 0.0,
+				"sdfgi_probe_bias": 0.0,
 				"volumetric_fog_size": 0,
 				"volumetric_fog_density": 0.0,
 				"volumetric_fog_length": 0.0,
+				"volumetric_fog_anisotropy": 0.0,
+				"volumetric_fog_gi_inject": 0.0,
 				"analytical_fog": true,
 				"ssr_enabled": false,
 				"ssr_half_size": true,
 				"ssr_max_steps": 0,
+				"ssao_quality": "LOW",
+				"ssao_radius": 0.90,
+				"ssao_intensity": 1.05,
+				"ssao_ao_channel_affect": 0.25,
+				"ssil_quality": "DISABLED",
+				"ssil_radius": 0.0,
+				"ssil_intensity": 0.0,
+				"glow_intensity": 0.28,
+				"glow_strength": 0.65,
+				"glow_hdr_threshold": 1.65,
 				"glow_bicubic_upscale": false,
 				"msaa_3d": "MSAA_DISABLED",
 				"use_taa": false,
@@ -688,30 +758,30 @@ func _create_default_night_sky() -> Sky:
 		if storm_shader != null:
 			var sky_mat: ShaderMaterial = ShaderMaterial.new()
 			sky_mat.shader = storm_shader
-			sky_mat.set_shader_parameter(&"zenith_color", Color(0.016, 0.026, 0.068, 1.0))
-			sky_mat.set_shader_parameter(&"horizon_color", Color(0.115, 0.130, 0.195, 1.0))
-			sky_mat.set_shader_parameter(&"city_glow_color", Color(0.88, 0.56, 0.20, 1.0))
-			sky_mat.set_shader_parameter(&"cloud_dark_color", Color(0.024, 0.036, 0.072, 1.0))
-			sky_mat.set_shader_parameter(&"cloud_lit_color", Color(0.28, 0.44, 0.68, 1.0))
+			sky_mat.set_shader_parameter(&"zenith_color", Color(0.032, 0.044, 0.068, 1.0))
+			sky_mat.set_shader_parameter(&"horizon_color", Color(0.115, 0.132, 0.162, 1.0))
+			sky_mat.set_shader_parameter(&"city_glow_color", Color(0.56, 0.44, 0.34, 1.0))
+			sky_mat.set_shader_parameter(&"cloud_dark_color", Color(0.052, 0.064, 0.088, 1.0))
+			sky_mat.set_shader_parameter(&"cloud_lit_color", Color(0.19, 0.24, 0.31, 1.0))
 			sky_mat.set_shader_parameter(&"moon_dir", Vector3(-0.42, 0.61, 0.67))
-			sky_mat.set_shader_parameter(&"moon_color", Color(0.68, 0.82, 1.00, 1.0))
-			sky_mat.set_shader_parameter(&"cloud_coverage", 0.64)
+			sky_mat.set_shader_parameter(&"moon_color", Color(0.76, 0.83, 0.92, 1.0))
+			sky_mat.set_shader_parameter(&"cloud_coverage", 0.72)
 			sky_mat.set_shader_parameter(&"cloud_speed", 0.016)
-			sky_mat.set_shader_parameter(&"city_glow_intensity", 0.62)
+			sky_mat.set_shader_parameter(&"city_glow_intensity", 0.24)
 			sky_mat.set_shader_parameter(&"lightning_flash", 0.0)
 			sky_mat.set_shader_parameter(&"heat_crimson_tint", 0.0)
-			sky_mat.set_shader_parameter(&"sky_energy", 1.15)
+			sky_mat.set_shader_parameter(&"sky_energy", 1.00)
 			sky.sky_material = sky_mat
 			return sky
 
 	# Graceful fallback ONLY if storm_sky.gdshader fails to load.
 	var fallback_mat: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
-	fallback_mat.sky_top_color = Color(0.016, 0.026, 0.068, 1.0)
-	fallback_mat.sky_horizon_color = Color(0.145, 0.140, 0.195, 1.0)
+	fallback_mat.sky_top_color = Color(0.032, 0.044, 0.068, 1.0)
+	fallback_mat.sky_horizon_color = Color(0.115, 0.132, 0.162, 1.0)
 	fallback_mat.sky_curve = 0.20
-	fallback_mat.sky_energy_multiplier = 1.05
-	fallback_mat.ground_bottom_color = Color(0.018, 0.022, 0.036, 1.0)
-	fallback_mat.ground_horizon_color = Color(0.105, 0.098, 0.125, 1.0)
+	fallback_mat.sky_energy_multiplier = 1.00
+	fallback_mat.ground_bottom_color = Color(0.045, 0.046, 0.055, 1.0)
+	fallback_mat.ground_horizon_color = Color(0.095, 0.105, 0.125, 1.0)
 	fallback_mat.ground_curve = 0.05
 	fallback_mat.ground_energy_multiplier = 0.78
 	fallback_mat.sun_angle_max = 18.0
@@ -729,14 +799,14 @@ func _apply_storm_sky_preset(sky: Sky, preset: Preset) -> void:
 		return
 	match preset:
 		Preset.RTX_ULTRA:
-			smat.set_shader_parameter(&"cloud_coverage", 0.64)
-			smat.set_shader_parameter(&"sky_energy", 1.15)
+			smat.set_shader_parameter(&"cloud_coverage", 0.72)
+			smat.set_shader_parameter(&"sky_energy", 1.00)
 		Preset.HIGH:
-			smat.set_shader_parameter(&"cloud_coverage", 0.60)
-			smat.set_shader_parameter(&"sky_energy", 1.12)
+			smat.set_shader_parameter(&"cloud_coverage", 0.66)
+			smat.set_shader_parameter(&"sky_energy", 0.98)
 		Preset.LAPTOP:
-			smat.set_shader_parameter(&"cloud_coverage", 0.54)
-			smat.set_shader_parameter(&"sky_energy", 1.08)
+			smat.set_shader_parameter(&"cloud_coverage", 0.58)
+			smat.set_shader_parameter(&"sky_energy", 0.95)
 
 
 func _apply_glow_levels(env: Environment, levels: PackedFloat32Array) -> void:
@@ -769,11 +839,11 @@ func _apply_rendering_server_settings(preset: Preset) -> void:
 			RenderingServer.positional_soft_shadow_filter_set_quality(
 				RenderingServer.SHADOW_QUALITY_SOFT_HIGH
 			)
-			RenderingServer.environment_set_volumetric_fog_volume_size(128, 128)
+			RenderingServer.environment_set_volumetric_fog_volume_size(96, 96)
 			RenderingServer.environment_set_volumetric_fog_filter_active(true)
 			RenderingServer.environment_set_ssr_half_size(false)
 			RenderingServer.environment_set_ssao_quality(
-				RenderingServer.ENV_SSAO_QUALITY_ULTRA,
+				RenderingServer.ENV_SSAO_QUALITY_MEDIUM,
 				true,
 				0.5,
 				1,
@@ -781,7 +851,7 @@ func _apply_rendering_server_settings(preset: Preset) -> void:
 				300.0
 			)
 			RenderingServer.environment_set_ssil_quality(
-				RenderingServer.ENV_SSIL_QUALITY_HIGH,
+				RenderingServer.ENV_SSIL_QUALITY_LOW,
 				true,
 				0.5,
 				2,

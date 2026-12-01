@@ -38,11 +38,12 @@ mesh = SubResource("TorusMesh_holo_baseline")
 
 [node name="BeaconLight" type="OmniLight3D" parent="VisualRoot"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.56, 0)
-light_color = Color(1, 0.78, 0.24, 1)
-light_energy = 2.0
+light_color = Color(1, 0.82, 0.5, 1)
+light_energy = 0.45
+light_volumetric_fog_energy = 0.25
 shadow_enabled = false
-omni_range = 5.5
-omni_attenuation = 1.4
+omni_range = 3.0
+omni_attenuation = 2.1
 
 [node name="PickupArea" type="Area3D" parent="." groups=["interactable"]]
 collision_layer = 128

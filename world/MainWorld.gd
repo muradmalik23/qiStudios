@@ -33,7 +33,8 @@ const PATH_PROPS: String = "res://procgen/PropBuilder.gd"
 const PATH_ATMOSPHERE_FX: String = "res://procgen/AtmosphereFXBuilder.gd"
 
 const _MOON_BASE_VOL_FOG_ENERGY: float = 0.42
-const _CITY_RIM_BASE_VOL_FOG_ENERGY: float = 0.18
+const _CITY_RIM_BASE_VOL_FOG_ENERGY: float = 0.10
+const _REFLECTION_PROBE_CULL_MASK: int = 0x7FFFF
 const _LANDMARK_SHADOW_KEEP_TOKENS: Array[String] = [
 	"opaquemesh",
 	"hovdehallmesh",
@@ -70,45 +71,56 @@ const _HERO_ACCENT_SPECS: Array[Dictionary] = [
 	{
 		"name": "Accent_EastLabCourtyard",
 		"pos": Vector3(145.0, 5.2, -152.0),
-		"color": Color(1.0, 0.72, 0.28, 1.0),
-		"energy": 2.6,
-		"range": 28.0,
-	},
-	{
-		"name": "Accent_SouthCorridorCyan",
-		"pos": Vector3(-12.0, 6.0, 276.0),
-		"color": Color(0.18, 0.86, 1.0, 1.0),
-		"energy": 3.2,
-		"range": 34.0,
-	},
-	{
-		"name": "Accent_SouthCorridorGold",
-		"pos": Vector3(24.0, 6.0, 294.0),
-		"color": Color(1.0, 0.74, 0.22, 1.0),
-		"energy": 3.2,
-		"range": 34.0,
+		"color": Color(1.0, 0.79, 0.48, 1.0),
+		"energy": 1.65,
+		"vol_fog_energy": 0.45,
+		"attenuation": 1.65,
+		"range": 24.0,
 	},
 	{
 		"name": "Accent_EastMotorBay",
 		"pos": Vector3(250.0, 4.8, -140.0),
-		"color": Color(1.0, 0.76, 0.26, 1.0),
-		"energy": 2.5,
-		"range": 24.0,
+		"color": Color(1.0, 0.79, 0.48, 1.0),
+		"energy": 1.55,
+		"vol_fog_energy": 0.45,
+		"attenuation": 1.65,
+		"range": 22.0,
 	},
 	{
 		"name": "Accent_SoutheastForecourt",
 		"pos": Vector3(160.0, 7.5, 210.0),
-		"color": Color(1.0, 0.42, 0.22, 1.0),
-		"energy": 2.4,
-		"range": 32.0,
+		"color": Color(1.0, 0.79, 0.48, 1.0),
+		"energy": 1.75,
+		"vol_fog_energy": 0.45,
+		"attenuation": 1.65,
+		"range": 26.0,
+	},
+]
+
+const _REFLECTION_PROBE_SPECS: Array[Dictionary] = [
+	{
+		"name": "Probe_BellTowerCore",
+		"pos": Vector3(0.0, 12.0, 0.0),
+		"size": Vector3(88.0, 30.0, 88.0),
+		"origin_offset": Vector3(0.0, -7.5, 0.0),
 	},
 	{
-		"name": "Accent_NorthMallCyanRim",
-		"pos": Vector3(35.0, 4.5, -175.0),
-		"color": Color(0.15, 0.88, 1.0, 1.0),
-		"energy": 0.75,
-		"vol_fog_energy": 0.35,
-		"range": 26.0,
+		"name": "Probe_EngFountainMall",
+		"pos": Vector3(35.0, 11.0, -175.0),
+		"size": Vector3(88.0, 26.0, 88.0),
+		"origin_offset": Vector3(0.0, -7.0, 0.0),
+	},
+	{
+		"name": "Probe_HovdeWalcCorridor",
+		"pos": Vector3(92.0, 11.0, 20.0),
+		"size": Vector3(82.0, 28.0, 120.0),
+		"origin_offset": Vector3(0.0, -6.5, 0.0),
+	},
+	{
+		"name": "Probe_StateStMemorialMall",
+		"pos": Vector3(15.0, 10.0, 265.0),
+		"size": Vector3(140.0, 24.0, 96.0),
+		"origin_offset": Vector3(0.0, -6.0, 20.0),
 	},
 ]
 
@@ -456,6 +468,7 @@ var _world_env: WorldEnvironment = null
 var _moon_light: DirectionalLight3D = null
 var _city_horizon_rim: DirectionalLight3D = null
 var _hero_accent_lights: Node3D = null
+var _reflection_probes_root: Node3D = null
 
 var _campus_root: Node3D = null
 var _tunnels_root: Node3D = null
@@ -499,6 +512,7 @@ var _traffic_manager: Node3D = null
 var _crowd_manager: Node3D = null
 var _garage: Node3D = null
 
+var _reflection_probes: Array[ReflectionProbe] = []
 var _vehicles: Array[Node3D] = []
 var _callboxes: Array[Node3D] = []
 var _audio_logs: Array[Node3D] = []
@@ -512,6 +526,9 @@ var _dynamic_props: Array[Node3D] = []
 var _signal_disconnectors: Array[Callable] = []
 var _registered_with_gpm: bool = false
 var _coronas_registered_with_mm: bool = false
+var _probe_rebake_stage: int = 0
+var _last_probe_weather_id: StringName = &""
+var _last_probe_rain_wetness: float = -1.0
 
 
 # ==============================================================================
@@ -524,6 +541,7 @@ func _ready() -> void:
 
 	_resolve_scene_containers()
 	_setup_environment_and_lighting()
+	_mount_reflection_probes()
 	_initialize_shader_globals()
 	_mount_procedural_campus()
 	_mount_projectile_manager()
@@ -538,6 +556,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	_step_reflection_probe_rebake()
 	if (
 		_atmosphere_fx_script != null
 		and _atmosphere_fx_root != null
@@ -580,6 +599,11 @@ func _exit_tree() -> void:
 				gpm.call(&"unregister_world_environment")
 		_registered_with_gpm = false
 
+	_probe_rebake_stage = 0
+	_last_probe_weather_id = &""
+	_last_probe_rain_wetness = -1.0
+	_reflection_probes.clear()
+	_reflection_probes_root = null
 	_vehicles.clear()
 	_callboxes.clear()
 	_audio_logs.clear()
@@ -617,6 +641,9 @@ func _resolve_scene_containers() -> void:
 		add_child(_city_horizon_rim)
 
 	_hero_accent_lights = _ensure_node3d(self, "HeroAccentLights")
+	_reflection_probes_root = _ensure_node3d(self, "ReflectionProbesRoot")
+	if _hero_accent_lights != null and _hero_accent_lights.get_parent() == self:
+		move_child(_reflection_probes_root, _hero_accent_lights.get_index() + 1)
 	_campus_root = _ensure_node3d(self, "CampusRoot")
 	_tunnels_root = _ensure_node3d(self, "TunnelsRoot")
 	_landmarks_root = _ensure_node3d(self, "LandmarksRoot")
@@ -662,27 +689,37 @@ func _ensure_node3d(parent: Node, node_name: String) -> Node3D:
 
 
 # ==============================================================================
-# 2. Cyberpunk Noir Night Environment, Single-Shadow Lighting & Shader Globals
+# 2. Grounded Midwest Storm-Night Environment, Single-Shadow Lighting & Probes
 # ==============================================================================
 
 func _setup_environment_and_lighting() -> void:
 	# MoonLight: SOLE shadow-casting light across MainWorld.
-	_moon_light.rotation = Vector3(deg_to_rad(-38.0), deg_to_rad(-32.0), 0.0)
-	_moon_light.light_color = Color(0.56, 0.72, 1.00, 1.0)
-	_moon_light.light_energy = 1.15
+	_moon_light.rotation = Vector3(deg_to_rad(-44.0), deg_to_rad(-30.5), 0.0)
+	_moon_light.light_color = Color(0.74, 0.81, 0.94, 1.0)
+	_moon_light.light_energy = 1.11
 	_moon_light.light_volumetric_fog_energy = _MOON_BASE_VOL_FOG_ENERGY
 	_moon_light.shadow_enabled = true
 	_moon_light.shadow_bias = 0.06
 	_moon_light.shadow_normal_bias = 1.5
 
-	# CityHorizonRim: non-shadow Boilermaker amber-gold horizon fill.
+	# CityHorizonRim: non-shadow grounded sodium urban horizon fill.
 	_city_horizon_rim.rotation = Vector3(deg_to_rad(-12.0), deg_to_rad(148.0), 0.0)
-	_city_horizon_rim.light_color = Color(1.00, 0.68, 0.30, 1.0)
-	_city_horizon_rim.light_energy = 0.38
+	_city_horizon_rim.light_color = Color(0.95, 0.78, 0.56, 1.0)
+	_city_horizon_rim.light_energy = 0.24
 	_city_horizon_rim.light_volumetric_fog_energy = _CITY_RIM_BASE_VOL_FOG_ENERGY
+	_city_horizon_rim.light_specular = 0.0
 	_city_horizon_rim.shadow_enabled = false
 
-	# Ensure all 6 non-shadow, distance-faded hero OmniLight3D accents exist and stay non-shadow.
+	# Prune removed static .tscn duplicate/neon accents before configuring the 3 kept accents.
+	var allowed_accents: Dictionary = {}
+	for spec: Dictionary in _HERO_ACCENT_SPECS:
+		allowed_accents[String(spec["name"])] = true
+	for existing_child: Node in _hero_accent_lights.get_children():
+		if not allowed_accents.has(String(existing_child.name)):
+			_hero_accent_lights.remove_child(existing_child)
+			existing_child.free()
+
+	# Ensure all kept non-shadow, distance-faded hero OmniLight3D accents are calibrated.
 	for spec: Dictionary in _HERO_ACCENT_SPECS:
 		var light_name: String = String(spec["name"])
 		var omni: OmniLight3D = _hero_accent_lights.get_node_or_null(light_name) as OmniLight3D
@@ -693,13 +730,13 @@ func _setup_environment_and_lighting() -> void:
 		omni.position = spec["pos"] as Vector3
 		omni.light_color = spec["color"] as Color
 		omni.light_energy = float(spec["energy"])
-		if spec.has("vol_fog_energy"):
-			omni.light_volumetric_fog_energy = float(spec["vol_fog_energy"])
+		omni.light_volumetric_fog_energy = float(spec.get("vol_fog_energy", 0.45))
+		omni.omni_attenuation = float(spec.get("attenuation", 1.65))
 		omni.omni_range = float(spec["range"])
 		omni.shadow_enabled = false
 		omni.distance_fade_enabled = true
-		omni.distance_fade_begin = 95.0
-		omni.distance_fade_length = 35.0
+		omni.distance_fade_begin = 75.0
+		omni.distance_fade_length = 25.0
 
 	# Initialize WorldEnvironment via GraphicsPresetManager (keeping embedded fallback if absent).
 	var gpm: Node = get_node_or_null("/root/GraphicsPresetManager")
@@ -711,11 +748,11 @@ func _setup_environment_and_lighting() -> void:
 	if _world_env.environment == null:
 		var fallback_env := Environment.new()
 		var sky_mat := ProceduralSkyMaterial.new()
-		sky_mat.sky_top_color = Color(0.016, 0.026, 0.068, 1.0)
-		sky_mat.sky_horizon_color = Color(0.145, 0.140, 0.195, 1.0)
+		sky_mat.sky_top_color = Color(0.032, 0.044, 0.068, 1.0)
+		sky_mat.sky_horizon_color = Color(0.115, 0.132, 0.162, 1.0)
 		sky_mat.ground_bottom_color = Color(0.018, 0.022, 0.036, 1.0)
-		sky_mat.ground_horizon_color = Color(0.105, 0.098, 0.125, 1.0)
-		sky_mat.sky_energy_multiplier = 1.05
+		sky_mat.ground_horizon_color = Color(0.078, 0.090, 0.112, 1.0)
+		sky_mat.sky_energy_multiplier = 1.00
 		var sky := Sky.new()
 		sky.sky_material = sky_mat
 		fallback_env.background_mode = Environment.BG_SKY
@@ -723,8 +760,8 @@ func _setup_environment_and_lighting() -> void:
 		fallback_env.tonemap_mode = Environment.TONE_MAPPER_AGX
 		fallback_env.adjustment_enabled = true
 		fallback_env.adjustment_brightness = 1.00
-		fallback_env.adjustment_contrast = 1.12
-		fallback_env.adjustment_saturation = 1.18
+		fallback_env.adjustment_contrast = 1.03
+		fallback_env.adjustment_saturation = 0.94
 		_world_env.environment = fallback_env
 
 	if gpm != null and gpm.has_method(&"register_world_environment"):
@@ -732,6 +769,56 @@ func _setup_environment_and_lighting() -> void:
 		_registered_with_gpm = true
 
 	_apply_directional_vol_fog_for_preset(_resolve_current_preset_int())
+
+
+func _mount_reflection_probes() -> void:
+	if _reflection_probes_root == null or not is_instance_valid(_reflection_probes_root):
+		return
+	_reflection_probes.clear()
+	for spec: Dictionary in _REFLECTION_PROBE_SPECS:
+		var probe_name: String = String(spec["name"])
+		var probe: ReflectionProbe = _reflection_probes_root.get_node_or_null(probe_name) as ReflectionProbe
+		if probe == null:
+			probe = ReflectionProbe.new()
+			probe.name = probe_name
+			_reflection_probes_root.add_child(probe)
+		probe.position = spec["pos"] as Vector3
+		probe.size = spec["size"] as Vector3
+		probe.origin_offset = spec["origin_offset"] as Vector3
+		probe.update_mode = ReflectionProbe.UPDATE_ONCE
+		probe.box_projection = true
+		probe.interior = false
+		probe.ambient_mode = ReflectionProbe.AMBIENT_ENVIRONMENT
+		probe.enable_shadows = false
+		probe.intensity = 0.72
+		probe.blend_distance = 6.0
+		probe.max_distance = 100.0
+		probe.cull_mask = _REFLECTION_PROBE_CULL_MASK
+		_reflection_probes.append(probe)
+
+
+func _schedule_reflection_probe_rebake() -> void:
+	if _reflection_probes.is_empty():
+		return
+	_probe_rebake_stage = 1
+
+
+func _step_reflection_probe_rebake() -> void:
+	if _probe_rebake_stage == 0:
+		return
+	if _reflection_probes.is_empty():
+		_probe_rebake_stage = 0
+		return
+	if _probe_rebake_stage == 1:
+		for probe: ReflectionProbe in _reflection_probes:
+			if probe != null and is_instance_valid(probe):
+				probe.update_mode = ReflectionProbe.UPDATE_ALWAYS
+		_probe_rebake_stage = 2
+	else:
+		for probe: ReflectionProbe in _reflection_probes:
+			if probe != null and is_instance_valid(probe):
+				probe.update_mode = ReflectionProbe.UPDATE_ONCE
+		_probe_rebake_stage = 0
 
 
 func _initialize_shader_globals() -> void:
@@ -1772,9 +1859,15 @@ func _on_mission_completed(_mission_id: StringName, _reward_credits: int) -> voi
 	_refresh_mission_coronas()
 
 
-func _on_weather_state_changed(_weather_id: StringName, rain_wetness: float) -> void:
+func _on_weather_state_changed(weather_id: StringName, rain_wetness: float) -> void:
+	var clamped_wet: float = _last_probe_rain_wetness
 	if is_finite(rain_wetness):
-		_set_shader_global_safe(&"global_rain_wetness", clampf(rain_wetness, 0.0, 1.0))
+		clamped_wet = clampf(rain_wetness, 0.0, 1.0)
+		_set_shader_global_safe(&"global_rain_wetness", clamped_wet)
+	if weather_id != _last_probe_weather_id or absf(clamped_wet - _last_probe_rain_wetness) >= 0.15:
+		_last_probe_weather_id = weather_id
+		_last_probe_rain_wetness = clamped_wet
+		_schedule_reflection_probe_rebake()
 
 
 func _on_graphics_preset_changed(preset_name: StringName) -> void:
@@ -1789,6 +1882,7 @@ func _on_graphics_preset_changed(preset_name: StringName) -> void:
 		_atmosphere_fx_script.call(&"apply_graphics_preset", _atmosphere_fx_root, preset_int)
 	if _weather_controller != null and is_instance_valid(_weather_controller) and _weather_controller.has_method(&"sync_external_rain_rig"):
 		_weather_controller.call(&"sync_external_rain_rig")
+	_schedule_reflection_probe_rebake()
 
 
 func _register_with_autoloads() -> void:
@@ -1909,6 +2003,14 @@ func get_weather_controller() -> Node3D:
 
 func get_atmosphere_fx_root() -> Node3D:
 	return _atmosphere_fx_root if is_instance_valid(_atmosphere_fx_root) else null
+
+
+func get_reflection_probes() -> Array[ReflectionProbe]:
+	var out: Array[ReflectionProbe] = []
+	for probe: ReflectionProbe in _reflection_probes:
+		if probe != null and is_instance_valid(probe):
+			out.append(probe)
+	return out
 
 
 func get_panopticon_controller() -> Node3D:

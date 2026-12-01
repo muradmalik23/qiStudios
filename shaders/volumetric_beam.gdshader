@@ -2,9 +2,9 @@ shader_type spatial;
 render_mode blend_add, depth_draw_never, cull_back, unshaded;
 
 uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
-uniform vec4 beam_color : source_color = vec4(1.0, 0.14, 0.22, 0.42);
-uniform float beam_energy : hint_range(0.5, 12.0) = 3.2;
-uniform float edge_softness : hint_range(1.0, 6.0) = 2.6;
+uniform vec4 beam_color : source_color = vec4(0.96, 0.24, 0.26, 0.22);
+uniform float beam_energy : hint_range(0.5, 12.0) = 1.85;
+uniform float edge_softness : hint_range(1.0, 6.0) = 3.0;
 uniform float near_camera_fade : hint_range(0.5, 8.0) = 2.5;
 uniform float soft_depth_fade : hint_range(0.2, 5.0) = 1.6;
 
@@ -52,11 +52,11 @@ void fragment() {
 	float v_len = length(VIEW);
 	vec3 v_dir = v_len > 1e-5 ? VIEW / v_len : vec3(0.0, 0.0, 1.0);
 
-	// Double-feathered volumetric scatter: ultra-silky outer halo + incandescent axial core
+	// Double-feathered volumetric scatter: gossamer atmospheric rain-mist halo + soft axial core
 	float ndotv = clamp(abs(dot(n_dir, v_dir)), 0.0, 1.0);
 	float safe_edge_soft = max(edge_softness, 0.001);
-	float outer_feather = smoothstep(0.14, 0.96, ndotv);
-	float edge = outer_feather > 1e-5 ? pow(outer_feather, safe_edge_soft * 1.38) : 0.0;
+	float outer_feather = smoothstep(0.22, 0.98, ndotv);
+	float edge = outer_feather > 1e-5 ? pow(outer_feather, safe_edge_soft * 1.65) : 0.0;
 	float hot_core = ndotv > 1e-5 ? pow(ndotv, safe_edge_soft * 2.8 + 1.6) : 0.0;
 
 	// Soft apex onset and smooth inverse-square-like axial falloff from apex (UV.y = 0) to far base (UV.y = 1)
@@ -114,19 +114,21 @@ void fragment() {
 		float mote_n = noise3_b(mote_p);
 		rain_motes = smoothstep(0.76, 0.96, mote_n) * near_mote_fade * (0.35 + 0.65 * hot_core);
 	}
-	float rain_shimmer = 0.90 + 0.12 * rain_sheet + 0.24 * rain_motes;
+	float rain_shimmer = 0.92 + 0.10 * rain_sheet;
 
 	float safe_alpha = clamp(beam_color.a, 0.0, 1.0);
 	float safe_energy = max(beam_energy, 0.0);
 	vec3 safe_rgb = max(beam_color.rgb, vec3(0.0));
 
-	// Warm incandescent white-gold shift inside the concentrated axial beam heart
-	vec3 beam_tint = mix(safe_rgb, vec3(1.0, 0.96, 0.88), clamp(hot_core * 0.45 + rain_motes * 0.22, 0.0, 0.65));
+	// Subtle atmospheric desaturation + warm white shift inside the concentrated axial beam heart
+	float beam_luma = dot(safe_rgb, vec3(0.2126, 0.7152, 0.0722));
+	vec3 calmed_rgb = mix(safe_rgb, vec3(beam_luma), 0.22);
+	vec3 beam_tint = mix(calmed_rgb, vec3(1.0, 0.96, 0.90), clamp(hot_core * 0.40 + rain_motes * 0.20, 0.0, 0.60));
 
-	float volumetric_shape = clamp(edge * axial * 0.78 + hot_core * core_axial * 0.42, 0.0, 1.25);
-	float intensity = clamp(volumetric_shape * cam_fade * depth_fade * mist_mod * rain_shimmer * safe_alpha, 0.0, 1.0);
+	float volumetric_shape = clamp((edge * 0.28 * axial + hot_core * 0.38 * core_axial) * mist_mod + rain_motes * 0.14 * axial, 0.0, 1.0);
+	float intensity = clamp(volumetric_shape * safe_alpha * 0.52 * rain_shimmer * depth_fade * cam_fade, 0.0, 0.38);
 
 	// Godot 4.6 Forward+ blend_add uses (SRC_ALPHA, ONE) => dst += ALBEDO * ALPHA
-	ALBEDO = beam_tint * safe_energy;
+	ALBEDO = beam_tint * (min(safe_energy, 1.8) * 0.58);
 	ALPHA = intensity;
 }

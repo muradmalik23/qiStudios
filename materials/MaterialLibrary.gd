@@ -347,7 +347,7 @@ static func get_purdue_brick(variant: StringName = &"default") -> ShaderMaterial
 				&"mortar_thickness": 0.013,
 				&"bevel_width": 0.010,
 				&"normal_strength": 1.95,
-				&"soot_intensity": 0.72,
+				&"soot_intensity": 0.42,
 			}
 		"corrupted":
 			params = {
@@ -359,7 +359,7 @@ static func get_purdue_brick(variant: StringName = &"default") -> ShaderMaterial
 				&"mortar_thickness": 0.012,
 				&"bevel_width": 0.009,
 				&"normal_strength": 2.05,
-				&"soot_intensity": 0.78,
+				&"soot_intensity": 0.48,
 			}
 		"tunnel":
 			params = {
@@ -387,8 +387,8 @@ static func get_purdue_brick(variant: StringName = &"default") -> ShaderMaterial
 			}
 		"dark":
 			params = {
-				&"brick_color_a": Color(0.275, 0.125, 0.108, 1.0),
-				&"brick_color_b": Color(0.195, 0.092, 0.082, 1.0),
+				&"brick_color_a": Color(0.34, 0.16, 0.135, 1.0),
+				&"brick_color_b": Color(0.24, 0.115, 0.10, 1.0),
 				&"clinker_color": Color(0.115, 0.068, 0.064, 1.0),
 				&"mortar_color": Color(0.420, 0.405, 0.388, 1.0),
 				&"brick_size": Vector2(0.225, 0.065),
@@ -502,7 +502,7 @@ static func get_wet_asphalt(
 		return cached
 
 	var params: Dictionary = {
-		&"asphalt_base": Color(0.215, 0.222, 0.240, 1.0),
+		&"asphalt_base": Color(0.285, 0.295, 0.315, 1.0),
 		&"yellow_paint": Color(0.920, 0.660, 0.095, 1.0),
 		&"white_paint": Color(0.860, 0.875, 0.890, 1.0),
 		&"puddle_coverage": final_puddle,
@@ -516,14 +516,15 @@ static func get_wet_asphalt(
 
 static func get_cyber_corruption(
 	corruption_level: float = 0.75,
-	emission_energy: float = 7.5
+	emission_energy: float = 2.8
 ) -> ShaderMaterial:
 	var safe_level: float = clampf(corruption_level if is_finite(corruption_level) else 0.75, 0.0, 1.0)
-	var safe_energy: float = clampf(emission_energy if is_finite(emission_energy) else 7.5, 1.0, 14.0)
+	var safe_energy: float = clampf(emission_energy if is_finite(emission_energy) else 2.8, 1.0, 14.0)
 	var q_level: int = int(roundf(safe_level * 100.0))
 	var q_energy: int = int(roundf(safe_energy * 10.0))
 	var final_level: float = float(q_level) / 100.0
-	var final_energy: float = float(q_energy) / 10.0
+	var base_energy: float = float(q_energy) / 10.0
+	var final_energy: float = 1.0 + clampf(base_energy - 1.0, 0.0, 13.0) * 0.24
 
 	var cache_key: StringName = StringName("cyber_corruption:%d:%d" % [q_level, q_energy])
 	var cached: ShaderMaterial = _get_cached_shader_material(cache_key)
@@ -531,9 +532,9 @@ static func get_cyber_corruption(
 		return cached
 
 	var params: Dictionary = {
-		&"chassis_albedo": Color(0.055, 0.058, 0.068, 1.0),
-		&"gold_emission": Color(1.00, 0.72, 0.11, 1.0),
-		&"crimson_emission": Color(1.00, 0.07, 0.20, 1.0),
+		&"chassis_albedo": Color(0.11, 0.12, 0.14, 1.0),
+		&"gold_emission": Color(0.95, 0.72, 0.34, 1.0),
+		&"crimson_emission": Color(0.92, 0.22, 0.22, 1.0),
 		&"corruption_level": final_level,
 		&"emission_energy": final_energy,
 		&"vertex_pulse_amp": 0.028,
@@ -551,13 +552,13 @@ static func get_hologram_gold() -> ShaderMaterial:
 		return cached
 
 	var params: Dictionary = {
-		&"holo_primary": Color(1.00, 0.74, 0.14, 0.82),
-		&"holo_secondary": Color(0.15, 0.88, 1.00, 0.82),
+		&"holo_primary": Color(0.92, 0.74, 0.34, 0.64),
+		&"holo_secondary": Color(0.36, 0.78, 0.88, 0.64),
 		&"fresnel_power": 2.6,
 		&"scanline_density": 85.0,
 		&"glitch_rate": 0.22,
 		&"contact_glow_width": 0.45,
-		&"hdr_boost": 2.8,
+		&"hdr_boost": 1.45,
 	}
 	var mat: ShaderMaterial = _build_shader_material(SHADER_HOLOGRAM_UI, params)
 	_material_cache[cache_key] = mat
@@ -571,13 +572,13 @@ static func get_hologram_cyan() -> ShaderMaterial:
 		return cached
 
 	var params: Dictionary = {
-		&"holo_primary": Color(0.12, 0.88, 1.00, 0.82),
-		&"holo_secondary": Color(1.00, 0.78, 0.22, 0.82),
+		&"holo_primary": Color(0.34, 0.78, 0.88, 0.62),
+		&"holo_secondary": Color(0.90, 0.76, 0.38, 0.62),
 		&"fresnel_power": 2.4,
 		&"scanline_density": 95.0,
 		&"glitch_rate": 0.18,
 		&"contact_glow_width": 0.45,
-		&"hdr_boost": 2.7,
+		&"hdr_boost": 1.40,
 	}
 	var mat: ShaderMaterial = _build_shader_material(SHADER_HOLOGRAM_UI, params)
 	_material_cache[cache_key] = mat
@@ -591,13 +592,13 @@ static func get_hologram_crimson() -> ShaderMaterial:
 		return cached
 
 	var params: Dictionary = {
-		&"holo_primary": Color(1.00, 0.10, 0.22, 0.85),
-		&"holo_secondary": Color(1.00, 0.62, 0.12, 0.85),
+		&"holo_primary": Color(0.90, 0.26, 0.30, 0.68),
+		&"holo_secondary": Color(0.90, 0.62, 0.30, 0.68),
 		&"fresnel_power": 2.2,
 		&"scanline_density": 110.0,
 		&"glitch_rate": 0.40,
 		&"contact_glow_width": 0.55,
-		&"hdr_boost": 3.0,
+		&"hdr_boost": 1.55,
 	}
 	var mat: ShaderMaterial = _build_shader_material(SHADER_HOLOGRAM_UI, params)
 	_material_cache[cache_key] = mat
@@ -624,17 +625,17 @@ static func get_volumetric_beam(is_alert: bool = false) -> ShaderMaterial:
 	var params: Dictionary = {}
 	if is_alert:
 		params = {
-			&"beam_color": Color(1.00, 0.14, 0.22, 0.42),
-			&"beam_energy": 3.4,
-			&"edge_softness": 2.2,
+			&"beam_color": Color(0.96, 0.24, 0.26, 0.22),
+			&"beam_energy": 1.85,
+			&"edge_softness": 3.0,
 			&"near_camera_fade": 2.5,
 			&"soft_depth_fade": 1.6,
 		}
 	else:
 		params = {
-			&"beam_color": Color(1.00, 0.78, 0.28, 0.34),
-			&"beam_energy": 2.8,
-			&"edge_softness": 2.4,
+			&"beam_color": Color(0.94, 0.84, 0.62, 0.16),
+			&"beam_energy": 1.55,
+			&"edge_softness": 3.4,
 			&"near_camera_fade": 2.5,
 			&"soft_depth_fade": 1.6,
 		}
@@ -680,19 +681,19 @@ static func get_storm_sky_material() -> ShaderMaterial:
 			mat.shader = shader
 
 	var params: Dictionary = {
-		&"zenith_color": Color(0.016, 0.026, 0.068, 1.0),
-		&"horizon_color": Color(0.115, 0.130, 0.195, 1.0),
-		&"city_glow_color": Color(0.88, 0.56, 0.20, 1.0),
-		&"cloud_dark_color": Color(0.024, 0.036, 0.072, 1.0),
-		&"cloud_lit_color": Color(0.28, 0.44, 0.68, 1.0),
+		&"zenith_color": Color(0.032, 0.044, 0.068, 1.0),
+		&"horizon_color": Color(0.115, 0.132, 0.162, 1.0),
+		&"city_glow_color": Color(0.56, 0.44, 0.34, 1.0),
+		&"cloud_dark_color": Color(0.052, 0.064, 0.088, 1.0),
+		&"cloud_lit_color": Color(0.19, 0.24, 0.31, 1.0),
 		&"moon_dir": Vector3(-0.42, 0.61, 0.67),
-		&"moon_color": Color(0.68, 0.82, 1.00, 1.0),
-		&"cloud_coverage": 0.64,
+		&"moon_color": Color(0.76, 0.83, 0.92, 1.0),
+		&"cloud_coverage": 0.72,
 		&"cloud_speed": 0.016,
-		&"city_glow_intensity": 0.62,
+		&"city_glow_intensity": 0.24,
 		&"lightning_flash": 0.0,
 		&"heat_crimson_tint": 0.0,
-		&"sky_energy": 1.15,
+		&"sky_energy": 1.00,
 	}
 	for key_var: Variant in params.keys():
 		mat.set_shader_parameter(StringName(str(key_var)), params[key_var])
@@ -782,9 +783,9 @@ static func get_dark_metal() -> StandardMaterial3D:
 		return cached
 
 	var mat: StandardMaterial3D = _new_standard_material()
-	mat.albedo_color = Color(0.11, 0.12, 0.145, 1.0)
+	mat.albedo_color = Color(0.17, 0.185, 0.21, 1.0)
 	mat.metallic = 0.86
-	mat.roughness = 0.36
+	mat.roughness = 0.32
 	mat.metallic_specular = 0.55
 	_material_cache[cache_key] = mat
 	return mat
@@ -819,7 +820,7 @@ static func get_glass_atrium(emissive_interior: bool = true) -> StandardMaterial
 	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.metallic = 0.15
-	mat.roughness = 0.06
+	mat.roughness = 0.08
 	mat.metallic_specular = 0.75
 	mat.rim_enabled = true
 	mat.rim = 0.25
@@ -827,8 +828,8 @@ static func get_glass_atrium(emissive_interior: bool = true) -> StandardMaterial
 	if emissive_interior:
 		mat.albedo_color = Color(0.18, 0.28, 0.36, 0.44)
 		mat.emission_enabled = true
-		mat.emission = Color(0.72, 0.58, 0.32, 1.0)
-		mat.emission_energy_multiplier = 0.65
+		mat.emission = Color(0.86, 0.72, 0.48, 1.0)
+		mat.emission_energy_multiplier = 0.38
 		mat.emission_operator = BaseMaterial3D.EMISSION_OP_ADD
 	else:
 		mat.albedo_color = Color(0.08, 0.13, 0.19, 0.62)
@@ -844,19 +845,19 @@ static func get_window_lit(warm_gold: bool = true) -> StandardMaterial3D:
 		return cached
 
 	var mat: StandardMaterial3D = _new_standard_material()
-	mat.metallic = 0.05
-	mat.roughness = 0.12
-	mat.metallic_specular = 0.65
+	mat.metallic = 0.08
+	mat.roughness = 0.08
+	mat.metallic_specular = 0.78
 	mat.emission_enabled = true
 	mat.emission_operator = BaseMaterial3D.EMISSION_OP_ADD
 	if warm_gold:
-		mat.albedo_color = Color(0.98, 0.80, 0.42, 1.0)
-		mat.emission = Color(1.00, 0.76, 0.32, 1.0)
-		mat.emission_energy_multiplier = 2.2
+		mat.albedo_color = Color(0.84, 0.70, 0.48, 1.0)
+		mat.emission = Color(0.94, 0.72, 0.42, 1.0)
+		mat.emission_energy_multiplier = 0.82
 	else:
-		mat.albedo_color = Color(0.45, 0.86, 0.96, 1.0)
-		mat.emission = Color(0.22, 0.84, 1.00, 1.0)
-		mat.emission_energy_multiplier = 2.4
+		mat.albedo_color = Color(0.74, 0.80, 0.85, 1.0)
+		mat.emission = Color(0.72, 0.80, 0.86, 1.0)
+		mat.emission_energy_multiplier = 0.68
 	_material_cache[cache_key] = mat
 	return mat
 
@@ -883,7 +884,7 @@ static func get_grass_turf() -> StandardMaterial3D:
 		return cached
 
 	var mat: StandardMaterial3D = _new_standard_material()
-	mat.albedo_color = Color(0.135, 0.265, 0.120, 1.0)
+	mat.albedo_color = Color(0.17, 0.25, 0.15, 1.0)
 	mat.metallic = 0.0
 	mat.roughness = 0.86
 	mat.metallic_specular = 0.35
@@ -898,9 +899,9 @@ static func get_foliage() -> StandardMaterial3D:
 		return cached
 
 	var mat: StandardMaterial3D = _new_standard_material()
-	mat.albedo_color = Color(0.115, 0.240, 0.130, 1.0)
+	mat.albedo_color = Color(0.16, 0.24, 0.15, 1.0)
 	mat.metallic = 0.0
-	mat.roughness = 0.82
+	mat.roughness = 0.68
 	mat.metallic_specular = 0.30
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_material_cache[cache_key] = mat
@@ -914,9 +915,9 @@ static func get_bark_wood() -> StandardMaterial3D:
 		return cached
 
 	var mat: StandardMaterial3D = _new_standard_material()
-	mat.albedo_color = Color(0.225, 0.165, 0.120, 1.0)
+	mat.albedo_color = Color(0.26, 0.21, 0.17, 1.0)
 	mat.metallic = 0.0
-	mat.roughness = 0.90
+	mat.roughness = 0.74
 	mat.metallic_specular = 0.25
 	_material_cache[cache_key] = mat
 	return mat
@@ -942,8 +943,8 @@ static func get_cryo_ice() -> StandardMaterial3D:
 	mat.rim = 0.45
 	mat.rim_tint = 0.2
 	mat.emission_enabled = true
-	mat.emission = Color(0.28, 0.78, 1.00, 1.0)
-	mat.emission_energy_multiplier = 0.85
+	mat.emission = Color(0.48, 0.76, 0.90, 1.0)
+	mat.emission_energy_multiplier = 0.32
 	mat.emission_operator = BaseMaterial3D.EMISSION_OP_ADD
 	_material_cache[cache_key] = mat
 	return mat
@@ -956,23 +957,23 @@ static func get_clock_face_glow() -> StandardMaterial3D:
 		return cached
 
 	var mat: StandardMaterial3D = _new_standard_material()
-	mat.albedo_color = Color(1.00, 0.88, 0.56, 1.0)
+	mat.albedo_color = Color(0.92, 0.85, 0.68, 1.0)
 	mat.metallic = 0.0
 	mat.roughness = 0.20
 	mat.metallic_specular = 0.50
 	mat.emission_enabled = true
-	mat.emission = Color(1.00, 0.78, 0.24, 1.0)
-	mat.emission_energy_multiplier = 3.8
+	mat.emission = Color(0.94, 0.80, 0.52, 1.0)
+	mat.emission_energy_multiplier = 1.25
 	mat.emission_operator = BaseMaterial3D.EMISSION_OP_ADD
 	_material_cache[cache_key] = mat
 	return mat
 
 
-static func get_emissive_accent(color: Color, energy: float = 4.0) -> StandardMaterial3D:
+static func get_emissive_accent(color: Color, energy: float = 2.0) -> StandardMaterial3D:
 	var safe_r: float = clampf(color.r if is_finite(color.r) else 0.0, 0.0, 1.0)
 	var safe_g: float = clampf(color.g if is_finite(color.g) else 0.0, 0.0, 1.0)
 	var safe_b: float = clampf(color.b if is_finite(color.b) else 0.0, 0.0, 1.0)
-	var safe_energy: float = clampf(energy if is_finite(energy) else 4.0, 0.0, 20.0)
+	var safe_energy: float = clampf(energy if is_finite(energy) else 2.0, 0.0, 20.0)
 
 	var rq: int = int(roundf(safe_r * 255.0))
 	var gq: int = int(roundf(safe_g * 255.0))
@@ -986,15 +987,20 @@ static func get_emissive_accent(color: Color, energy: float = 4.0) -> StandardMa
 
 	var q_color: Color = Color(float(rq) / 255.0, float(gq) / 255.0, float(bq) / 255.0, 1.0)
 	var q_energy: float = float(eq) / 10.0
+	var cal_energy: float = q_energy if q_energy <= 1.2 else minf(1.2 + (q_energy - 1.2) * 0.22, 3.2)
+	var cal_color: Color = q_color
+	if q_energy > 2.0:
+		var lum: float = q_color.r * 0.2126 + q_color.g * 0.7152 + q_color.b * 0.0722
+		cal_color = q_color.lerp(Color(lum, lum, lum, 1.0), 0.14)
 
 	var mat: StandardMaterial3D = _new_standard_material()
-	mat.albedo_color = q_color
+	mat.albedo_color = cal_color
 	mat.metallic = 0.08
 	mat.roughness = 0.22
 	mat.metallic_specular = 0.50
 	mat.emission_enabled = true
-	mat.emission = q_color
-	mat.emission_energy_multiplier = q_energy
+	mat.emission = cal_color
+	mat.emission_energy_multiplier = cal_energy
 	mat.emission_operator = BaseMaterial3D.EMISSION_OP_ADD
 	_material_cache[cache_key] = mat
 	return mat

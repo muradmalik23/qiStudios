@@ -24,6 +24,7 @@ const HORN_STUN_RADIUS_M: float = 35.0
 const HORN_STUN_DURATION_SEC: float = 3.0
 const HORN_STUN_DAMAGE: float = 15.0
 const EXIT_CHECK_MASK: int = 0x15  # WORLD_STATIC | VEHICLES | DYNAMIC_PROPS
+const WORLD_LIGHT_CULL_MASK: int = 0x7FFFF  # Layers 1..19 (excludes Layer 20 FP viewmodels)
 const DYNAMIC_EMISSIVE_NODES: Array[String] = [
 	"OLEDSpeedBar",
 	"OLEDRPMBar",
@@ -137,8 +138,10 @@ var _chase_spring_arm: SpringArm3D = null
 var _chase_cam: Camera3D = null
 var _headlight_l: SpotLight3D = null
 var _headlight_r: SpotLight3D = null
-var _base_headlight_energy_l: float = 4.0
-var _base_headlight_energy_r: float = 4.0
+var _base_headlight_energy_l: float = 3.6
+var _base_headlight_energy_r: float = 3.6
+var _cabin_fill_light: OmniLight3D = null
+var _base_cabin_fill_energy: float = 0.0
 var _cowcatcher_area: Area3D = null
 var _engine_audio: Node3D = null
 var _base_linear_damp: float = 0.015
@@ -326,11 +329,11 @@ func _prepare_visual_instance(root: Node3D) -> void:
 					(dup_mat as StandardMaterial3D).emission_enabled = true
 				mi.material_override = dup_mat
 		if node_name == "HeadlightLenses" and not mi.has_meta(&"base_emission"):
-			var default_e: float = 5.5
+			var default_e: float = 2.6
 			if mi.material_override is StandardMaterial3D:
 				var src_e: float = (mi.material_override as StandardMaterial3D).emission_energy_multiplier
 				if src_e > 0.1:
-					default_e = src_e
+					default_e = minf(src_e, 2.8)
 			mi.set_meta(&"base_emission", default_e)
 
 	# 2. Cache SteeringWheel base_rotation once and normalize steer_axis to StringName.
@@ -443,7 +446,10 @@ func _configure_cameras_and_lights() -> void:
 		_headlight_l.distance_fade_enabled = true
 		_headlight_l.distance_fade_begin = 60.0
 		_headlight_l.distance_fade_length = 25.0
-		_base_headlight_energy_l = _headlight_l.light_energy
+		_headlight_l.light_volumetric_fog_energy = 0.35
+		_headlight_l.light_cull_mask = WORLD_LIGHT_CULL_MASK
+		_base_headlight_energy_l = minf(_headlight_l.light_energy, 3.6)
+		_headlight_l.light_energy = _base_headlight_energy_l
 
 	if _headlight_r != null:
 		var sock_hr: Marker3D = _find_socket(&"Socket_HeadlightR")
@@ -453,7 +459,72 @@ func _configure_cameras_and_lights() -> void:
 		_headlight_r.distance_fade_enabled = true
 		_headlight_r.distance_fade_begin = 60.0
 		_headlight_r.distance_fade_length = 25.0
-		_base_headlight_energy_r = _headlight_r.light_energy
+		_headlight_r.light_volumetric_fog_energy = 0.35
+		_headlight_r.light_cull_mask = WORLD_LIGHT_CULL_MASK
+		_base_headlight_energy_r = minf(_headlight_r.light_energy, 3.6)
+		_headlight_r.light_energy = _base_headlight_energy_r
+
+	_configure_cabin_fill_light()
+
+
+func _configure_cabin_fill_light() -> void:
+	# Physically grounded dim warm cabin fill for the 3 cabbed vehicles (skip open scooter).
+	# Kept active whenever `not _is_destroyed` (never gated on `_current_driver != null`).
+	var fill_pos: Vector3 = Vector3.ZERO
+	var fill_color: Color = Color(1.0, 0.80, 0.54, 1.0)
+	var fill_energy: float = 0.0
+	var fill_specular: float = 0.30
+	var fill_range: float = 2.0
+	var fade_begin: float = 16.0
+	var fade_length: float = 6.0
+
+	match vehicle_spec_id:
+		SchemasScript.VEH_BOILERMAKER_SPECIAL:
+			fill_pos = Vector3(0.32, 2.34, -0.18)
+			fill_color = Color(1.0, 0.78, 0.50, 1.0)
+			fill_energy = 0.38
+			fill_specular = 0.35
+			fill_range = 2.4
+			fade_begin = 18.0
+			fade_length = 8.0
+		SchemasScript.VEH_PUPD_INTERCEPTOR:
+			fill_pos = Vector3(0.28, 1.24, 0.05)
+			fill_color = Color(0.95, 0.86, 0.72, 1.0)
+			fill_energy = 0.30
+			fill_specular = 0.30
+			fill_range = 2.0
+			fade_begin = 16.0
+			fade_length = 6.0
+		SchemasScript.VEH_TURBO_GATOR:
+			fill_pos = Vector3(0.22, 1.62, 0.14)
+			fill_color = Color(1.0, 0.82, 0.56, 1.0)
+			fill_energy = 0.28
+			fill_specular = 0.30
+			fill_range = 2.1
+			fade_begin = 16.0
+			fade_length = 6.0
+		_:
+			return
+
+	var fill := get_node_or_null("CabinFillLight") as OmniLight3D
+	if fill == null:
+		fill = OmniLight3D.new()
+		fill.name = "CabinFillLight"
+		add_child(fill)
+	fill.position = fill_pos
+	fill.light_color = fill_color
+	fill.light_energy = 0.0 if _is_destroyed else fill_energy
+	fill.light_specular = fill_specular
+	fill.omni_range = fill_range
+	fill.omni_attenuation = 1.4
+	fill.shadow_enabled = false
+	fill.light_volumetric_fog_energy = 0.0
+	fill.distance_fade_enabled = true
+	fill.distance_fade_begin = fade_begin
+	fill.distance_fade_length = fade_length
+	fill.light_cull_mask = WORLD_LIGHT_CULL_MASK
+	_cabin_fill_light = fill
+	_base_cabin_fill_energy = fill_energy
 
 
 func _configure_cowcatcher() -> void:
@@ -1012,6 +1083,8 @@ func _process(delta: float) -> void:
 		_headlight_l.light_energy = _base_headlight_energy_l * light_scale
 	if _headlight_r != null:
 		_headlight_r.light_energy = _base_headlight_energy_r * light_scale
+	if _cabin_fill_light != null:
+		_cabin_fill_light.light_energy = 0.0 if _is_destroyed else _base_cabin_fill_energy
 
 
 func _refresh_visual_feedback() -> void:
@@ -1573,6 +1646,8 @@ func _handle_vehicle_destroyed() -> void:
 	_restore_wheel_slips_and_clear_wheel_brakes()
 	brake = _get_per_wheel_brake_impulse() * 2.5
 
+	if _cabin_fill_light != null:
+		_cabin_fill_light.light_energy = 0.0
 	_refresh_visual_feedback()
 	_play_world_sfx(&"sfx_vehicle_disabled", global_position)
 
@@ -1650,6 +1725,8 @@ func repair_full() -> void:
 	_is_braking = false
 	brake = 0.0
 	_clear_per_wheel_brakes()
+	if _cabin_fill_light != null:
+		_cabin_fill_light.light_energy = _base_cabin_fill_energy
 	_refresh_visual_feedback()
 
 

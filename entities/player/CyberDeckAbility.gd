@@ -14,7 +14,7 @@ const VIEWMODEL_LAYER_MASK: int = 1 << 19  # 524288 — Layer 20
 const WORLD_VFX_LAYER_MASK: int = 1        # Layer 1 — Main camera
 
 # Purdue & Cyberpunk Palette
-const COL_OBSIDIAN := Color(0.055, 0.059, 0.071, 1.0)
+const COL_OBSIDIAN := Color(0.155, 0.168, 0.195, 1.0)
 const COL_PCB_TEAL := Color(0.045, 0.145, 0.165, 1.0)
 const COL_SILICON := Color(0.110, 0.120, 0.140, 1.0)
 const COL_OLD_GOLD := Color(0.812, 0.725, 0.569, 1.0)
@@ -116,6 +116,7 @@ func _ready() -> void:
 		_visor_active = bool(gs.get(&"is_hack_mode_active"))
 
 	_update_oled_material()
+	_update_dynamic_materials()
 	_apply_pose_immediate()
 	_connect_event_bus()
 
@@ -496,7 +497,7 @@ func execute_quickhack(hack_id: Variant = _ARG_UNSET, target_override: Variant =
 	_execute_pulse_timer = 0.22
 	var beam_origin: Vector3 = _get_antenna_world_position()
 	var accent: Color = spec.get("accent_color", COL_CRYO_CYAN)
-	_spawn_world_beam(beam_origin, target_world + Vector3.UP * 0.6, 0.015, accent, 7.5, BEAM_DURATION_SEC)
+	_spawn_world_beam(beam_origin, target_world + Vector3.UP * 0.6, 0.015, accent, 3.4, BEAM_DURATION_SEC)
 
 	var bus: Node = _event_bus()
 	if bus != null:
@@ -784,7 +785,7 @@ func _execute_rain_puddle_arc(primary_id: int, origin_pos: Vector3, wetness: flo
 			enemy_pos + Vector3.UP * 0.6,
 			0.014,
 			COL_CRYO_CYAN,
-			7.5,
+			3.4,
 			BEAM_DURATION_SEC
 		)
 		count += 1
@@ -1052,15 +1053,15 @@ func _update_dynamic_materials() -> void:
 		float(ram_info["current"]) / maxf(1.0, float(ram_info["max"])), 0.15, 1.0
 	)
 	if _fpga_led_mat != null:
-		var base_energy: float = 5.5 if _visor_active else 2.0
+		var base_energy: float = 2.1 if _visor_active else 1.05
 		if _execute_pulse_timer > 0.0:
-			base_energy = 9.5
+			base_energy = 3.4
 		_fpga_led_mat.emission_energy_multiplier = base_energy
 
 	if _oled_mat != null:
-		var oled_energy: float = (4.8 if _visor_active else 2.4) * ram_ratio
+		var oled_energy: float = (2.0 if _visor_active else 1.15) * ram_ratio
 		if _execute_pulse_timer > 0.0:
-			oled_energy = 8.5
+			oled_energy = 3.2
 		_oled_mat.emission_energy_multiplier = oled_energy
 
 
@@ -1183,8 +1184,8 @@ func _build_gauntlet_fallback() -> Node3D:
 	var mat_pcb: StandardMaterial3D = _make_pbr_mat(COL_PCB_TEAL, 0.32, 0.42)
 	var mat_silicon: StandardMaterial3D = _make_pbr_mat(COL_SILICON, 0.55, 0.28)
 	var mat_copper: StandardMaterial3D = _make_pbr_mat(COL_COPPER, 0.92, 0.24)
-	_fpga_led_mat = _make_pbr_mat(COL_CRYO_CYAN, 0.10, 0.20, COL_CRYO_CYAN, 2.0)
-	_oled_mat = _make_pbr_mat(COL_CRYO_CYAN, 0.05, 0.15, COL_CRYO_CYAN, 2.4)
+	_fpga_led_mat = _make_pbr_mat(COL_CRYO_CYAN, 0.10, 0.20, COL_CRYO_CYAN, 1.05)
+	_oled_mat = _make_pbr_mat(COL_CRYO_CYAN, 0.05, 0.15, COL_CRYO_CYAN, 1.15)
 
 	var v_obs: Color = MathGeoScript.pack_vertex_color(0.86, 0.06, 0.0, 0.0)
 	var v_kap: Color = MathGeoScript.pack_vertex_color(0.90, 0.04, 0.0, 0.2)

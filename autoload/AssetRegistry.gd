@@ -21,6 +21,13 @@ const STRINGNAME_EXTRA_KEYS: Dictionary = {
 	"weakpoint_id": true,
 	"steer_axis": true,
 }
+const WEAPON_ASSET_IDS: Dictionary = {
+	"lorentz_railgun": true,
+	"coil_nailer_2k1": true,
+	"cryo_scatter_12": true,
+	"zucrow_carbine": true,
+	"cyberdeck_boilerbreaker": true,
+}
 
 var _mesh_cache: Dictionary = {}  # StringName -> Mesh (primary <asset_id> and <asset_id>::<rel_path>)
 var _glb_mesh_keys: Dictionary = {}  # StringName -> bool (tracks .glb-extracted entries in _mesh_cache)
@@ -568,6 +575,7 @@ func _try_instantiate_glb(asset_id: StringName, glb_path: String) -> Node3D:
 		_glb_scene_cache[glb_path] = scene
 	var visual_root: Node3D = inst_node as Node3D
 	_normalize_glb_hierarchy(visual_root)
+	_calibrate_glb_materials(asset_id, visual_root)
 	if from_cache:
 		_cache_hits += 1
 	else:
@@ -577,6 +585,222 @@ func _try_instantiate_glb(asset_id: StringName, glb_path: String) -> Node3D:
 		if _mesh_cache.has(asset_id):
 			_glb_mesh_keys[asset_id] = true
 	return visual_root
+
+
+func _calibrate_glb_materials(asset_id: StringName, root: Node3D) -> void:
+	if root == null:
+		return
+	var id_str: String = String(asset_id)
+	var is_weapon: bool = WEAPON_ASSET_IDS.has(id_str)
+	var is_vehicle: bool = id_str.begins_with("veh_")
+	var is_coupler: bool = (asset_id == &"hero_resonance_coupler")
+	var is_lamp: bool = (asset_id == &"prop_streetlamp" or asset_id == &"hero_purdue_archway")
+	var is_enemy_boss: bool = (id_str.begins_with("boss_") or id_str.begins_with("enemy_"))
+	_calibrate_glb_materials_recursive(
+		root,
+		is_weapon,
+		is_vehicle,
+		is_coupler,
+		is_lamp,
+		is_enemy_boss
+	)
+
+
+func _calibrate_glb_materials_recursive(
+	node: Node,
+	is_weapon: bool,
+	is_vehicle: bool,
+	is_coupler: bool,
+	is_lamp: bool,
+	is_enemy_boss: bool
+) -> void:
+	if node is MeshInstance3D:
+		var mi: MeshInstance3D = node as MeshInstance3D
+		if mi.material_override is StandardMaterial3D:
+			_calibrate_single_glb_material(
+				mi.material_override as StandardMaterial3D,
+				is_weapon,
+				is_vehicle,
+				is_coupler,
+				is_lamp,
+				is_enemy_boss
+			)
+		if mi.mesh != null:
+			var surf_count: int = mi.mesh.get_surface_count()
+			for s: int in range(surf_count):
+				var ov_mat: Material = mi.get_surface_override_material(s)
+				if ov_mat is StandardMaterial3D:
+					_calibrate_single_glb_material(
+						ov_mat as StandardMaterial3D,
+						is_weapon,
+						is_vehicle,
+						is_coupler,
+						is_lamp,
+						is_enemy_boss
+					)
+				var surf_mat: Material = mi.mesh.surface_get_material(s)
+				if surf_mat is StandardMaterial3D:
+					_calibrate_single_glb_material(
+						surf_mat as StandardMaterial3D,
+						is_weapon,
+						is_vehicle,
+						is_coupler,
+						is_lamp,
+						is_enemy_boss
+					)
+	for child: Node in node.get_children():
+		_calibrate_glb_materials_recursive(
+			child,
+			is_weapon,
+			is_vehicle,
+			is_coupler,
+			is_lamp,
+			is_enemy_boss
+		)
+
+
+func _calibrate_single_glb_material(
+	mat: StandardMaterial3D,
+	is_weapon: bool,
+	is_vehicle: bool,
+	is_coupler: bool,
+	is_lamp: bool,
+	is_enemy_boss: bool
+) -> void:
+	if mat == null or mat.has_meta(&"m_lighting_calibrated"):
+		return
+
+	var mat_name: String = mat.resource_name
+	var emissive_handled: bool = true
+
+	match mat_name:
+		"Mat_emissive_headlight":
+			mat.emission_energy_multiplier = 2.60
+			mat.emission = Color(1.00, 0.93, 0.78, 1.0)
+		"Mat_emissive_gold_bright":
+			if is_lamp:
+				mat.emission_energy_multiplier = 2.20
+				mat.emission = Color(1.00, 0.78, 0.42, 1.0)
+			elif is_coupler:
+				mat.emission_energy_multiplier = 1.65
+				mat.emission = Color(1.00, 0.76, 0.32, 1.0)
+			elif is_vehicle:
+				mat.emission_energy_multiplier = 1.25
+				mat.emission = Color(0.96, 0.74, 0.30, 1.0)
+			elif is_enemy_boss:
+				mat.emission_energy_multiplier = 1.90
+			else:
+				mat.emission_energy_multiplier = 1.75
+		"Mat_railgun_cap_gold":
+			mat.emission_energy_multiplier = 1.20
+			mat.emission = Color(0.98, 0.75, 0.28, 1.0)
+		"Mat_railgun_reticle_gold":
+			mat.emission_energy_multiplier = 1.15
+		"Mat_emissive_amber":
+			if is_vehicle:
+				mat.emission_energy_multiplier = 1.10
+				mat.emission = Color(0.96, 0.58, 0.22, 1.0)
+			elif is_weapon:
+				mat.emission_energy_multiplier = 1.25
+			elif is_coupler:
+				mat.emission_energy_multiplier = 1.35
+			elif is_enemy_boss:
+				mat.emission_energy_multiplier = 1.45
+			else:
+				mat.emission_energy_multiplier = 1.30
+		"Mat_emissive_cyan":
+			if is_vehicle:
+				mat.emission_energy_multiplier = 1.05
+				mat.emission = Color(0.28, 0.80, 0.90, 1.0)
+			elif is_weapon:
+				mat.emission_energy_multiplier = 1.20
+				mat.emission = Color(0.26, 0.84, 0.96, 1.0)
+			elif is_enemy_boss:
+				mat.emission_energy_multiplier = 1.60
+			else:
+				mat.emission_energy_multiplier = 1.35
+		"Mat_emissive_crimson":
+			if is_vehicle:
+				mat.emission_energy_multiplier = 1.15
+				mat.emission = Color(0.94, 0.20, 0.22, 1.0)
+			elif is_lamp:
+				mat.emission_energy_multiplier = 1.40
+			elif is_enemy_boss:
+				mat.emission_energy_multiplier = 1.95
+			else:
+				mat.emission_energy_multiplier = 1.85
+		"Mat_emissive_gold":
+			if is_vehicle:
+				mat.emission_energy_multiplier = 1.15
+				mat.emission = Color(0.96, 0.74, 0.30, 1.0)
+			elif is_enemy_boss:
+				mat.emission_energy_multiplier = 1.55
+			else:
+				mat.emission_energy_multiplier = 1.40
+		"Mat_emissive_blue":
+			mat.emission_energy_multiplier = 1.15 if is_vehicle else 1.95
+		"Mat_emissive_orange_hot":
+			mat.emission_energy_multiplier = 1.80
+		"Mat_emissive_plasma_blue":
+			mat.emission_energy_multiplier = 1.35
+		"Mat_emissive_white_led":
+			mat.emission_energy_multiplier = 1.85
+		"Mat_oled_display":
+			mat.emission_energy_multiplier = 1.15
+		"HoloScreen", "Mat_holo_screen":
+			mat.emission_energy_multiplier = 1.05 if is_weapon else 0.95
+		"Mat_lantern_glass":
+			mat.emission_energy_multiplier = 0.95
+			mat.emission = Color(1.00, 0.76, 0.44, 1.0)
+		"Mat_cryo_frost":
+			mat.emission_energy_multiplier = 0.55
+		_:
+			emissive_handled = false
+
+	if not emissive_handled and mat.emission_enabled and mat.emission_energy_multiplier > 1.5:
+		var raw_e: float = mat.emission_energy_multiplier
+		mat.emission_energy_multiplier = clampf(0.85 + 0.45 * sqrt(maxf(0.0, raw_e - 1.0)), 0.85, 2.20)
+
+	var alpha: float = mat.albedo_color.a
+	match mat_name:
+		"Mat_obsidian_carbon":
+			if is_weapon or is_vehicle:
+				mat.albedo_color = Color(0.160, 0.174, 0.204, alpha)
+			else:
+				mat.albedo_color = Color(0.145, 0.158, 0.185, alpha)
+			mat.metallic = minf(mat.metallic, 0.44)
+			mat.roughness = clampf(mat.roughness, 0.34, 0.46)
+			mat.clearcoat = minf(mat.clearcoat, 0.25)
+		"Mat_matte_armor":
+			mat.albedo_color = Color(0.195, 0.210, 0.238, alpha)
+			mat.metallic = minf(mat.metallic, 0.28)
+			mat.roughness = clampf(mat.roughness, 0.44, 0.56)
+		"Mat_cast_iron":
+			mat.albedo_color = Color(0.220, 0.236, 0.264, alpha)
+			mat.metallic = minf(mat.metallic, 0.78)
+			mat.roughness = clampf(mat.roughness, 0.38, 0.48)
+		"Mat_gunmetal":
+			mat.albedo_color = Color(0.275, 0.296, 0.332, alpha)
+			mat.metallic = minf(mat.metallic, 0.80)
+			mat.roughness = clampf(mat.roughness, 0.34, 0.42)
+		"Mat_brushed_titanium":
+			mat.albedo_color = Color(0.325, 0.354, 0.402, alpha)
+			mat.metallic = minf(mat.metallic, 0.84)
+			mat.roughness = clampf(mat.roughness, 0.28, 0.36)
+		"Mat_scorched_iron":
+			mat.albedo_color = Color(0.240, 0.195, 0.185, alpha)
+			mat.metallic = minf(mat.metallic, 0.80)
+			mat.roughness = maxf(mat.roughness, 0.38)
+		"Mat_rubber_tire":
+			mat.albedo_color = Color(0.145, 0.152, 0.165, alpha)
+			mat.metallic = 0.0
+			mat.roughness = 0.82
+		"Mat_polished_brass":
+			mat.roughness = maxf(mat.roughness, 0.30)
+			mat.clearcoat = minf(mat.clearcoat, 0.16)
+			mat.clearcoat_roughness = maxf(mat.clearcoat_roughness, 0.28)
+
+	mat.set_meta(&"m_lighting_calibrated", true)
 
 
 func _index_meshes_from_hierarchy(asset_id: StringName, root: Node3D) -> void:

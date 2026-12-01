@@ -226,8 +226,8 @@ void fragment() {
 	// Ground splashback + triplanar weathering + vertex soot (COLOR.g) in linear space
 	float splash = exp(-max(v_world_pos.y, 0.0) * 0.85) * 0.55;
 	float safe_soot = clamp(soot_intensity, 0.0, 1.0);
-	float soot = clamp((splash + clamp(v_vert_color.g, 0.0, 1.0) * 0.65) * safe_soot * (0.6 + 0.8 * drip), 0.0, 0.82);
-	vec3 albedo = mix(sample_tri.rgb, vec3(0.014, 0.013, 0.012), soot);
+	float soot = clamp((splash + clamp(v_vert_color.g, 0.0, 1.0) * 0.65) * safe_soot * (0.6 + 0.8 * drip), 0.0, 0.50);
+	vec3 albedo = mix(sample_tri.rgb, vec3(0.065, 0.058, 0.055), soot);
 
 	// Dynamic rain wetness & sharp downward-flowing triplanar rain-drip rivulets
 	float rain_w = clamp(global_rain_wetness, 0.0, 1.0);
@@ -236,13 +236,13 @@ void fragment() {
 	float rivulet_streak = smoothstep(0.55, 0.85, rivulet) * vert_wall;
 	float wetness = clamp(rain_w * up_facing * (0.68 + 0.32 * rivulet_streak), 0.0, 1.0);
 
-	// Deep, glistening rain-soaked Purdue red-crimson wet darkening
-	albedo = pow(max(albedo, vec3(0.001)), vec3(1.0 + 0.46 * wetness));
-	float base_rough = mix(0.84, 0.94, mortar_mask);
-	float damp_rough = mix(base_rough, mix(0.28, 0.44, mortar_mask), wetness);
+	// Physically grounded wet darkening for rain-soaked Purdue masonry
+	albedo = pow(max(albedo, vec3(0.001)), vec3(1.0 + 0.15 * wetness));
+	float base_rough = mix(0.84, 0.92, mortar_mask);
+	float damp_rough = mix(base_rough, mix(0.32, 0.48, mortar_mask), wetness);
 	float streak_mask = rivulet_streak * rain_w * (1.0 - mortar_mask * 0.55);
-	float roughness = mix(damp_rough, 0.10, streak_mask);
-	roughness = clamp(roughness - bevel_rim * (0.07 + 0.06 * wetness), 0.08, 0.96);
+	float roughness = mix(damp_rough, 0.18, streak_mask);
+	roughness = clamp(roughness - bevel_rim * (0.06 + 0.05 * wetness), 0.16, 0.92);
 
 	// Scale-invariant Mikkelsen screen-space derivative normal perturbation
 	float h = sample_tri.a;
@@ -278,13 +278,13 @@ void fragment() {
 		vec3 vein_col = mix(vec3(1.0, 0.46, 0.015), vec3(1.0, 0.025, 0.045), clamp(corrupt * 0.85, 0.0, 1.0));
 		float core_hot = crack_line * crack_line * crack_line * 0.55;
 		vein_col = mix(vein_col, vec3(1.0, 0.92, 0.72), core_hot);
-		vein_emission = max(vein_col * vein_mask * pulse * 2.6, vec3(0.0));
+		vein_emission = max(vein_col * vein_mask * pulse * 1.15, vec3(0.0));
 	}
 
 	ALBEDO = albedo;
 	ROUGHNESS = roughness;
 	SPECULAR = clamp(mix(0.46, 0.74, wetness) + streak_mask * 0.14 + bevel_rim * (0.12 + 0.08 * wetness), 0.0, 1.0);
-	AO = mix(0.35, 1.0, clamp(v_vert_color.r, 0.0, 1.0)) * (1.0 - mortar_mask * 0.42);
-	AO_LIGHT_AFFECT = 0.68;
+	AO = mix(0.55, 1.0, clamp(v_vert_color.r, 0.0, 1.0)) * (1.0 - mortar_mask * 0.28);
+	AO_LIGHT_AFFECT = 0.42;
 	EMISSION = vein_emission;
 }

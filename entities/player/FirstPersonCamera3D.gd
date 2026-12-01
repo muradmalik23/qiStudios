@@ -43,6 +43,7 @@ const RECOIL_MAX_YAW_RAD: float = deg_to_rad(8.0)
 var _head_pivot: Node3D = null
 var _player_body: CharacterBody3D = null
 var _viewmodel_anchor: Node3D = null
+var _viewmodel_lighting_rig: Node3D = null
 var _weapon_rig: Node3D = null
 var _viewmodel_container: SubViewportContainer = null
 var _viewmodel_viewport: SubViewport = null
@@ -111,11 +112,25 @@ func _ready() -> void:
 	refresh_viewmodel_layers()
 	call_deferred(&"refresh_viewmodel_layers")
 
+	var bus: Node = get_node_or_null("/root/EventBus")
+	if bus != null and bus.has_signal(&"graphics_preset_changed"):
+		var preset_cb := Callable(self, &"_on_graphics_preset_changed")
+		if not bus.is_connected(&"graphics_preset_changed", preset_cb):
+			bus.connect(&"graphics_preset_changed", preset_cb)
+
 	if auto_capture_mouse:
 		set_mouse_captured(true)
 
 	_apply_head_transform()
 	_sync_viewmodel_viewport()
+
+
+func _exit_tree() -> void:
+	var bus: Node = get_node_or_null("/root/EventBus")
+	if bus != null and bus.has_signal(&"graphics_preset_changed"):
+		var preset_cb := Callable(self, &"_on_graphics_preset_changed")
+		if bus.is_connected(&"graphics_preset_changed", preset_cb):
+			bus.disconnect(&"graphics_preset_changed", preset_cb)
 
 
 func _configure_viewmodel_pipeline() -> void:
@@ -140,17 +155,21 @@ func _configure_viewmodel_pipeline() -> void:
 		_viewmodel_camera.fov = VIEWMODEL_BASE_FOV
 		_viewmodel_camera.current = true
 		_viewmodel_camera.environment = _build_viewmodel_environment()
+		if _viewmodel_camera.environment != null and _viewmodel_camera.environment.sky == null:
+			call_deferred(&"_sync_shared_world_sky")
+
+	_setup_viewmodel_lighting_rig()
 
 
 func _build_viewmodel_environment() -> Environment:
 	var vm_env := Environment.new()
 	vm_env.background_mode = Environment.BG_CLEAR_COLOR
+	var shared_sky: Sky = _resolve_shared_world_sky()
+	_apply_viewmodel_sky(vm_env, shared_sky)
+	vm_env.ambient_light_color = Color(0.24, 0.29, 0.38, 1.0)
 	vm_env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	vm_env.tonemap_exposure = 1.05
+	vm_env.tonemap_exposure = 1.02
 	vm_env.tonemap_white = 8.0
-	vm_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	vm_env.ambient_light_color = Color(0.20, 0.24, 0.34, 1.0)
-	vm_env.ambient_light_energy = 0.72
 	vm_env.fog_enabled = false
 	vm_env.volumetric_fog_enabled = false
 	vm_env.sdfgi_enabled = false
@@ -159,6 +178,91 @@ func _build_viewmodel_environment() -> Environment:
 	vm_env.ssil_enabled = false
 	vm_env.glow_enabled = false
 	return vm_env
+
+
+func _resolve_shared_world_sky() -> Sky:
+	if not is_inside_tree():
+		return null
+	var gpm: Node = get_node_or_null("/root/GraphicsPresetManager")
+	if gpm == null:
+		return null
+	var we: WorldEnvironment = gpm.get(&"world_environment") as WorldEnvironment
+	if we == null or not is_instance_valid(we) or we.environment == null:
+		return null
+	return we.environment.sky
+
+
+func _apply_viewmodel_sky(vm_env: Environment, shared_sky: Sky) -> void:
+	if vm_env == null:
+		return
+	if shared_sky != null:
+		vm_env.sky = shared_sky
+		vm_env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+		vm_env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		vm_env.ambient_light_sky_contribution = 0.72
+		vm_env.ambient_light_energy = 0.90
+	else:
+		vm_env.sky = null
+		vm_env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+		vm_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		vm_env.ambient_light_energy = 1.00
+
+
+func _sync_shared_world_sky() -> void:
+	if _viewmodel_camera == null or not is_instance_valid(_viewmodel_camera):
+		return
+	var vm_env: Environment = _viewmodel_camera.environment
+	if vm_env == null:
+		return
+	var shared_sky: Sky = _resolve_shared_world_sky()
+	if shared_sky == null or vm_env.sky == shared_sky:
+		return
+	_apply_viewmodel_sky(vm_env, shared_sky)
+
+
+func _on_graphics_preset_changed(_preset_name: StringName) -> void:
+	_sync_shared_world_sky()
+
+
+func _setup_viewmodel_lighting_rig() -> void:
+	if _viewmodel_anchor == null:
+		return
+	var rig := _viewmodel_anchor.get_node_or_null("ViewmodelLightingRig") as Node3D
+	if rig == null:
+		rig = Node3D.new()
+		rig.name = "ViewmodelLightingRig"
+		_viewmodel_anchor.add_child(rig)
+	_viewmodel_lighting_rig = rig
+
+	var moon_key := rig.get_node_or_null("ViewmodelMoonKey") as OmniLight3D
+	if moon_key == null:
+		moon_key = OmniLight3D.new()
+		moon_key.name = "ViewmodelMoonKey"
+		rig.add_child(moon_key)
+	moon_key.position = Vector3(-0.38, 0.42, 0.12)
+	moon_key.light_color = Color(0.76, 0.84, 0.96, 1.0)
+	moon_key.light_energy = 1.15
+	moon_key.light_specular = 0.85
+	moon_key.omni_range = 2.8
+	moon_key.omni_attenuation = 1.0
+	moon_key.shadow_enabled = false
+	moon_key.light_volumetric_fog_energy = 0.0
+	moon_key.light_cull_mask = VIEWMODEL_LAYER_MASK
+
+	var street_rim := rig.get_node_or_null("ViewmodelStreetRim") as OmniLight3D
+	if street_rim == null:
+		street_rim = OmniLight3D.new()
+		street_rim.name = "ViewmodelStreetRim"
+		rig.add_child(street_rim)
+	street_rim.position = Vector3(0.52, -0.14, -0.78)
+	street_rim.light_color = Color(1.00, 0.78, 0.50, 1.0)
+	street_rim.light_energy = 0.62
+	street_rim.light_specular = 0.75
+	street_rim.omni_range = 2.6
+	street_rim.omni_attenuation = 1.0
+	street_rim.shadow_enabled = false
+	street_rim.light_volumetric_fog_energy = 0.0
+	street_rim.light_cull_mask = VIEWMODEL_LAYER_MASK
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -431,6 +535,10 @@ func _apply_viewmodel_node_flags(node: Node) -> void:
 		(node as VisualInstance3D).layers = VIEWMODEL_LAYER_MASK
 	if node is GeometryInstance3D:
 		(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if node is Light3D and String(node.name) != "MuzzleFlashLight":
+		var light_3d: Light3D = node as Light3D
+		light_3d.light_cull_mask = VIEWMODEL_LAYER_MASK
+		light_3d.light_volumetric_fog_energy = 0.0
 
 
 func get_aim_origin() -> Vector3:

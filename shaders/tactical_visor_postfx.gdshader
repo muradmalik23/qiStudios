@@ -15,7 +15,7 @@ float luma(vec3 c) {
 }
 
 // Always-on cinematic cyberpunk-noir visor finish (zero extra texture taps)
-// Gentle optical corner vignette (<= 13.5% max corner darkening) + cool-steel/warm-gold micro-split-tone (~7%)
+// Gentle optical corner vignette (<= 7.5% max corner darkening) + cool-steel/warm-gold micro-split-tone (~7%)
 vec3 apply_noir_visor_grade(vec3 col, float radial_r2) {
 	vec3 safe_col = max(col, vec3(0.0));
 	float lum = luma(safe_col);
@@ -27,7 +27,7 @@ vec3 apply_noir_visor_grade(vec3 col, float radial_r2) {
 	graded = mix(graded, graded * (0.97 + 0.08 * smoothstep(0.08, 0.85, lum)), 0.07);
 
 	float vig_t = smoothstep(0.28, 1.08, radial_r2);
-	float vig = 1.0 - vig_t * 0.135;
+	float vig = 1.0 - vig_t * 0.075;
 	return max(graded * vig, vec3(0.0));
 }
 
@@ -67,8 +67,8 @@ void fragment() {
 		}
 
 		// 2. Radial & Refractive Chromatic Aberration (Damage + EMP prism ring + subtle Hack lens)
-		float radial_ca = (trauma * 0.016 + hack * 0.0032) * (0.25 + radial_r2 * 1.8);
 		float emp_ca = (emp_ring * 0.018 + emp_crest * 0.014);
+		float radial_ca = (trauma * 0.0038 + hack * 0.0020) * (0.25 + radial_r2 * 1.8);
 		vec2 ca_vec = (uv - 0.5) * radial_ca + (emp_dir / aspect) * emp_ca;
 		vec3 col;
 		if (dot(ca_vec, ca_vec) > 1e-10) {

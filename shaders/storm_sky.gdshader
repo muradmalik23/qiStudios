@@ -3,19 +3,19 @@ shader_type sky;
 // Protocol: Boilermaker — Procedural Cyberpunk Midnight Storm-Cloud Sky
 // Exact frozen cross-specialist uniform contract (SCOPE.md §3).
 
-uniform vec3 zenith_color : source_color = vec3(0.016, 0.026, 0.068);
-uniform vec3 horizon_color : source_color = vec3(0.115, 0.130, 0.195);
-uniform vec3 city_glow_color : source_color = vec3(0.88, 0.56, 0.20);
-uniform vec3 cloud_dark_color : source_color = vec3(0.024, 0.036, 0.072);
-uniform vec3 cloud_lit_color : source_color = vec3(0.28, 0.44, 0.68);
+uniform vec3 zenith_color : source_color = vec3(0.032, 0.044, 0.068);
+uniform vec3 horizon_color : source_color = vec3(0.115, 0.132, 0.162);
+uniform vec3 city_glow_color : source_color = vec3(0.56, 0.44, 0.34);
+uniform vec3 cloud_dark_color : source_color = vec3(0.052, 0.064, 0.088);
+uniform vec3 cloud_lit_color : source_color = vec3(0.19, 0.24, 0.31);
 uniform vec3 moon_dir = vec3(-0.42, 0.61, 0.67);
-uniform vec3 moon_color : source_color = vec3(0.68, 0.82, 1.00);
-uniform float cloud_coverage : hint_range(0.0, 1.0) = 0.64;
+uniform vec3 moon_color : source_color = vec3(0.76, 0.83, 0.92);
+uniform float cloud_coverage : hint_range(0.0, 1.0) = 0.72;
 uniform float cloud_speed : hint_range(0.0, 0.2) = 0.016;
-uniform float city_glow_intensity : hint_range(0.0, 2.5) = 0.62;
+uniform float city_glow_intensity : hint_range(0.0, 2.5) = 0.24;
 uniform float lightning_flash : hint_range(0.0, 2.0) = 0.0;
 uniform float heat_crimson_tint : hint_range(0.0, 1.0) = 0.0;
-uniform float sky_energy : hint_range(0.1, 3.0) = 1.15;
+uniform float sky_energy : hint_range(0.1, 3.0) = 1.00;
 
 const mat2 _FBM_ROT = mat2(vec2(0.80, -0.60), vec2(0.60, 0.80));
 
@@ -98,9 +98,9 @@ void sky() {
 		+ 0.12 * clamp(dot(az_dir, normalize(vec2(-0.35, 0.94))), -1.0, 1.0);
 	urban_az = clamp(urban_az, 0.45, 1.12);
 
-	float city_band_tight = exp(-up * 15.5);
-	float city_band_broad = exp(-up * 6.8);
-	vec3 city_glow = safe_city * safe_city_int * urban_az * (city_band_tight * 0.36 + city_band_broad * 0.08);
+	float city_band_tight = exp(-up * 9.5);
+	float city_band_broad = exp(-up * 4.0);
+	vec3 city_glow = safe_city * safe_city_int * urban_az * (city_band_tight * 0.26 + city_band_broad * 0.10);
 
 	// Academic Probation 4*/5* Panopticon crimson-amber sky escalation
 	vec3 heat_crimson = vec3(0.78, 0.10, 0.14);
@@ -112,22 +112,29 @@ void sky() {
 	float moon_halo_wide = pow(max(moon_dot, 1e-5), 7.0) * 0.18;
 	float moon_halo_mid = pow(max(moon_dot, 1e-5), 32.0) * 0.32;
 
-	// Below-horizon hemisphere (smooth dark wet-slate bounce for reflections/IBL)
-	if (elev < 0.0) {
+	if (AT_CUBEMAP_PASS) {
+		// Smooth cool overcast IBL dome (~0.12-0.22 linear upper hemisphere radiance) for
+		// SDFGI sky light, AMBIENT_SOURCE_SKY, and ReflectionProbes without over-brightening visible sky.
+		vec3 ibl_col;
+		if (elev >= 0.0) {
+			float ibl_grad = pow(max(up, 1e-5), 0.55);
+			ibl_col = mix(vec3(0.12, 0.145, 0.195), vec3(0.075, 0.098, 0.145), ibl_grad) * 1.12;
+			ibl_col += city_glow * 0.22 + safe_moon * (0.18 * moon_halo_wide) + heat_glow * 0.55;
+			ibl_col += vec3(0.68, 0.78, 1.00) * safe_flash * (0.26 + 0.20 * (1.0 - up));
+		} else {
+			vec3 ibl_ground_horizon = vec3(0.095, 0.110, 0.140) + city_glow * 0.18 + heat_glow * 0.30;
+			vec3 ibl_ground_nadir = vec3(0.032, 0.034, 0.042);
+			ibl_col = mix(ibl_ground_horizon, ibl_ground_nadir, smoothstep(0.0, 0.35, down));
+			ibl_col += vec3(0.26, 0.34, 0.48) * safe_flash * (1.0 - down * 0.7) * 0.22;
+		}
+		COLOR = clamp(ibl_col * safe_energy, vec3(0.0), vec3(64.0));
+	} else if (elev < 0.0) {
+		// Below-horizon hemisphere (smooth dark wet-slate fallback beneath campus terrain)
 		vec3 ground_horizon = sky_base * 0.65 + city_glow * 0.38 + heat_glow * 0.30;
 		vec3 ground_nadir = safe_zenith * 0.28 + safe_city * safe_city_int * 0.015;
 		vec3 ground_col = mix(ground_horizon, ground_nadir, smoothstep(0.0, 0.42, down));
 		ground_col += vec3(0.26, 0.34, 0.48) * safe_flash * (1.0 - down * 0.7) * 0.22;
 		COLOR = clamp(ground_col * safe_energy, vec3(0.0), vec3(64.0));
-	} else if (AT_CUBEMAP_PASS) {
-		// Fast clean smooth IBL radiance dome during cubemap pass (zero high-freq noise!)
-		vec3 ibl_col = sky_base + city_glow * 0.78 + heat_glow * 0.80;
-		float cloud_ibl_band = smoothstep(0.06, 0.48, up) * safe_cov;
-		vec3 ibl_cloud_tint = mix(safe_cloud_dark * 1.05, safe_cloud_lit * 0.55, moon_halo_wide * 1.6 + 0.18);
-		ibl_col = mix(ibl_col, ibl_cloud_tint + city_glow * 0.24, cloud_ibl_band * 0.45);
-		ibl_col += safe_moon * (moon_halo_wide * 0.75 + moon_halo_mid * 0.42);
-		ibl_col += vec3(0.68, 0.78, 1.00) * safe_flash * (0.26 + 0.20 * (1.0 - up));
-		COLOR = clamp(ibl_col * safe_energy, vec3(0.0), vec3(64.0));
 	} else {
 		// =========================================================================
 		// Main Pass: Volumetric-Style Midnight Storm Clouds + Moon + Subtle Stars
@@ -191,7 +198,7 @@ void sky() {
 		// Wide soft smoothstep creates lush billowing cloud puffs instead of hard outline contours
 		float low_thresh = mix(0.80, 0.26, safe_cov);
 		float low_soft = mix(0.36, 0.28, detail_fade);
-		float low_density = smoothstep(low_thresh, min(low_thresh + low_soft, 0.99), cloud_n);
+		float low_density = smoothstep(low_thresh, max(low_thresh + 0.04, min(low_thresh + low_soft, 0.99)), cloud_n);
 		float low_alpha = clamp(low_density * horizon_mask * 0.92, 0.0, 0.94);
 
 		// Fast single-tap optical thickness toward moon for broad soft silver-indigo billow illumination
@@ -202,18 +209,18 @@ void sky() {
 		float opt_depth = max(cloud_toward_moon - low_thresh + 0.08, 0.0) * 2.2;
 		float moon_trans = exp(-opt_depth * 1.65);
 
-		// Soft volumetric shading: dark stormy indigo belly -> broad moonlit silver-blue upper billows
+		// Soft volumetric shading: dark stormy slate belly -> broad moonlit silver-slate upper billows
 		float billow_light = clamp((cloud_n - cloud_toward_moon) * 2.2 + 0.42, 0.0, 1.0) * moon_trans;
 		float moon_scatter = pow(max(moon_dot, 1e-5), 4.0) * (1.0 - low_density * 0.55) * moon_trans;
 		float core_darkness = smoothstep(0.18, 0.85, low_density);
 
-		vec3 cloud_shadow = mix(safe_cloud_dark * 1.15, safe_cloud_dark * 0.62, core_darkness);
+		vec3 cloud_shadow = mix(safe_cloud_dark * 1.12, safe_cloud_dark * 0.78, core_darkness);
 		vec3 cloud_silver = safe_cloud_lit * (0.72 + 0.52 * moon_dot) + safe_moon * (0.28 * moon_scatter);
 		vec3 thunder_col = mix(cloud_shadow, cloud_silver, clamp(billow_light * 0.78 + moon_scatter * 0.32, 0.0, 1.0));
 		thunder_col += safe_moon * pow(max(moon_dot, 1e-5), 14.0) * (1.0 - low_density * 0.45) * 0.36 * moon_trans;
 
-		// Subtle Old Gold urban underglow STRICTLY on the lowest horizon cloud bellies (keeps upper sky pure midnight indigo!)
-		float low_belly = pow(max(1.0 - up, 0.0), 4.2) * (0.35 + 0.65 * core_darkness) * urban_az;
+		// Subtle warm-gray urban underglow STRICTLY on the lowest horizon cloud bellies
+		float low_belly = pow(max(1.0 - up, 1e-5), 4.2) * (0.35 + 0.65 * core_darkness) * urban_az;
 		vec3 urban_cloud_bounce = safe_city * safe_city_int * low_belly * 0.14;
 		vec3 heat_cloud_bounce = heat_crimson * safe_heat * heat_pulse * (0.24 + 0.32 * (1.0 - up));
 		thunder_col += urban_cloud_bounce + heat_cloud_bounce;
@@ -241,8 +248,8 @@ void sky() {
 		// Reactive lightning sky scatter outside cloud banks
 		sky_col += lightning_col * safe_flash * (0.18 + 0.22 * exp(-up * 2.4));
 
-		// Seamless moody midnight-indigo horizon mist blend
-		vec3 horizon_mist = safe_horizon * 0.72 + city_glow * 0.85 + heat_glow * 0.80;
+		// Seamless moody wet-slate horizon mist blend
+		vec3 horizon_mist = safe_horizon * 0.80 + city_glow * 0.35 + heat_glow * 0.80;
 		float mist_blend = (1.0 - smoothstep(0.0, 0.09, elev)) * 0.82;
 		sky_col = mix(sky_col, horizon_mist, mist_blend);
 

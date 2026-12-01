@@ -52,7 +52,7 @@ const CURSE_AUDIO_COOLDOWN_SEC: float = 2.5
 const BEAM_FRUSTUM_START_Z: float = -0.75
 const BEAM_FRUSTUM_LENGTH: float = 149.25
 const BEAM_FRUSTUM_APEX_RADIUS: float = 0.55
-const BEAM_FRUSTUM_FAR_RADIUS: float = 26.0
+const BEAM_FRUSTUM_FAR_RADIUS: float = 15.5
 const BEAM_FRUSTUM_RADIAL_SEGS: int = 36
 const BEAM_FRUSTUM_AXIAL_RINGS: int = 8
 
@@ -67,12 +67,12 @@ const SELF_TOWER_COLLIDER_TOKENS: Array[String] = [
 	"midshaftcol",
 ]
 
-const COLOR_PATROL_BEAM: Color = Color(1.0, 0.74, 0.18, 0.24)
-const COLOR_ALERT_BEAM: Color = Color(1.0, 0.12, 0.20, 0.34)
-const COLOR_SOVEREIGN_BEAM: Color = Color(0.16, 0.88, 1.0, 0.22)
-const COLOR_PATROL_LIGHT: Color = Color(1.0, 0.78, 0.28, 1.0)
-const COLOR_ALERT_LIGHT: Color = Color(1.0, 0.18, 0.20, 1.0)
-const COLOR_SOVEREIGN_LIGHT: Color = Color(0.24, 0.90, 1.0, 1.0)
+const COLOR_PATROL_BEAM: Color = Color(1.0, 0.89, 0.70, 0.17)
+const COLOR_ALERT_BEAM: Color = Color(1.0, 0.22, 0.22, 0.20)
+const COLOR_SOVEREIGN_BEAM: Color = Color(0.32, 0.86, 0.96, 0.14)
+const COLOR_PATROL_LIGHT: Color = Color(1.0, 0.84, 0.54, 1.0)
+const COLOR_ALERT_LIGHT: Color = Color(1.0, 0.22, 0.22, 1.0)
+const COLOR_SOVEREIGN_LIGHT: Color = Color(0.32, 0.86, 0.96, 1.0)
 
 @export var cone_range: float = CONE_RANGE_M
 @export var cone_half_angle_deg: float = CONE_HALF_ANGLE_DEG
@@ -916,8 +916,8 @@ func _build_internal_rig() -> void:
 		spot.spot_angle = cone_half_angle_deg
 		spot.spot_attenuation = 1.35
 		spot.light_color = COLOR_PATROL_LIGHT
-		spot.light_energy = 5.5
-		spot.light_volumetric_fog_energy = 2.8
+		spot.light_energy = 3.8
+		spot.light_volumetric_fog_energy = 1.45
 		spot.shadow_enabled = false
 		_beam_pivot.add_child(spot)
 		_spot_light = spot
@@ -935,8 +935,8 @@ func _build_internal_rig() -> void:
 				var mat := ShaderMaterial.new()
 				mat.shader = sh_res as Shader
 				mat.set_shader_parameter(&"beam_color", COLOR_PATROL_BEAM)
-				mat.set_shader_parameter(&"beam_energy", 2.1)
-				mat.set_shader_parameter(&"edge_softness", 3.2)
+				mat.set_shader_parameter(&"beam_energy", 1.50)
+				mat.set_shader_parameter(&"edge_softness", 3.8)
 				mat.set_shader_parameter(&"near_camera_fade", 3.0)
 				mat.set_shader_parameter(&"soft_depth_fade", 2.2)
 				mi.material_override = mat
@@ -1093,23 +1093,23 @@ func _update_beam_visuals(dt: float) -> void:
 		if not hidden:
 			if sovereign:
 				_spot_light.light_color = COLOR_SOVEREIGN_LIGHT
-				_spot_light.light_energy = 5.0
-				_spot_light.light_volumetric_fog_energy = 2.6 + _weather_fog_energy_boost
+				_spot_light.light_energy = 3.6
+				_spot_light.light_volumetric_fog_energy = 1.00 + _weather_fog_energy_boost
 			else:
 				_spot_light.light_color = COLOR_PATROL_LIGHT.lerp(COLOR_ALERT_LIGHT, _alert_visual_blend)
-				_spot_light.light_energy = lerpf(5.5, 9.5, _alert_visual_blend)
-				_spot_light.light_volumetric_fog_energy = lerpf(2.8, 3.4, _alert_visual_blend) + _weather_fog_energy_boost
+				_spot_light.light_energy = lerpf(3.8, 6.5, _alert_visual_blend)
+				_spot_light.light_volumetric_fog_energy = lerpf(1.45, 1.50, _alert_visual_blend) + _weather_fog_energy_boost
 
 	if _beam_shader_material != null and not hidden:
 		if sovereign:
 			_beam_shader_material.set_shader_parameter(&"beam_color", COLOR_SOVEREIGN_BEAM)
-			_beam_shader_material.set_shader_parameter(&"beam_energy", 1.9)
-			_beam_shader_material.set_shader_parameter(&"edge_softness", 3.4)
+			_beam_shader_material.set_shader_parameter(&"beam_energy", 1.10)
+			_beam_shader_material.set_shader_parameter(&"edge_softness", 3.8)
 		else:
 			var col: Color = COLOR_PATROL_BEAM.lerp(COLOR_ALERT_BEAM, _alert_visual_blend)
 			_beam_shader_material.set_shader_parameter(&"beam_color", col)
-			_beam_shader_material.set_shader_parameter(&"beam_energy", lerpf(2.1, 3.2, _alert_visual_blend))
-			_beam_shader_material.set_shader_parameter(&"edge_softness", lerpf(3.2, 2.8, _alert_visual_blend))
+			_beam_shader_material.set_shader_parameter(&"beam_energy", lerpf(1.50, 1.85, _alert_visual_blend))
+			_beam_shader_material.set_shader_parameter(&"edge_softness", lerpf(3.8, 3.2, _alert_visual_blend))
 		_beam_shader_material.set_shader_parameter(&"near_camera_fade", 3.0)
 		_beam_shader_material.set_shader_parameter(&"soft_depth_fade", 2.2)
 
@@ -1512,9 +1512,9 @@ func _on_ending_triggered(ending_id: StringName) -> void:
 func _on_weather_state_changed(weather_id: StringName, rain_wetness: float) -> void:
 	# Purely cosmetic volumetric fog energy boost during storms; NEVER alters gameplay LOS.
 	if weather_id == SchemasScript.WEATHER_WABASH_STORM:
-		_weather_fog_energy_boost = 0.6
+		_weather_fog_energy_boost = 0.30
 	elif is_finite(rain_wetness) and rain_wetness > 0.7:
-		_weather_fog_energy_boost = 0.35
+		_weather_fog_energy_boost = 0.15
 	else:
 		_weather_fog_energy_boost = 0.0
 

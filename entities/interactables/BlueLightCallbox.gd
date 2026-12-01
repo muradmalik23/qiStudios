@@ -84,6 +84,7 @@ func _ready() -> void:
 	if _beacon_light != null:
 		_beacon_light.shadow_enabled = false
 		_beacon_light.distance_fade_enabled = true
+		_beacon_light.light_volumetric_fog_energy = 0.65
 
 	_setup_instance_materials()
 	_build_procedural_stanchion()
@@ -583,28 +584,28 @@ func _sanitize_descendant_names(root: Node) -> void:
 func _update_visual_state(dt: float) -> void:
 	_strobe_time += dt
 	var col: Color = COLOR_BEACON_READY
-	var energy: float = 2.6
-	var dome_emissive: float = 4.2
-	var panel_emissive: float = 2.0
+	var energy: float = 1.60
+	var dome_emissive: float = 2.4
+	var panel_emissive: float = 1.25
 
 	if is_on_cooldown():
 		col = COLOR_BEACON_COOLDOWN
 		var slow_blink: float = 0.55 + 0.45 * sin(_strobe_time * 2.2)
-		energy = 0.55 * slow_blink
-		dome_emissive = 1.1 * slow_blink
-		panel_emissive = 0.45
+		energy = 0.45 * slow_blink
+		dome_emissive = 0.9 * slow_blink
+		panel_emissive = 0.40
 	elif is_channeling:
 		var fast_pulse: float = 0.5 + 0.5 * sin(_strobe_time * 18.0)
 		col = COLOR_BEACON_CHANNEL.lerp(COLOR_BEACON_GOLD_PULSE, channel_progress)
-		energy = 2.8 + 1.8 * fast_pulse
-		dome_emissive = 5.0 + 3.0 * fast_pulse
-		panel_emissive = 3.2 + 1.8 * fast_pulse
+		energy = 1.85 + 0.75 * fast_pulse
+		dome_emissive = 2.8 + 1.2 * fast_pulse
+		panel_emissive = 1.8 + 0.8 * fast_pulse
 	else:
-		var strobe: float = 0.65 + 0.35 * sin(_strobe_time * 4.5)
+		var strobe: float = 0.5 + 0.5 * sin(_strobe_time * 4.5)
 		col = COLOR_BEACON_READY
-		energy = 2.2 + 0.9 * strobe
-		dome_emissive = 3.6 + 1.6 * strobe
-		panel_emissive = 1.8 + 0.4 * strobe
+		energy = 1.35 + 0.50 * strobe
+		dome_emissive = 2.0 + 0.8 * strobe
+		panel_emissive = 1.15 + 0.25 * strobe
 
 	if _beacon_light != null:
 		_beacon_light.light_color = col

@@ -1018,34 +1018,45 @@ static func _populate_streetlamps_and_hero_lights(
 	lamps: Array[Transform3D],
 	hero_specs: Array[Dictionary]
 ) -> void:
-	# A. 20 Curated Hero Night-Rain Streetlamps (each strictly paired 1-to-1 with a non-shadow OmniLight3D)
-	#    Each entry: [pos2, yaw_rad (arm +Z points toward road/plaza), energy, range]
-	#    All 20 coordinates strictly clear of Hello Walk (Z=50), VP04 (36,42), Memorial Mall grass & roadways!
+	# A. 28 Curated Hero Night-Rain Streetlamps (2700K-3000K Midwest tungsten/sodium,
+	#    each strictly paired 1-to-1 with a non-shadow OmniLight3D)
+	#    Each entry: [pos2, yaw_rad (arm +Z points toward road/plaza), energy, range, color, atten, vol_fog]
+	#    All 28 coordinates verified clear of Hello Walk (Z=50), VP04 (36,42), WALC pad, Memorial Mall grass & roadways!
+	var warm_tungsten := Color(1.0, 0.80, 0.50, 1.0)
+	var warm_sodium := Color(1.0, 0.75, 0.40, 1.0)
 	var heroes: Array = [
-		# Bell Tower 90x90m Boss Plaza Perimeter (8 lights -> VP01, VP04, VP06, VP07)
-		[Vector2(-45.5, 16.0), PI * 0.5, 2.9, 28.0],
-		[Vector2(45.5, 16.0), -PI * 0.5, 2.9, 28.0],
-		[Vector2(-34.0, -45.5), 0.0, 2.9, 28.0],
-		[Vector2(34.0, -45.5), 0.0, 2.9, 28.0],
-		[Vector2(-45.5, 34.0), PI * 0.5, 2.9, 28.0],
-		[Vector2(-45.5, -34.0), PI * 0.5, 2.9, 28.0],
-		[Vector2(45.5, 34.0), -PI * 0.5, 2.9, 28.0],
-		[Vector2(45.5, -34.0), -PI * 0.5, 2.9, 28.0],
-		# State St Wet-Asphalt SSR Showcase Strip (4 lights -> VP02 hero puddle reflections!)
-		[Vector2(-18.0, 274.2), 0.0, 3.2, 28.0],
-		[Vector2(12.0, 295.8), PI, 3.2, 28.0],
-		[Vector2(42.0, 274.2), 0.0, 3.2, 28.0],
-		[Vector2(72.0, 295.8), PI, 3.2, 28.0],
-		# Engineering Mall & Hovde Approach (4 lights -> VP03 Hovde + Cryo-Fog backlight!)
-		[Vector2(-6.0, -110.5), 0.0, 3.0, 26.0],
-		[Vector2(78.0, -145.0), -PI * 0.5, 3.0, 26.0],
-		[Vector2(-6.0, -175.0), PI * 0.5, 3.0, 26.0],
-		[Vector2(78.0, -205.0), -PI * 0.5, 3.0, 26.0],
-		# WALC / Centennial Mall / Memorial Mall Concrete Border / PMU Plaza (4 lights -> VP05 & campus hubs)
-		[Vector2(55.5, 64.0), PI * 0.5, 2.8, 26.0],
-		[Vector2(55.0, -40.0), PI * 0.5, 2.8, 26.0],
-		[Vector2(-82.5, 72.0), PI * 0.5, 2.8, 26.0],
-		[Vector2(185.0, 198.0), 0.0, 3.0, 28.0],
+		# Bell Tower 90x90m Boss Plaza Perimeter & South Approaches (10 lights -> VP01, VP04, VP05, VP06, VP07)
+		[Vector2(-45.5, 16.0), PI * 0.5, 2.55, 21.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(45.5, 16.0), -PI * 0.5, 2.55, 21.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(-34.0, -45.5), 0.0, 2.55, 21.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(34.0, -45.5), 0.0, 2.55, 21.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(-45.5, 34.0), PI * 0.5, 2.55, 21.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(-45.5, -34.0), PI * 0.5, 2.55, 21.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(45.5, 34.0), -PI * 0.5, 2.55, 21.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(45.5, -34.0), -PI * 0.5, 2.55, 21.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(-22.0, 44.6), PI, 2.55, 20.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(22.0, 44.6), PI, 2.55, 20.0, warm_tungsten, 1.60, 0.65],
+		# State St Wet-Asphalt SSR Showcase Strip (4 lights -> VP02 hero puddle reflections; duplicates removed)
+		[Vector2(-18.0, 274.2), 0.0, 2.9, 24.0, warm_sodium, 1.60, 0.65],
+		[Vector2(12.0, 295.8), PI, 2.9, 24.0, warm_sodium, 1.60, 0.65],
+		[Vector2(42.0, 274.2), 0.0, 2.9, 24.0, warm_sodium, 1.60, 0.65],
+		[Vector2(72.0, 295.8), PI, 2.9, 24.0, warm_sodium, 1.60, 0.65],
+		# Engineering Mall & Hovde Approach (4 lights -> VP03 Hovde + Cryo-Fog backlight)
+		[Vector2(-6.0, -110.5), 0.0, 2.50, 20.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(78.0, -145.0), -PI * 0.5, 2.50, 20.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(-6.0, -175.0), PI * 0.5, 2.50, 20.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(78.0, -205.0), -PI * 0.5, 2.50, 20.0, warm_tungsten, 1.60, 0.65],
+		# WALC / Centennial Mall / Memorial Mall Concrete Border / PMU Plaza (10 lights -> VP04, VP05 & campus hubs)
+		[Vector2(55.5, 64.0), PI * 0.5, 2.45, 20.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(55.0, -40.0), PI * 0.5, 2.45, 20.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(-82.5, 72.0), PI * 0.5, 2.45, 20.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(185.0, 198.0), 0.0, 2.65, 22.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(47.5, 65.0), -PI * 0.5, 2.45, 20.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(47.5, 109.0), -PI * 0.5, 2.45, 20.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(-82.5, 109.0), PI * 0.5, 2.45, 20.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(55.5, 37.0), PI * 0.5, 2.45, 21.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(74.5, -5.0), -PI * 0.5, 2.45, 20.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(55.5, 16.0), PI * 0.5, 2.45, 20.0, warm_tungsten, 1.60, 0.65],
 	]
 
 	for h_var: Variant in heroes:
@@ -1054,12 +1065,18 @@ static func _populate_streetlamps_and_hero_lights(
 		var yaw: float = float(h[1])
 		var energy: float = float(h[2])
 		var l_range: float = float(h[3])
+		var l_color: Color = h[4] as Color
+		var l_atten: float = float(h[5])
+		var l_vol_fog: float = float(h[6])
 		if _try_add_lamp(lamps, p2, yaw, 2.0, true):
 			var arm_off := Vector3(sin(yaw) * 0.95, 5.10, cos(yaw) * 0.95)
 			hero_specs.append({
 				"pos": Vector3(p2.x, 0.0, p2.y) + arm_off,
 				"energy": energy,
 				"range": l_range,
+				"color": l_color,
+				"atten": l_atten,
+				"vol_fog": l_vol_fog,
 			})
 
 	# B. State Street E-W Boulevard (Z = 274.2 & 295.8, X in [-360, +340] step 42m)
@@ -1125,16 +1142,16 @@ static func _create_hero_omni_lights(parent: Node3D, hero_specs: Array[Dictionar
 		var omni := OmniLight3D.new()
 		omni.name = "HeroLampLight_%02d" % i
 		omni.position = spec["pos"] as Vector3
-		omni.light_color = Color(1.0, 0.78, 0.28)
+		omni.light_color = spec.get("color", Color(1.0, 0.80, 0.50, 1.0)) as Color
 		omni.light_energy = float(spec["energy"])
 		omni.omni_range = float(spec["range"])
-		omni.omni_attenuation = 1.55
-		omni.light_volumetric_fog_energy = 1.65
+		omni.omni_attenuation = float(spec.get("atten", 1.60))
+		omni.light_volumetric_fog_energy = float(spec.get("vol_fog", 0.65))
 		# CRITICAL: shadow_enabled = false prevents RTX_ULTRA 1440p primitive blowup (keeps >= 110 FPS!)
 		omni.shadow_enabled = false
 		omni.distance_fade_enabled = true
-		omni.distance_fade_begin = 95.0
-		omni.distance_fade_length = 35.0
+		omni.distance_fade_begin = 78.0
+		omni.distance_fade_length = 28.0
 		lights_root.add_child(omni)
 
 

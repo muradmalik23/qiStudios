@@ -210,7 +210,7 @@ func _process(delta: float) -> void:
 		_holo_ring_mesh.rotate_y(-delta * 2.1)
 
 	if _beacon_light != null:
-		_beacon_light.light_energy = 1.85 + 0.35 * sin(_anim_time * 3.8)
+		_beacon_light.light_energy = 0.45 + 0.12 * sin(_anim_time * 3.8)
 
 
 # ==============================================================================
@@ -611,6 +611,14 @@ func _build_visuals() -> void:
 	if not mounted_registry_visual and _tablet_chassis_mesh != null:
 		_tablet_chassis_mesh.mesh = _build_procedural_tablet_mesh()
 		_tablet_chassis_mesh.rotation_degrees = Vector3(-20.0, 0.0, 0.0)
+
+	if _beacon_light != null:
+		_beacon_light.light_color = Color(1.0, 0.82, 0.50, 1.0)
+		_beacon_light.light_energy = 0.45
+		_beacon_light.light_volumetric_fog_energy = 0.25
+		_beacon_light.omni_range = 3.0
+		_beacon_light.omni_attenuation = 2.1
+		_beacon_light.shadow_enabled = false
 
 
 func _build_procedural_tablet() -> Node3D:

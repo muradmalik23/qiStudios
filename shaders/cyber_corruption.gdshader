@@ -4,11 +4,11 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 global uniform float global_corruption_pulse;
 global uniform vec4 global_emp_wave;
 
-uniform vec3 chassis_albedo : source_color = vec3(0.055, 0.058, 0.068);
-uniform vec3 gold_emission : source_color = vec3(1.00, 0.72, 0.11);
-uniform vec3 crimson_emission : source_color = vec3(1.00, 0.07, 0.20);
+uniform vec3 chassis_albedo : source_color = vec3(0.11, 0.12, 0.14);
+uniform vec3 gold_emission : source_color = vec3(0.95, 0.72, 0.34);
+uniform vec3 crimson_emission : source_color = vec3(0.92, 0.22, 0.22);
 uniform float corruption_level : hint_range(0.0, 1.0) = 0.75;
-uniform float emission_energy : hint_range(1.0, 14.0) = 7.5;
+uniform float emission_energy : hint_range(1.0, 14.0) = 2.8;
 uniform float vertex_pulse_amp : hint_range(0.0, 0.15) = 0.028;
 uniform float circuit_scale : hint_range(1.0, 20.0) = 6.0;
 
@@ -295,20 +295,21 @@ void fragment() {
 		emp_arc = leading_arc * (0.75 + 0.25 * digi_band);
 	}
 
-	// Incandescent white-gold AgX HDR centerline core framed by Purdue Gold / Crimson halo
+	// Restrained copper/gold/crimson micro-circuit centerline framed by subtle etched halo
 	vec3 safe_gold = max(gold_emission, vec3(0.0));
 	vec3 safe_crimson = max(crimson_emission, vec3(0.0));
 	vec3 glow_col = mix(safe_gold, safe_crimson, clamp(cl * 0.58 + v_pulse * 0.30 + pulse_boost * 0.35, 0.0, 1.0));
-	vec3 hdr_core_col = mix(glow_col, vec3(1.0, 0.96, 0.86), clamp(active_core * (0.45 + 0.55 * packet), 0.0, 0.92));
+	vec3 hdr_core_col = mix(glow_col, vec3(1.0, 0.94, 0.84), clamp(active_core * (0.28 + 0.42 * packet), 0.0, 0.72));
 
 	float safe_energy = max(emission_energy, 0.0);
-	float halo_energy = active_halo * safe_energy * (0.28 + 0.45 * packet + 0.38 * v_pulse);
-	float core_energy = active_core * safe_energy * (0.68 + 1.15 * packet + 0.75 * v_pulse);
-	vec3 vein_emit = (glow_col * halo_energy + hdr_core_col * core_energy) * (1.0 + 0.45 * pulse_boost);
+	float eff_energy = min(safe_energy, 1.5 + max(safe_energy - 1.5, 0.0) * 0.25);
+	float halo_energy = active_halo * eff_energy * (0.08 + 0.14 * packet + 0.12 * v_pulse);
+	float core_energy = active_core * eff_energy * (0.38 + 0.45 * packet + 0.22 * v_pulse);
+	vec3 vein_emit = (glow_col * halo_energy + hdr_core_col * core_energy) * (1.0 + 0.30 * pulse_boost);
 
 	// Crisp electric-cyan EMP shockwave + white-cyan leading arc flash
 	vec3 emp_col = mix(vec3(0.18, 0.88, 1.00), vec3(0.84, 0.98, 1.00), clamp(emp_arc * 0.85, 0.0, 1.0));
-	float emp_energy = (emp_hit * (0.38 + 1.40 * trace) + emp_arc * (0.95 + 1.25 * trace)) * safe_energy;
+	float emp_energy = (emp_hit * (0.38 + 1.10 * trace) + emp_arc * (0.85 + 1.00 * trace)) * eff_energy;
 	vec3 emp_emit = emp_col * emp_energy;
 
 	// Recessed laser-etched circuit groove + armor seam Mikkelsen normal perturbation
@@ -325,9 +326,9 @@ void fragment() {
 	float groove_dark = 1.0 - clamp(groove * 0.45 + plate_seam * 0.35, 0.0, 0.65);
 	ALBEDO = safe_chassis * (0.86 + 0.26 * brushed_grain) * groove_dark;
 	METALLIC = mix(clamp(0.88 + micro_flake * 0.08, 0.0, 0.96), 0.12, active_vein);
-	ROUGHNESS = mix(clamp(0.20 + brushed_grain * 0.16 + plate_seam * 0.12 - micro_flake * 0.07, 0.16, 0.44), 0.16, active_vein);
+	ROUGHNESS = mix(clamp(0.24 + brushed_grain * 0.16 + plate_seam * 0.12 - micro_flake * 0.06, 0.18, 0.48), 0.18, active_vein);
 	SPECULAR = clamp(0.58 + micro_flake * 0.28, 0.0, 0.95);
-	AO = mix(0.45, 1.0, clamp(v_vert_color.r, 0.0, 1.0)) * (1.0 - clamp(groove * 0.22 + plate_seam * 0.20, 0.0, 0.38));
-	AO_LIGHT_AFFECT = 0.5;
-	EMISSION = max(vein_emit + emp_emit, vec3(0.0));
+	AO = mix(0.55, 1.0, clamp(v_vert_color.r, 0.0, 1.0)) * (1.0 - clamp(groove * 0.22 + plate_seam * 0.20, 0.0, 0.38));
+	AO_LIGHT_AFFECT = 0.42;
+	EMISSION = clamp(vein_emit + emp_emit, vec3(0.0), vec3(4.5));
 }

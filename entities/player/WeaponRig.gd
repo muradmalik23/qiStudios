@@ -14,8 +14,8 @@ const VIEWMODEL_LAYER_MASK: int = 1 << 19  # 524288 — Layer 20
 const WORLD_VFX_LAYER_MASK: int = 1        # Layer 1 — Main camera
 
 # Official Purdue & Cyberpunk Palette
-const COL_OBSIDIAN := Color(0.055, 0.059, 0.071, 1.0)
-const COL_GUNMETAL := Color(0.165, 0.180, 0.208, 1.0)
+const COL_OBSIDIAN := Color(0.155, 0.168, 0.195, 1.0)
+const COL_GUNMETAL := Color(0.265, 0.285, 0.320, 1.0)
 const COL_STEEL_LIGHT := Color(0.360, 0.385, 0.430, 1.0)
 const COL_OLD_GOLD := Color(0.812, 0.725, 0.569, 1.0)
 const COL_GOLD_HDR := Color(1.000, 0.740, 0.140, 1.0)
@@ -142,6 +142,8 @@ func _ready() -> void:
 		if gs_wid is StringName and _specs.has(gs_wid):
 			_active_weapon_id = gs_wid
 
+	_update_railgun_charge_visuals(0.0)
+	_update_dynamic_weapon_materials()
 	_apply_active_weapon_visibility()
 	_update_pose_immediate()
 
@@ -519,14 +521,14 @@ func _execute_secondary_arc_pin(aim_origin: Vector3, aim_dir: Vector3) -> bool:
 		hit_end,
 		0.018,
 		COL_CRYO_CYAN.lerp(COL_GOLD_HDR, 0.35),
-		7.5,
+		3.6,
 		ARC_BEAM_DURATION_SEC,
 		&"arc_beam"
 	)
 
 	_trigger_weapon_kick(0.055, 0.032, 0.008, 0.16)
 	_led_flare_timer = 0.25
-	_flash_muzzle(COL_CRYO_CYAN, 4.2)
+	_flash_muzzle(COL_CRYO_CYAN, 2.6)
 	_muzzle_flash_timer = 0.06
 
 	var bus: Node = _event_bus()
@@ -635,7 +637,7 @@ func detonate_grenade_at(world_pos: Vector3, grenade_type: StringName = &"") -> 
 					target.call(&"apply_damage", GRENADE_EMP_DAMAGE, safe_pos, _owner_player, &"emp", false)
 					hit_count += 1
 			_start_global_emp_wave(safe_pos)
-			_spawn_blast_sphere_vfx(safe_pos, GRENADE_EMP_RADIUS * 0.45, COL_CRYO_CYAN, 6.0, EMP_WAVE_DURATION_SEC, &"emp_ring")
+			_spawn_blast_sphere_vfx(safe_pos, GRENADE_EMP_RADIUS * 0.45, COL_CRYO_CYAN, 3.4, EMP_WAVE_DURATION_SEC, &"emp_ring")
 			var bus: Node = _event_bus()
 			if bus != null:
 				bus.emit_signal(&"emp_detonated", safe_pos, GRENADE_EMP_RADIUS)
@@ -656,7 +658,7 @@ func detonate_grenade_at(world_pos: Vector3, grenade_type: StringName = &"") -> 
 			if target_t.has_method(&"apply_damage"):
 				target_t.call(&"apply_damage", GRENADE_THERMITE_DAMAGE, safe_pos, _owner_player, &"thermite", false)
 				therm_hits += 1
-		_spawn_blast_sphere_vfx(safe_pos, GRENADE_THERMITE_RADIUS * 0.35, COL_THERMITE_ORANGE, 8.0, THERMITE_FLASH_DURATION_SEC, &"thermite_flash")
+		_spawn_blast_sphere_vfx(safe_pos, GRENADE_THERMITE_RADIUS * 0.35, COL_THERMITE_ORANGE, 4.2, THERMITE_FLASH_DURATION_SEC, &"thermite_flash")
 		_play_sfx_3d(&"sfx_grenade_thermite", safe_pos)
 	_add_proximity_trauma(safe_pos, 18.0, 0.50)
 	return therm_hits
@@ -799,23 +801,23 @@ func _discharge_active_weapon() -> bool:
 		SchemasScript.WEAPON_COIL_NAILER:
 			_fire_coil_nailer(spec, aim_origin, aim_dir, muzzle_pos)
 			_trigger_weapon_kick(0.042, 0.018, 0.005, 0.08)
-			_flash_muzzle(COL_AMBER_LED, 2.8)
+			_flash_muzzle(COL_AMBER_LED, 2.0)
 		SchemasScript.WEAPON_CRYO_SCATTER:
 			_fire_cryo_scatter(spec, aim_origin, aim_dir, muzzle_pos)
 			_pump_timer = 0.42
 			_led_flare_timer = 0.22
 			_trigger_weapon_kick(0.085, 0.055, 0.012, 0.24)
-			_flash_muzzle(COL_CRYO_CYAN, 3.6)
+			_flash_muzzle(COL_CRYO_CYAN, 2.4)
 		SchemasScript.WEAPON_ZUCROW_CARBINE:
 			_fire_zucrow_carbine(spec, aim_origin, aim_dir, muzzle_pos)
 			_led_flare_timer = 0.12
 			_trigger_weapon_kick(0.032, 0.014, 0.008, 0.06)
-			_flash_muzzle(COL_PLASMA_BLUE, 2.6)
+			_flash_muzzle(COL_PLASMA_BLUE, 1.9)
 		SchemasScript.WEAPON_LORENTZ_RAILGUN:
 			_fire_lorentz_railgun(spec, aim_origin, aim_dir, muzzle_pos)
 			_led_flare_timer = 0.35
 			_trigger_weapon_kick(0.115, 0.085, 0.010, 0.42)
-			_flash_muzzle(COL_GOLD_HDR, 5.5)
+			_flash_muzzle(COL_GOLD_HDR, 3.4)
 
 	_spread_heat = clampf(_spread_heat + 0.28, 0.0, 1.0)
 
@@ -1035,7 +1037,7 @@ func _fire_lorentz_railgun(
 					var lp: Variant = last_hit["position"]
 					if lp is Vector3 and (lp as Vector3).is_finite():
 						beam_end = lp as Vector3
-			_spawn_beam_vfx(muzzle_pos, beam_end, 0.028, COL_GOLD_HDR, 7.5, RAIL_TRAIL_DURATION_SEC, &"rail_trail")
+			_spawn_beam_vfx(muzzle_pos, beam_end, 0.028, COL_GOLD_HDR, 3.8, RAIL_TRAIL_DURATION_SEC, &"rail_trail")
 		return
 
 	# Standalone Jolt piercing loop: penetrates up to spec.pierce_count (3) unique damageable targets,
@@ -1129,7 +1131,7 @@ func _fire_lorentz_railgun(
 
 			ray_from = hit_pos + aim_dir * 0.02
 
-	_spawn_beam_vfx(muzzle_pos, beam_end, 0.028, COL_GOLD_HDR, 7.5, RAIL_TRAIL_DURATION_SEC, &"rail_trail")
+	_spawn_beam_vfx(muzzle_pos, beam_end, 0.028, COL_GOLD_HDR, 3.8, RAIL_TRAIL_DURATION_SEC, &"rail_trail")
 
 
 func _apply_hit_damage(hit: Dictionary, base_damage: float, damage_type: StringName) -> void:
@@ -1244,7 +1246,7 @@ func _chain_arc_pin_shock(origin_pos: Vector3, primary_id: int) -> void:
 			t_pos + Vector3.UP * 0.6,
 			0.014,
 			COL_CRYO_CYAN,
-			7.0,
+			3.5,
 			ARC_BEAM_DURATION_SEC,
 			&"arc_beam"
 		)
@@ -1534,7 +1536,7 @@ func _spawn_grenade_orb(origin: Vector3, gtype: StringName) -> MeshInstance3D:
 	mat.roughness = 0.30
 	mat.emission_enabled = true
 	mat.emission = col
-	mat.emission_energy_multiplier = 3.5
+	mat.emission_energy_multiplier = 2.2
 	mat.vertex_color_use_as_albedo = false
 
 	var orb := MeshInstance3D.new()
@@ -1867,26 +1869,26 @@ func _update_dynamic_weapon_materials() -> void:
 	if _nailer_led_mat != null:
 		if _led_flare_timer > 0.0 and _active_weapon_id == SchemasScript.WEAPON_COIL_NAILER:
 			_nailer_led_mat.emission = COL_CRYO_CYAN.lerp(COL_GOLD_HDR, 0.3)
-			_nailer_led_mat.emission_energy_multiplier = 7.0
+			_nailer_led_mat.emission_energy_multiplier = 2.8
 		else:
 			_nailer_led_mat.emission = COL_AMBER_LED
-			_nailer_led_mat.emission_energy_multiplier = 3.5
+			_nailer_led_mat.emission_energy_multiplier = 1.25
 
 	if _cryo_glow_mat != null:
-		var flare_c: float = 7.5 if (_led_flare_timer > 0.0 and _active_weapon_id == SchemasScript.WEAPON_CRYO_SCATTER) else 3.8
+		var flare_c: float = 2.8 if (_led_flare_timer > 0.0 and _active_weapon_id == SchemasScript.WEAPON_CRYO_SCATTER) else 1.25
 		_cryo_glow_mat.emission_energy_multiplier = flare_c
 
 	if _zucrow_core_mat != null:
-		var flare_z: float = 8.0 if (_led_flare_timer > 0.0 and _active_weapon_id == SchemasScript.WEAPON_ZUCROW_CARBINE) else 4.5
+		var flare_z: float = 3.0 if (_led_flare_timer > 0.0 and _active_weapon_id == SchemasScript.WEAPON_ZUCROW_CARBINE) else 1.35
 		_zucrow_core_mat.emission_energy_multiplier = flare_z
 
 
 func _update_railgun_charge_visuals(charge_norm: float) -> void:
 	var c: float = clampf(charge_norm, 0.0, 1.0)
 	if _railgun_cap_mat != null:
-		_railgun_cap_mat.emission_energy_multiplier = lerpf(1.8, 9.0, c)
+		_railgun_cap_mat.emission_energy_multiplier = lerpf(1.15, 3.4, c)
 	if _railgun_reticle_mat != null:
-		_railgun_reticle_mat.emission_energy_multiplier = lerpf(2.2, 8.5, c)
+		_railgun_reticle_mat.emission_energy_multiplier = lerpf(1.15, 2.8, c)
 
 
 # ==============================================================================
@@ -1909,6 +1911,7 @@ func _build_all_viewmodels() -> void:
 	_muzzle_light.visible = false
 	_muzzle_light.omni_range = 3.5
 	_muzzle_light.shadow_enabled = false
+	_muzzle_light.light_volumetric_fog_energy = 0.0
 	_pose_pivot.add_child(_muzzle_light)
 
 	var weapon_fallbacks: Dictionary = {
@@ -2091,7 +2094,7 @@ func _build_coil_nailer_model() -> Node3D:
 	var mat_copper: StandardMaterial3D = _make_pbr_mat(COL_COPPER, 0.92, 0.24)
 	var mat_gold: StandardMaterial3D = _make_pbr_mat(COL_OLD_GOLD, 0.85, 0.28)
 	var mat_silver: StandardMaterial3D = _make_pbr_mat(COL_STEEL_LIGHT, 0.88, 0.25)
-	_nailer_led_mat = _make_pbr_mat(COL_AMBER_LED, 0.10, 0.25, COL_AMBER_LED, 3.5)
+	_nailer_led_mat = _make_pbr_mat(COL_AMBER_LED, 0.10, 0.25, COL_AMBER_LED, 1.25)
 
 	var v_obs: Color = MathGeoScript.pack_vertex_color(0.88, 0.08, 0.0, 0.0)
 	var v_gun: Color = MathGeoScript.pack_vertex_color(0.92, 0.05, 0.0, 0.25)
@@ -2167,8 +2170,8 @@ func _build_cryo_scatter_model() -> Node3D:
 	var mat_obsidian: StandardMaterial3D = _make_pbr_mat(COL_OBSIDIAN, 0.25, 0.60)
 	var mat_gunmetal: StandardMaterial3D = _make_pbr_mat(COL_GUNMETAL, 0.80, 0.34)
 	var mat_gold: StandardMaterial3D = _make_pbr_mat(COL_OLD_GOLD, 0.86, 0.28)
-	var mat_frost: StandardMaterial3D = _make_pbr_mat(COL_FROST_WHITE, 0.35, 0.28, COL_CRYO_CYAN, 1.4)
-	_cryo_glow_mat = _make_pbr_mat(COL_CRYO_CYAN, 0.15, 0.22, COL_CRYO_CYAN, 3.8)
+	var mat_frost: StandardMaterial3D = _make_pbr_mat(COL_FROST_WHITE, 0.35, 0.28, COL_CRYO_CYAN, 0.55)
+	_cryo_glow_mat = _make_pbr_mat(COL_CRYO_CYAN, 0.15, 0.22, COL_CRYO_CYAN, 1.25)
 
 	var v_obs: Color = MathGeoScript.pack_vertex_color(0.86, 0.12, 0.0, 0.0)
 	var v_gun: Color = MathGeoScript.pack_vertex_color(0.92, 0.10, 0.0, 0.25)
@@ -2251,8 +2254,8 @@ func _build_zucrow_carbine_model() -> Node3D:
 	var mat_obsidian: StandardMaterial3D = _make_pbr_mat(COL_OBSIDIAN, 0.28, 0.56)
 	var mat_gunmetal: StandardMaterial3D = _make_pbr_mat(COL_GUNMETAL, 0.82, 0.30)
 	var mat_gold: StandardMaterial3D = _make_pbr_mat(COL_OLD_GOLD, 0.88, 0.25)
-	_zucrow_core_mat = _make_pbr_mat(COL_PLASMA_BLUE, 0.12, 0.18, COL_PLASMA_BLUE, 4.5)
-	var mat_holo: StandardMaterial3D = _make_pbr_mat(COL_CRYO_CYAN, 0.0, 0.1, COL_CRYO_CYAN, 3.2, 0.42, true)
+	_zucrow_core_mat = _make_pbr_mat(COL_PLASMA_BLUE, 0.12, 0.18, COL_PLASMA_BLUE, 1.35)
+	var mat_holo: StandardMaterial3D = _make_pbr_mat(COL_CRYO_CYAN, 0.0, 0.1, COL_CRYO_CYAN, 1.05, 0.42, true)
 
 	var v_obs: Color = MathGeoScript.pack_vertex_color(0.88, 0.05, 0.0, 0.0)
 	var v_gun: Color = MathGeoScript.pack_vertex_color(0.92, 0.05, 0.0, 0.25)
@@ -2318,9 +2321,9 @@ func _build_lorentz_railgun_model() -> Node3D:
 	var mat_obsidian: StandardMaterial3D = _make_pbr_mat(COL_OBSIDIAN, 0.30, 0.54)
 	var mat_copper_rail: StandardMaterial3D = _make_pbr_mat(COL_COPPER.lerp(COL_STEEL_LIGHT, 0.35), 0.94, 0.22)
 	var mat_gold: StandardMaterial3D = _make_pbr_mat(COL_OLD_GOLD, 0.88, 0.24)
-	_railgun_cap_mat = _make_pbr_mat(COL_GOLD_HDR, 0.25, 0.20, COL_GOLD_HDR, 1.8)
-	_railgun_reticle_mat = _make_pbr_mat(COL_GOLD_HDR, 0.0, 0.15, COL_GOLD_HDR, 2.2, 0.55, true)
-	var mat_battery_stripe: StandardMaterial3D = _make_pbr_mat(COL_AMBER_LED, 0.15, 0.35, COL_AMBER_LED, 2.4)
+	_railgun_cap_mat = _make_pbr_mat(COL_GOLD_HDR, 0.25, 0.20, COL_GOLD_HDR, 1.15)
+	_railgun_reticle_mat = _make_pbr_mat(COL_GOLD_HDR, 0.0, 0.15, COL_GOLD_HDR, 1.15, 0.55, true)
+	var mat_battery_stripe: StandardMaterial3D = _make_pbr_mat(COL_AMBER_LED, 0.15, 0.35, COL_AMBER_LED, 1.20)
 
 	var v_obs: Color = MathGeoScript.pack_vertex_color(0.86, 0.06, 0.0, 0.0)
 	var v_ral: Color = MathGeoScript.pack_vertex_color(0.95, 0.04, 0.0, 0.35)

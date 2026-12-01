@@ -19,6 +19,8 @@ extends RefCounted
 const SchemasScript = preload("res://core/Schemas.gd")
 const MathGeoScript = preload("res://core/MathGeo.gd")
 
+const WORLD_LIGHT_CULL_MASK: int = 0x7FFFF  # Layers 1..19 (excludes Layer 20 FP viewmodels)
+
 static var _mesh_cache: Dictionary = {}
 static var _mat_cache: Dictionary = {}
 
@@ -283,7 +285,7 @@ static func update_dashboard_oled(
 		speed_bar.scale.x = clampf(safe_mph / 100.0, 0.03, 1.0)
 		var smat := speed_bar.material_override as StandardMaterial3D
 		if smat != null:
-			smat.emission_energy_multiplier = 4.6 if boost_active else 2.8
+			smat.emission_energy_multiplier = 1.85 if boost_active else 1.15
 
 	var rpm_bar := oled_node.get_node_or_null("OLEDRPMBar") as MeshInstance3D
 	if rpm_bar != null:
@@ -292,10 +294,10 @@ static func update_dashboard_oled(
 		if rmat != null:
 			if safe_rpm > 0.85:
 				rmat.emission = Color(1.0, 0.24, 0.12)
-				rmat.emission_energy_multiplier = 4.2
+				rmat.emission_energy_multiplier = 1.80
 			else:
-				rmat.emission = Color(0.18, 0.90, 1.0) if bool(oled_node.get_meta(&"oled_is_cyan", false)) else Color(1.0, 0.72, 0.14)
-				rmat.emission_energy_multiplier = 2.8
+				rmat.emission = Color(0.28, 0.80, 0.90) if bool(oled_node.get_meta(&"oled_is_cyan", false)) else Color(0.96, 0.74, 0.30)
+				rmat.emission_energy_multiplier = 1.10
 
 	var hull_bar := oled_node.get_node_or_null("OLEDHullBar") as MeshInstance3D
 	if hull_bar != null:
@@ -303,18 +305,18 @@ static func update_dashboard_oled(
 		var hmat := hull_bar.material_override as StandardMaterial3D
 		if hmat != null:
 			if safe_hull < 0.30:
-				hmat.albedo_color = Color(1.0, 0.12, 0.14)
-				hmat.emission = Color(1.0, 0.14, 0.14)
-				hmat.emission_energy_multiplier = 4.5
+				hmat.albedo_color = Color(0.96, 0.18, 0.18)
+				hmat.emission = Color(0.96, 0.20, 0.20)
+				hmat.emission_energy_multiplier = 1.90
 			elif safe_hull < 0.55:
-				hmat.albedo_color = Color(1.0, 0.52, 0.10)
-				hmat.emission = Color(1.0, 0.52, 0.10)
-				hmat.emission_energy_multiplier = 3.4
+				hmat.albedo_color = Color(0.96, 0.54, 0.16)
+				hmat.emission = Color(0.96, 0.54, 0.16)
+				hmat.emission_energy_multiplier = 1.45
 			else:
-				var ok_col: Color = Color(0.15, 0.92, 0.75) if bool(oled_node.get_meta(&"oled_is_cyan", false)) else Color(1.0, 0.76, 0.18)
+				var ok_col: Color = Color(0.26, 0.82, 0.74) if bool(oled_node.get_meta(&"oled_is_cyan", false)) else Color(0.96, 0.74, 0.30)
 				hmat.albedo_color = ok_col
 				hmat.emission = ok_col
-				hmat.emission_energy_multiplier = 2.8
+				hmat.emission_energy_multiplier = 1.10
 
 	var label := oled_node.get_node_or_null("OLEDLabel") as Label3D
 	if label != null:
@@ -367,21 +369,21 @@ static func update_siren_visual(visual_root: Node3D, active: bool, elapsed_sec: 
 	var omni_r := siren_bar.get_node_or_null("SirenOmniR") as OmniLight3D
 
 	var phase_a: bool = fmod(maxf(0.0, elapsed_sec) * 6.5, 1.0) < 0.5
-	var energy_l: float = 0.35
-	var energy_r: float = 0.35
+	var energy_l: float = 0.20
+	var energy_r: float = 0.20
 	var omni_e_l: float = 0.0
 	var omni_e_r: float = 0.0
 	if active:
 		if phase_a:
-			energy_l = 7.8
-			energy_r = 0.55
-			omni_e_l = 3.8
-			omni_e_r = 0.15
+			energy_l = 3.4
+			energy_r = 0.30
+			omni_e_l = 2.1
+			omni_e_r = 0.08
 		else:
-			energy_l = 0.55
-			energy_r = 7.8
-			omni_e_l = 0.15
-			omni_e_r = 3.8
+			energy_l = 0.30
+			energy_r = 3.4
+			omni_e_l = 0.08
+			omni_e_r = 2.1
 
 	if light_l != null and light_l.material_override is StandardMaterial3D:
 		(light_l.material_override as StandardMaterial3D).emission_energy_multiplier = energy_l
@@ -398,11 +400,11 @@ static func update_brake_and_boost_visuals(visual_root: Node3D, braking: bool, b
 		return
 	var tail := visual_root.find_child("TaillightBars", true, false) as MeshInstance3D
 	if tail != null and tail.material_override is StandardMaterial3D:
-		(tail.material_override as StandardMaterial3D).emission_energy_multiplier = 6.8 if braking else 2.8
+		(tail.material_override as StandardMaterial3D).emission_energy_multiplier = 3.0 if braking else 1.35
 
 	var boost := visual_root.find_child("BoostGlow", true, false) as MeshInstance3D
 	if boost != null and boost.material_override is StandardMaterial3D:
-		(boost.material_override as StandardMaterial3D).emission_energy_multiplier = 6.2 if boosting else 0.45
+		(boost.material_override as StandardMaterial3D).emission_energy_multiplier = 2.8 if boosting else 0.25
 
 
 static func update_damage_visuals(visual_root: Node3D, hull_ratio: float, is_destroyed: bool) -> void:
@@ -434,7 +436,7 @@ static func update_damage_visuals(visual_root: Node3D, hull_ratio: float, is_des
 	var headlights := visual_root.find_child("HeadlightLenses", true, false) as MeshInstance3D
 	if headlights != null and headlights.material_override is StandardMaterial3D:
 		var hmat := headlights.material_override as StandardMaterial3D
-		var base_e: float = float(headlights.get_meta(&"base_emission", 5.2))
+		var base_e: float = float(headlights.get_meta(&"base_emission", 2.6))
 		hmat.emission_energy_multiplier = 0.0 if is_destroyed else base_e
 
 
@@ -481,7 +483,7 @@ static func augment_glb_interactive_nodes(visual_root: Node3D, spec_id: StringNa
 		label.line_spacing = -4.0
 		label.shaded = false
 		label.double_sided = false
-		label.modulate = Color(0.22, 0.94, 1.0, 1.0) if is_cyan else Color(1.0, 0.80, 0.24, 1.0)
+		label.modulate = Color(0.32, 0.88, 0.96, 1.0) if is_cyan else Color(0.96, 0.78, 0.34, 1.0)
 		label.text = "00 MPH  N\nHP 100%  OK"
 		oled_node.add_child(label)
 
@@ -496,6 +498,11 @@ static func augment_glb_interactive_nodes(visual_root: Node3D, spec_id: StringNa
 			omni_l.omni_range = 6.5
 			omni_l.light_energy = 0.0
 			omni_l.shadow_enabled = false
+			omni_l.distance_fade_enabled = true
+			omni_l.distance_fade_begin = 45.0
+			omni_l.distance_fade_length = 20.0
+			omni_l.light_volumetric_fog_energy = 0.25
+			omni_l.light_cull_mask = WORLD_LIGHT_CULL_MASK
 			siren_bar.add_child(omni_l)
 		if siren_bar.get_node_or_null("SirenOmniR") == null:
 			var omni_r := OmniLight3D.new()
@@ -505,6 +512,11 @@ static func augment_glb_interactive_nodes(visual_root: Node3D, spec_id: StringNa
 			omni_r.omni_range = 6.5
 			omni_r.light_energy = 0.0
 			omni_r.shadow_enabled = false
+			omni_r.distance_fade_enabled = true
+			omni_r.distance_fade_begin = 45.0
+			omni_r.distance_fade_length = 20.0
+			omni_r.light_volumetric_fog_energy = 0.25
+			omni_r.light_cull_mask = WORLD_LIGHT_CULL_MASK
 			siren_bar.add_child(omni_r)
 
 	# 3. Optional low-hull / wreck smoke cluster under .glb DamageSmokeOrigin.
@@ -537,12 +549,12 @@ static func _get_material(key: StringName) -> StandardMaterial3D:
 
 	match key:
 		&"obsidian_body":
-			mat.albedo_color = Color(0.067, 0.075, 0.094)
-			mat.metallic = 0.48
-			mat.roughness = 0.36
+			mat.albedo_color = Color(0.155, 0.168, 0.195)
+			mat.metallic = 0.44
+			mat.roughness = 0.38
 			mat.clearcoat_enabled = true
-			mat.clearcoat = 0.45
-			mat.clearcoat_roughness = 0.18
+			mat.clearcoat = 0.25
+			mat.clearcoat_roughness = 0.24
 		&"boilermaker_gold":
 			mat.albedo_color = Color(0.812, 0.725, 0.569)
 			mat.metallic = 0.86
@@ -553,17 +565,18 @@ static func _get_material(key: StringName) -> StandardMaterial3D:
 		&"polished_brass":
 			mat.albedo_color = Color(0.847, 0.659, 0.259)
 			mat.metallic = 0.92
-			mat.roughness = 0.18
+			mat.roughness = 0.28
 			mat.clearcoat_enabled = true
-			mat.clearcoat = 0.30
+			mat.clearcoat = 0.16
+			mat.clearcoat_roughness = 0.28
 		&"gunmetal_steel":
-			mat.albedo_color = Color(0.176, 0.196, 0.227)
-			mat.metallic = 0.82
-			mat.roughness = 0.34
+			mat.albedo_color = Color(0.270, 0.292, 0.328)
+			mat.metallic = 0.80
+			mat.roughness = 0.36
 		&"rubber_tire":
-			mat.albedo_color = Color(0.055, 0.063, 0.071)
-			mat.metallic = 0.05
-			mat.roughness = 0.84
+			mat.albedo_color = Color(0.145, 0.152, 0.165)
+			mat.metallic = 0.0
+			mat.roughness = 0.82
 		&"pupd_white":
 			mat.albedo_color = Color(0.910, 0.925, 0.937)
 			mat.metallic = 0.22
@@ -571,11 +584,11 @@ static func _get_material(key: StringName) -> StandardMaterial3D:
 			mat.clearcoat_enabled = true
 			mat.clearcoat = 0.70
 		&"pupd_matte_black":
-			mat.albedo_color = Color(0.078, 0.090, 0.118)
-			mat.metallic = 0.38
-			mat.roughness = 0.30
+			mat.albedo_color = Color(0.165, 0.178, 0.205)
+			mat.metallic = 0.34
+			mat.roughness = 0.36
 			mat.clearcoat_enabled = true
-			mat.clearcoat = 0.40
+			mat.clearcoat = 0.25
 		&"turf_green":
 			mat.albedo_color = Color(0.114, 0.302, 0.169)
 			mat.metallic = 0.22
@@ -595,9 +608,9 @@ static func _get_material(key: StringName) -> StandardMaterial3D:
 			mat.clearcoat_enabled = true
 			mat.clearcoat = 0.30
 		&"cockpit_interior":
-			mat.albedo_color = Color(0.094, 0.102, 0.125)
-			mat.metallic = 0.15
-			mat.roughness = 0.68
+			mat.albedo_color = Color(0.195, 0.210, 0.238)
+			mat.metallic = 0.22
+			mat.roughness = 0.56
 		&"oled_backplane":
 			mat.albedo_color = Color(0.035, 0.043, 0.059)
 			mat.metallic = 0.10
@@ -617,57 +630,57 @@ static func _get_material(key: StringName) -> StandardMaterial3D:
 			mat.albedo_color = Color(1.0, 0.961, 0.847)
 			mat.roughness = 0.10
 			mat.emission_enabled = true
-			mat.emission = Color(1.0, 0.910, 0.659)
-			mat.emission_energy_multiplier = 5.5
+			mat.emission = Color(1.0, 0.930, 0.780)
+			mat.emission_energy_multiplier = 2.6
 		&"headlight_led":
 			mat.albedo_color = Color(0.918, 0.965, 1.0)
 			mat.roughness = 0.10
 			mat.emission_enabled = true
 			mat.emission = Color(0.784, 0.925, 1.0)
-			mat.emission_energy_multiplier = 5.0
+			mat.emission_energy_multiplier = 2.5
 		&"taillight_red":
 			mat.albedo_color = Color(1.0, 0.102, 0.165)
 			mat.roughness = 0.12
 			mat.emission_enabled = true
 			mat.emission = Color(1.0, 0.078, 0.141)
-			mat.emission_energy_multiplier = 3.2
+			mat.emission_energy_multiplier = 1.35
 		&"gold_hdr":
 			mat.albedo_color = Color(1.0, 0.722, 0.110)
 			mat.metallic = 0.25
 			mat.roughness = 0.20
 			mat.emission_enabled = true
-			mat.emission = Color(1.0, 0.722, 0.110)
-			mat.emission_energy_multiplier = 3.4
+			mat.emission = Color(0.96, 0.74, 0.30)
+			mat.emission_energy_multiplier = 1.25
 		&"oled_amber":
 			mat.albedo_color = Color(1.0, 0.722, 0.110)
 			mat.roughness = 0.15
 			mat.emission_enabled = true
-			mat.emission = Color(1.0, 0.722, 0.110)
-			mat.emission_energy_multiplier = 3.0
+			mat.emission = Color(0.96, 0.74, 0.30)
+			mat.emission_energy_multiplier = 1.15
 		&"oled_cyan":
 			mat.albedo_color = Color(0.122, 0.910, 1.0)
 			mat.roughness = 0.15
 			mat.emission_enabled = true
-			mat.emission = Color(0.122, 0.910, 1.0)
-			mat.emission_energy_multiplier = 2.8
+			mat.emission = Color(0.28, 0.80, 0.90)
+			mat.emission_energy_multiplier = 1.15
 		&"siren_blue":
 			mat.albedo_color = Color(0.039, 0.251, 1.0)
 			mat.roughness = 0.10
 			mat.emission_enabled = true
 			mat.emission = Color(0.063, 0.376, 1.0)
-			mat.emission_energy_multiplier = 0.4
+			mat.emission_energy_multiplier = 0.20
 		&"siren_red":
 			mat.albedo_color = Color(1.0, 0.039, 0.141)
 			mat.roughness = 0.10
 			mat.emission_enabled = true
 			mat.emission = Color(1.0, 0.071, 0.157)
-			mat.emission_energy_multiplier = 0.4
+			mat.emission_energy_multiplier = 0.20
 		&"boost_glow":
 			mat.albedo_color = Color(0.149, 0.902, 1.0)
 			mat.roughness = 0.15
 			mat.emission_enabled = true
 			mat.emission = Color(0.149, 0.902, 1.0)
-			mat.emission_energy_multiplier = 0.5
+			mat.emission_energy_multiplier = 0.25
 		&"damage_smoke":
 			mat.albedo_color = Color(0.14, 0.15, 0.17, 0.68)
 			mat.roughness = 0.92
@@ -861,7 +874,7 @@ static func _build_hover_micro() -> Node3D:
 		return m
 	)
 	var hl_node := _attach_mesh(steer_pivot, "HeadlightLenses", mesh_hl, Vector3.ZERO, Vector3.ZERO, &"headlight_led")
-	hl_node.set_meta(&"base_emission", 5.0)
+	hl_node.set_meta(&"base_emission", 2.5)
 
 	# 11. DashboardOLED (compact micro-OLED mounted at local (0, 0.78, -0.10) -> world Y <= 1.21m!)
 	_build_oled_cluster(
@@ -1086,7 +1099,7 @@ static func _build_starship_carrier() -> Node3D:
 		return m
 	)
 	var hl_node := _attach_mesh(root, "HeadlightLenses", mesh_hl, Vector3.ZERO, Vector3.ZERO, &"headlight_warm")
-	hl_node.set_meta(&"base_emission", 5.5)
+	hl_node.set_meta(&"base_emission", 2.6)
 
 	# 10. TaillightBars (per-instance material_override)
 	var mesh_tail := _get_or_build(id, &"TaillightBars", func() -> ArrayMesh:
@@ -1293,7 +1306,7 @@ static func _build_interceptor_ev() -> Node3D:
 		return m
 	)
 	var hl_node := _attach_mesh(root, "HeadlightLenses", mesh_hl, Vector3.ZERO, Vector3.ZERO, &"headlight_led")
-	hl_node.set_meta(&"base_emission", 5.0)
+	hl_node.set_meta(&"base_emission", 2.5)
 
 	# 8. TaillightBars (full-width crimson LED rear blade, per-instance override)
 	var mesh_tail := _get_or_build(id, &"TaillightBars", func() -> ArrayMesh:
@@ -1388,6 +1401,11 @@ static func _build_interceptor_ev() -> Node3D:
 	omni_l.omni_range = 14.0
 	omni_l.light_energy = 0.0
 	omni_l.shadow_enabled = false
+	omni_l.distance_fade_enabled = true
+	omni_l.distance_fade_begin = 45.0
+	omni_l.distance_fade_length = 20.0
+	omni_l.light_volumetric_fog_energy = 0.25
+	omni_l.light_cull_mask = WORLD_LIGHT_CULL_MASK
 	siren_bar.add_child(omni_l)
 
 	var omni_r := OmniLight3D.new()
@@ -1397,6 +1415,11 @@ static func _build_interceptor_ev() -> Node3D:
 	omni_r.omni_range = 14.0
 	omni_r.light_energy = 0.0
 	omni_r.shadow_enabled = false
+	omni_r.distance_fade_enabled = true
+	omni_r.distance_fade_begin = 45.0
+	omni_r.distance_fade_length = 20.0
+	omni_r.light_volumetric_fog_energy = 0.25
+	omni_r.light_cull_mask = WORLD_LIGHT_CULL_MASK
 	siren_bar.add_child(omni_r)
 
 	# 12. SteeringWheel (pursuit sports wheel with cyan top accent)
@@ -1666,7 +1689,7 @@ static func _build_boilermaker_special() -> Node3D:
 		return m
 	)
 	var hl_node := _attach_mesh(root, "HeadlightLenses", mesh_hl, Vector3.ZERO, Vector3.ZERO, &"headlight_warm")
-	hl_node.set_meta(&"base_emission", 5.8)
+	hl_node.set_meta(&"base_emission", 2.6)
 
 	# 9. HeadlightBezels (polished brass locomotive headlamp housings)
 	var mesh_bezels := _get_or_build(id, &"HeadlightBezels", func() -> ArrayMesh:
@@ -1913,7 +1936,7 @@ static func _build_oled_cluster(
 	label.outline_size = 4
 	label.shaded = false
 	label.double_sided = false
-	label.modulate = Color(0.22, 0.94, 1.0, 1.0) if is_cyan else Color(1.0, 0.80, 0.24, 1.0)
+	label.modulate = Color(0.32, 0.88, 0.96, 1.0) if is_cyan else Color(0.96, 0.78, 0.34, 1.0)
 	label.text = "00 MPH  N\nHP 100%  OK"
 	oled.add_child(label)
 

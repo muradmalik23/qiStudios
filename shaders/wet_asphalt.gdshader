@@ -3,7 +3,7 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 
 global uniform float global_rain_wetness;
 
-uniform vec3 asphalt_base : source_color = vec3(0.215, 0.222, 0.240);
+uniform vec3 asphalt_base : source_color = vec3(0.285, 0.295, 0.315);
 uniform vec3 yellow_paint : source_color = vec3(0.920, 0.660, 0.095);
 uniform vec3 white_paint : source_color = vec3(0.860, 0.875, 0.890);
 uniform float puddle_coverage : hint_range(0.0, 1.0) = 0.58;
@@ -197,8 +197,8 @@ void fragment() {
 	float puddle_rim = smoothstep(threshold - 0.14, threshold - 0.02, puddle_field) * (1.0 - puddle) * rain_gate;
 	float damp = clamp(wet * 0.84 + puddle_rim * 0.14 + puddle * 0.26, 0.0, 1.0);
 
-	// Rich wet dark-slate bitumen darkening with crisp micro-aggregate contrast
-	albedo = pow(max(albedo, vec3(0.001)), vec3(1.0 + 0.34 * damp));
+	// Physically grounded wet dark-slate bitumen darkening with crisp micro-aggregate contrast
+	albedo = pow(max(albedo, vec3(0.001)), vec3(1.0 + 0.12 * damp));
 
 	// Scale-invariant Mikkelsen road micro-bump flattened inside standing water + puddle ripples
 	float height = gravel * 0.40 - crack * 0.35 + paint_mask * 0.20;
@@ -223,16 +223,16 @@ void fragment() {
 		? (smoothstep(0.92, 0.995, noise2d(wp * 135.0)) * glint_fade * (1.0 - puddle) * (1.0 - paint_mask))
 		: 0.0;
 
-	// High-contrast PBR separation: textured damp charcoal bitumen (~0.44-0.52) vs liquid-mirror puddles (0.018)
+	// High-contrast PBR separation: textured damp bitumen (~0.44-0.52) vs crisp wet SSR puddles (0.025)
 	float dry_rough = mix(0.88, 0.56, paint_mask);
 	float damp_rough = mix(dry_rough, mix(0.46, 0.34, paint_mask), wet);
-	damp_rough = clamp(damp_rough + (gravel - 0.5) * 0.14 - tar_patch * 0.08 - crack * 0.18 - tire_track * (0.06 + 0.08 * wet), 0.18, 0.94);
-	float damp_with_rim = mix(damp_rough, 0.19, puddle_rim);
+	damp_rough = clamp(damp_rough + (gravel - 0.5) * 0.14 - tar_patch * 0.08 - crack * 0.18 - tire_track * (0.06 + 0.08 * wet), 0.20, 0.94);
+	float damp_with_rim = mix(damp_rough, 0.20, puddle_rim);
 
 	ALBEDO = albedo;
-	ROUGHNESS = mix(damp_with_rim, 0.018, puddle);
-	SPECULAR = clamp(mix(mix(0.48, 0.66, puddle_rim) + quartz_glint * 0.34 + crack * 0.12, 0.94, puddle), 0.0, 1.0);
+	ROUGHNESS = mix(damp_with_rim, 0.025, puddle);
+	SPECULAR = clamp(mix(0.48, 0.72, clamp(puddle + puddle_rim * 0.45, 0.0, 1.0)) + quartz_glint * 0.18 * (1.0 - puddle) + crack * 0.06 * (1.0 - puddle), 0.0, 1.0);
 	METALLIC = 0.0;
-	AO = mix(0.45, 1.0, clamp(v_vert_color.r, 0.0, 1.0)) * (1.0 - crack * 0.18);
-	AO_LIGHT_AFFECT = 0.65;
+	AO = mix(0.58, 1.0, clamp(v_vert_color.r, 0.0, 1.0)) * (1.0 - crack * 0.16);
+	AO_LIGHT_AFFECT = 0.45;
 }

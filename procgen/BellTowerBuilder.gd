@@ -1628,42 +1628,77 @@ static func _build_volumetric_beam_cone_mesh() -> ArrayMesh:
 
 
 # ==============================================================================
-# 3 Zero-Shadow Architectural Accent Lights (AgX / Froxel / SSR Teaser Polish)
+# Zero-Shadow Architectural Accent Lights & Pier Uplights (Explicit 110/40m Fade)
 # ==============================================================================
 
 static func _build_accent_lights(root: Node3D) -> void:
 	var belfry_light := OmniLight3D.new()
 	belfry_light.name = "BelfryInteriorLight"
 	belfry_light.position = Vector3(0.0, 42.6, 0.0)
-	belfry_light.light_color = Color(1.0, 0.74, 0.26, 1.0)
-	belfry_light.light_energy = 5.5
-	belfry_light.light_volumetric_fog_energy = 1.8
-	belfry_light.omni_range = 20.0
-	belfry_light.omni_attenuation = 1.4
+	belfry_light.light_color = Color(1.0, 0.78, 0.44, 1.0)
+	belfry_light.light_energy = 2.4
+	belfry_light.light_volumetric_fog_energy = 0.65
+	belfry_light.omni_range = 18.0
+	belfry_light.omni_attenuation = 1.55
 	belfry_light.shadow_enabled = false
+	belfry_light.distance_fade_enabled = true
+	belfry_light.distance_fade_begin = 110.0
+	belfry_light.distance_fade_length = 40.0
 	root.add_child(belfry_light)
 
 	var eye_light := OmniLight3D.new()
 	eye_light.name = "PanopticonEyeGlowLight"
 	eye_light.position = PANOPTICON_EYE_POS
 	eye_light.light_color = Color(1.0, 0.22, 0.14, 1.0)
-	eye_light.light_energy = 7.0
-	eye_light.light_volumetric_fog_energy = 2.4
-	eye_light.omni_range = 26.0
-	eye_light.omni_attenuation = 1.4
+	eye_light.light_energy = 2.8
+	eye_light.light_volumetric_fog_energy = 0.75
+	eye_light.omni_range = 22.0
+	eye_light.omni_attenuation = 1.55
 	eye_light.shadow_enabled = false
+	eye_light.distance_fade_enabled = true
+	eye_light.distance_fade_begin = 110.0
+	eye_light.distance_fade_length = 40.0
 	root.add_child(eye_light)
 
 	var arch_light := OmniLight3D.new()
 	arch_light.name = "UnderArchWarmGlow"
 	arch_light.position = Vector3(0.0, 5.5, 0.0)
-	arch_light.light_color = Color(1.0, 0.74, 0.30, 1.0)
-	arch_light.light_energy = 2.8
-	arch_light.light_volumetric_fog_energy = 1.2
-	arch_light.omni_range = 16.0
-	arch_light.omni_attenuation = 1.5
+	arch_light.light_color = Color(1.0, 0.80, 0.52, 1.0)
+	arch_light.light_energy = 1.05
+	arch_light.light_volumetric_fog_energy = 0.40
+	arch_light.omni_range = 9.5
+	arch_light.omni_attenuation = 2.0
 	arch_light.shadow_enabled = false
+	arch_light.distance_fade_enabled = true
+	arch_light.distance_fade_begin = 110.0
+	arch_light.distance_fade_length = 40.0
 	root.add_child(arch_light)
+
+	# 4 upward-aimed architectural pier uplights grazing Indiana limestone & red-brick shaft
+	# with zero wet-puddle floor spill and explicit 110/40m distance fade.
+	var uplight_specs: Array[Array] = [
+		["BellTowerPierUplight_NW", Vector3(-5.2, 1.2, -5.2), Vector3(-2.5, 22.0, -2.5)],
+		["BellTowerPierUplight_NE", Vector3(5.2, 1.2, -5.2), Vector3(2.5, 22.0, -2.5)],
+		["BellTowerPierUplight_SW", Vector3(-5.2, 1.2, 5.2), Vector3(-2.5, 22.0, 2.5)],
+		["BellTowerPierUplight_SE", Vector3(5.2, 1.2, 5.2), Vector3(2.5, 22.0, 2.5)],
+	]
+	for u_spec: Array in uplight_specs:
+		var spot := SpotLight3D.new()
+		spot.name = String(u_spec[0])
+		var u_pos: Vector3 = u_spec[1] as Vector3
+		var u_target: Vector3 = u_spec[2] as Vector3
+		spot.transform = Transform3D(Basis.IDENTITY, u_pos).looking_at(u_target, Vector3.UP)
+		spot.light_color = Color(1.0, 0.78, 0.46, 1.0)
+		spot.light_energy = 2.2
+		spot.light_volumetric_fog_energy = 0.25
+		spot.spot_angle = 36.0
+		spot.spot_range = 28.0
+		spot.spot_attenuation = 1.35
+		spot.shadow_enabled = false
+		spot.distance_fade_enabled = true
+		spot.distance_fade_begin = 110.0
+		spot.distance_fade_length = 40.0
+		root.add_child(spot)
 
 
 # ==============================================================================

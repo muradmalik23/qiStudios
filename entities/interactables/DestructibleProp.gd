@@ -1113,16 +1113,22 @@ func _refresh_visual_state() -> void:
 
 	var holo_vis: bool = false
 	var holo_mat: Material = MaterialLibraryScript.get_hologram_gold()
-	var light_col: Color = Color(1.0, 0.78, 0.25, 1.0)
+	var light_col: Color = Color(1.0, 0.78, 0.42, 1.0)
 	var light_energy: float = 0.0
+	var light_range: float = 5.0
+	var light_atten: float = 1.5
+	var light_vol_fog: float = 0.50
 	var light_pos: Vector3 = Vector3(0.0, 1.35, 0.0)
 
 	match _prop_type:
 		&"streetlamp":
 			holo_vis = is_brittle_frozen or is_emp_disrupted
 			holo_mat = MaterialLibraryScript.get_hologram_cyan() if is_brittle_frozen else MaterialLibraryScript.get_hologram_gold()
-			light_col = Color(0.22, 0.88, 1.0, 1.0) if is_brittle_frozen else Color(1.0, 0.78, 0.28, 1.0)
+			light_col = Color(0.22, 0.88, 1.0, 1.0) if is_brittle_frozen else Color(1.0, 0.80, 0.50, 1.0)
 			light_energy = 0.45 if is_emp_disrupted else 1.85
+			light_range = 6.0
+			light_atten = 1.65
+			light_vol_fog = 0.55
 			light_pos = Vector3(0.0, 4.95, 0.95)
 
 		&"bike_rack":
@@ -1153,8 +1159,11 @@ func _refresh_visual_state() -> void:
 				light_col = Color(1.0, 0.18, 0.22, 1.0)
 			else:
 				holo_mat = MaterialLibraryScript.get_hologram_gold()
-				light_col = Color(1.0, 0.76, 0.20, 1.0)
-			light_energy = 2.2
+				light_col = Color(1.0, 0.78, 0.42, 1.0)
+			light_energy = 0.95
+			light_range = 4.0
+			light_atten = 1.8
+			light_vol_fog = 0.35
 			light_pos = Vector3(0.0, 2.65, 0.0)
 
 	if _holo_mesh != null:
@@ -1166,6 +1175,9 @@ func _refresh_visual_state() -> void:
 		_status_light.position = light_pos
 		_status_light.light_color = light_col
 		_status_light.light_energy = light_energy
+		_status_light.omni_range = light_range
+		_status_light.omni_attenuation = light_atten
+		_status_light.light_volumetric_fog_energy = light_vol_fog
 		_status_light.visible = light_energy > 0.01
 
 

@@ -424,13 +424,13 @@ static func upgrade_fountain_cryo_fog_volume(scene_root: Node) -> int:
 			fv.material = fog_mat
 			upgraded_count += 1
 		elif current is OmniLight3D and current.name == "CryoBasinUplight":
-			# Mildly tame harsh basin uplight spill without deleting or renaming any node
+			# Tame harsh basin uplight spill without deleting or renaming any node
 			var uplight: OmniLight3D = current as OmniLight3D
-			if uplight.light_energy > 3.6:
-				uplight.light_energy = 3.2
-				uplight.light_volumetric_fog_energy = 1.6
-				uplight.omni_range = 19.0
-				uplight.omni_attenuation = 1.65
+			uplight.light_color = Color(0.32, 0.82, 0.96, 1.0)
+			uplight.light_energy = 2.0
+			uplight.light_volumetric_fog_energy = 1.4
+			uplight.omni_range = 20.0
+			uplight.omni_attenuation = 1.75
 
 		var child_count: int = current.get_child_count()
 		for i: int in range(child_count):
@@ -571,13 +571,13 @@ static func _build_lighting_rig(include_directional_lights: bool) -> Node3D:
 	rig.name = "LightingRig"
 
 	if include_directional_lights:
-		# Sole shadow-casting silver-indigo moonlight aligned with storm_sky moon_dir
+		# Sole shadow-casting cool silver moonlight aligned with storm_sky moon_dir
 		# Tamed volumetric_fog_energy (0.42) prevents forward-Mie blue fog washout when looking South
 		var moon := DirectionalLight3D.new()
 		moon.name = "HeroMoonLight"
 		moon.rotation_degrees = Vector3(-38.0, -32.0, 0.0)
-		moon.light_color = Color(0.56, 0.72, 1.00, 1.0)
-		moon.light_energy = 0.86
+		moon.light_color = Color(0.74, 0.81, 0.94, 1.0)
+		moon.light_energy = 1.05
 		moon.light_volumetric_fog_energy = 0.42
 		moon.shadow_enabled = true
 		moon.shadow_bias = 0.06
@@ -586,43 +586,29 @@ static func _build_lighting_rig(include_directional_lights: bool) -> Node3D:
 		_apply_moon_light_preset(moon, PRESET_RTX_ULTRA)
 		rig.add_child(moon)
 
-		# Opposing non-shadow warm Old Gold / sodium amber urban horizon rim bounce
+		# Opposing non-shadow grounded sodium urban horizon rim bounce
 		var city_rim := DirectionalLight3D.new()
 		city_rim.name = "CityWarmHorizonRim"
 		city_rim.rotation_degrees = Vector3(-12.0, 148.0, 0.0)
-		city_rim.light_color = Color(1.00, 0.68, 0.30, 1.0)
-		city_rim.light_energy = 0.26
-		city_rim.light_volumetric_fog_energy = 0.18
+		city_rim.light_color = Color(0.95, 0.78, 0.56, 1.0)
+		city_rim.light_energy = 0.24
+		city_rim.light_volumetric_fog_energy = 0.10
+		city_rim.light_specular = 0.0
 		city_rim.shadow_enabled = false
-		city_rim.set_meta("base_vol_fog_energy", 0.18)
+		city_rim.set_meta("base_vol_fog_energy", 0.10)
 		rig.add_child(city_rim)
 
-	# Curated non-shadow noir accent pools (Old Gold streetlamps + Hovde portico + localized Fountain rim)
+	# Deduplicated non-shadow architectural accent pools (Hovde portico + Engineering Mall approach)
+	# Removed redundant floating BossPlazaGold_*, duplicate StateStGold_*, and FountainBasinCyanRim.
 	var accents := Node3D.new()
 	accents.name = "NoirAccentLights"
 
-	var gold_lamp := Color(1.00, 0.74, 0.28, 1.0)
-	var amber_warm := Color(1.00, 0.78, 0.42, 1.0)
-	var cryo_cyan := Color(0.14, 0.88, 1.00, 1.0)
-
-	# Bell Tower Boss Plaza warm gold corner streetlamp pools
-	_add_noir_accent_light(accents, "BossPlazaGold_NW", Vector3(-34.0, 5.4, -34.0), gold_lamp, 2.6, 3.2, 28.0, 1.45)
-	_add_noir_accent_light(accents, "BossPlazaGold_NE", Vector3(34.0, 5.4, -34.0), gold_lamp, 2.6, 3.2, 28.0, 1.45)
-	_add_noir_accent_light(accents, "BossPlazaGold_SW", Vector3(-34.0, 5.4, 34.0), gold_lamp, 2.6, 3.2, 28.0, 1.45)
-	_add_noir_accent_light(accents, "BossPlazaGold_SE", Vector3(34.0, 5.4, 34.0), gold_lamp, 2.6, 3.2, 28.0, 1.45)
-
-	# State St wet asphalt SSR reflection corridor pools
-	_add_noir_accent_light(accents, "StateStGold_W", Vector3(-18.0, 5.4, 276.0), gold_lamp, 3.0, 3.5, 30.0, 1.40)
-	_add_noir_accent_light(accents, "StateStGold_C1", Vector3(12.0, 5.4, 294.0), gold_lamp, 3.0, 3.5, 30.0, 1.40)
-	_add_noir_accent_light(accents, "StateStGold_C2", Vector3(42.0, 5.4, 276.0), gold_lamp, 3.0, 3.5, 30.0, 1.40)
-	_add_noir_accent_light(accents, "StateStGold_E", Vector3(72.0, 5.4, 294.0), gold_lamp, 3.0, 3.5, 30.0, 1.40)
+	var portico_warm := Color(1.00, 0.82, 0.54, 1.0)
+	var approach_warm := Color(1.00, 0.79, 0.48, 1.0)
 
 	# Hovde Hall limestone portico architectural uplight + Engineering Mall warm framing lamp
-	_add_noir_accent_light(accents, "HovdePorticoWarmWash", Vector3(-8.0, 5.8, -135.0), amber_warm, 2.5, 2.8, 24.0, 1.50)
-	_add_noir_accent_light(accents, "EngMallWarmApproach", Vector3(20.0, 5.4, -128.0), gold_lamp, 2.4, 2.9, 25.0, 1.48)
-
-	# Soft localized cyan rim glow strictly confined inside Engineering Fountain basin
-	_add_noir_accent_light(accents, "FountainBasinCyanRim", FOUNTAIN_CENTER + Vector3(0.0, 1.9, 0.0), cryo_cyan, 2.5, 3.0, 15.5, 1.85)
+	_add_noir_accent_light(accents, "HovdePorticoWarmWash", Vector3(-8.0, 5.8, -135.0), portico_warm, 1.65, 0.55, 22.0, 1.65)
+	_add_noir_accent_light(accents, "EngMallWarmApproach", Vector3(20.0, 5.4, -128.0), approach_warm, 1.50, 0.50, 20.0, 1.65)
 
 	rig.add_child(accents)
 	return rig
