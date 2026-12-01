@@ -1,0 +1,101 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://entities/interactables/BlueLightCallbox.gd" id="1_bluelight_callbox"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_stanchion"]
+albedo_color = Color(0.055, 0.235, 0.565, 1)
+metallic = 0.62
+roughness = 0.34
+clearcoat_enabled = true
+clearcoat = 0.25
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_dome"]
+albedo_color = Color(0.12, 0.56, 1, 1)
+metallic = 0.1
+roughness = 0.15
+emission_enabled = true
+emission = Color(0.12, 0.58, 1, 1)
+emission_energy_multiplier = 4.2
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_panel"]
+albedo_color = Color(0.16, 0.72, 1, 1)
+metallic = 0.2
+roughness = 0.25
+emission_enabled = true
+emission = Color(0.15, 0.76, 1, 1)
+emission_energy_multiplier = 2.0
+
+[sub_resource type="BoxMesh" id="BoxMesh_stanchion"]
+size = Vector3(0.38, 2.52, 0.38)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_dome"]
+top_radius = 0.12
+bottom_radius = 0.14
+height = 0.24
+radial_segments = 20
+
+[sub_resource type="BoxMesh" id="BoxMesh_panel"]
+size = Vector3(0.24, 0.42, 0.03)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_body"]
+size = Vector3(0.46, 2.86, 0.46)
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_interact"]
+height = 3.0
+radius = 2.2
+
+[node name="BlueLightCallbox" type="Node3D" groups=["interactable", "hackable", "blue_light_callboxes", "callboxes"]]
+script = ExtResource("1_bluelight_callbox")
+
+[node name="VisualRoot" type="Node3D" parent="."]
+
+[node name="StanchionMesh" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.26, 0)
+material_override = SubResource("StandardMaterial3D_stanchion")
+mesh = SubResource("BoxMesh_stanchion")
+
+[node name="BeaconDomeMesh" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.72, 0)
+material_override = SubResource("StandardMaterial3D_dome")
+mesh = SubResource("CylinderMesh_dome")
+
+[node name="PanelGlowMesh" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.38, 0.205)
+material_override = SubResource("StandardMaterial3D_panel")
+mesh = SubResource("BoxMesh_panel")
+
+[node name="BeaconLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.8, 0)
+light_color = Color(0.1, 0.48, 1, 1)
+light_energy = 2.6
+light_volumetric_fog_energy = 1.6
+shadow_enabled = false
+distance_fade_enabled = true
+distance_fade_begin = 60.0
+distance_fade_length = 25.0
+omni_range = 11.0
+omni_attenuation = 1.5
+
+[node name="BodyCollider" type="StaticBody3D" parent="." groups=["interactable"]]
+collision_layer = 1
+collision_mask = 0
+
+[node name="StanchionShape" type="CollisionShape3D" parent="BodyCollider"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.43, 0)
+shape = SubResource("BoxShape3D_body")
+
+[node name="InteractArea" type="Area3D" parent="." groups=["interactable"]]
+collision_layer = 128
+collision_mask = 6
+monitoring = true
+monitorable = true
+
+[node name="InteractShape" type="CollisionShape3D" parent="InteractArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+shape = SubResource("CylinderShape3D_interact")
+
+[node name="Socket_Beacon" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.8, 0)
+
+[node name="Socket_Interact" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.38, 0.24)

@@ -1,0 +1,159 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://world/MainWorld.gd" id="1_main_world"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_night"]
+sky_top_color = Color(0.028, 0.044, 0.095, 1)
+sky_horizon_color = Color(0.175, 0.152, 0.18, 1)
+ground_bottom_color = Color(0.018, 0.02, 0.028, 1)
+ground_horizon_color = Color(0.115, 0.105, 0.125, 1)
+sky_energy_multiplier = 0.95
+
+[sub_resource type="Sky" id="Sky_night"]
+sky_material = SubResource("ProceduralSkyMaterial_night")
+
+[sub_resource type="Environment" id="Environment_night"]
+background_mode = 2
+sky = SubResource("Sky_night")
+ambient_light_source = 3
+ambient_light_color = Color(0.18, 0.21, 0.3, 1)
+ambient_light_sky_contribution = 0.72
+ambient_light_energy = 0.75
+reflected_light_source = 2
+tonemap_mode = 4
+tonemap_exposure = 1.05
+tonemap_white = 8.0
+glow_enabled = true
+glow_intensity = 0.65
+glow_bloom = 0.06
+glow_hdr_threshold = 1.1
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.022
+volumetric_fog_albedo = Color(0.66, 0.71, 0.82, 1)
+volumetric_fog_emission = Color(0.032, 0.034, 0.052, 1)
+volumetric_fog_emission_energy = 0.25
+volumetric_fog_anisotropy = 0.64
+volumetric_fog_length = 220.0
+volumetric_fog_ambient_inject = 0.38
+volumetric_fog_sky_affect = 0.38
+adjustment_enabled = true
+adjustment_contrast = 1.08
+adjustment_saturation = 1.12
+
+[node name="MainWorld" type="Node3D" groups=["main_world"]]
+script = ExtResource("1_main_world")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_night")
+
+[node name="MoonLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.848048, 0.326251, -0.417582, 0, 0.788011, 0.615661, 0.529919, -0.52211, 0.668271, 0, 48, 0)
+light_color = Color(0.58, 0.7, 0.98, 1)
+light_energy = 0.85
+light_volumetric_fog_energy = 1.75
+shadow_enabled = true
+shadow_bias = 0.04
+shadow_normal_bias = 1.6
+
+[node name="CityHorizonRim" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.848048, -0.128199, 0.514178, 0, 0.970296, 0.241922, -0.529919, 0.205161, -0.822858, 0, 32, 0)
+light_color = Color(0.96, 0.62, 0.24, 1)
+light_energy = 0.22
+light_volumetric_fog_energy = 0.5
+shadow_enabled = false
+
+[node name="HeroAccentLights" type="Node3D" parent="."]
+
+[node name="Accent_EastLabCourtyard" type="OmniLight3D" parent="HeroAccentLights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 145, 5.2, -152)
+light_color = Color(1, 0.72, 0.28, 1)
+light_energy = 2.6
+shadow_enabled = false
+distance_fade_enabled = true
+distance_fade_begin = 95.0
+distance_fade_length = 35.0
+omni_range = 28.0
+
+[node name="Accent_SouthCorridorCyan" type="OmniLight3D" parent="HeroAccentLights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 6, 276)
+light_color = Color(0.18, 0.86, 1, 1)
+light_energy = 3.2
+shadow_enabled = false
+distance_fade_enabled = true
+distance_fade_begin = 95.0
+distance_fade_length = 35.0
+omni_range = 34.0
+
+[node name="Accent_SouthCorridorGold" type="OmniLight3D" parent="HeroAccentLights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 6, 294)
+light_color = Color(1, 0.74, 0.22, 1)
+light_energy = 3.2
+shadow_enabled = false
+distance_fade_enabled = true
+distance_fade_begin = 95.0
+distance_fade_length = 35.0
+omni_range = 34.0
+
+[node name="Accent_EastMotorBay" type="OmniLight3D" parent="HeroAccentLights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 250, 4.8, -140)
+light_color = Color(1, 0.76, 0.26, 1)
+light_energy = 2.5
+shadow_enabled = false
+distance_fade_enabled = true
+distance_fade_begin = 95.0
+distance_fade_length = 35.0
+omni_range = 24.0
+
+[node name="Accent_SoutheastForecourt" type="OmniLight3D" parent="HeroAccentLights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 160, 7.5, 210)
+light_color = Color(1, 0.42, 0.22, 1)
+light_energy = 2.4
+shadow_enabled = false
+distance_fade_enabled = true
+distance_fade_begin = 95.0
+distance_fade_length = 35.0
+omni_range = 32.0
+
+[node name="Accent_NorthMallCyanRim" type="OmniLight3D" parent="HeroAccentLights"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 4.5, -175)
+light_color = Color(0.15, 0.88, 1, 1)
+light_energy = 1.8
+shadow_enabled = false
+distance_fade_enabled = true
+distance_fade_begin = 95.0
+distance_fade_length = 35.0
+omni_range = 26.0
+
+[node name="CampusRoot" type="Node3D" parent="."]
+
+[node name="TunnelsRoot" type="Node3D" parent="."]
+
+[node name="LandmarksRoot" type="Node3D" parent="."]
+
+[node name="PropsRoot" type="Node3D" parent="."]
+
+[node name="VehiclesRoot" type="Node3D" parent="."]
+
+[node name="EnemiesRoot" type="Node3D" parent="."]
+
+[node name="WorldSystems" type="Node3D" parent="."]
+
+[node name="InteractablesRoot" type="Node3D" parent="."]
+
+[node name="Callboxes" type="Node3D" parent="InteractablesRoot"]
+
+[node name="TunnelHatches" type="Node3D" parent="InteractablesRoot"]
+
+[node name="SecurityDoors" type="Node3D" parent="InteractablesRoot"]
+
+[node name="AudioLogs" type="Node3D" parent="InteractablesRoot"]
+
+[node name="Terminals" type="Node3D" parent="InteractablesRoot"]
+
+[node name="ResonanceCouplers" type="Node" parent="InteractablesRoot"]
+
+[node name="DynamicProps" type="Node3D" parent="InteractablesRoot"]
+
+[node name="MissionCoronas" type="Node3D" parent="InteractablesRoot"]
+
+[node name="UIRoot" type="Node" parent="."]

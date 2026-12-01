@@ -1,0 +1,70 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://entities/interactables/DestructibleProp.gd" id="1_destructible_prop"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_body"]
+size = Vector3(2.6, 1.15, 0.72)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_interact"]
+size = Vector3(2.88, 1.45, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_intact_placeholder"]
+size = Vector3(2.6, 1.15, 0.72)
+
+[sub_resource type="BoxMesh" id="BoxMesh_holo_placeholder"]
+size = Vector3(2.2, 0.24, 0.08)
+
+[sub_resource type="BoxMesh" id="BoxMesh_stub_placeholder"]
+size = Vector3(2.2, 0.28, 0.6)
+
+[node name="DestructibleProp" type="RigidBody3D" groups=["destructible", "destructible_props", "dynamic_props", "hackable", "interactable"]]
+collision_layer = 16
+collision_mask = 31
+mass = 160.0
+center_of_mass_mode = 1
+center_of_mass = Vector3(0, 0.35, 0)
+contact_monitor = true
+max_contacts_reported = 6
+linear_damp = 0.25
+angular_damp = 0.45
+script = ExtResource("1_destructible_prop")
+
+[node name="BodyCollisionShape" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.575, 0)
+shape = SubResource("BoxShape3D_body")
+
+[node name="InteractArea" type="Area3D" parent="." groups=["interactable"]]
+collision_layer = 128
+collision_mask = 6
+monitoring = true
+monitorable = true
+
+[node name="InteractShape" type="CollisionShape3D" parent="InteractArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.725, 0)
+shape = SubResource("BoxShape3D_interact")
+
+[node name="VisualRoot" type="Node3D" parent="."]
+
+[node name="IntactMesh" type="MeshInstance3D" parent="VisualRoot"]
+mesh = SubResource("BoxMesh_intact_placeholder")
+
+[node name="HoloAccentMesh" type="MeshInstance3D" parent="VisualRoot"]
+cast_shadow = 0
+gi_mode = 0
+mesh = SubResource("BoxMesh_holo_placeholder")
+
+[node name="BrokenStubMesh" type="MeshInstance3D" parent="VisualRoot"]
+visible = false
+mesh = SubResource("BoxMesh_stub_placeholder")
+
+[node name="StatusLight" type="OmniLight3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.35, 0)
+light_color = Color(1, 0.16, 0.22, 1)
+light_energy = 1.4
+shadow_enabled = false
+distance_fade_enabled = true
+distance_fade_begin = 28.0
+distance_fade_length = 12.0
+omni_range = 5.0
+
+[node name="DebrisRoot" type="Node3D" parent="VisualRoot"]

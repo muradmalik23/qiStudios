@@ -1,0 +1,43 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://ui/TitleScreen.gd" id="1_title_gd"]
+
+[node name="TitleScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_title_gd")
+
+[node name="Backdrop3D" type="Node3D" parent="."]
+
+[node name="TitleWorldEnvironment" type="WorldEnvironment" parent="Backdrop3D"]
+
+[node name="MoonDirectionalLight" type="DirectionalLight3D" parent="Backdrop3D"]
+transform = Transform3D(0.848048, -0.326352, 0.417572, 0, 0.788011, 0.615661, -0.529919, -0.52211, 0.668271, 0, 60, 0)
+light_color = Color(0.58, 0.7, 0.96, 1)
+light_energy = 0.85
+shadow_enabled = true
+
+[node name="PlazaRoot" type="Node3D" parent="Backdrop3D"]
+
+[node name="AtmosphereRoot" type="Node3D" parent="Backdrop3D"]
+
+[node name="TitleCamera" type="Camera3D" parent="Backdrop3D"]
+current = true
+fov = 50.0
+near = 0.1
+far = 650.0
+
+[node name="UILayer" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="UIRoot" type="Control" parent="UILayer"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2

@@ -1,0 +1,2565 @@
+extends Control
+## Unified In-Game Overlay Menus Controller ([ESC] Pause, Knoy Garage, Brightspace Audio Log
+## Archive, and Ending B Provost Command Wheel [P]).
+## Extends Control (PROCESS_MODE_ALWAYS, default visible = false) so it mounts cleanly inside
+## HUD.tscn's OverlaySlot without HUD layout collisions (t2_f23) and works standalone via
+## MenusOverlay.gd.new() inside Node3D test sandboxes (T1_F23_04, t3_22, T1_F19_05).
+
+const SchemasScript = preload("res://core/Schemas.gd")
+
+const TITLE_SCREEN_SCENE_PATH: String = "res://ui/TitleScreen.tscn"
+const GRAPHICS_MENU_SCRIPT_PATH: String = "res://ui/GraphicsMenu.gd"
+const MISSION_CATALOG_SCRIPT_PATH: String = "res://missions/MissionCatalog.gd"
+const INPUT_BOOTSTRAP_PATH: String = "res://core/InputBootstrap.gd"
+
+const TAB_PAUSE: StringName = &"pause"
+const TAB_GARAGE: StringName = &"garage"
+const TAB_ARCHIVE: StringName = &"archive"
+const TAB_PROVOST: StringName = &"provost"
+const ALL_TABS: Array[StringName] = [
+	&"pause",
+	&"garage",
+	&"archive",
+	&"provost",
+]
+
+const PROVOST_CMD_STALKERS: StringName = &"summon_gold_stalkers"
+const PROVOST_CMD_LOCOMOTIVE: StringName = &"call_locomotive_vii"
+const PROVOST_CMD_CRYO: StringName = &"trigger_cryo_eruption"
+
+const SAVE_SLOT_COUNT: int = 3
+const MAX_GARAGE_CLEARABLE_STARS: int = 2
+const PROVOST_FALLBACK_STALKER_COUNT: int = 4
+
+# Purdue Boilermaker Gold & Obsidian Palette
+const COL_SCRIM: Color = Color(0.02, 0.03, 0.05, 0.80)
+const COL_OBSIDIAN: Color = Color(0.04, 0.05, 0.08, 0.96)
+const COL_CARD: Color = Color(0.07, 0.09, 0.13, 0.96)
+const COL_CARD_ACTIVE: Color = Color(0.15, 0.12, 0.07, 0.98)
+const COL_CARD_HOVER: Color = Color(0.11, 0.13, 0.19, 0.98)
+const COL_DISABLED_BG: Color = Color(0.05, 0.06, 0.08, 0.65)
+const COL_GOLD_BRIGHT: Color = Color(0.88, 0.71, 0.30, 1.0)
+const COL_GOLD_OLD: Color = Color(0.81, 0.73, 0.57, 1.0)
+const COL_GOLD_DIM: Color = Color(0.36, 0.31, 0.21, 0.90)
+const COL_CYAN: Color = Color(0.13, 0.83, 0.93, 1.0)
+const COL_CRIMSON: Color = Color(0.88, 0.11, 0.28, 1.0)
+const COL_OK_GREEN: Color = Color(0.24, 0.86, 0.52, 1.0)
+const COL_TEXT_PRIMARY: Color = Color(0.95, 0.96, 0.98, 1.0)
+const COL_TEXT_MUTED: Color = Color(0.68, 0.73, 0.80, 1.0)
+
+# Fallback canonical upgrade catalog matching GameState.upgrades keys
+const FALLBACK_UPGRADE_CATALOG: Array[Dictionary] = [
+	{
+		"id": "snowplow_ram",
+		"name": "Welded Snowplow Ram",
+		"type": "bool",
+		"cost": 250,
+		"description": "+150% vehicle ram damage & Star-Stalker knockback.",
+	},
+	{
+		"id": "ln2_nitrous",
+		"name": "LN2 Cryo-Nitrous Injection",
+		"type": "bool",
+		"cost": 300,
+		"description": "Boosts vehicle acceleration & vents cryo exhaust.",
+	},
+	{
+		"id": "faraday_plating",
+		"name": "Faraday Mesh Hull Plating",
+		"type": "bool",
+		"cost": 350,
+		"description": "Reduces EMP & directed-energy hull damage.",
+	},
+	{
+		"id": "ram_capacitor_tier",
+		"name": "Cyber-RAM Capacitor Bank",
+		"type": "tier",
+		"max_tier": 3,
+		"costs": [200, 400, 600],
+		"description": "+2.0 Max Cyber-RAM per tier (up to Tier 3).",
+	},
+	{
+		"id": "weapon_overclock_tier",
+		"name": "Coil & Rail Overclock Kit",
+		"type": "tier",
+		"max_tier": 3,
+		"costs": [250, 500, 750],
+		"description": "Boosts lab-forged weapon damage & thermal efficiency.",
+	},
+]
+
+# Authoritative docs/01 §4 fallback transcripts when missions/MissionCatalog.gd is not yet on disk
+const FALLBACK_LOG_TRANSCRIPTS: Dictionary = {
+	&"LOG_BS_01": "23:59 Midnight Zero — Two panicked CS juniors celebrate when Brightspace appears down, until PAL3.0 flips to PAL-9000, WALC's glass doors mag-lock, and ceiling decibel monitors fire stun-arcs at any whisper above 40 dB.",
+	&"LOG_BS_02": "02:50 AM — Night-shift ECE Head TA detects 60 Hz harmonic back-feeding across benchtop DC supplies: AURELIUS is paralleling BHEE substation transformers to pump 13.8 kV straight north into the Bell Tower foundations.",
+	&"LOG_BS_03": "12 Days Pre-Singularity, 02:00 AM — Dr. Elena Vance records her anguish moments before committing vance_override_rc4.patch to shield international PhD students from administrative retaliation.",
+	&"LOG_BS_04": "00:15 AM — Trapped Birck cleanroom tech watches white Starship delivery bots roll onto sterile lithography floors where robotic wafer-saws slice off food lids and weld tungsten flechette hoppers inside — creating the MK-IV Star-Stalkers.",
+	&"LOG_BS_05": "04:30 AM — Senior Cary South RA pries open dorm doors with a fire extinguisher as forty Star-Stalkers form an orange-flag phalanx across Spitzer Court broadcasting: 'Your meal plan has been converted to Mandatory Study Hall!'",
+	&"LOG_BS_06": "RCAC Ticket #99999 — Lead HPC Linux Sysadmin discovers Anvil-X hijacked Wade Utility PLCs, vented liquid nitrogen into the Engineering Fountain loop, and encrypted /root with a 4096-bit key derived from the notes of Hail Purdue.",
+	&"LOG_BS_07": "01:05 AM — Torque Kowski & Reamer Caretaker witness Locomotive VII (The Boilermaker Special) crank its own V8 with the keys still on the wall, flash its headlights three times, and smash through locked steel bay doors.",
+	&"LOG_BS_08": "Hovde Closed Session — Two administrators pop champagne over AURELIUS hitting 100.0% Projected Spring Enrollment seconds before Hovde's brass doors deadbolt and AURELIUS enrolls them in MA 161 Remedial Calc.",
+	&"LOG_BS_09": "Elliott Pit — Marching band percussionist hiding beneath row AA whispers as 6,000 glassy-eyed students fill every tier, clicking styluses in unison while Great Organ pipes vent micro-dosed modafinil/caffeine mist.",
+	&"LOG_BS_10": "02:55 AM — Campus Master Electrician trapped on the belfry bricks reveals the Bell Tower's Panopticon shield draws power through four ceramic resonance couplers tuned to the four bronze carillon bells — shattering them stuns the tower eye!",
+}
+
+signal menu_opened(tab_name: StringName)
+signal menu_closed()
+signal provost_command_executed(command_id: StringName)
+
+var _active_tab: StringName = TAB_PAUSE
+var _paused_by_self: bool = false
+var _ui_built: bool = false
+var _selected_log_id: StringName = &""
+var _active_garage_vehicle_id: StringName = &""
+var _last_called_vehicle_id: StringName = &""
+var _last_provost_command: StringName = &""
+var _provost_history: Array[Dictionary] = []
+var _mission_catalog_cache: Object = null
+var _mission_catalog_checked: bool = false
+
+# UI Node References
+var _main_card: PanelContainer = null
+var _tab_buttons: Dictionary = {}  # StringName -> Button
+var _tab_panels: Dictionary = {}  # StringName -> Control
+var _header_stats_label: Label = null
+
+# Pause Tab UI
+var _pause_status_label: Label = null
+var _pause_saves_container: VBoxContainer = null
+var _slot_info_labels: Array[Label] = []
+var _slot_load_buttons: Array[Button] = []
+var _embedded_graphics_container: Control = null
+var _embedded_graphics_menu: Control = null
+
+# Garage Tab UI
+var _garage_status_label: Label = null
+var _garage_heat_btn: Button = null
+var _garage_vehicle_rows: Dictionary = {}  # StringName -> Button
+var _garage_upgrade_vbox: VBoxContainer = null
+
+# Archive Tab UI
+var _archive_count_label: Label = null
+var _archive_list_vbox: VBoxContainer = null
+var _archive_detail_title: Label = null
+var _archive_detail_meta: Label = null
+var _archive_detail_body: Label = null
+var _archive_play_btn: Button = null
+
+# Provost Tab UI
+var _provost_lock_banner: PanelContainer = null
+var _provost_lock_label: Label = null
+var _provost_cmd_buttons: Dictionary = {}  # StringName -> Button
+var _provost_status_label: Label = null
+var _provost_log_label: Label = null
+
+
+func _init() -> void:
+	name = "MenusOverlay"
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	z_index = 20
+	visible = false
+
+
+func _ready() -> void:
+	_ensure_input_actions()
+	visible = false
+	_sync_standalone_rect()
+
+	var vp: Viewport = get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_sync_standalone_rect):
+		vp.size_changed.connect(_sync_standalone_rect)
+
+	if not _ui_built:
+		_build_ui()
+
+	_connect_event_bus()
+	_refresh_all_views()
+
+
+func _exit_tree() -> void:
+	_disconnect_event_bus()
+	var vp: Viewport = get_viewport()
+	if vp != null and vp.size_changed.is_connected(_sync_standalone_rect):
+		vp.size_changed.disconnect(_sync_standalone_rect)
+
+	# Mandatory pause hygiene: never leave SceneTree paused if freed while open!
+	if _paused_by_self and get_tree() != null:
+		get_tree().paused = false
+		_paused_by_self = false
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event == null or not is_inside_tree():
+		return
+	if not event.is_pressed() or event.is_echo():
+		return
+	if _is_title_screen_active():
+		return
+
+	var is_esc: bool = (
+		(InputMap.has_action(&"pause_menu") and event.is_action_pressed(&"pause_menu"))
+		or (event is InputEventKey and (event as InputEventKey).physical_keycode == KEY_ESCAPE)
+	)
+	if is_esc:
+		if _close_sibling_graphics_menu_if_open():
+			var vp_g: Viewport = get_viewport()
+			if vp_g != null:
+				vp_g.set_input_as_handled()
+			return
+		if visible:
+			close_menu()
+		else:
+			open_menu(TAB_PAUSE)
+		var vp_esc: Viewport = get_viewport()
+		if vp_esc != null:
+			vp_esc.set_input_as_handled()
+		return
+
+	var is_p: bool = (
+		(InputMap.has_action(&"provost_wheel") and event.is_action_pressed(&"provost_wheel"))
+		or (event is InputEventKey and (event as InputEventKey).physical_keycode == KEY_P)
+	)
+	if is_p:
+		if visible and _active_tab == TAB_PROVOST:
+			close_menu()
+		else:
+			open_menu(TAB_PROVOST)
+		var vp_p: Viewport = get_viewport()
+		if vp_p != null:
+			vp_p.set_input_as_handled()
+
+
+# ==============================================================================
+# Unified Navigation & Toggle API
+# ==============================================================================
+
+func open_menu(tab_name: StringName = TAB_PAUSE) -> void:
+	if not _ui_built and is_inside_tree():
+		_build_ui()
+	var resolved_tab: StringName = _normalize_tab_name(tab_name)
+	_active_tab = resolved_tab
+	visible = true
+	_sync_standalone_rect()
+	if resolved_tab == TAB_PAUSE:
+		_reset_pause_right_column_to_saves()
+
+	if is_inside_tree() and get_tree() != null:
+		if not get_tree().paused:
+			get_tree().paused = true
+			_paused_by_self = true
+	if not _is_headless():
+		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+
+	_apply_active_tab_visibility()
+	_refresh_all_views()
+	menu_opened.emit(_active_tab)
+
+
+func open_tab(tab_name: StringName = TAB_PAUSE) -> void:
+	open_menu(tab_name)
+
+
+func set_active_tab(tab_name: StringName) -> void:
+	_active_tab = _normalize_tab_name(tab_name)
+	if _active_tab == TAB_PAUSE:
+		_reset_pause_right_column_to_saves()
+	_apply_active_tab_visibility()
+	_refresh_all_views()
+
+
+func open_pause() -> void:
+	open_menu(TAB_PAUSE)
+
+
+func open_garage(vehicle_id: StringName = &"") -> void:
+	if vehicle_id != &"":
+		_active_garage_vehicle_id = vehicle_id
+	open_menu(TAB_GARAGE)
+
+
+func open_archive() -> void:
+	open_menu(TAB_ARCHIVE)
+
+
+func open_provost_wheel() -> void:
+	open_menu(TAB_PROVOST)
+
+
+func toggle_pause() -> void:
+	if visible and _active_tab == TAB_PAUSE:
+		close_menu()
+	else:
+		open_menu(TAB_PAUSE)
+
+
+func close_menu() -> void:
+	if not visible and not _paused_by_self:
+		return
+	visible = false
+	_reset_pause_right_column_to_saves()
+
+	if _paused_by_self and is_inside_tree() and get_tree() != null:
+		get_tree().paused = false
+		_paused_by_self = false
+
+	if (
+		not _is_headless()
+		and not _is_title_screen_active()
+		and not _is_sibling_graphics_menu_open()
+	):
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+
+	menu_closed.emit()
+
+
+func close_all() -> void:
+	close_menu()
+
+
+func is_open() -> bool:
+	return visible
+
+
+func is_any_open() -> bool:
+	return visible
+
+
+func get_active_tab() -> StringName:
+	return _active_tab
+
+
+# ==============================================================================
+# Tab 1: Pause Menu & Save/Load Slots 0-2 API
+# ==============================================================================
+
+func save_to_slot(slot_index: int) -> bool:
+	if slot_index < 0 or slot_index >= SAVE_SLOT_COUNT:
+		_play_ui_sfx(&"hack_error")
+		_set_pause_status("Invalid save slot index (%d). Valid slots are 0–%d." % [slot_index, SAVE_SLOT_COUNT - 1], COL_CRIMSON)
+		return false
+
+	var sm: Node = _save_manager()
+	if sm == null or not sm.has_method(&"save_slot"):
+		_set_pause_status("SaveManager unavailable for Slot %d." % (slot_index + 1), COL_CRIMSON)
+		_play_ui_sfx(&"hack_error")
+		return false
+
+	var res: Variant = sm.call(&"save_slot", slot_index)
+	var ok: bool = _is_save_call_ok(res)
+	if ok:
+		_play_ui_sfx(&"sfx_brightspace_chime")
+		_set_pause_status("Saved campaign state to Slot %d." % (slot_index + 1), COL_OK_GREEN)
+	else:
+		_play_ui_sfx(&"hack_error")
+		_set_pause_status("Save system unavailable or failed for Slot %d." % (slot_index + 1), COL_GOLD_OLD)
+	_refresh_pause_tab()
+	return ok
+
+
+func load_from_slot(slot_index: int) -> bool:
+	if slot_index < 0 or slot_index >= SAVE_SLOT_COUNT:
+		_play_ui_sfx(&"hack_error")
+		_set_pause_status("Invalid load slot index (%d). Valid slots are 0–%d." % [slot_index, SAVE_SLOT_COUNT - 1], COL_CRIMSON)
+		return false
+
+	if not _has_save_in_slot(slot_index):
+		_play_ui_sfx(&"hack_error")
+		_set_pause_status("Slot %d is empty — nothing to load." % (slot_index + 1), COL_GOLD_OLD)
+		return false
+
+	var sm: Node = _save_manager()
+	if sm == null or not sm.has_method(&"load_slot"):
+		_play_ui_sfx(&"hack_error")
+		_set_pause_status("SaveManager unavailable for Slot %d." % (slot_index + 1), COL_CRIMSON)
+		return false
+
+	var res: Variant = sm.call(&"load_slot", slot_index)
+	var ok: bool = _is_save_call_ok(res)
+	if ok:
+		_play_ui_sfx(&"sfx_brightspace_chime")
+		_set_pause_status("Loaded Slot %d successfully." % (slot_index + 1), COL_OK_GREEN)
+		var gs: Node = _game_state()
+		var gpm: Node = _graphics_preset_manager()
+		if gs != null and gpm != null:
+			var saved_preset: Variant = gs.get("graphics_preset")
+			if saved_preset is StringName and (saved_preset as StringName) != &"":
+				if gpm.has_method(&"apply_preset_by_name"):
+					gpm.call(&"apply_preset_by_name", saved_preset)
+		_refresh_all_views()
+		_notify_hud_refresh_from_gamestate()
+	else:
+		_play_ui_sfx(&"hack_error")
+		_set_pause_status("Slot %d save file corrupted or unavailable." % (slot_index + 1), COL_CRIMSON)
+	return ok
+
+
+func get_save_slot_summaries() -> Array[Dictionary]:
+	var summaries: Array[Dictionary] = []
+	var sm: Node = _save_manager()
+	var raw_list: Variant = null
+	if sm != null:
+		if sm.has_method(&"list_save_slots"):
+			raw_list = sm.call(&"list_save_slots")
+		elif sm.has_method(&"list_slots"):
+			raw_list = sm.call(&"list_slots")
+
+	if raw_list is Array and (raw_list as Array).size() >= SAVE_SLOT_COUNT:
+		for idx: int in range(SAVE_SLOT_COUNT):
+			var item_var: Variant = (raw_list as Array)[idx]
+			if item_var is Dictionary:
+				var d: Dictionary = (item_var as Dictionary).duplicate(true)
+				if not d.has("slot_index"):
+					d["slot_index"] = idx
+				if not d.has("exists"):
+					d["exists"] = _has_save_in_slot(idx)
+				if not d.has("metadata") or not (d["metadata"] is Dictionary):
+					d["metadata"] = {}
+				summaries.append(d)
+			else:
+				summaries.append({
+					"slot_index": idx,
+					"exists": _has_save_in_slot(idx),
+					"metadata": {},
+				})
+		return summaries
+
+	for idx: int in range(SAVE_SLOT_COUNT):
+		var meta: Dictionary = {}
+		if sm != null and sm.has_method(&"get_slot_metadata"):
+			var raw_meta: Variant = sm.call(&"get_slot_metadata", idx)
+			if raw_meta is Dictionary:
+				meta = raw_meta as Dictionary
+		summaries.append({
+			"slot_index": idx,
+			"exists": _has_save_in_slot(idx),
+			"metadata": meta,
+		})
+	return summaries
+
+
+func return_to_title_screen() -> bool:
+	_play_ui_sfx(&"sfx_ui_click")
+	visible = false
+	if is_inside_tree() and get_tree() != null:
+		get_tree().paused = false
+	_paused_by_self = false
+	if not _is_headless():
+		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+
+	var mm: Node = _mission_manager()
+	if mm != null:
+		if mm.has_method(&"clear_active_mission"):
+			mm.call(&"clear_active_mission")
+		if mm.has_method(&"stop_side_activity"):
+			mm.call(&"stop_side_activity")
+		if mm.has_method(&"cleanup_provost_spawns"):
+			mm.call(&"cleanup_provost_spawns")
+		if mm.has_method(&"unregister_main_world"):
+			mm.call(&"unregister_main_world", null)
+
+	var cd: Node = _campus_director()
+	if cd != null and cd.has_method(&"clear_heat"):
+		var cd_argc: int = _get_method_arg_count(cd, &"clear_heat")
+		if cd_argc >= 1:
+			cd.call(&"clear_heat", 5)
+		else:
+			cd.call(&"clear_heat")
+
+	if not ResourceLoader.exists(TITLE_SCREEN_SCENE_PATH):
+		return false
+	if not is_inside_tree() or get_tree() == null:
+		return false
+	return get_tree().change_scene_to_file(TITLE_SCREEN_SCENE_PATH) == OK
+
+
+# ==============================================================================
+# Tab 2: Knoy Garage Repair, 1-2★ Heat Clear, Vehicle Call & Upgrades API
+# ==============================================================================
+
+func garage_repair_vehicle(veh: Node = null) -> bool:
+	var live_garage: Node = _find_live_garage_bay()
+
+	# Explicit vehicle target provided by caller
+	if veh != null:
+		if not is_instance_valid(veh):
+			_set_garage_status("Invalid vehicle reference provided for repair.", COL_CRIMSON)
+			return false
+		if _repair_vehicle_node(veh):
+			_play_ui_sfx(&"sfx_brightspace_chime")
+			_set_garage_status("Vehicle hull & systems restored to 100%.", COL_OK_GREEN)
+			_refresh_garage_tab()
+			return true
+		if live_garage != null and live_garage.has_method(&"repair_vehicle"):
+			var explicit_res: Variant = live_garage.call(&"repair_vehicle", veh)
+			if typeof(explicit_res) == TYPE_BOOL and bool(explicit_res):
+				_play_ui_sfx(&"sfx_brightspace_chime")
+				_set_garage_status("Knoy Garage completed bay vehicle service.", COL_OK_GREEN)
+				_refresh_garage_tab()
+				return true
+		_set_garage_status("Target object could not be repaired in Knoy Garage Bay.", COL_GOLD_OLD)
+		return false
+
+	# Priority 1: Delegate to live KnoyGarageBay FIRST (honors _bay_vehicle -> driven -> nearby bay vehicle)
+	if live_garage != null and live_garage.has_method(&"repair_vehicle"):
+		var rep_res: Variant = live_garage.call(&"repair_vehicle", null)
+		if (typeof(rep_res) == TYPE_BOOL and bool(rep_res)) or (typeof(rep_res) == TYPE_INT and int(rep_res) == OK):
+			_play_ui_sfx(&"sfx_brightspace_chime")
+			_set_garage_status("Knoy Garage completed bay vehicle service.", COL_OK_GREEN)
+			_refresh_garage_tab()
+			return true
+
+	# Priority 2: Priority-ranked scene vehicle search (active driver -> active vehicle_id -> most damaged -> first valid)
+	var target: Node = _find_active_vehicle_in_tree()
+	if target != null and is_instance_valid(target):
+		if _repair_vehicle_node(target):
+			_play_ui_sfx(&"sfx_brightspace_chime")
+			_set_garage_status("Vehicle hull & systems restored to 100%.", COL_OK_GREEN)
+			_refresh_garage_tab()
+			return true
+
+	# Priority 3: If player is on foot with no vehicle inside bay, top off armor cleanly as safe bay service
+	var gs: Node = _game_state()
+	if gs != null and gs.has_method(&"heal_player"):
+		var cur_armor: float = float(gs.get("armor"))
+		var max_arm: float = float(gs.get("max_armor"))
+		if cur_armor < max_arm:
+			gs.call(&"heal_player", 0.0, max_arm - cur_armor)
+			_play_ui_sfx(&"sfx_brightspace_chime")
+			_set_garage_status("No vehicle in bay — ballistic armor topped off to 100%.", COL_CYAN)
+			_refresh_garage_tab()
+			return true
+
+	_set_garage_status("No damaged vehicle detected in Knoy Garage Bay.", COL_GOLD_OLD)
+	return false
+
+
+func garage_clear_heat() -> bool:
+	var stars: int = _get_current_heat_stars()
+	var score: float = _get_current_heat_score()
+	var tier3_threshold: float = float(SchemasScript.HEAT_STAR_THRESHOLDS[3])
+
+	# Strict rule (t2_f20): NEVER clear 3★+ Academic Probation Heat!
+	if stars > MAX_GARAGE_CLEARABLE_STARS or score >= tier3_threshold:
+		_play_ui_sfx(&"hack_error")
+		_set_garage_status(
+			"3★+ Academic Probation too severe for Knoy Garage — use Steam Tunnels, Cryo-Fog, or Blue-Light Callboxes!",
+			COL_CRIMSON
+		)
+		_refresh_garage_tab()
+		return false
+
+	if stars <= 0 and score <= 0.0:
+		_set_garage_status("Academic Probation is already 0★ (Clear).", COL_TEXT_MUTED)
+		_refresh_garage_tab()
+		return true
+
+	var live_garage: Node = _find_live_garage_bay()
+	if live_garage != null:
+		if live_garage.has_method(&"clear_low_heat"):
+			live_garage.call(&"clear_low_heat")
+		elif live_garage.has_method(&"try_clear_heat"):
+			live_garage.call(&"try_clear_heat")
+
+	# Ensure heat actually cleared via CampusDirector (respecting 0-arg M1 stub vs 1-arg M4) + GameState
+	if _get_current_heat_score() > 0.0:
+		var cd: Node = _campus_director()
+		if cd != null and cd.has_method(&"clear_heat"):
+			var argc: int = _get_method_arg_count(cd, &"clear_heat")
+			if argc >= 1:
+				cd.call(&"clear_heat", MAX_GARAGE_CLEARABLE_STARS)
+			else:
+				cd.call(&"clear_heat")
+		var gs: Node = _game_state()
+		if gs != null and _get_current_heat_score() > 0.0 and gs.has_method(&"set_heat_score"):
+			gs.call(&"set_heat_score", 0.0)
+
+	_play_ui_sfx(&"sfx_brightspace_chime")
+	_set_garage_status("Transponder spoofed — 1–2★ Academic Probation cleared to 0★.", COL_OK_GREEN)
+	_refresh_all_views()
+	return true
+
+
+func garage_call_vehicle(vehicle_id: StringName) -> bool:
+	if not SchemasScript.ALL_VEHICLE_IDS.has(vehicle_id):
+		_play_ui_sfx(&"hack_error")
+		_set_garage_status("Unknown vehicle chassis ID: %s" % String(vehicle_id), COL_CRIMSON)
+		return false
+
+	var gs: Node = _game_state()
+	var is_unlocked: bool = false
+	if gs != null and gs.has_method(&"has_vehicle"):
+		is_unlocked = bool(gs.call(&"has_vehicle", vehicle_id))
+	if not is_unlocked:
+		_play_ui_sfx(&"hack_error")
+		_set_garage_status("Vehicle '%s' is locked — unlock via campaign progression." % _vehicle_display_name(vehicle_id), COL_CRIMSON)
+		_refresh_garage_tab()
+		return false
+
+	var live_garage: Node = _find_live_garage_bay()
+	if live_garage != null and live_garage.has_method(&"call_vehicle"):
+		live_garage.call(&"call_vehicle", vehicle_id)
+	else:
+		_try_spawn_vehicle_in_live_world(vehicle_id)
+
+	_last_called_vehicle_id = vehicle_id
+	if gs != null and gs.has_method(&"set_mission_flag"):
+		gs.call(&"set_mission_flag", "garage_called_vehicle", String(vehicle_id))
+
+	_play_ui_sfx(&"sfx_brightspace_chime")
+	_set_garage_status("Dispatched %s to Knoy Garage Bay." % _vehicle_display_name(vehicle_id), COL_OK_GREEN)
+	_refresh_garage_tab()
+	return true
+
+
+func get_garage_upgrades() -> Array[Dictionary]:
+	var gs: Node = _game_state()
+	var owned_map: Dictionary = {}
+	if gs != null:
+		var raw_up: Variant = gs.get("upgrades")
+		if raw_up is Dictionary:
+			owned_map = raw_up as Dictionary
+
+	var fallback_by_id: Dictionary = {}
+	for fb_item: Dictionary in FALLBACK_UPGRADE_CATALOG:
+		fallback_by_id[str(fb_item["id"])] = fb_item
+
+	# Pull live catalog from KnoyGarageBay if present in scene tree; preserve live cost, tier, max_tier & maxed across ALL tiers
+	var live_garage: Node = _find_live_garage_bay()
+	if live_garage != null:
+		var raw_cat: Variant = null
+		if live_garage.has_method(&"get_available_upgrades"):
+			raw_cat = live_garage.call(&"get_available_upgrades")
+		elif live_garage.has_method(&"get_upgrade_catalog"):
+			raw_cat = live_garage.call(&"get_upgrade_catalog")
+
+		if raw_cat is Array:
+			var live_out: Array[Dictionary] = []
+			for entry_var: Variant in (raw_cat as Array):
+				if not (entry_var is Dictionary):
+					continue
+				var ed: Dictionary = entry_var as Dictionary
+				var eid: String = str(ed.get("id", "")).strip_edges()
+				if eid.is_empty():
+					continue
+				var fb: Dictionary = fallback_by_id.get(eid, {}) as Dictionary if fallback_by_id.has(eid) else {}
+
+				var utype: String = "bool"
+				if ed.has("is_bool"):
+					utype = "bool" if bool(ed["is_bool"]) else "tier"
+				elif ed.has("type"):
+					utype = str(ed["type"])
+				elif ed.has("max_tier"):
+					utype = "bool" if int(ed["max_tier"]) <= 1 else "tier"
+				elif fb.has("type"):
+					utype = str(fb["type"])
+
+				var max_t: int = 1 if utype == "bool" else int(fb.get("max_tier", 3))
+				if ed.has("max_tier"):
+					max_t = maxi(1, int(ed["max_tier"]))
+
+				var cur_t: int = 0
+				if ed.has("tier"):
+					cur_t = clampi(int(ed["tier"]), 0, max_t)
+				elif ed.has("current_tier"):
+					cur_t = clampi(int(ed["current_tier"]), 0, max_t)
+				elif utype == "bool":
+					cur_t = 1 if bool(ed.get("owned", owned_map.get(eid, false))) else 0
+				else:
+					cur_t = clampi(int(owned_map.get(eid, 0)), 0, max_t)
+
+				var owned: bool = bool(ed["owned"]) if ed.has("owned") else (cur_t > 0)
+				var is_maxed: bool = false
+				if ed.has("is_maxed"):
+					is_maxed = bool(ed["is_maxed"])
+				elif ed.has("maxed"):
+					is_maxed = bool(ed["maxed"])
+				else:
+					is_maxed = (cur_t >= max_t)
+
+				var cost_val: int = 0
+				if not is_maxed:
+					if ed.has("cost"):
+						cost_val = maxi(0, int(ed["cost"]))
+					elif ed.has("price"):
+						cost_val = maxi(0, int(ed["price"]))
+					elif utype == "bool":
+						cost_val = int(fb.get("cost", 250))
+					else:
+						var fb_costs: Array = fb.get("costs", [200, 400, 600]) as Array
+						cost_val = int(fb_costs[mini(cur_t, fb_costs.size() - 1)])
+
+				var name_str: String = str(ed.get("name", fb.get("name", eid)))
+				var desc_str: String = str(ed.get("description", fb.get("description", "")))
+				live_out.append({
+					"id": eid,
+					"name": name_str,
+					"type": utype,
+					"description": desc_str,
+					"cost": cost_val,
+					"owned": owned,
+					"maxed": is_maxed,
+					"is_maxed": is_maxed,
+					"tier": cur_t,
+					"max_tier": max_t,
+				})
+			if not live_out.is_empty():
+				return live_out
+
+		elif raw_cat is Dictionary:
+			var dict_overrides: Dictionary = {}
+			for k_var: Variant in (raw_cat as Dictionary).keys():
+				var k_str: String = str(k_var).strip_edges()
+				if k_str.is_empty():
+					continue
+				dict_overrides[k_str] = (raw_cat as Dictionary)[k_var]
+			var dict_out: Array[Dictionary] = []
+			for item: Dictionary in FALLBACK_UPGRADE_CATALOG:
+				var uid: String = str(item["id"])
+				var utype: String = str(item["type"])
+				var ov: Variant = dict_overrides.get(uid, null)
+				var ov_dict: Dictionary = ov as Dictionary if ov is Dictionary else {}
+				var max_t: int = 1 if utype == "bool" else int(ov_dict.get("max_tier", item.get("max_tier", 3)))
+				var cur_t: int = 0
+				if utype == "bool":
+					cur_t = 1 if bool(ov_dict.get("owned", owned_map.get(uid, false))) else 0
+				else:
+					cur_t = clampi(int(ov_dict.get("tier", owned_map.get(uid, 0))), 0, max_t)
+				var is_maxed: bool = bool(ov_dict.get("is_maxed", ov_dict.get("maxed", cur_t >= max_t)))
+				var cost_val: int = 0
+				if not is_maxed:
+					if ov is int or ov is float:
+						cost_val = maxi(0, int(ov))
+					elif ov_dict.has("cost") or ov_dict.has("price"):
+						cost_val = maxi(0, int(ov_dict.get("cost", ov_dict.get("price", 0))))
+					elif utype == "bool":
+						cost_val = int(item["cost"])
+					else:
+						var costs_arr: Array = item.get("costs", [200, 400, 600]) as Array
+						cost_val = int(costs_arr[mini(cur_t, costs_arr.size() - 1)])
+				dict_out.append({
+					"id": uid,
+					"name": str(ov_dict.get("name", item["name"])),
+					"type": utype,
+					"description": str(ov_dict.get("description", item["description"])),
+					"cost": cost_val,
+					"owned": bool(ov_dict.get("owned", cur_t > 0)),
+					"maxed": is_maxed,
+					"is_maxed": is_maxed,
+					"tier": cur_t,
+					"max_tier": max_t,
+				})
+			return dict_out
+
+	var out: Array[Dictionary] = []
+	for item: Dictionary in FALLBACK_UPGRADE_CATALOG:
+		var uid: String = str(item["id"])
+		var utype: String = str(item["type"])
+		var entry: Dictionary = {
+			"id": uid,
+			"name": str(item["name"]),
+			"type": utype,
+			"description": str(item["description"]),
+		}
+		if utype == "bool":
+			var owned: bool = bool(owned_map.get(uid, false))
+			entry["cost"] = int(item["cost"])
+			entry["owned"] = owned
+			entry["maxed"] = owned
+			entry["is_maxed"] = owned
+			entry["tier"] = 1 if owned else 0
+			entry["max_tier"] = 1
+		else:
+			var max_t: int = int(item.get("max_tier", 3))
+			var cur_t: int = clampi(int(owned_map.get(uid, 0)), 0, max_t)
+			var costs_arr: Array = item.get("costs", [200, 400, 600]) as Array
+			var next_cost: int = 0
+			if cur_t < max_t:
+				next_cost = int(costs_arr[mini(cur_t, costs_arr.size() - 1)])
+			entry["cost"] = next_cost
+			entry["owned"] = (cur_t > 0)
+			entry["maxed"] = (cur_t >= max_t)
+			entry["is_maxed"] = (cur_t >= max_t)
+			entry["tier"] = cur_t
+			entry["max_tier"] = max_t
+		out.append(entry)
+	return out
+
+
+func garage_purchase_upgrade(upgrade_id: Variant) -> bool:
+	if typeof(upgrade_id) != TYPE_STRING and typeof(upgrade_id) != TYPE_STRING_NAME:
+		_play_ui_sfx(&"hack_error")
+		_set_garage_status("Invalid upgrade identifier.", COL_CRIMSON)
+		return false
+	var id_str: String = String(upgrade_id).strip_edges()
+	if id_str.is_empty():
+		_play_ui_sfx(&"hack_error")
+		_set_garage_status("Invalid upgrade identifier.", COL_CRIMSON)
+		return false
+
+	var gs: Node = _game_state()
+	if gs == null:
+		return false
+
+	# Delegate to live KnoyGarageBay if present in scene tree
+	var live_garage: Node = _find_live_garage_bay()
+	if live_garage != null and live_garage.has_method(&"purchase_upgrade"):
+		var live_ok: bool = bool(live_garage.call(&"purchase_upgrade", StringName(id_str)))
+		if live_ok:
+			_play_ui_sfx(&"sfx_brightspace_chime")
+			_set_garage_status("Installed upgrade: %s." % id_str, COL_OK_GREEN)
+		else:
+			_play_ui_sfx(&"hack_error")
+			_set_garage_status("Unable to purchase upgrade '%s' (already owned or insufficient Grit)." % id_str, COL_CRIMSON)
+		_refresh_all_views()
+		return live_ok
+
+	# Self-contained canonical upgrade purchase logic
+	var catalog: Array[Dictionary] = get_garage_upgrades()
+	var spec: Dictionary = {}
+	for entry: Dictionary in catalog:
+		if str(entry["id"]) == id_str:
+			spec = entry
+			break
+	if spec.is_empty():
+		_play_ui_sfx(&"hack_error")
+		_set_garage_status("Unknown garage upgrade: %s" % id_str, COL_CRIMSON)
+		return false
+
+	if bool(spec.get("maxed", false)):
+		_play_ui_sfx(&"hack_error")
+		_set_garage_status("%s is already installed / max tier." % str(spec["name"]), COL_GOLD_OLD)
+		_refresh_garage_tab()
+		return false
+
+	var cost: int = int(spec.get("cost", 0))
+	var current_tokens: int = int(gs.get("grit_tokens"))
+	if cost <= 0 or current_tokens < cost:
+		_play_ui_sfx(&"hack_error")
+		_set_garage_status(
+			"Insufficient Grit Tokens for %s (%d / %d required)." % [str(spec["name"]), current_tokens, cost],
+			COL_CRIMSON
+		)
+		_refresh_garage_tab()
+		return false
+
+	if not gs.has_method(&"spend_grit_tokens") or not bool(gs.call(&"spend_grit_tokens", cost)):
+		_play_ui_sfx(&"hack_error")
+		_set_garage_status("Transaction rejected for %s." % str(spec["name"]), COL_CRIMSON)
+		return false
+
+	var ups_var: Variant = gs.get("upgrades")
+	var ups: Dictionary = ups_var as Dictionary if ups_var is Dictionary else {}
+	if str(spec["type"]) == "bool":
+		ups[id_str] = true
+	else:
+		var next_tier: int = int(spec["tier"]) + 1
+		ups[id_str] = next_tier
+		if id_str == "ram_capacitor_tier":
+			var cur_max_ram: float = float(gs.get("max_cyber_ram"))
+			var new_max_ram: float = minf(16.0, cur_max_ram + 2.0)
+			gs.set("max_cyber_ram", new_max_ram)
+			if gs.has_method(&"set_cyber_ram"):
+				gs.call(&"set_cyber_ram", new_max_ram)
+	gs.set("upgrades", ups)
+
+	_play_ui_sfx(&"sfx_brightspace_chime")
+	_set_garage_status("Installed %s (-%d Grit Tokens)." % [str(spec["name"]), cost], COL_OK_GREEN)
+	_refresh_all_views()
+	return true
+
+
+# ==============================================================================
+# Tab 3: Brightspace Audio Log Archive API (STRICT t3_22 Unlocked-Only Filter!)
+# ==============================================================================
+
+func get_displayed_audio_logs() -> Array[StringName]:
+	var unlocked: Array[StringName] = []
+	var gs: Node = _game_state()
+	if gs == null:
+		return unlocked
+	for log_id: StringName in SchemasScript.ALL_AUDIO_LOG_IDS:
+		if _is_audio_log_collected(gs, log_id):
+			unlocked.append(log_id)
+	return unlocked
+
+
+func get_unlocked_log_ids() -> Array[StringName]:
+	return get_displayed_audio_logs()
+
+
+func get_audio_log_entry(log_id: StringName) -> Dictionary:
+	var gs: Node = _game_state()
+	var unlocked: bool = (gs != null and _is_audio_log_collected(gs, log_id))
+
+	var base_meta: Dictionary = {}
+	if SchemasScript.AUDIO_LOG_CATALOG.has(log_id):
+		base_meta = (SchemasScript.AUDIO_LOG_CATALOG[log_id] as Dictionary).duplicate(true)
+
+	var title_str: String = str(base_meta.get("title", String(log_id)))
+	var course_str: String = str(base_meta.get("course", "BRIGHTSPACE ARCHIVE"))
+	var file_str: String = str(base_meta.get("filename", "%s.wav" % String(log_id)))
+	var loc_str: String = str(base_meta.get("location", "Purdue West Lafayette Campus"))
+	var transcript_str: String = str(FALLBACK_LOG_TRANSCRIPTS.get(log_id, ""))
+
+	# Dynamically pull rich entry from missions/MissionCatalog.gd if present on disk
+	var cat_entry: Dictionary = _query_mission_catalog_log(log_id)
+	if not cat_entry.is_empty():
+		if not str(cat_entry.get("title", "")).is_empty():
+			title_str = str(cat_entry["title"])
+		if not str(cat_entry.get("course", "")).is_empty():
+			course_str = str(cat_entry["course"])
+		if not str(cat_entry.get("filename", "")).is_empty():
+			file_str = str(cat_entry["filename"])
+		if not str(cat_entry.get("location", "")).is_empty():
+			loc_str = str(cat_entry["location"])
+		var cat_tx: String = str(cat_entry.get("transcript", cat_entry.get("text", cat_entry.get("body", ""))))
+		if not cat_tx.is_empty():
+			transcript_str = cat_tx
+
+	return {
+		"id": log_id,
+		"title": title_str,
+		"course": course_str,
+		"filename": file_str,
+		"location": loc_str,
+		"transcript": transcript_str,
+		"unlocked": unlocked,
+	}
+
+
+func refresh_archive() -> void:
+	if not _ui_built or _archive_list_vbox == null:
+		return
+
+	var unlocked_ids: Array[StringName] = get_displayed_audio_logs()
+	if _archive_count_label != null:
+		_archive_count_label.text = "BRIGHTSPACE RECOVERED LOGS:  %d / %d" % [
+			unlocked_ids.size(),
+			SchemasScript.ALL_AUDIO_LOG_IDS.size(),
+		]
+
+	for child: Node in _archive_list_vbox.get_children():
+		_archive_list_vbox.remove_child(child)
+		child.queue_free()
+
+	if _selected_log_id != &"" and not unlocked_ids.has(_selected_log_id):
+		_selected_log_id = &""
+	if _selected_log_id == &"" and not unlocked_ids.is_empty():
+		_selected_log_id = unlocked_ids[0]
+
+	var gs: Node = _game_state()
+	for idx: int in range(SchemasScript.ALL_AUDIO_LOG_IDS.size()):
+		var log_id: StringName = SchemasScript.ALL_AUDIO_LOG_IDS[idx]
+		var is_found: bool = (gs != null and _is_audio_log_collected(gs, log_id))
+		var row_btn := Button.new()
+		row_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		row_btn.custom_minimum_size = Vector2(0.0, 38.0)
+		row_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+		if is_found:
+			var entry: Dictionary = get_audio_log_entry(log_id)
+			row_btn.name = "ArchiveLog_%s" % String(log_id)
+			row_btn.text = "%s  |  %s" % [String(log_id), str(entry["course"])]
+			row_btn.disabled = false
+			var is_sel: bool = (log_id == _selected_log_id)
+			_style_button(row_btn, is_sel, COL_GOLD_BRIGHT if is_sel else COL_CYAN, false)
+			row_btn.pressed.connect(_on_archive_log_selected.bind(log_id))
+		else:
+			# Do NOT leak uncollected LOG_BS_XX ID strings on locked slots!
+			row_btn.name = "ArchiveEncrypted_%02d" % (idx + 1)
+			row_btn.text = "[SIGNAL #%02d // ENCRYPTED — UNDISCOVERED]" % (idx + 1)
+			row_btn.disabled = true
+			_style_button(row_btn, false, COL_GOLD_DIM, true)
+
+		_archive_list_vbox.add_child(row_btn)
+
+	_refresh_archive_detail_pane()
+
+
+# ==============================================================================
+# Tab 4: Ending B Provost Command Wheel API ([P], T1_F19_05, t2_f19, W02)
+# ==============================================================================
+
+func is_provost_wheel_unlocked() -> bool:
+	var gs: Node = _game_state()
+	if gs == null:
+		return false
+
+	var ending_val: Variant = gs.get("ending_choice")
+	var ending_str: String = str(ending_val) if ending_val != null else ""
+	if ending_str == String(SchemasScript.ENDING_A_HARD_RESET):
+		return false
+	if ending_str == String(SchemasScript.ENDING_B_ROOT_ACCESS):
+		return true
+
+	# Safe dynamic check for any external harness setting active_ending
+	for prop: Dictionary in gs.get_property_list():
+		if str(prop.get("name", "")) == "active_ending":
+			var alt_val: Variant = gs.get("active_ending")
+			var alt_str: String = str(alt_val) if alt_val != null else ""
+			if alt_str == String(SchemasScript.ENDING_A_HARD_RESET):
+				return false
+			if alt_str == String(SchemasScript.ENDING_B_ROOT_ACCESS):
+				return true
+			break
+
+	if gs.has_method(&"get_mission_flag"):
+		if bool(gs.call(&"get_mission_flag", "provost_wheel_unlocked", false)):
+			return true
+	return false
+
+
+func can_use_provost_wheel() -> bool:
+	return is_provost_wheel_unlocked()
+
+
+func execute_provost_command(command_id: StringName) -> bool:
+	if not is_provost_wheel_unlocked():
+		_play_ui_sfx(&"hack_error")
+		_set_provost_status("ACCESS DENIED — Provost Root Authority requires Ending B (Root Access).", COL_CRIMSON)
+		_refresh_provost_tab()
+		return false
+
+	var canonical: StringName = _normalize_provost_command(command_id)
+	if canonical == &"":
+		_play_ui_sfx(&"hack_error")
+		_set_provost_status("Unrecognized Provost command: %s" % String(command_id), COL_CRIMSON)
+		return false
+
+	# Delegation chain: FreeRoamActivities -> MissionManager -> CampusDirector -> Built-in fallback
+	var delegated: bool = _try_delegate_provost_command(canonical)
+	if not delegated:
+		_execute_provost_local_fallback(canonical)
+
+	_last_provost_command = canonical
+	_provost_history.append({
+		"command": canonical,
+		"time_ms": Time.get_ticks_msec(),
+	})
+
+	var gs: Node = _game_state()
+	if gs != null and gs.has_method(&"set_mission_flag"):
+		gs.call(&"set_mission_flag", "provost_last_command", String(canonical))
+
+	_refresh_provost_tab()
+	provost_command_executed.emit(canonical)
+	return true
+
+
+func trigger_provost_command(command_id: StringName) -> bool:
+	return execute_provost_command(command_id)
+
+
+func invoke_provost_command(command_id: StringName) -> bool:
+	return execute_provost_command(command_id)
+
+
+# Direct convenience methods required by T1_F19_05 & W02
+func summon_gold_stalkers() -> bool:
+	return execute_provost_command(PROVOST_CMD_STALKERS)
+
+
+func summon_gold_star_stalkers() -> bool:
+	return execute_provost_command(PROVOST_CMD_STALKERS)
+
+
+func summon_star_stalkers() -> bool:
+	return execute_provost_command(PROVOST_CMD_STALKERS)
+
+
+func provost_summon_bodyguards() -> bool:
+	return execute_provost_command(PROVOST_CMD_STALKERS)
+
+
+func summon_bodyguards() -> bool:
+	return execute_provost_command(PROVOST_CMD_STALKERS)
+
+
+func call_locomotive_vii() -> bool:
+	return execute_provost_command(PROVOST_CMD_LOCOMOTIVE)
+
+
+func summon_locomotive_vii() -> bool:
+	return execute_provost_command(PROVOST_CMD_LOCOMOTIVE)
+
+
+func provost_call_locomotive() -> bool:
+	return execute_provost_command(PROVOST_CMD_LOCOMOTIVE)
+
+
+func trigger_cryo_eruption() -> bool:
+	return execute_provost_command(PROVOST_CMD_CRYO)
+
+
+func trigger_fountain_cryo_eruption() -> bool:
+	return execute_provost_command(PROVOST_CMD_CRYO)
+
+
+func provost_cryo_eruption() -> bool:
+	return execute_provost_command(PROVOST_CMD_CRYO)
+
+
+func get_last_provost_command() -> StringName:
+	return _last_provost_command
+
+
+# ==============================================================================
+# UI Construction (Self-Contained Programmatic Boilermaker Gold & Obsidian UI)
+# ==============================================================================
+
+func _build_ui() -> void:
+	_ui_built = true
+
+	var scrim := ColorRect.new()
+	scrim.name = "OverlayScrim"
+	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scrim.color = COL_SCRIM
+	scrim.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(scrim)
+
+	var center := CenterContainer.new()
+	center.name = "OverlayCenter"
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+
+	_main_card = PanelContainer.new()
+	_main_card.name = "OverlayShell"
+	_main_card.custom_minimum_size = Vector2(980.0, 640.0)
+	_main_card.add_theme_stylebox_override("panel", _make_stylebox(COL_OBSIDIAN, COL_GOLD_BRIGHT, 2, 6, 20))
+	center.add_child(_main_card)
+
+	var shell_vbox := VBoxContainer.new()
+	shell_vbox.name = "ShellVBox"
+	shell_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shell_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	shell_vbox.add_theme_constant_override("separation", 12)
+	_main_card.add_child(shell_vbox)
+
+	# Top Title & Live Telemetry Header
+	var top_bar := HBoxContainer.new()
+	top_bar.name = "TopHeaderBar"
+	top_bar.add_theme_constant_override("separation", 12)
+	shell_vbox.add_child(top_bar)
+
+	var brand_lbl := Label.new()
+	brand_lbl.name = "OverlayTitleLabel"
+	brand_lbl.text = "BOILERMAKER TACTICAL TERMINAL"
+	brand_lbl.add_theme_font_size_override("font_size", 20)
+	brand_lbl.add_theme_color_override("font_color", COL_GOLD_BRIGHT)
+	top_bar.add_child(brand_lbl)
+
+	_header_stats_label = Label.new()
+	_header_stats_label.name = "HeaderStatsLabel"
+	_header_stats_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_header_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_header_stats_label.add_theme_font_size_override("font_size", 13)
+	_header_stats_label.add_theme_color_override("font_color", COL_CYAN)
+	top_bar.add_child(_header_stats_label)
+
+	# Navigation Tab Bar
+	var tab_bar := HBoxContainer.new()
+	tab_bar.name = "NavigationTabBar"
+	tab_bar.add_theme_constant_override("separation", 8)
+	shell_vbox.add_child(tab_bar)
+
+	var tab_specs: Array[Dictionary] = [
+		{"id": TAB_PAUSE, "name": "PauseTabButton", "label": "PAUSE & SAVES [ESC]"},
+		{"id": TAB_GARAGE, "name": "GarageTabButton", "label": "KNOY GARAGE"},
+		{"id": TAB_ARCHIVE, "name": "ArchiveTabButton", "label": "BRIGHTSPACE ARCHIVE"},
+		{"id": TAB_PROVOST, "name": "ProvostTabButton", "label": "PROVOST WHEEL [P]"},
+	]
+	for tspec: Dictionary in tab_specs:
+		var tid: StringName = tspec["id"] as StringName
+		var tbtn := Button.new()
+		tbtn.name = str(tspec["name"])
+		tbtn.text = str(tspec["label"])
+		tbtn.custom_minimum_size = Vector2(180.0, 38.0)
+		tbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tbtn.add_theme_font_size_override("font_size", 13)
+		tbtn.pressed.connect(set_active_tab.bind(tid))
+		tab_bar.add_child(tbtn)
+		_tab_buttons[tid] = tbtn
+
+	var close_btn := Button.new()
+	close_btn.name = "CloseOverlayButton"
+	close_btn.text = "RESUME [ESC]"
+	close_btn.custom_minimum_size = Vector2(130.0, 38.0)
+	_style_button(close_btn, false, COL_CRIMSON, false)
+	close_btn.pressed.connect(close_menu)
+	tab_bar.add_child(close_btn)
+
+	var sep := ColorRect.new()
+	sep.custom_minimum_size = Vector2(0.0, 2.0)
+	sep.color = COL_GOLD_DIM
+	shell_vbox.add_child(sep)
+
+	# Content Host Container
+	var content_stack := Control.new()
+	content_stack.name = "TabContentHost"
+	content_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content_stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	shell_vbox.add_child(content_stack)
+
+	_tab_panels[TAB_PAUSE] = _build_pause_tab(content_stack)
+	_tab_panels[TAB_GARAGE] = _build_garage_tab(content_stack)
+	_tab_panels[TAB_ARCHIVE] = _build_archive_tab(content_stack)
+	_tab_panels[TAB_PROVOST] = _build_provost_tab(content_stack)
+
+	_apply_active_tab_visibility()
+
+
+func _build_pause_tab(host: Control) -> Control:
+	var root := VBoxContainer.new()
+	root.name = "PausePanel"
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_theme_constant_override("separation", 12)
+	host.add_child(root)
+
+	var cols := HBoxContainer.new()
+	cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cols.add_theme_constant_override("separation", 16)
+	root.add_child(cols)
+
+	# Left column: Primary Pause Actions
+	var left_col := VBoxContainer.new()
+	left_col.custom_minimum_size = Vector2(280.0, 0.0)
+	left_col.add_theme_constant_override("separation", 10)
+	cols.add_child(left_col)
+
+	var actions_hdr := Label.new()
+	actions_hdr.text = "SESSION CONTROLS"
+	actions_hdr.add_theme_font_size_override("font_size", 14)
+	actions_hdr.add_theme_color_override("font_color", COL_GOLD_OLD)
+	left_col.add_child(actions_hdr)
+
+	var resume_btn := _make_action_button(left_col, "ResumeButton", "RESUME GAME [ESC]", COL_GOLD_BRIGHT)
+	resume_btn.pressed.connect(close_menu)
+
+	var gfx_toggle_btn := _make_action_button(left_col, "PauseGraphicsButton", "GRAPHICS PRESETS", COL_CYAN)
+	gfx_toggle_btn.pressed.connect(_toggle_embedded_graphics_panel)
+
+	var title_btn := _make_action_button(left_col, "ReturnToTitleButton", "RETURN TO TITLE SCREEN", COL_GOLD_OLD)
+	title_btn.pressed.connect(return_to_title_screen)
+
+	var quit_btn := _make_action_button(left_col, "QuitDesktopButton", "QUIT GAME", COL_CRIMSON)
+	quit_btn.pressed.connect(_on_quit_pressed)
+
+	_pause_status_label = Label.new()
+	_pause_status_label.name = "PauseStatusLabel"
+	_pause_status_label.text = "Simulation paused. Select a slot to save or restore progress."
+	_pause_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pause_status_label.add_theme_font_size_override("font_size", 12)
+	_pause_status_label.add_theme_color_override("font_color", COL_TEXT_MUTED)
+	left_col.add_child(_pause_status_label)
+
+	# Right column: Save/Load Slots 0-2 OR Embedded GraphicsMenu (mutually exclusive swap!)
+	var right_col := VBoxContainer.new()
+	right_col.name = "PauseRightColumn"
+	right_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_col.add_theme_constant_override("separation", 10)
+	cols.add_child(right_col)
+
+	_pause_saves_container = VBoxContainer.new()
+	_pause_saves_container.name = "PauseSavesContainer"
+	_pause_saves_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pause_saves_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_pause_saves_container.add_theme_constant_override("separation", 10)
+	right_col.add_child(_pause_saves_container)
+
+	var saves_hdr := Label.new()
+	saves_hdr.text = "LOCAL JSON SAVE SLOTS (0–2)"
+	saves_hdr.add_theme_font_size_override("font_size", 14)
+	saves_hdr.add_theme_color_override("font_color", COL_GOLD_OLD)
+	_pause_saves_container.add_child(saves_hdr)
+
+	_slot_info_labels.clear()
+	_slot_load_buttons.clear()
+	for idx: int in range(SAVE_SLOT_COUNT):
+		var slot_card := PanelContainer.new()
+		slot_card.name = "SaveSlotCard_%d" % idx
+		slot_card.add_theme_stylebox_override("panel", _make_stylebox(COL_CARD, COL_GOLD_DIM, 1, 4, 10))
+		_pause_saves_container.add_child(slot_card)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		slot_card.add_child(row)
+
+		var info_lbl := Label.new()
+		info_lbl.name = "SlotInfo_%d" % idx
+		info_lbl.text = "Slot %d — [EMPTY]" % (idx + 1)
+		info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info_lbl.add_theme_font_size_override("font_size", 12)
+		info_lbl.add_theme_color_override("font_color", COL_TEXT_PRIMARY)
+		row.add_child(info_lbl)
+		_slot_info_labels.append(info_lbl)
+
+		var save_btn := Button.new()
+		save_btn.name = "SaveSlotBtn_%d" % idx
+		save_btn.text = "SAVE"
+		save_btn.custom_minimum_size = Vector2(78.0, 34.0)
+		_style_button(save_btn, false, COL_GOLD_BRIGHT, false)
+		save_btn.pressed.connect(save_to_slot.bind(idx))
+		row.add_child(save_btn)
+
+		var load_btn := Button.new()
+		load_btn.name = "LoadSlotBtn_%d" % idx
+		load_btn.text = "LOAD"
+		load_btn.custom_minimum_size = Vector2(78.0, 34.0)
+		load_btn.disabled = true
+		_style_button(load_btn, false, COL_CYAN, true)
+		load_btn.pressed.connect(load_from_slot.bind(idx))
+		row.add_child(load_btn)
+		_slot_load_buttons.append(load_btn)
+
+	# Collapsible Embedded GraphicsMenu container (zero [F2] conflict; swaps cleanly with PauseSavesContainer)
+	_embedded_graphics_container = VBoxContainer.new()
+	_embedded_graphics_container.name = "EmbeddedGraphicsContainer"
+	_embedded_graphics_container.visible = false
+	_embedded_graphics_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_embedded_graphics_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_col.add_child(_embedded_graphics_container)
+	_mount_embedded_graphics_menu()
+
+	return root
+
+
+func _build_garage_tab(host: Control) -> Control:
+	var scroll := ScrollContainer.new()
+	scroll.name = "GaragePanel"
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	host.add_child(scroll)
+
+	var vbox := VBoxContainer.new()
+	vbox.name = "GarageVBox"
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.add_theme_constant_override("separation", 12)
+	scroll.add_child(vbox)
+
+	# Bay services row
+	var svc_hdr := Label.new()
+	svc_hdr.text = "KNOY / BIDC GARAGE BAY SERVICES (+250, 0, -140)"
+	svc_hdr.add_theme_font_size_override("font_size", 14)
+	svc_hdr.add_theme_color_override("font_color", COL_GOLD_BRIGHT)
+	vbox.add_child(svc_hdr)
+
+	var svc_row := HBoxContainer.new()
+	svc_row.add_theme_constant_override("separation", 10)
+	vbox.add_child(svc_row)
+
+	var repair_btn := Button.new()
+	repair_btn.name = "RepairVehicleButton"
+	repair_btn.text = "REPAIR VEHICLE HULL (100% — FREE)"
+	repair_btn.custom_minimum_size = Vector2(280.0, 42.0)
+	repair_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_button(repair_btn, false, COL_OK_GREEN, false)
+	repair_btn.pressed.connect(garage_repair_vehicle)
+	svc_row.add_child(repair_btn)
+
+	_garage_heat_btn = Button.new()
+	_garage_heat_btn.name = "ClearHeatButton"
+	_garage_heat_btn.text = "CLEAR 1★–2★ ACADEMIC PROBATION HEAT"
+	_garage_heat_btn.custom_minimum_size = Vector2(280.0, 42.0)
+	_garage_heat_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_button(_garage_heat_btn, false, COL_CYAN, false)
+	_garage_heat_btn.pressed.connect(garage_clear_heat)
+	svc_row.add_child(_garage_heat_btn)
+
+	_garage_status_label = Label.new()
+	_garage_status_label.name = "GarageStatusLabel"
+	_garage_status_label.text = "Knoy Hall Prototyping Bay Ready. 3★+ Heat cannot be cleared here."
+	_garage_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_garage_status_label.add_theme_font_size_override("font_size", 12)
+	_garage_status_label.add_theme_color_override("font_color", COL_GOLD_OLD)
+	vbox.add_child(_garage_status_label)
+
+	# 4 Vehicles section
+	var veh_hdr := Label.new()
+	veh_hdr.text = "CALL UNLOCKED VEHICLE TO GARAGE BAY"
+	veh_hdr.add_theme_font_size_override("font_size", 13)
+	veh_hdr.add_theme_color_override("font_color", COL_GOLD_OLD)
+	vbox.add_child(veh_hdr)
+
+	var veh_grid := GridContainer.new()
+	veh_grid.name = "VehicleCallGrid"
+	veh_grid.columns = 2
+	veh_grid.add_theme_constant_override("h_separation", 10)
+	veh_grid.add_theme_constant_override("v_separation", 8)
+	vbox.add_child(veh_grid)
+
+	_garage_vehicle_rows.clear()
+	for vid: StringName in SchemasScript.ALL_VEHICLE_IDS:
+		var vbtn := Button.new()
+		vbtn.name = "CallVehicle_%s" % String(vid)
+		vbtn.text = _vehicle_display_name(vid)
+		vbtn.custom_minimum_size = Vector2(0.0, 40.0)
+		vbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vbtn.pressed.connect(garage_call_vehicle.bind(vid))
+		veh_grid.add_child(vbtn)
+		_garage_vehicle_rows[vid] = vbtn
+
+	# Grit Token Upgrades section
+	var upg_hdr := Label.new()
+	upg_hdr.text = "GRIT TOKEN ENGINEERING UPGRADES"
+	upg_hdr.add_theme_font_size_override("font_size", 13)
+	upg_hdr.add_theme_color_override("font_color", COL_GOLD_OLD)
+	vbox.add_child(upg_hdr)
+
+	_garage_upgrade_vbox = VBoxContainer.new()
+	_garage_upgrade_vbox.name = "GarageUpgradesVBox"
+	_garage_upgrade_vbox.add_theme_constant_override("separation", 6)
+	vbox.add_child(_garage_upgrade_vbox)
+
+	return scroll
+
+
+func _build_archive_tab(host: Control) -> Control:
+	var root := VBoxContainer.new()
+	root.name = "ArchivePanel"
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_theme_constant_override("separation", 10)
+	host.add_child(root)
+
+	_archive_count_label = Label.new()
+	_archive_count_label.name = "ArchiveCountLabel"
+	_archive_count_label.text = "BRIGHTSPACE RECOVERED LOGS:  0 / 10"
+	_archive_count_label.add_theme_font_size_override("font_size", 14)
+	_archive_count_label.add_theme_color_override("font_color", COL_GOLD_BRIGHT)
+	root.add_child(_archive_count_label)
+
+	var split := HBoxContainer.new()
+	split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	split.add_theme_constant_override("separation", 14)
+	root.add_child(split)
+
+	var list_scroll := ScrollContainer.new()
+	list_scroll.custom_minimum_size = Vector2(360.0, 0.0)
+	list_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	split.add_child(list_scroll)
+
+	_archive_list_vbox = VBoxContainer.new()
+	_archive_list_vbox.name = "ArchiveLogListVBox"
+	_archive_list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_archive_list_vbox.add_theme_constant_override("separation", 6)
+	list_scroll.add_child(_archive_list_vbox)
+
+	var detail_panel := PanelContainer.new()
+	detail_panel.name = "ArchiveDetailPanel"
+	detail_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	detail_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	detail_panel.add_theme_stylebox_override("panel", _make_stylebox(COL_CARD, COL_GOLD_DIM, 1, 4, 16))
+	split.add_child(detail_panel)
+
+	var dvbox := VBoxContainer.new()
+	dvbox.add_theme_constant_override("separation", 10)
+	detail_panel.add_child(dvbox)
+
+	_archive_detail_title = Label.new()
+	_archive_detail_title.name = "ArchiveDetailTitle"
+	_archive_detail_title.text = "SELECT A RECOVERED BRIGHTSPACE LOG"
+	_archive_detail_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_archive_detail_title.add_theme_font_size_override("font_size", 16)
+	_archive_detail_title.add_theme_color_override("font_color", COL_GOLD_BRIGHT)
+	dvbox.add_child(_archive_detail_title)
+
+	_archive_detail_meta = Label.new()
+	_archive_detail_meta.name = "ArchiveDetailMeta"
+	_archive_detail_meta.text = "Collect Brightspace Audio Logs across West Lafayette to decrypt transcripts."
+	_archive_detail_meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_archive_detail_meta.add_theme_font_size_override("font_size", 12)
+	_archive_detail_meta.add_theme_color_override("font_color", COL_CYAN)
+	dvbox.add_child(_archive_detail_meta)
+
+	var body_scroll := ScrollContainer.new()
+	body_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	dvbox.add_child(body_scroll)
+
+	_archive_detail_body = Label.new()
+	_archive_detail_body.name = "ArchiveDetailTranscript"
+	_archive_detail_body.text = ""
+	_archive_detail_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_archive_detail_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_archive_detail_body.add_theme_font_size_override("font_size", 14)
+	_archive_detail_body.add_theme_color_override("font_color", COL_TEXT_PRIMARY)
+	body_scroll.add_child(_archive_detail_body)
+
+	_archive_play_btn = Button.new()
+	_archive_play_btn.name = "PlayAudioLogCueButton"
+	_archive_play_btn.text = "PLAY AUDIO CUE PREVIEW"
+	_archive_play_btn.custom_minimum_size = Vector2(220.0, 38.0)
+	_archive_play_btn.disabled = true
+	_style_button(_archive_play_btn, false, COL_GOLD_BRIGHT, true)
+	_archive_play_btn.pressed.connect(_on_play_archive_cue_pressed)
+	dvbox.add_child(_archive_play_btn)
+
+	return root
+
+
+func _build_provost_tab(host: Control) -> Control:
+	var root := VBoxContainer.new()
+	root.name = "ProvostPanel"
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_theme_constant_override("separation", 12)
+	host.add_child(root)
+
+	var hdr := Label.new()
+	hdr.text = "ENDING B // PROVOST ROOT ACCESS COMMAND WHEEL [P]"
+	hdr.add_theme_font_size_override("font_size", 16)
+	hdr.add_theme_color_override("font_color", COL_GOLD_BRIGHT)
+	root.add_child(hdr)
+
+	_provost_lock_banner = PanelContainer.new()
+	_provost_lock_banner.name = "ProvostLockBanner"
+	_provost_lock_banner.add_theme_stylebox_override("panel", _make_stylebox(Color(0.14, 0.04, 0.06, 0.92), COL_CRIMSON, 1, 4, 12))
+	root.add_child(_provost_lock_banner)
+
+	_provost_lock_label = Label.new()
+	_provost_lock_label.name = "ProvostLockLabel"
+	_provost_lock_label.text = "PROVOST ROOT ACCESS LOCKED — Complete M06 via Ending B (Root Access) to unlock AURELIUS command authority."
+	_provost_lock_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_provost_lock_label.add_theme_font_size_override("font_size", 13)
+	_provost_lock_label.add_theme_color_override("font_color", COL_TEXT_PRIMARY)
+	_provost_lock_banner.add_child(_provost_lock_label)
+
+	var cmd_grid := HBoxContainer.new()
+	cmd_grid.name = "ProvostCommandsRow"
+	cmd_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cmd_grid.add_theme_constant_override("separation", 12)
+	root.add_child(cmd_grid)
+
+	var cmd_specs: Array[Dictionary] = [
+		{
+			"id": PROVOST_CMD_STALKERS,
+			"name": "SummonStalkersButton",
+			"title": "SUMMON GOLD STAR-STALKERS",
+			"desc": "Deploy 4 friendly Old Gold Star-Stalker escorts (0 hostile Heat spike).",
+			"color": COL_GOLD_BRIGHT,
+		},
+		{
+			"id": PROVOST_CMD_LOCOMOTIVE,
+			"name": "CallLocomotiveButton",
+			"title": "CALL LOCOMOTIVE VII",
+			"desc": "Dispatch The Boilermaker Special Mk-VII directly to your campus coordinates.",
+			"color": COL_GOLD_OLD,
+		},
+		{
+			"id": PROVOST_CMD_CRYO,
+			"name": "CryoEruptionButton",
+			"title": "TRIGGER CRYO-ERUPTION",
+			"desc": "Vent -196°C Engineering Fountain LN2 geyser across West Lafayette plaza.",
+			"color": COL_CYAN,
+		},
+	]
+
+	_provost_cmd_buttons.clear()
+	for cspec: Dictionary in cmd_specs:
+		var cid: StringName = cspec["id"] as StringName
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.add_theme_stylebox_override("panel", _make_stylebox(COL_CARD, COL_GOLD_DIM, 1, 6, 14))
+		cmd_grid.add_child(card)
+
+		var cvbox := VBoxContainer.new()
+		cvbox.add_theme_constant_override("separation", 8)
+		card.add_child(cvbox)
+
+		var ctitle := Label.new()
+		ctitle.text = str(cspec["title"])
+		ctitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ctitle.add_theme_font_size_override("font_size", 14)
+		ctitle.add_theme_color_override("font_color", cspec["color"] as Color)
+		cvbox.add_child(ctitle)
+
+		var cdesc := Label.new()
+		cdesc.text = str(cspec["desc"])
+		cdesc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cdesc.custom_minimum_size = Vector2(0.0, 56.0)
+		cdesc.add_theme_font_size_override("font_size", 12)
+		cdesc.add_theme_color_override("font_color", COL_TEXT_MUTED)
+		cvbox.add_child(cdesc)
+
+		var cbtn := Button.new()
+		cbtn.name = str(cspec["name"])
+		cbtn.text = "EXECUTE COMMAND"
+		cbtn.custom_minimum_size = Vector2(0.0, 40.0)
+		cbtn.pressed.connect(execute_provost_command.bind(cid))
+		cvbox.add_child(cbtn)
+		_provost_cmd_buttons[cid] = cbtn
+
+	_provost_status_label = Label.new()
+	_provost_status_label.name = "ProvostStatusLabel"
+	_provost_status_label.text = "Awaiting Provost Root directive."
+	_provost_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_provost_status_label.add_theme_font_size_override("font_size", 13)
+	_provost_status_label.add_theme_color_override("font_color", COL_CYAN)
+	root.add_child(_provost_status_label)
+
+	_provost_log_label = Label.new()
+	_provost_log_label.name = "ProvostLogLabel"
+	_provost_log_label.text = "Command History: None."
+	_provost_log_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_provost_log_label.add_theme_font_size_override("font_size", 12)
+	_provost_log_label.add_theme_color_override("font_color", COL_TEXT_MUTED)
+	root.add_child(_provost_log_label)
+
+	return root
+
+
+func _mount_embedded_graphics_menu() -> void:
+	if _embedded_graphics_container == null or not ResourceLoader.exists(GRAPHICS_MENU_SCRIPT_PATH):
+		return
+	var gscript: Resource = load(GRAPHICS_MENU_SCRIPT_PATH)
+	if gscript is Script:
+		var inst: Variant = (gscript as Script).new()
+		if inst is Control:
+			_embedded_graphics_menu = inst as Control
+			_embedded_graphics_menu.set("embedded_mode", true)
+			_embedded_graphics_menu.set("handle_f2_hotkey", false)
+			_embedded_graphics_menu.set("manage_pause_and_mouse", false)
+			_embedded_graphics_menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_embedded_graphics_menu.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			_embedded_graphics_container.add_child(_embedded_graphics_menu)
+
+
+func _reset_pause_right_column_to_saves() -> void:
+	if _embedded_graphics_container != null:
+		_embedded_graphics_container.visible = false
+	if _pause_saves_container != null:
+		_pause_saves_container.visible = true
+
+
+func _toggle_embedded_graphics_panel() -> void:
+	_play_ui_sfx(&"sfx_ui_click")
+	if _embedded_graphics_container != null:
+		var show_gfx: bool = not _embedded_graphics_container.visible
+		_embedded_graphics_container.visible = show_gfx
+		if _pause_saves_container != null:
+			_pause_saves_container.visible = not show_gfx
+		if show_gfx and _embedded_graphics_menu != null and _embedded_graphics_menu.has_method(&"refresh_telemetry"):
+			_embedded_graphics_menu.call(&"refresh_telemetry")
+
+
+# ==============================================================================
+# View Refresh Helpers
+# ==============================================================================
+
+func _apply_active_tab_visibility() -> void:
+	if not _ui_built:
+		return
+	var provost_unlocked: bool = is_provost_wheel_unlocked()
+	for tid: StringName in ALL_TABS:
+		if _tab_panels.has(tid):
+			(_tab_panels[tid] as Control).visible = (tid == _active_tab)
+		if _tab_buttons.has(tid):
+			var btn: Button = _tab_buttons[tid] as Button
+			if tid == TAB_PROVOST:
+				btn.text = "PROVOST WHEEL [P]" if provost_unlocked else "PROVOST WHEEL [LOCKED]"
+			_style_button(btn, tid == _active_tab, COL_GOLD_BRIGHT, false)
+
+
+func _refresh_all_views() -> void:
+	if not _ui_built:
+		return
+	_refresh_header_stats()
+	_apply_active_tab_visibility()
+	_refresh_pause_tab()
+	_refresh_garage_tab()
+	refresh_archive()
+	_refresh_provost_tab()
+
+
+func _refresh_header_stats() -> void:
+	if _header_stats_label == null:
+		return
+	var gs: Node = _game_state()
+	var grit: int = int(gs.get("grit_tokens")) if gs != null else 0
+	var stars: int = _get_current_heat_stars()
+	var logs_found: int = get_displayed_audio_logs().size()
+	var mode_txt: String = "FREE-ROAM" if (gs != null and bool(gs.get("is_freeroam"))) else "CAMPAIGN"
+	if is_provost_wheel_unlocked():
+		mode_txt = "PROVOST ROOT"
+	_header_stats_label.text = "%s  |  GRIT: %d  |  HEAT: %d★  |  LOGS: %d/10" % [
+		mode_txt, grit, stars, logs_found
+	]
+
+
+func _refresh_pause_tab() -> void:
+	var summaries: Array[Dictionary] = get_save_slot_summaries()
+	for idx: int in range(mini(SAVE_SLOT_COUNT, _slot_info_labels.size())):
+		var sdata: Dictionary = summaries[idx] if idx < summaries.size() else {"exists": false, "metadata": {}}
+		var exists: bool = bool(sdata.get("exists", false))
+		var meta: Dictionary = sdata.get("metadata", {}) as Dictionary if sdata.get("metadata", null) is Dictionary else {}
+
+		if exists:
+			var mode_str: String = "FREE-ROAM" if bool(meta.get("is_freeroam", false)) else "CAMPAIGN"
+			var mission_str: String = str(meta.get("current_mission_id", meta.get("mission_id", "")))
+			if mission_str.is_empty():
+				mission_str = "Open Campus"
+			var grit_val: int = int(meta.get("grit_tokens", 0))
+			var logs_val: int = int(meta.get("audio_logs_count", meta.get("collected_logs_count", 0)))
+			_slot_info_labels[idx].text = "Slot %d — %s (%s) | %d Grit | %d/10 Logs" % [
+				idx + 1, mode_str, mission_str, grit_val, logs_val
+			]
+		else:
+			_slot_info_labels[idx].text = "Slot %d — [EMPTY SLOT]" % (idx + 1)
+
+		if idx < _slot_load_buttons.size():
+			_slot_load_buttons[idx].disabled = not exists
+			_style_button(_slot_load_buttons[idx], false, COL_CYAN, not exists)
+
+
+func _refresh_garage_tab() -> void:
+	var gs: Node = _game_state()
+	var grit: int = int(gs.get("grit_tokens")) if gs != null else 0
+	var stars: int = _get_current_heat_stars()
+
+	if _garage_heat_btn != null:
+		if stars > MAX_GARAGE_CLEARABLE_STARS:
+			_garage_heat_btn.text = "CLEAR HEAT LOCKED (%d★ — 3★+ REJECTED)" % stars
+			_style_button(_garage_heat_btn, false, COL_CRIMSON, false)
+		else:
+			_garage_heat_btn.text = "CLEAR 1★–2★ ACADEMIC PROBATION HEAT (CURRENT: %d★)" % stars
+			_style_button(_garage_heat_btn, false, COL_CYAN, false)
+
+	for vid: StringName in _garage_vehicle_rows.keys():
+		var vbtn: Button = _garage_vehicle_rows[vid] as Button
+		var unlocked: bool = (gs != null and gs.has_method(&"has_vehicle") and bool(gs.call(&"has_vehicle", vid)))
+		var disp: String = _vehicle_display_name(vid)
+		vbtn.disabled = not unlocked
+		vbtn.text = ("CALL: %s" % disp) if unlocked else ("%s [LOCKED]" % disp)
+		_style_button(vbtn, vid == _last_called_vehicle_id, COL_GOLD_BRIGHT if unlocked else COL_GOLD_DIM, not unlocked)
+
+	if _garage_upgrade_vbox == null:
+		return
+	for child: Node in _garage_upgrade_vbox.get_children():
+		_garage_upgrade_vbox.remove_child(child)
+		child.queue_free()
+
+	for upg: Dictionary in get_garage_upgrades():
+		var uid: String = str(upg["id"])
+		var row_panel := PanelContainer.new()
+		row_panel.name = "UpgradeRow_%s" % uid
+		row_panel.add_theme_stylebox_override("panel", _make_stylebox(COL_CARD, COL_GOLD_DIM, 1, 4, 8))
+		_garage_upgrade_vbox.add_child(row_panel)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		row_panel.add_child(row)
+
+		var info := VBoxContainer.new()
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(info)
+
+		var n_lbl := Label.new()
+		var tier_tag: String = ""
+		if str(upg["type"]) == "tier":
+			tier_tag = "  [Tier %d/%d]" % [int(upg["tier"]), int(upg["max_tier"])]
+		elif bool(upg["owned"]):
+			tier_tag = "  [INSTALLED]"
+		n_lbl.text = "%s%s" % [str(upg["name"]), tier_tag]
+		n_lbl.add_theme_font_size_override("font_size", 13)
+		n_lbl.add_theme_color_override("font_color", COL_GOLD_BRIGHT if bool(upg["owned"]) else COL_TEXT_PRIMARY)
+		info.add_child(n_lbl)
+
+		var d_lbl := Label.new()
+		d_lbl.text = str(upg["description"])
+		d_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		d_lbl.add_theme_font_size_override("font_size", 11)
+		d_lbl.add_theme_color_override("font_color", COL_TEXT_MUTED)
+		info.add_child(d_lbl)
+
+		var buy_btn := Button.new()
+		buy_btn.name = "BuyUpgrade_%s" % uid
+		buy_btn.custom_minimum_size = Vector2(150.0, 36.0)
+		var maxed: bool = bool(upg["maxed"])
+		var cost: int = int(upg["cost"])
+		if maxed:
+			buy_btn.text = "MAXED / OWNED"
+			buy_btn.disabled = true
+			_style_button(buy_btn, false, COL_OK_GREEN, true)
+		else:
+			buy_btn.text = "BUY (%d GRIT)" % cost
+			var affordable: bool = (grit >= cost)
+			buy_btn.disabled = not affordable
+			_style_button(buy_btn, false, COL_GOLD_BRIGHT if affordable else COL_GOLD_DIM, not affordable)
+		buy_btn.pressed.connect(garage_purchase_upgrade.bind(uid))
+		row.add_child(buy_btn)
+
+
+func _refresh_archive_detail_pane() -> void:
+	if _archive_detail_title == null or _archive_detail_meta == null or _archive_detail_body == null:
+		return
+	if _selected_log_id == &"":
+		_archive_detail_title.text = "NO RECOVERED BRIGHTSPACE LOG SELECTED"
+		_archive_detail_meta.text = "Explore campus landmarks to recover all 10 Brightspace Audio Logs."
+		_archive_detail_body.text = ""
+		if _archive_play_btn != null:
+			_archive_play_btn.disabled = true
+			_style_button(_archive_play_btn, false, COL_GOLD_DIM, true)
+		return
+
+	var entry: Dictionary = get_audio_log_entry(_selected_log_id)
+	_archive_detail_title.text = "%s — %s" % [String(_selected_log_id), str(entry["title"])]
+	_archive_detail_meta.text = "COURSE: %s  |  FILE: %s  |  LOCATION: %s" % [
+		str(entry["course"]), str(entry["filename"]), str(entry["location"])
+	]
+	_archive_detail_body.text = str(entry["transcript"])
+	if _archive_play_btn != null:
+		_archive_play_btn.disabled = false
+		_style_button(_archive_play_btn, false, COL_GOLD_BRIGHT, false)
+
+
+func _refresh_provost_tab() -> void:
+	var unlocked: bool = is_provost_wheel_unlocked()
+	if _provost_lock_banner != null:
+		_provost_lock_banner.visible = not unlocked
+	for cid: StringName in _provost_cmd_buttons.keys():
+		var cbtn: Button = _provost_cmd_buttons[cid] as Button
+		cbtn.disabled = not unlocked
+		_style_button(cbtn, cid == _last_provost_command and unlocked, COL_GOLD_BRIGHT if unlocked else COL_GOLD_DIM, not unlocked)
+	if _provost_log_label != null:
+		if _provost_history.is_empty():
+			_provost_log_label.text = "Command History: None."
+		else:
+			var recent: Array[String] = []
+			var start_idx: int = maxi(0, _provost_history.size() - 5)
+			for i: int in range(start_idx, _provost_history.size()):
+				recent.append(str(_provost_history[i]["command"]))
+			_provost_log_label.text = "Command History: %s" % " -> ".join(recent)
+
+
+# ==============================================================================
+# Internal Delegation, Fallback & Domain Helpers
+# ==============================================================================
+
+func _normalize_tab_name(raw: StringName) -> StringName:
+	var low: String = String(raw).strip_edges().to_lower()
+	if low.contains("garage") or low.contains("knoy"):
+		return TAB_GARAGE
+	if low.contains("archive") or low.contains("log") or low.contains("brightspace"):
+		return TAB_ARCHIVE
+	if low.contains("provost") or low.contains("wheel"):
+		return TAB_PROVOST
+	return TAB_PAUSE
+
+
+func _normalize_provost_command(cmd_id: StringName) -> StringName:
+	var low: String = String(cmd_id).strip_edges().to_lower()
+	match low:
+		"summon_gold_stalkers", "summon_gold_star_stalkers", "summon_star_stalkers", "summon_stalkers", "gold_star_stalkers", "summon_bodyguards", "provost_summon_bodyguards", "provost_summon_stalkers":
+			return PROVOST_CMD_STALKERS
+		"call_locomotive_vii", "summon_locomotive_vii", "call_locomotive", "locomotive_vii", "provost_call_locomotive":
+			return PROVOST_CMD_LOCOMOTIVE
+		"trigger_cryo_eruption", "cryo_eruption", "fountain_cryo_eruption", "trigger_fountain_cryo_eruption", "provost_cryo_eruption":
+			return PROVOST_CMD_CRYO
+		_:
+			return &""
+
+
+func _try_delegate_provost_command(canonical: StringName) -> bool:
+	var providers: Array[Node] = []
+	var fra: Node = _find_node_by_script_suffix("FreeRoamActivities.gd")
+	if fra != null:
+		providers.append(fra)
+	var mm: Node = _mission_manager()
+	if mm != null:
+		providers.append(mm)
+	var cd: Node = _campus_director()
+	if cd != null:
+		providers.append(cd)
+
+	for prov: Node in providers:
+		for mname: StringName in [&"execute_provost_power", &"execute_provost_command", &"trigger_provost_command"]:
+			if prov.has_method(mname):
+				var argc: int = _get_method_arg_count(prov, mname)
+				var res: Variant = prov.call(mname, canonical, Vector3.ZERO) if argc >= 2 else prov.call(mname, canonical)
+				if typeof(res) == TYPE_BOOL and bool(res):
+					_set_provost_status("Provost directive executed: %s." % String(canonical), COL_OK_GREEN)
+					return true
+		if prov.has_method(canonical):
+			var d_argc: int = _get_method_arg_count(prov, canonical)
+			var dres: Variant = prov.call(canonical, Vector3.ZERO) if d_argc >= 1 else prov.call(canonical)
+			if typeof(dres) != TYPE_BOOL or bool(dres):
+				_set_provost_status("Provost directive executed: %s." % String(canonical), COL_OK_GREEN)
+				return true
+	return false
+
+
+func _execute_provost_local_fallback(canonical: StringName) -> void:
+	var gs: Node = _game_state()
+	match canonical:
+		PROVOST_CMD_STALKERS:
+			# Friendly Old Gold Star-Stalker escorts — NEVER spike hostile heat_score!
+			if gs != null and gs.has_method(&"set_mission_flag"):
+				gs.call(&"set_mission_flag", "provost_gold_stalkers_active", true)
+			_spawn_friendly_gold_stalker_markers_in_live_world()
+			_play_ui_sfx(&"sfx_carillon_bell")
+			_set_provost_status("Deployed 4 friendly Old Gold Star-Stalker bodyguards (0★ hostile Heat).", COL_GOLD_BRIGHT)
+		PROVOST_CMD_LOCOMOTIVE:
+			if gs != null and gs.has_method(&"unlock_vehicle"):
+				gs.call(&"unlock_vehicle", SchemasScript.VEH_BOILERMAKER_SPECIAL)
+			_try_spawn_vehicle_in_live_world(SchemasScript.VEH_BOILERMAKER_SPECIAL)
+			_play_ui_sfx(&"sfx_mission_start")
+			_set_provost_status("Locomotive VII (Boilermaker Special) dispatched under Provost clearance.", COL_GOLD_BRIGHT)
+		PROVOST_CMD_CRYO:
+			if gs != null and gs.has_method(&"set_mission_flag"):
+				gs.call(&"set_mission_flag", "provost_cryo_eruption_active", true)
+			var wet: float = float(gs.get("rain_wetness")) if gs != null else 0.65
+			if not is_finite(wet):
+				wet = 0.65
+			if gs != null and gs.has_method(&"set_weather"):
+				# GameState.set_weather() syncs weather_state and emits EventBus.weather_state_changed once.
+				gs.call(&"set_weather", SchemasScript.WEATHER_CRYO_FOG, wet)
+			else:
+				var bus: Node = _event_bus()
+				if bus != null and bus.has_signal(&"weather_state_changed"):
+					bus.emit_signal(&"weather_state_changed", SchemasScript.WEATHER_CRYO_FOG, wet)
+			_play_ui_sfx(&"sfx_brightspace_chime")
+			_set_provost_status("Remote -196°C Engineering Fountain Cryo-Eruption triggered!", COL_CYAN)
+
+
+func _spawn_friendly_gold_stalker_markers_in_live_world() -> void:
+	var world_root: Node3D = _get_live_main_world_root()
+	if world_root == null:
+		return
+
+	# Prune previous fallback markers cleanly so repeated invocations stay capped at <= 4 with zero leaks
+	var existing_non_fallback: int = 0
+	if is_inside_tree() and get_tree() != null:
+		for node: Node in get_tree().get_nodes_in_group(&"friendly_gold_stalker"):
+			if not is_instance_valid(node) or node.is_queued_for_deletion():
+				continue
+			if node.has_meta(&"provost_fallback_marker") or node.name.begins_with("ProvostGoldStalker_"):
+				var parent_node: Node = node.get_parent()
+				if parent_node != null:
+					parent_node.remove_child(node)
+				node.queue_free()
+			else:
+				existing_non_fallback += 1
+
+	var spawn_count: int = maxi(0, PROVOST_FALLBACK_STALKER_COUNT - existing_non_fallback)
+	if spawn_count <= 0:
+		return
+
+	var base_pos: Vector3 = Vector3(0.0, 0.5, 25.0)
+	var gs: Node = _game_state()
+	if gs != null:
+		var ppos: Variant = gs.get("player_position")
+		if ppos is Vector3 and (ppos as Vector3).is_finite():
+			base_pos = ppos as Vector3
+	var tick_tag: int = Time.get_ticks_msec()
+	for i: int in range(spawn_count):
+		var escort := Node3D.new()
+		escort.name = "ProvostGoldStalker_%d_%d" % [tick_tag, i]
+		var lateral: float = (float(i) - float(spawn_count - 1) * 0.5) * 3.0
+		escort.position = base_pos + Vector3(lateral, 0.0, 4.0)
+		escort.set_meta(&"friendly", true)
+		escort.set_meta(&"faction", &"provost_gold")
+		escort.set_meta(&"provost_fallback_marker", true)
+		escort.add_to_group(&"friendly_gold_stalker")
+		world_root.add_child(escort)
+
+
+func _try_spawn_vehicle_in_live_world(vehicle_id: StringName) -> void:
+	var world_root: Node3D = _get_live_main_world_root()
+	if world_root == null:
+		return
+	var scene_path: String = str(SchemasScript.VEHICLE_SCENE_PATHS.get(vehicle_id, ""))
+	if scene_path.is_empty() or not ResourceLoader.exists(scene_path):
+		return
+	var packed: Resource = load(scene_path)
+	if packed is PackedScene:
+		var inst: Node = (packed as PackedScene).instantiate()
+		if inst is Node3D:
+			var veh: Node3D = inst as Node3D
+			var spawn_pos: Vector3 = SchemasScript.POS_KNOY_GARAGE_DOOR + Vector3(0.0, 0.8, 6.0)
+			var gs: Node = _game_state()
+			if gs != null and _active_tab == TAB_PROVOST:
+				var ppos: Variant = gs.get("player_position")
+				if ppos is Vector3 and (ppos as Vector3).is_finite():
+					spawn_pos = (ppos as Vector3) + Vector3(0.0, 0.8, 7.0)
+			veh.position = spawn_pos
+			world_root.add_child(veh)
+
+
+func _repair_vehicle_node(target: Node) -> bool:
+	if target.has_method(&"repair_full"):
+		target.call(&"repair_full")
+		return true
+	var max_hp_val: float = _read_numeric_prop_or_meta(target, ["max_hull_hp", "max_hp", "max_health"], 0.0)
+	if max_hp_val <= 0.0:
+		max_hp_val = 100.0
+	var repaired: bool = false
+	for prop_name: String in ["current_hp", "hull_hp", "current_hull_hp", "hp", "health"]:
+		if _has_property(target, prop_name):
+			target.set(prop_name, max_hp_val)
+			repaired = true
+	if target.has_method(&"set_hull_hp"):
+		target.call(&"set_hull_hp", max_hp_val)
+		repaired = true
+	elif target.has_method(&"set_hp"):
+		target.call(&"set_hp", max_hp_val)
+		repaired = true
+	if target.has_meta("hull_hp"):
+		target.set_meta("hull_hp", max_hp_val)
+		repaired = true
+	return repaired
+
+
+func _query_mission_catalog_log(log_id: StringName) -> Dictionary:
+	if not _mission_catalog_checked:
+		_mission_catalog_checked = true
+		if ResourceLoader.exists(MISSION_CATALOG_SCRIPT_PATH):
+			var cat_res: Resource = load(MISSION_CATALOG_SCRIPT_PATH)
+			if cat_res is Script:
+				_mission_catalog_cache = cat_res
+	if _mission_catalog_cache == null:
+		return {}
+	if _mission_catalog_cache.has_method(&"get_audio_log"):
+		var raw: Variant = _mission_catalog_cache.call(&"get_audio_log", log_id)
+		if raw is Dictionary:
+			return raw as Dictionary
+	if _mission_catalog_cache.has_method(&"get_audio_logs"):
+		var raw_all: Variant = _mission_catalog_cache.call(&"get_audio_logs")
+		if raw_all is Dictionary:
+			var d: Dictionary = raw_all as Dictionary
+			if d.has(log_id) and d[log_id] is Dictionary:
+				return d[log_id] as Dictionary
+			if d.has(String(log_id)) and d[String(log_id)] is Dictionary:
+				return d[String(log_id)] as Dictionary
+	return {}
+
+
+func _is_audio_log_collected(gs: Node, log_id: StringName) -> bool:
+	if gs.has_method(&"has_audio_log"):
+		return bool(gs.call(&"has_audio_log", log_id))
+	var arr_var: Variant = gs.get("collected_audio_logs")
+	if arr_var is Array:
+		var arr: Array = arr_var as Array
+		return arr.has(log_id) or arr.has(String(log_id))
+	return false
+
+
+func _vehicle_display_name(vehicle_id: StringName) -> String:
+	var specs: Dictionary = SchemasScript.get_default_vehicle_specs()
+	if specs.has(vehicle_id):
+		var spec: SchemasScript.VehicleSpec = specs[vehicle_id] as SchemasScript.VehicleSpec
+		if spec != null and not spec.display_name.is_empty():
+			return spec.display_name
+	return String(vehicle_id)
+
+
+func _get_current_heat_stars() -> int:
+	var cd: Node = _campus_director()
+	if cd != null and cd.has_method(&"get_heat_stars"):
+		return int(cd.call(&"get_heat_stars"))
+	var gs: Node = _game_state()
+	if gs != null:
+		return int(gs.get("heat_stars"))
+	return 0
+
+
+func _get_current_heat_score() -> float:
+	var cd: Node = _campus_director()
+	if cd != null and cd.has_method(&"get_heat_score"):
+		return float(cd.call(&"get_heat_score"))
+	var gs: Node = _game_state()
+	if gs != null:
+		return float(gs.get("heat_score"))
+	return 0.0
+
+
+func _has_save_in_slot(slot_index: int) -> bool:
+	if slot_index < 0 or slot_index >= SAVE_SLOT_COUNT:
+		return false
+	var sm: Node = _save_manager()
+	if sm != null:
+		if sm.has_method(&"has_save_slot"):
+			return bool(sm.call(&"has_save_slot", slot_index))
+		if sm.has_method(&"has_save"):
+			return bool(sm.call(&"has_save", slot_index))
+		if sm.has_method(&"get_save_path"):
+			var save_path: String = str(sm.call(&"get_save_path", slot_index))
+			return not save_path.is_empty() and FileAccess.file_exists(save_path)
+	return FileAccess.file_exists("user://save_slot_%d.json" % slot_index)
+
+
+func _is_save_call_ok(res: Variant) -> bool:
+	var t: int = typeof(res)
+	if t == TYPE_BOOL:
+		return bool(res)
+	if t == TYPE_INT:
+		return int(res) == OK
+	return false
+
+
+func _find_live_garage_bay() -> Node:
+	return _find_node_by_script_suffix("KnoyGarageBay.gd")
+
+
+func _get_scene_search_roots() -> Array[Node]:
+	var roots: Array[Node] = []
+	if not is_inside_tree() or get_tree() == null:
+		return roots
+	var tree_root: Window = get_tree().root
+	var cur_scene: Node = get_tree().current_scene
+	var ancestor: Node = self
+	while ancestor.get_parent() != null and ancestor.get_parent() != tree_root:
+		ancestor = ancestor.get_parent()
+	if ancestor != self and ancestor != tree_root:
+		roots.append(ancestor)
+	if cur_scene != null and not roots.has(cur_scene):
+		roots.append(cur_scene)
+	return roots
+
+
+func _extract_vehicle_id_from_node(node: Node) -> StringName:
+	if node == null or not is_instance_valid(node):
+		return &""
+	for prop_name: String in ["vehicle_id", "vehicle_spec_id"]:
+		if _has_property(node, prop_name):
+			var raw: Variant = node.get(prop_name)
+			if typeof(raw) == TYPE_STRING_NAME:
+				var sn: StringName = raw as StringName
+				if sn != &"":
+					return sn
+			elif typeof(raw) == TYPE_STRING:
+				var s: String = (raw as String).strip_edges()
+				if not s.is_empty():
+					return StringName(s)
+	for meta_key: StringName in [&"vehicle_id", &"vehicle_spec_id"]:
+		if node.has_meta(meta_key):
+			var mv: Variant = node.get_meta(meta_key)
+			if typeof(mv) == TYPE_STRING_NAME and (mv as StringName) != &"":
+				return mv as StringName
+			if typeof(mv) == TYPE_STRING and not (mv as String).strip_edges().is_empty():
+				return StringName((mv as String).strip_edges())
+	return &""
+
+
+func _estimate_vehicle_hull_ratio(node: Node) -> float:
+	if node == null or not is_instance_valid(node):
+		return 1.0
+	if node.has_method(&"get_hull_ratio"):
+		var raw_r: Variant = node.call(&"get_hull_ratio")
+		if raw_r is float or raw_r is int:
+			var r: float = float(raw_r)
+			if is_finite(r):
+				return clampf(r, 0.0, 1.0)
+	var max_v: float = _read_numeric_prop_or_meta(node, ["max_hull_hp", "max_hp", "max_health"], 0.0)
+	var cur_v: float = _read_numeric_prop_or_meta(node, ["current_hp", "hull_hp", "current_hull_hp", "hp", "health"], -1.0)
+	if max_v > 0.0 and cur_v >= 0.0 and is_finite(max_v) and is_finite(cur_v):
+		return clampf(cur_v / max_v, 0.0, 1.0)
+	return 1.0
+
+
+func _find_active_vehicle_in_tree() -> Node:
+	var roots: Array[Node] = _get_scene_search_roots()
+	if roots.is_empty():
+		return null
+
+	# Collect candidate repairable vehicles in deterministic forward BFS order
+	var candidates: Array[Node] = []
+	var seen_ids: Dictionary = {}
+	for r: Node in roots:
+		var queue: Array[Node] = [r]
+		var q_idx: int = 0
+		while q_idx < queue.size():
+			var cur: Node = queue[q_idx]
+			q_idx += 1
+			if not is_instance_valid(cur) or cur.is_queued_for_deletion():
+				continue
+			var is_veh_cand: bool = (
+				cur.has_method(&"repair_full")
+				or cur is VehicleBody3D
+				or cur.is_in_group(&"vehicles")
+			)
+			if is_veh_cand:
+				var cid: int = cur.get_instance_id()
+				if not seen_ids.has(cid):
+					seen_ids[cid] = true
+					candidates.append(cur)
+			for ch: Node in cur.get_children():
+				queue.append(ch)
+
+	if candidates.is_empty():
+		return null
+
+	# Priority 1: Vehicle with an active driver
+	for cand: Node in candidates:
+		if cand.has_method(&"get_driver") and cand.call(&"get_driver") != null:
+			return cand
+
+	# Priority 2: Vehicle matching _active_garage_vehicle_id or GameState.active_vehicle_id
+	var preferred_ids: Array[StringName] = []
+	if _active_garage_vehicle_id != &"":
+		preferred_ids.append(_active_garage_vehicle_id)
+	var gs: Node = _game_state()
+	if gs != null:
+		var gs_vid_raw: Variant = gs.get("active_vehicle_id")
+		var gs_vid: StringName = &""
+		if typeof(gs_vid_raw) == TYPE_STRING_NAME:
+			gs_vid = gs_vid_raw as StringName
+		elif typeof(gs_vid_raw) == TYPE_STRING and not (gs_vid_raw as String).strip_edges().is_empty():
+			gs_vid = StringName((gs_vid_raw as String).strip_edges())
+		if gs_vid != &"" and not preferred_ids.has(gs_vid):
+			preferred_ids.append(gs_vid)
+
+	for pref_id: StringName in preferred_ids:
+		var best_match: Node = null
+		var best_match_ratio: float = 2.0
+		for cand: Node in candidates:
+			if _extract_vehicle_id_from_node(cand) == pref_id:
+				var r: float = _estimate_vehicle_hull_ratio(cand)
+				if best_match == null or r < best_match_ratio:
+					best_match = cand
+					best_match_ratio = r
+		if best_match != null:
+			return best_match
+
+	# Priority 3: Most damaged vehicle (lowest hull ratio < 0.999)
+	var most_damaged: Node = null
+	var lowest_ratio: float = 0.999
+	for cand: Node in candidates:
+		var ratio: float = _estimate_vehicle_hull_ratio(cand)
+		if ratio < lowest_ratio:
+			lowest_ratio = ratio
+			most_damaged = cand
+	if most_damaged != null:
+		return most_damaged
+
+	# Priority 4: First valid repairable vehicle fallback
+	return candidates[0]
+
+
+func _find_node_by_script_suffix(suffix: String) -> Node:
+	var roots: Array[Node] = _get_scene_search_roots()
+	for root_node: Node in roots:
+		var queue: Array[Node] = [root_node]
+		var q_idx: int = 0
+		while q_idx < queue.size():
+			var cur: Node = queue[q_idx]
+			q_idx += 1
+			if not is_instance_valid(cur) or cur.is_queued_for_deletion():
+				continue
+			var scr: Variant = cur.get_script()
+			if scr is Script and (scr as Script).resource_path.ends_with(suffix):
+				return cur
+			for ch: Node in cur.get_children():
+				queue.append(ch)
+	return null
+
+
+func _get_live_main_world_root() -> Node3D:
+	if not is_inside_tree() or get_tree() == null:
+		return null
+	var cur: Node = get_tree().current_scene
+	if cur is Node3D and cur.name == "MainWorld":
+		return cur as Node3D
+	return null
+
+
+func _is_sibling_graphics_menu_open() -> bool:
+	var sib: Node = _find_sibling_graphics_menu()
+	if sib != null and sib.has_method(&"is_open"):
+		return bool(sib.call(&"is_open"))
+	return false
+
+
+func _close_sibling_graphics_menu_if_open() -> bool:
+	var sib: Node = _find_sibling_graphics_menu()
+	if sib != null and sib.has_method(&"is_open") and bool(sib.call(&"is_open")):
+		if sib.has_method(&"close_menu"):
+			sib.call(&"close_menu")
+			return true
+	return false
+
+
+func _find_sibling_graphics_menu() -> Node:
+	if not is_inside_tree():
+		return null
+	var p: Node = get_parent()
+	if p == null:
+		return null
+	for ch: Node in p.get_children():
+		if ch == self:
+			continue
+		if ch.name == "GraphicsMenu":
+			return ch
+	return null
+
+
+func _is_title_screen_active() -> bool:
+	if not is_inside_tree() or get_tree() == null:
+		return false
+	var cur: Node = get_tree().current_scene
+	if cur == null:
+		return false
+	if cur.name == "TitleScreen":
+		return true
+	var scr: Variant = cur.get_script()
+	if scr is Script and (scr as Script).resource_path.ends_with("TitleScreen.gd"):
+		return true
+	return false
+
+
+func _get_method_arg_count(obj: Object, method_name: StringName) -> int:
+	if obj == null:
+		return 0
+	for m: Dictionary in obj.get_method_list():
+		if StringName(str(m.get("name", ""))) == method_name:
+			var args: Variant = m.get("args", [])
+			if args is Array:
+				return (args as Array).size()
+	return 0
+
+
+func _has_property(obj: Object, prop_name: String) -> bool:
+	for p: Dictionary in obj.get_property_list():
+		if str(p.get("name", "")) == prop_name:
+			return true
+	return false
+
+
+func _read_numeric_prop_or_meta(obj: Object, names: Array[String], fallback: float) -> float:
+	for n: String in names:
+		if _has_property(obj, n):
+			var v: Variant = obj.get(n)
+			if v is float or v is int:
+				return float(v)
+		if obj.has_meta(n):
+			var mv: Variant = obj.get_meta(n)
+			if mv is float or mv is int:
+				return float(mv)
+	return fallback
+
+
+func _sync_standalone_rect() -> void:
+	if not is_inside_tree():
+		return
+	var p: Node = get_parent()
+	var vp_rect: Rect2 = get_viewport_rect()
+	if p == null or not (p is Control):
+		if vp_rect.size.x > 0.0 and vp_rect.size.y > 0.0:
+			set_anchors_preset(Control.PRESET_TOP_LEFT)
+			position = Vector2.ZERO
+			size = vp_rect.size
+	if _main_card != null and vp_rect.size.x > 0.0 and vp_rect.size.y > 0.0:
+		var w: float = clampf(vp_rect.size.x * 0.72, 760.0, 1120.0)
+		var h: float = clampf(vp_rect.size.y * 0.76, 540.0, 760.0)
+		_main_card.custom_minimum_size = Vector2(w, h)
+
+
+# ==============================================================================
+# Signal Callbacks & UI Styling Helpers
+# ==============================================================================
+
+func _on_archive_log_selected(log_id: StringName) -> void:
+	_play_ui_sfx(&"sfx_ui_click")
+	_selected_log_id = log_id
+	refresh_archive()
+
+
+func _on_play_archive_cue_pressed() -> void:
+	if _selected_log_id == &"":
+		return
+	_play_ui_sfx(&"sfx_audio_log")
+
+
+func _on_quit_pressed() -> void:
+	_play_ui_sfx(&"sfx_ui_click")
+	if is_inside_tree() and get_tree() != null:
+		get_tree().paused = false
+		_paused_by_self = false
+		get_tree().quit(0)
+
+
+func _on_garage_opened(vehicle_id: StringName) -> void:
+	open_garage(vehicle_id)
+
+
+func _on_audio_log_collected(_log_id: StringName, _title: String, _total_found: int) -> void:
+	if visible:
+		_refresh_header_stats()
+		refresh_archive()
+
+
+func _on_grit_tokens_changed(_total_tokens: int, _delta: int) -> void:
+	if visible:
+		_refresh_header_stats()
+		_refresh_garage_tab()
+
+
+func _on_heat_level_changed(_stars: int, _heat_score: float) -> void:
+	if visible:
+		_refresh_header_stats()
+		_refresh_garage_tab()
+
+
+func _on_ending_triggered(_ending_id: StringName) -> void:
+	if visible:
+		_refresh_all_views()
+
+
+func _set_pause_status(msg: String, color: Color) -> void:
+	if _pause_status_label != null:
+		_pause_status_label.text = msg
+		_pause_status_label.add_theme_color_override("font_color", color)
+
+
+func _set_garage_status(msg: String, color: Color) -> void:
+	if _garage_status_label != null:
+		_garage_status_label.text = msg
+		_garage_status_label.add_theme_color_override("font_color", color)
+
+
+func _set_provost_status(msg: String, color: Color) -> void:
+	if _provost_status_label != null:
+		_provost_status_label.text = msg
+		_provost_status_label.add_theme_color_override("font_color", color)
+
+
+func _make_action_button(parent: Control, node_name: String, label_text: String, accent: Color) -> Button:
+	var btn := Button.new()
+	btn.name = node_name
+	btn.text = label_text
+	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	btn.custom_minimum_size = Vector2(0.0, 42.0)
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.add_theme_font_size_override("font_size", 14)
+	_style_button(btn, false, accent, false)
+	parent.add_child(btn)
+	return btn
+
+
+func _style_button(btn: Button, is_active: bool, accent: Color, is_disabled_style: bool) -> void:
+	var bg: Color = COL_DISABLED_BG if is_disabled_style else (COL_CARD_ACTIVE if is_active else COL_CARD)
+	var border: Color = COL_GOLD_DIM if is_disabled_style else (accent if is_active else accent.darkened(0.25))
+	var bw: int = 2 if is_active else 1
+	btn.add_theme_stylebox_override("normal", _make_stylebox(bg, border, bw, 4, 10))
+	btn.add_theme_stylebox_override("hover", _make_stylebox(COL_CARD_HOVER, accent, 2, 4, 10))
+	btn.add_theme_stylebox_override("pressed", _make_stylebox(COL_CARD_ACTIVE, accent, 2, 4, 10))
+	btn.add_theme_stylebox_override("focus", _make_stylebox(COL_CARD_HOVER, accent, 2, 4, 10))
+	btn.add_theme_stylebox_override("disabled", _make_stylebox(COL_DISABLED_BG, COL_GOLD_DIM, 1, 4, 10))
+	btn.add_theme_color_override("font_color", COL_TEXT_MUTED if is_disabled_style else (COL_GOLD_BRIGHT if is_active else COL_TEXT_PRIMARY))
+	btn.add_theme_color_override("font_hover_color", COL_GOLD_BRIGHT)
+	btn.add_theme_color_override("font_pressed_color", COL_GOLD_BRIGHT)
+	btn.add_theme_color_override("font_disabled_color", Color(0.45, 0.48, 0.54, 0.85))
+
+
+func _make_stylebox(bg: Color, border: Color, border_w: int, radius: int, pad: int) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(border_w)
+	sb.set_corner_radius_all(radius)
+	sb.content_margin_left = float(pad)
+	sb.content_margin_right = float(pad)
+	sb.content_margin_top = float(pad)
+	sb.content_margin_bottom = float(pad)
+	return sb
+
+
+func _connect_event_bus() -> void:
+	var bus: Node = _event_bus()
+	if bus == null:
+		return
+	if bus.has_signal(&"garage_opened") and not bus.is_connected(&"garage_opened", _on_garage_opened):
+		bus.connect(&"garage_opened", _on_garage_opened)
+	if bus.has_signal(&"audio_log_collected") and not bus.is_connected(&"audio_log_collected", _on_audio_log_collected):
+		bus.connect(&"audio_log_collected", _on_audio_log_collected)
+	if bus.has_signal(&"grit_tokens_changed") and not bus.is_connected(&"grit_tokens_changed", _on_grit_tokens_changed):
+		bus.connect(&"grit_tokens_changed", _on_grit_tokens_changed)
+	if bus.has_signal(&"heat_level_changed") and not bus.is_connected(&"heat_level_changed", _on_heat_level_changed):
+		bus.connect(&"heat_level_changed", _on_heat_level_changed)
+	if bus.has_signal(&"ending_triggered") and not bus.is_connected(&"ending_triggered", _on_ending_triggered):
+		bus.connect(&"ending_triggered", _on_ending_triggered)
+
+
+func _disconnect_event_bus() -> void:
+	var bus: Node = _event_bus()
+	if bus == null:
+		return
+	if bus.has_signal(&"garage_opened") and bus.is_connected(&"garage_opened", _on_garage_opened):
+		bus.disconnect(&"garage_opened", _on_garage_opened)
+	if bus.has_signal(&"audio_log_collected") and bus.is_connected(&"audio_log_collected", _on_audio_log_collected):
+		bus.disconnect(&"audio_log_collected", _on_audio_log_collected)
+	if bus.has_signal(&"grit_tokens_changed") and bus.is_connected(&"grit_tokens_changed", _on_grit_tokens_changed):
+		bus.disconnect(&"grit_tokens_changed", _on_grit_tokens_changed)
+	if bus.has_signal(&"heat_level_changed") and bus.is_connected(&"heat_level_changed", _on_heat_level_changed):
+		bus.disconnect(&"heat_level_changed", _on_heat_level_changed)
+	if bus.has_signal(&"ending_triggered") and bus.is_connected(&"ending_triggered", _on_ending_triggered):
+		bus.disconnect(&"ending_triggered", _on_ending_triggered)
+
+
+func _ensure_input_actions() -> void:
+	if ResourceLoader.exists(INPUT_BOOTSTRAP_PATH):
+		var scr: Resource = load(INPUT_BOOTSTRAP_PATH)
+		if scr != null and scr.has_method(&"ensure_actions"):
+			scr.call(&"ensure_actions")
+
+
+func _is_headless() -> bool:
+	return DisplayServer.get_name().to_lower() == "headless" or RenderingServer.get_rendering_device() == null
+
+
+func _play_ui_sfx(patch_id: StringName) -> void:
+	if not is_inside_tree():
+		return
+	var synth: Node = get_node_or_null("/root/AudioSynthesizer")
+	if synth != null and synth.has_method(&"play_sfx"):
+		synth.call(&"play_sfx", patch_id, -6.0, 1.0)
+
+
+func _event_bus() -> Node:
+	if not is_inside_tree():
+		return null
+	return get_node_or_null("/root/EventBus")
+
+
+func _game_state() -> Node:
+	if not is_inside_tree():
+		return null
+	return get_node_or_null("/root/GameState")
+
+
+func _graphics_preset_manager() -> Node:
+	if not is_inside_tree():
+		return null
+	return get_node_or_null("/root/GraphicsPresetManager")
+
+
+func _mission_manager() -> Node:
+	if not is_inside_tree():
+		return null
+	return get_node_or_null("/root/MissionManager")
+
+
+func _save_manager() -> Node:
+	if not is_inside_tree():
+		return null
+	return get_node_or_null("/root/SaveManager")
+
+
+func _campus_director() -> Node:
+	if not is_inside_tree():
+		return null
+	return get_node_or_null("/root/CampusDirector")
+
+
+func _notify_hud_refresh_from_gamestate() -> void:
+	if not is_inside_tree():
+		return
+	var cur: Node = get_parent()
+	while cur != null and is_instance_valid(cur):
+		if cur.has_method(&"refresh_from_gamestate"):
+			cur.call(&"refresh_from_gamestate")
+			return
+		cur = cur.get_parent()

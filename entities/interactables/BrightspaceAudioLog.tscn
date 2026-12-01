@@ -1,0 +1,56 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://entities/interactables/BrightspaceAudioLog.gd" id="1_log_script"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_pedestal_baseline"]
+size = Vector3(0.42, 0.08, 0.3)
+
+[sub_resource type="BoxMesh" id="BoxMesh_tablet_baseline"]
+size = Vector3(0.34, 0.24, 0.032)
+
+[sub_resource type="TorusMesh" id="TorusMesh_holo_baseline"]
+inner_radius = 0.24
+outer_radius = 0.28
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_pickup"]
+height = 1.8
+radius = 1.5
+
+[node name="BrightspaceAudioLog" type="Node3D" groups=["audio_logs", "brightspace_audio_logs", "collectibles", "interactable"]]
+script = ExtResource("1_log_script")
+
+[node name="VisualRoot" type="Node3D" parent="."]
+
+[node name="PedestalMesh" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
+mesh = SubResource("BoxMesh_pedestal_baseline")
+
+[node name="TabletPivot" type="Node3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.44, 0)
+
+[node name="TabletChassisMesh" type="MeshInstance3D" parent="VisualRoot/TabletPivot"]
+mesh = SubResource("BoxMesh_tablet_baseline")
+
+[node name="HoloRingMesh" type="MeshInstance3D" parent="VisualRoot/TabletPivot"]
+cast_shadow = 0
+gi_mode = 0
+mesh = SubResource("TorusMesh_holo_baseline")
+
+[node name="BeaconLight" type="OmniLight3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.56, 0)
+light_color = Color(1, 0.78, 0.24, 1)
+light_energy = 2.0
+shadow_enabled = false
+omni_range = 5.5
+omni_attenuation = 1.4
+
+[node name="PickupArea" type="Area3D" parent="." groups=["interactable"]]
+collision_layer = 128
+collision_mask = 6
+
+[node name="PickupShape" type="CollisionShape3D" parent="PickupArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("CylinderShape3D_pickup")
+
+[node name="Socket_Interact" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)

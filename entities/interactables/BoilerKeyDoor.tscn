@@ -1,0 +1,123 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://entities/interactables/BoilerKeyDoor.gd" id="1_boilerkey_door"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_frame"]
+albedo_color = Color(0.11, 0.125, 0.15, 1)
+metallic = 0.85
+roughness = 0.36
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_leaf"]
+albedo_color = Color(0.16, 0.18, 0.215, 1)
+metallic = 0.82
+roughness = 0.30
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_status"]
+albedo_color = Color(1, 0.14, 0.22, 1)
+metallic = 0.1
+roughness = 0.2
+emission_enabled = true
+emission = Color(1, 0.14, 0.22, 1)
+emission_energy_multiplier = 4.0
+
+[sub_resource type="BoxMesh" id="BoxMesh_frame"]
+size = Vector3(2.6, 3.0, 0.28)
+
+[sub_resource type="BoxMesh" id="BoxMesh_leaf"]
+size = Vector3(2.2, 2.8, 0.18)
+
+[sub_resource type="BoxMesh" id="BoxMesh_status"]
+size = Vector3(1.6, 0.09, 0.06)
+
+[sub_resource type="BoxMesh" id="BoxMesh_hatch_collar"]
+size = Vector3(2.56, 0.14, 2.56)
+
+[sub_resource type="BoxMesh" id="BoxMesh_hatch_lid"]
+size = Vector3(2.26, 0.09, 2.26)
+
+[sub_resource type="BoxMesh" id="BoxMesh_hatch_status"]
+size = Vector3(0.24, 0.10, 0.06)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_blocker"]
+size = Vector3(2.2, 2.8, 0.24)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_interact"]
+size = Vector3(2.8, 2.8, 2.4)
+
+[node name="BoilerKeyDoor" type="Node3D" groups=["interactable", "hackable", "boilerkey_doors"]]
+script = ExtResource("1_boilerkey_door")
+
+[node name="DoorVisualRoot" type="Node3D" parent="."]
+
+[node name="FrameMesh" type="MeshInstance3D" parent="DoorVisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+material_override = SubResource("StandardMaterial3D_frame")
+mesh = SubResource("BoxMesh_frame")
+
+[node name="DoorLeafPivot" type="Node3D" parent="DoorVisualRoot"]
+
+[node name="DoorLeafMesh" type="MeshInstance3D" parent="DoorVisualRoot/DoorLeafPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
+material_override = SubResource("StandardMaterial3D_leaf")
+mesh = SubResource("BoxMesh_leaf")
+
+[node name="DoorBlockerBody" type="StaticBody3D" parent="DoorVisualRoot/DoorLeafPivot" groups=["interactable"]]
+collision_layer = 1
+collision_mask = 0
+
+[node name="DoorBlockerShape" type="CollisionShape3D" parent="DoorVisualRoot/DoorLeafPivot/DoorBlockerBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
+shape = SubResource("BoxShape3D_blocker")
+
+[node name="StatusStripMesh" type="MeshInstance3D" parent="DoorVisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.74, 0.18)
+material_override = SubResource("StandardMaterial3D_status")
+mesh = SubResource("BoxMesh_status")
+
+[node name="HatchVisualRoot" type="Node3D" parent="."]
+visible = false
+
+[node name="HatchCollarMesh" type="MeshInstance3D" parent="HatchVisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.12, 0)
+material_override = SubResource("StandardMaterial3D_frame")
+mesh = SubResource("BoxMesh_hatch_collar")
+
+[node name="HatchLidPivot" type="Node3D" parent="HatchVisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.16, -1.14)
+
+[node name="HatchLidMesh" type="MeshInstance3D" parent="HatchVisualRoot/HatchLidPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 1.14)
+material_override = SubResource("StandardMaterial3D_leaf")
+mesh = SubResource("BoxMesh_hatch_lid")
+
+[node name="HatchStatusRingMesh" type="MeshInstance3D" parent="HatchVisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.38, 1.15, 0.14)
+material_override = SubResource("StandardMaterial3D_status")
+mesh = SubResource("BoxMesh_hatch_status")
+
+[node name="StatusLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.6, 0.35)
+light_color = Color(1, 0.14, 0.22, 1)
+light_energy = 1.6
+light_volumetric_fog_energy = 1.2
+shadow_enabled = false
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 25.0
+omni_range = 6.5
+omni_attenuation = 1.6
+
+[node name="InteractArea" type="Area3D" parent="." groups=["interactable"]]
+collision_layer = 128
+collision_mask = 6
+monitoring = true
+monitorable = true
+
+[node name="InteractShape" type="CollisionShape3D" parent="InteractArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
+shape = SubResource("BoxShape3D_interact")
+
+[node name="Socket_Reader" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.32, 1.32, 0.22)
+
+[node name="Socket_Destination" type="Marker3D" parent="."]

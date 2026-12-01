@@ -1,0 +1,763 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://ui/HUDController.gd" id="1_hud_ctrl"]
+[ext_resource type="Script" path="res://ui/MinimapSubViewport.gd" id="2_minimap"]
+[ext_resource type="Script" path="res://ui/AureliusBanner.gd" id="3_banner"]
+[ext_resource type="Shader" path="res://shaders/tactical_visor_postfx.gdshader" id="4_visor_shader"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_visor"]
+resource_local_to_scene = true
+shader = ExtResource("4_visor_shader")
+shader_parameter/damage_trauma = 0.0
+shader_parameter/hack_mode_blend = 0.0
+shader_parameter/emp_screen_uv = Vector2(0.5, 0.5)
+shader_parameter/emp_progress = 0.0
+shader_parameter/hack_tint_gold = Color(1, 0.74, 0.16, 1)
+shader_parameter/hack_tint_cyan = Color(0.12, 0.88, 0.96, 1)
+
+[node name="HUD" type="CanvasLayer"]
+layer = 10
+script = ExtResource("1_hud_ctrl")
+
+[node name="VisorPostFX" type="ColorRect" parent="."]
+material = SubResource("ShaderMaterial_visor")
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(1, 1, 1, 1)
+
+[node name="HUDRoot" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="MinimapSlot" type="Panel" parent="HUDRoot"]
+clip_contents = true
+layout_mode = 1
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 264.0
+offset_bottom = 286.0
+mouse_filter = 2
+
+[node name="MinimapViewportContainer" type="SubViewportContainer" parent="HUDRoot/MinimapSlot"]
+layout_mode = 1
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 232.0
+offset_bottom = 232.0
+mouse_filter = 2
+stretch = true
+
+[node name="MinimapSubViewport" type="SubViewport" parent="HUDRoot/MinimapSlot/MinimapViewportContainer"]
+handle_input_locally = false
+msaa_3d = 0
+use_taa = false
+positional_shadow_atlas_size = 0
+size = Vector2i(224, 224)
+render_target_update_mode = 0
+script = ExtResource("2_minimap")
+
+[node name="MinimapCamera3D" type="Camera3D" parent="HUDRoot/MinimapSlot/MinimapViewportContainer/MinimapSubViewport"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 140, 0)
+cull_mask = 524287
+projection = 1
+current = true
+size = 160.0
+near = 1.0
+far = 320.0
+
+[node name="MinimapOverlay" type="Control" parent="HUDRoot/MinimapSlot"]
+layout_mode = 1
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 232.0
+offset_bottom = 232.0
+mouse_filter = 2
+
+[node name="MinimapFooterLabel" type="Label" parent="HUDRoot/MinimapSlot"]
+layout_mode = 1
+offset_left = 8.0
+offset_top = 234.0
+offset_right = 232.0
+offset_bottom = 256.0
+mouse_filter = 2
+text = "[M] MAP // WEST LAFAYETTE"
+horizontal_alignment = 1
+vertical_alignment = 1
+clip_text = true
+
+[node name="ObjectivePanel" type="Panel" parent="HUDRoot"]
+clip_contents = true
+layout_mode = 1
+offset_left = 24.0
+offset_top = 296.0
+offset_right = 344.0
+offset_bottom = 416.0
+mouse_filter = 2
+
+[node name="MissionTitleLabel" type="Label" parent="HUDRoot/ObjectivePanel"]
+layout_mode = 1
+offset_left = 14.0
+offset_top = 8.0
+offset_right = 308.0
+offset_bottom = 28.0
+mouse_filter = 2
+text = "PROTOCOL: BOILERMAKER"
+clip_text = true
+
+[node name="ObjectiveLabel" type="Label" parent="HUDRoot/ObjectivePanel"]
+layout_mode = 1
+offset_left = 14.0
+offset_top = 30.0
+offset_right = 308.0
+offset_bottom = 90.0
+mouse_filter = 2
+text = "Explore Purdue West Lafayette campus."
+autowrap_mode = 3
+clip_text = true
+max_lines_visible = 3
+
+[node name="StatusStripLabel" type="Label" parent="HUDRoot/ObjectivePanel"]
+layout_mode = 1
+offset_left = 14.0
+offset_top = 94.0
+offset_right = 308.0
+offset_bottom = 114.0
+mouse_filter = 2
+text = "SECTOR: WEST LAFAYETTE"
+clip_text = true
+
+[node name="HeatStars" type="Panel" parent="HUDRoot"]
+clip_contents = true
+layout_mode = 1
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -180.0
+offset_top = 20.0
+offset_right = 180.0
+offset_bottom = 68.0
+mouse_filter = 2
+
+[node name="StarsRow" type="HBoxContainer" parent="HUDRoot/HeatStars"]
+layout_mode = 1
+offset_left = 14.0
+offset_top = 6.0
+offset_right = 166.0
+offset_bottom = 42.0
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Star1" type="Label" parent="HUDRoot/HeatStars/StarsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+text = "★"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Star2" type="Label" parent="HUDRoot/HeatStars/StarsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+text = "★"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Star3" type="Label" parent="HUDRoot/HeatStars/StarsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+text = "★"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Star4" type="Label" parent="HUDRoot/HeatStars/StarsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+text = "★"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Star5" type="Label" parent="HUDRoot/HeatStars/StarsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+text = "★"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="HeatTierLabel" type="Label" parent="HUDRoot/HeatStars"]
+layout_mode = 1
+offset_left = 170.0
+offset_top = 6.0
+offset_right = 348.0
+offset_bottom = 42.0
+mouse_filter = 2
+text = "CLEAR"
+horizontal_alignment = 2
+vertical_alignment = 1
+clip_text = true
+
+[node name="AureliusBanner" type="Control" parent="HUDRoot"]
+visible = false
+clip_contents = true
+layout_mode = 1
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -360.0
+offset_top = 76.0
+offset_right = 360.0
+offset_bottom = 164.0
+mouse_filter = 2
+script = ExtResource("3_banner")
+
+[node name="BossHealthBar" type="Panel" parent="HUDRoot"]
+visible = false
+clip_contents = true
+layout_mode = 1
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -320.0
+offset_top = 172.0
+offset_right = 320.0
+offset_bottom = 242.0
+mouse_filter = 2
+
+[node name="BossNameLabel" type="Label" parent="HUDRoot/BossHealthBar"]
+layout_mode = 1
+offset_left = 14.0
+offset_top = 6.0
+offset_right = 472.0
+offset_bottom = 26.0
+mouse_filter = 2
+text = "PETE-OMEGA"
+clip_text = true
+
+[node name="BossPhaseBadge" type="Label" parent="HUDRoot/BossHealthBar"]
+layout_mode = 1
+offset_left = 478.0
+offset_top = 6.0
+offset_right = 626.0
+offset_bottom = 26.0
+mouse_filter = 2
+text = "PHASE I"
+horizontal_alignment = 2
+clip_text = true
+
+[node name="BossShieldBar" type="ProgressBar" parent="HUDRoot/BossHealthBar"]
+layout_mode = 1
+offset_left = 14.0
+offset_top = 30.0
+offset_right = 626.0
+offset_bottom = 40.0
+mouse_filter = 2
+max_value = 800.0
+value = 800.0
+show_percentage = false
+
+[node name="BossHPBar" type="ProgressBar" parent="HUDRoot/BossHealthBar"]
+layout_mode = 1
+offset_left = 14.0
+offset_top = 44.0
+offset_right = 626.0
+offset_bottom = 62.0
+mouse_filter = 2
+max_value = 4200.0
+value = 4200.0
+show_percentage = false
+
+[node name="BossHPValueLabel" type="Label" parent="HUDRoot/BossHealthBar"]
+layout_mode = 1
+offset_left = 14.0
+offset_top = 43.0
+offset_right = 626.0
+offset_bottom = 63.0
+mouse_filter = 2
+text = "HP 4200 / 4200"
+horizontal_alignment = 1
+vertical_alignment = 1
+clip_text = true
+
+[node name="AdvisorSlot" type="Control" parent="HUDRoot"]
+clip_contents = true
+layout_mode = 1
+anchor_left = 1.0
+anchor_top = 0.2
+anchor_right = 1.0
+anchor_bottom = 0.2
+offset_left = -504.0
+offset_top = 0.0
+offset_right = -24.0
+offset_bottom = 280.0
+mouse_filter = 2
+
+[node name="VitalsPanel" type="Panel" parent="HUDRoot"]
+clip_contents = true
+layout_mode = 1
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = -256.0
+offset_right = 464.0
+offset_bottom = -24.0
+mouse_filter = 2
+
+[node name="HPTitleLabel" type="Label" parent="HUDRoot/VitalsPanel"]
+layout_mode = 1
+offset_left = 14.0
+offset_top = 10.0
+offset_right = 72.0
+offset_bottom = 32.0
+mouse_filter = 2
+text = "HP"
+vertical_alignment = 1
+
+[node name="HPBar" type="ProgressBar" parent="HUDRoot/VitalsPanel"]
+layout_mode = 1
+offset_left = 76.0
+offset_top = 13.0
+offset_right = 340.0
+offset_bottom = 30.0
+mouse_filter = 2
+value = 100.0
+show_percentage = false
+
+[node name="HPValueLabel" type="Label" parent="HUDRoot/VitalsPanel"]
+layout_mode = 1
+offset_left = 344.0
+offset_top = 10.0
+offset_right = 428.0
+offset_bottom = 32.0
+mouse_filter = 2
+text = "100 / 100"
+horizontal_alignment = 2
+vertical_alignment = 1
+clip_text = true
+
+[node name="ArmorTitleLabel" type="Label" parent="HUDRoot/VitalsPanel"]
+layout_mode = 1
+offset_left = 14.0
+offset_top = 38.0
+offset_right = 72.0
+offset_bottom = 60.0
+mouse_filter = 2
+text = "ARMOR"
+vertical_alignment = 1
+
+[node name="ArmorBar" type="ProgressBar" parent="HUDRoot/VitalsPanel"]
+layout_mode = 1
+offset_left = 76.0
+offset_top = 41.0
+offset_right = 340.0
+offset_bottom = 58.0
+mouse_filter = 2
+value = 50.0
+show_percentage = false
+
+[node name="ArmorValueLabel" type="Label" parent="HUDRoot/VitalsPanel"]
+layout_mode = 1
+offset_left = 344.0
+offset_top = 38.0
+offset_right = 428.0
+offset_bottom = 60.0
+mouse_filter = 2
+text = "50 / 100"
+horizontal_alignment = 2
+vertical_alignment = 1
+clip_text = true
+
+[node name="RAMHeaderLabel" type="Label" parent="HUDRoot/VitalsPanel"]
+layout_mode = 1
+offset_left = 14.0
+offset_top = 68.0
+offset_right = 282.0
+offset_bottom = 88.0
+mouse_filter = 2
+text = "CYBER-RAM  8.0 / 8"
+vertical_alignment = 1
+clip_text = true
+
+[node name="VisorModeBadge" type="Label" parent="HUDRoot/VitalsPanel"]
+layout_mode = 1
+offset_left = 286.0
+offset_top = 68.0
+offset_right = 428.0
+offset_bottom = 88.0
+mouse_filter = 2
+text = "[TAB] VISOR"
+horizontal_alignment = 2
+vertical_alignment = 1
+clip_text = true
+
+[node name="RAMSegmentsRow" type="HBoxContainer" parent="HUDRoot/VitalsPanel"]
+layout_mode = 1
+offset_left = 14.0
+offset_top = 92.0
+offset_right = 428.0
+offset_bottom = 110.0
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="QuickhackBar" type="HBoxContainer" parent="HUDRoot/VitalsPanel"]
+layout_mode = 1
+offset_left = 14.0
+offset_top = 118.0
+offset_right = 428.0
+offset_bottom = 194.0
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="GritTokensLabel" type="Label" parent="HUDRoot/VitalsPanel"]
+layout_mode = 1
+offset_left = 14.0
+offset_top = 200.0
+offset_right = 164.0
+offset_bottom = 224.0
+mouse_filter = 2
+text = "GRIT: 0"
+vertical_alignment = 1
+clip_text = true
+
+[node name="AudioLogsLabel" type="Label" parent="HUDRoot/VitalsPanel"]
+layout_mode = 1
+offset_left = 168.0
+offset_top = 200.0
+offset_right = 284.0
+offset_bottom = 224.0
+mouse_filter = 2
+text = "LOGS: 0/10"
+horizontal_alignment = 1
+vertical_alignment = 1
+clip_text = true
+
+[node name="ProvostBadgeLabel" type="Label" parent="HUDRoot/VitalsPanel"]
+layout_mode = 1
+offset_left = 288.0
+offset_top = 200.0
+offset_right = 428.0
+offset_bottom = 224.0
+mouse_filter = 2
+text = "[Q] HACK  [T] CYC"
+horizontal_alignment = 2
+vertical_alignment = 1
+clip_text = true
+
+[node name="SpeedometerPanel" type="Panel" parent="HUDRoot"]
+visible = false
+clip_contents = true
+layout_mode = 1
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -404.0
+offset_top = -362.0
+offset_right = -24.0
+offset_bottom = -214.0
+mouse_filter = 2
+
+[node name="VehicleNameLabel" type="Label" parent="HUDRoot/SpeedometerPanel"]
+layout_mode = 1
+offset_left = 14.0
+offset_top = 8.0
+offset_right = 242.0
+offset_bottom = 28.0
+mouse_filter = 2
+text = "CAMPUS VEHICLE"
+clip_text = true
+
+[node name="CameraModeBadge" type="Label" parent="HUDRoot/SpeedometerPanel"]
+layout_mode = 1
+offset_left = 246.0
+offset_top = 8.0
+offset_right = 368.0
+offset_bottom = 28.0
+mouse_filter = 2
+text = "[V] COCKPIT CAM"
+horizontal_alignment = 2
+clip_text = true
+
+[node name="SpeedValueLabel" type="Label" parent="HUDRoot/SpeedometerPanel"]
+layout_mode = 1
+offset_left = 14.0
+offset_top = 30.0
+offset_right = 146.0
+offset_bottom = 86.0
+mouse_filter = 2
+text = "00"
+vertical_alignment = 1
+clip_text = true
+
+[node name="SpeedUnitLabel" type="Label" parent="HUDRoot/SpeedometerPanel"]
+layout_mode = 1
+offset_left = 148.0
+offset_top = 56.0
+offset_right = 212.0
+offset_bottom = 82.0
+mouse_filter = 2
+text = "MPH"
+vertical_alignment = 1
+
+[node name="GearBadgeLabel" type="Label" parent="HUDRoot/SpeedometerPanel"]
+layout_mode = 1
+offset_left = 294.0
+offset_top = 36.0
+offset_right = 368.0
+offset_bottom = 82.0
+mouse_filter = 2
+text = "N"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RPMLabel" type="Label" parent="HUDRoot/SpeedometerPanel"]
+layout_mode = 1
+offset_left = 14.0
+offset_top = 92.0
+offset_right = 56.0
+offset_bottom = 110.0
+mouse_filter = 2
+text = "RPM"
+vertical_alignment = 1
+
+[node name="RPMBar" type="ProgressBar" parent="HUDRoot/SpeedometerPanel"]
+layout_mode = 1
+offset_left = 60.0
+offset_top = 94.0
+offset_right = 368.0
+offset_bottom = 109.0
+mouse_filter = 2
+show_percentage = false
+
+[node name="HullLabel" type="Label" parent="HUDRoot/SpeedometerPanel"]
+layout_mode = 1
+offset_left = 14.0
+offset_top = 118.0
+offset_right = 56.0
+offset_bottom = 136.0
+mouse_filter = 2
+text = "HULL"
+vertical_alignment = 1
+
+[node name="HullBar" type="ProgressBar" parent="HUDRoot/SpeedometerPanel"]
+layout_mode = 1
+offset_left = 60.0
+offset_top = 120.0
+offset_right = 368.0
+offset_bottom = 135.0
+mouse_filter = 2
+value = 100.0
+show_percentage = false
+
+[node name="WeaponPanel" type="Panel" parent="HUDRoot"]
+clip_contents = true
+layout_mode = 1
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -404.0
+offset_top = -204.0
+offset_right = -24.0
+offset_bottom = -64.0
+mouse_filter = 2
+
+[node name="WeaponNameLabel" type="Label" parent="HUDRoot/WeaponPanel"]
+layout_mode = 1
+offset_left = 14.0
+offset_top = 8.0
+offset_right = 368.0
+offset_bottom = 28.0
+mouse_filter = 2
+text = "2K1 OVERVOLTED COIL-NAILER"
+clip_text = true
+
+[node name="AmmoMagLabel" type="Label" parent="HUDRoot/WeaponPanel"]
+layout_mode = 1
+offset_left = 14.0
+offset_top = 30.0
+offset_right = 126.0
+offset_bottom = 76.0
+mouse_filter = 2
+text = "18"
+vertical_alignment = 1
+clip_text = true
+
+[node name="AmmoSlashLabel" type="Label" parent="HUDRoot/WeaponPanel"]
+layout_mode = 1
+offset_left = 128.0
+offset_top = 42.0
+offset_right = 152.0
+offset_bottom = 72.0
+mouse_filter = 2
+text = "/"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="AmmoReserveLabel" type="Label" parent="HUDRoot/WeaponPanel"]
+layout_mode = 1
+offset_left = 154.0
+offset_top = 40.0
+offset_right = 278.0
+offset_bottom = 74.0
+mouse_filter = 2
+text = "108"
+vertical_alignment = 1
+clip_text = true
+
+[node name="WeaponSlotsRow" type="HBoxContainer" parent="HUDRoot/WeaponPanel"]
+layout_mode = 1
+offset_left = 14.0
+offset_top = 80.0
+offset_right = 368.0
+offset_bottom = 108.0
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="GrenadeStatusLabel" type="Label" parent="HUDRoot/WeaponPanel"]
+layout_mode = 1
+offset_left = 14.0
+offset_top = 112.0
+offset_right = 368.0
+offset_bottom = 134.0
+mouse_filter = 2
+text = "[G] EMP x4   [X] SWAP   |   [R] RELOAD"
+vertical_alignment = 1
+clip_text = true
+
+[node name="WittConsultHint" type="Panel" parent="HUDRoot"]
+clip_contents = true
+layout_mode = 1
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -404.0
+offset_top = -54.0
+offset_right = -24.0
+offset_bottom = -22.0
+mouse_filter = 2
+
+[node name="WittHintLabel" type="Label" parent="HUDRoot/WittConsultHint"]
+layout_mode = 1
+offset_left = 12.0
+offset_top = 4.0
+offset_right = 368.0
+offset_bottom = 28.0
+mouse_filter = 2
+text = "[K] CONSULT PROF. WITT  |  [M] MAP  |  [F2] GFX"
+horizontal_alignment = 1
+vertical_alignment = 1
+clip_text = true
+
+[node name="PanopticonLockBar" type="Panel" parent="HUDRoot"]
+visible = false
+clip_contents = true
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -150.0
+offset_top = -100.0
+offset_right = 150.0
+offset_bottom = -52.0
+mouse_filter = 2
+
+[node name="LockWarningLabel" type="Label" parent="HUDRoot/PanopticonLockBar"]
+layout_mode = 1
+offset_left = 12.0
+offset_top = 5.0
+offset_right = 230.0
+offset_bottom = 23.0
+mouse_filter = 2
+text = "PANOPTICON OPTICAL LOCK"
+clip_text = true
+
+[node name="LockPercentLabel" type="Label" parent="HUDRoot/PanopticonLockBar"]
+layout_mode = 1
+offset_left = 234.0
+offset_top = 5.0
+offset_right = 288.0
+offset_bottom = 23.0
+mouse_filter = 2
+text = "0%"
+horizontal_alignment = 2
+clip_text = true
+
+[node name="LockProgressBar" type="ProgressBar" parent="HUDRoot/PanopticonLockBar"]
+layout_mode = 1
+offset_left = 12.0
+offset_top = 26.0
+offset_right = 288.0
+offset_bottom = 40.0
+mouse_filter = 2
+show_percentage = false
+
+[node name="Crosshair" type="Control" parent="HUDRoot"]
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -24.0
+offset_top = -24.0
+offset_right = 24.0
+offset_bottom = 24.0
+mouse_filter = 2
+
+[node name="InteractionPrompt" type="Panel" parent="HUDRoot"]
+visible = false
+clip_contents = true
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -180.0
+offset_top = 52.0
+offset_right = 180.0
+offset_bottom = 100.0
+mouse_filter = 2
+
+[node name="PromptKeyBadge" type="Label" parent="HUDRoot/InteractionPrompt"]
+layout_mode = 1
+offset_left = 10.0
+offset_top = 8.0
+offset_right = 114.0
+offset_bottom = 40.0
+mouse_filter = 2
+text = "[E]"
+horizontal_alignment = 1
+vertical_alignment = 1
+clip_text = true
+
+[node name="PromptActionLabel" type="Label" parent="HUDRoot/InteractionPrompt"]
+layout_mode = 1
+anchor_right = 1.0
+offset_left = 122.0
+offset_top = 8.0
+offset_right = -10.0
+offset_bottom = 40.0
+mouse_filter = 2
+text = "INTERACT"
+vertical_alignment = 1
+clip_text = true
+
+[node name="OverlaySlot" type="Control" parent="HUDRoot"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2

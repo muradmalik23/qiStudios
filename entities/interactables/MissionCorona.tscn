@@ -1,0 +1,100 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://entities/interactables/MissionCorona.gd" id="1_mission_corona"]
+[ext_resource type="Shader" path="res://shaders/hologram_ui.gdshader" id="2_hologram_shader"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_holo"]
+shader = ExtResource("2_hologram_shader")
+shader_parameter/holo_primary = Color(1, 0.721569, 0.109804, 0.85)
+shader_parameter/holo_secondary = Color(0.14902, 0.878431, 1, 0.8)
+shader_parameter/fresnel_power = 2.4
+shader_parameter/scanline_density = 85.0
+shader_parameter/glitch_rate = 0.22
+shader_parameter/contact_glow_width = 0.45
+shader_parameter/hdr_boost = 3.4
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_outer"]
+top_radius = 1.85
+bottom_radius = 1.85
+height = 3.4
+radial_segments = 32
+rings = 4
+cap_top = false
+cap_bottom = false
+
+[sub_resource type="TorusMesh" id="TorusMesh_inner"]
+inner_radius = 1.24
+outer_radius = 1.46
+rings = 28
+ring_segments = 14
+
+[sub_resource type="TorusMesh" id="TorusMesh_ground"]
+inner_radius = 1.72
+outer_radius = 2.02
+rings = 32
+ring_segments = 12
+
+[sub_resource type="BoxMesh" id="BoxMesh_emblem"]
+size = Vector3(0.55, 0.85, 0.55)
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_trigger"]
+height = 3.5
+radius = 2.4
+
+[node name="MissionCorona" type="Node3D" groups=["interactable", "mission_coronas"]]
+script = ExtResource("1_mission_corona")
+
+[node name="VisualRoot" type="Node3D" parent="."]
+
+[node name="OuterCylinder" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.72, 0)
+cast_shadow = 0
+gi_mode = 0
+material_override = SubResource("ShaderMaterial_holo")
+mesh = SubResource("CylinderMesh_outer")
+
+[node name="InnerRing" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 0.965926, -0.258819, 0, 0.258819, 0.965926, 0, 1.55, 0)
+cast_shadow = 0
+gi_mode = 0
+material_override = SubResource("ShaderMaterial_holo")
+mesh = SubResource("TorusMesh_inner")
+
+[node name="GroundRing" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 0.35, 0, 0, 0, 1, 0, 0.05, 0)
+cast_shadow = 0
+gi_mode = 0
+material_override = SubResource("ShaderMaterial_holo")
+mesh = SubResource("TorusMesh_ground")
+
+[node name="PillarEmblem" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.85, 0)
+cast_shadow = 0
+gi_mode = 0
+material_override = SubResource("ShaderMaterial_holo")
+mesh = SubResource("BoxMesh_emblem")
+
+[node name="CoronaLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8, 0)
+light_color = Color(1, 0.721569, 0.109804, 1)
+light_energy = 2.2
+light_volumetric_fog_energy = 1.4
+shadow_enabled = false
+distance_fade_enabled = true
+distance_fade_begin = 65.0
+distance_fade_length = 25.0
+omni_range = 10.0
+omni_attenuation = 1.5
+
+[node name="TriggerArea" type="Area3D" parent="." groups=["interactable"]]
+collision_layer = 128
+collision_mask = 6
+monitoring = true
+monitorable = true
+
+[node name="TriggerShape" type="CollisionShape3D" parent="TriggerArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.75, 0)
+shape = SubResource("CylinderShape3D_trigger")
+
+[node name="Socket_BeaconTop" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.6, 0)
