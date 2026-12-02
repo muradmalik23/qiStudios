@@ -19,6 +19,12 @@ vec3 safe_normalize(vec3 v, vec3 fallback) {
 	return (len > 1e-5) ? (v / len) : fallback;
 }
 
+float hash12(vec2 p) {
+	vec3 p3 = fract(vec3((p + vec2(17.13, 31.71)).xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
+
 vec2 hash22(vec2 p) {
 	vec3 p3 = fract(vec3((p + vec2(17.13, 31.71)).xyx) * vec3(0.1031, 0.1030, 0.0973));
 	p3 += dot(p3, p3.yzx + 33.33);
@@ -30,8 +36,8 @@ float noise2d(vec2 p) {
 	vec2 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
 	return mix(
-		mix(hash22(i).x, hash22(i + vec2(1.0, 0.0)).x, f.x),
-		mix(hash22(i + vec2(0.0, 1.0)).x, hash22(i + vec2(1.0, 1.0)).x, f.x),
+		mix(hash12(i), hash12(i + vec2(1.0, 0.0)), f.x),
+		mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), f.x),
 		f.y
 	);
 }
@@ -118,7 +124,7 @@ void fragment() {
 	vec3 albedo = asphalt_base * (0.76 + 0.36 * gravel + 0.16 * (macro_wear - 0.5)) * mix(1.0, 0.74, tar_patch);
 
 	// Sparse weathered hairline tar-sealant seams (realistic Indiana asphalt, zero Voronoi tile grid)
-	float crack_fade = 1.0 - smoothstep(0.03, 0.14, fw_w);
+	float crack_fade = 1.0 - smoothstep(0.014, 0.055, fw_w);
 	float seam_raw = (crack_fade > 0.01) ? weathered_tar_seams(wp * 0.55) : 0.0;
 	float crack = smoothstep(0.72, 0.96, seam_raw) * crack_fade;
 	albedo = mix(albedo, albedo * 0.56, crack * 0.52);
@@ -209,7 +215,7 @@ void fragment() {
 	vec3 base_n = safe_normalize(NORMAL, vec3(0.0, 0.0, 1.0));
 	vec3 road_n = perturb_normal_mikkelsen(base_n, dpdx, dpdy, dhdx, dhdy, 0.014, 3.0);
 
-	float rip_fade = 1.0 - smoothstep(0.012, 0.052, fw_w);
+	float rip_fade = 1.0 - smoothstep(0.008, 0.030, fw_w);
 	vec2 rip = (puddle > 0.04 && wet > 0.02 && rip_fade > 0.01)
 		? (raindrop_ripples(wp, TIME) * wet * rip_fade * 0.042)
 		: vec2(0.0);

@@ -67,8 +67,8 @@ const SELF_TOWER_COLLIDER_TOKENS: Array[String] = [
 	"midshaftcol",
 ]
 
-const COLOR_PATROL_BEAM: Color = Color(1.0, 0.89, 0.70, 0.17)
-const COLOR_ALERT_BEAM: Color = Color(1.0, 0.22, 0.22, 0.20)
+const COLOR_PATROL_BEAM: Color = Color(1.0, 0.89, 0.70, 0.28)
+const COLOR_ALERT_BEAM: Color = Color(1.0, 0.22, 0.22, 0.28)
 const COLOR_SOVEREIGN_BEAM: Color = Color(0.32, 0.86, 0.96, 0.14)
 const COLOR_PATROL_LIGHT: Color = Color(1.0, 0.84, 0.54, 1.0)
 const COLOR_ALERT_LIGHT: Color = Color(1.0, 0.22, 0.22, 1.0)
@@ -917,7 +917,7 @@ func _build_internal_rig() -> void:
 		spot.spot_attenuation = 1.35
 		spot.light_color = COLOR_PATROL_LIGHT
 		spot.light_energy = 3.8
-		spot.light_volumetric_fog_energy = 1.45
+		spot.light_volumetric_fog_energy = 2.10
 		spot.shadow_enabled = false
 		_beam_pivot.add_child(spot)
 		_spot_light = spot
@@ -935,8 +935,8 @@ func _build_internal_rig() -> void:
 				var mat := ShaderMaterial.new()
 				mat.shader = sh_res as Shader
 				mat.set_shader_parameter(&"beam_color", COLOR_PATROL_BEAM)
-				mat.set_shader_parameter(&"beam_energy", 1.50)
-				mat.set_shader_parameter(&"edge_softness", 3.8)
+				mat.set_shader_parameter(&"beam_energy", 1.85)
+				mat.set_shader_parameter(&"edge_softness", 3.0)
 				mat.set_shader_parameter(&"near_camera_fade", 3.0)
 				mat.set_shader_parameter(&"soft_depth_fade", 2.2)
 				mi.material_override = mat
@@ -1098,7 +1098,7 @@ func _update_beam_visuals(dt: float) -> void:
 			else:
 				_spot_light.light_color = COLOR_PATROL_LIGHT.lerp(COLOR_ALERT_LIGHT, _alert_visual_blend)
 				_spot_light.light_energy = lerpf(3.8, 6.5, _alert_visual_blend)
-				_spot_light.light_volumetric_fog_energy = lerpf(1.45, 1.50, _alert_visual_blend) + _weather_fog_energy_boost
+				_spot_light.light_volumetric_fog_energy = lerpf(2.10, 2.35, _alert_visual_blend) + _weather_fog_energy_boost
 
 	if _beam_shader_material != null and not hidden:
 		if sovereign:
@@ -1108,8 +1108,8 @@ func _update_beam_visuals(dt: float) -> void:
 		else:
 			var col: Color = COLOR_PATROL_BEAM.lerp(COLOR_ALERT_BEAM, _alert_visual_blend)
 			_beam_shader_material.set_shader_parameter(&"beam_color", col)
-			_beam_shader_material.set_shader_parameter(&"beam_energy", lerpf(1.50, 1.85, _alert_visual_blend))
-			_beam_shader_material.set_shader_parameter(&"edge_softness", lerpf(3.8, 3.2, _alert_visual_blend))
+			_beam_shader_material.set_shader_parameter(&"beam_energy", lerpf(1.85, 2.00, _alert_visual_blend))
+			_beam_shader_material.set_shader_parameter(&"edge_softness", lerpf(3.0, 2.8, _alert_visual_blend))
 		_beam_shader_material.set_shader_parameter(&"near_camera_fade", 3.0)
 		_beam_shader_material.set_shader_parameter(&"soft_depth_fade", 2.2)
 

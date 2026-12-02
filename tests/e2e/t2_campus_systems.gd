@@ -107,12 +107,23 @@ func _snapshot_global_state() -> Dictionary:
 		"rain_wetness": 0.65,
 		"has_rain_global": false,
 		"side_activity": &"",
+		"has_curse_disabled": false,
+		"curse_disabled": false,
 	}
 	var gs: Node = get_autoload(&"GameState")
 	if gs != null and gs.has_method(&"to_dict"):
 		var gs_raw: Variant = safe_call(gs, &"to_dict")
 		if gs_raw is Dictionary:
 			snap["game_state"] = (gs_raw as Dictionary).duplicate(true)
+
+	var cd: Node = get_autoload(&"CampusDirector")
+	if cd != null:
+		if _has_property(cd, "curse_disabled"):
+			snap["has_curse_disabled"] = true
+			snap["curse_disabled"] = bool(cd.get("curse_disabled"))
+		elif cd.has_method(&"is_curse_disabled"):
+			snap["has_curse_disabled"] = true
+			snap["curse_disabled"] = bool(safe_call(cd, &"is_curse_disabled", [], false))
 
 	var mm: Node = get_autoload(&"MissionManager")
 	if mm != null and _has_property(mm, "active_side_activity_id"):
@@ -133,6 +144,13 @@ func _restore_global_state(snap: Dictionary) -> void:
 	var gs: Node = get_autoload(&"GameState")
 	var cd: Node = get_autoload(&"CampusDirector")
 	var mm: Node = get_autoload(&"MissionManager")
+
+	if cd != null and bool(snap.get("has_curse_disabled", false)):
+		var saved_curse: bool = bool(snap.get("curse_disabled", false))
+		if cd.has_method(&"set_curse_disabled"):
+			cd.call(&"set_curse_disabled", saved_curse)
+		elif _has_property(cd, "curse_disabled"):
+			cd.set("curse_disabled", saved_curse)
 
 	if gs != null:
 		if gs.has_method(&"set_heat_score"):
@@ -2039,6 +2057,34 @@ func _collect_traffic_transforms(tm: Node) -> Array[Transform3D]:
 	return out
 
 
+func _read_multimesh_instance_transform(mm: MultiMesh, idx: int) -> Transform3D:
+	if mm == null or idx < 0 or idx >= mm.instance_count:
+		return Transform3D.IDENTITY
+	var xf: Transform3D = mm.get_instance_transform(idx)
+	if xf != Transform3D.IDENTITY:
+		return xf
+	var is_headless_dummy: bool = (
+		DisplayServer.get_name() == "headless"
+		or RenderingServer.get_video_adapter_name().is_empty()
+	)
+	if not is_headless_dummy:
+		return xf
+	if mm.transform_format != MultiMesh.TRANSFORM_3D:
+		return xf
+	var buf: PackedFloat32Array = mm.buffer
+	var stride: int = 12 + (4 if mm.use_colors else 0) + (4 if mm.use_custom_data else 0)
+	var o: int = idx * stride
+	if o >= 0 and o + 11 < buf.size():
+		var b: Basis = Basis(
+			Vector3(buf[o + 0], buf[o + 4], buf[o + 8]),
+			Vector3(buf[o + 1], buf[o + 5], buf[o + 9]),
+			Vector3(buf[o + 2], buf[o + 6], buf[o + 10])
+		)
+		var orig: Vector3 = Vector3(buf[o + 3], buf[o + 7], buf[o + 11])
+		return Transform3D(b, orig)
+	return xf
+
+
 func _test_f10_crowd_multimesh_bounded_instances_and_flee_reaction() -> void:
 	var snap: Dictionary = _snapshot_global_state()
 	var eb: Node = get_autoload(&"EventBus")
@@ -2071,7 +2117,7 @@ func _test_f10_crowd_multimesh_bounded_instances_and_flee_reaction() -> void:
 
 	var orig_origins: Array[Vector3] = []
 	for i: int in range(count_before):
-		var xf0: Transform3D = crowd_mmi.multimesh.get_instance_transform(i)
+		var xf0: Transform3D = _read_multimesh_instance_transform(crowd_mmi.multimesh, i)
 		assert_true(_is_transform_finite(xf0), "Initial crowd instance #%d transform must be finite" % i)
 		orig_origins.append(xf0.origin)
 
@@ -2086,7 +2132,7 @@ func _test_f10_crowd_multimesh_bounded_instances_and_flee_reaction() -> void:
 	var moved_any: bool = false
 	var check_n: int = mini(count_before, count_after)
 	for j: int in range(count_after):
-		var xf1: Transform3D = crowd_mmi.multimesh.get_instance_transform(j)
+		var xf1: Transform3D = _read_multimesh_instance_transform(crowd_mmi.multimesh, j)
 		assert_true(_is_transform_finite(xf1), "Post-flee crowd instance #%d transform must be finite" % j)
 		if j < check_n and xf1.origin.distance_to(orig_origins[j]) > 0.01:
 			moved_any = true
@@ -2502,6 +2548,10 @@ func _test_f12_stealth_short_circuit_kill_under_1_5s_suppresses_heat() -> void:
 	if not assert_not_null(bot_stealth, "StarshipEnforcer.tscn must instantiate for stealth Short-Circuit kill test") or not assert_not_null(bot_loud, "Second StarshipEnforcer.tscn must instantiate for loud gunfire kill test"):
 		_restore_global_state(snap)
 		return
+	if bot_stealth is Node3D:
+		(bot_stealth as Node3D).global_position = Vector3(-12.0, 0.0, 0.0)
+	if bot_loud is Node3D:
+		(bot_loud as Node3D).global_position = Vector3(12.0, 0.0, 0.0)
 	await step_frames(2)
 
 	# Case A: Stealth hack_short_circuit kill in < 1.5s -> +0 Heat

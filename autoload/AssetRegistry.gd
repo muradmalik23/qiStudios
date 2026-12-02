@@ -752,6 +752,9 @@ func _calibrate_single_glb_material(
 		"Mat_lantern_glass":
 			mat.emission_energy_multiplier = 0.95
 			mat.emission = Color(1.00, 0.76, 0.44, 1.0)
+			if is_lamp:
+				mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+				mat.albedo_color.a = 1.0
 		"Mat_cryo_frost":
 			mat.emission_energy_multiplier = 0.55
 		_:
@@ -799,6 +802,10 @@ func _calibrate_single_glb_material(
 			mat.roughness = maxf(mat.roughness, 0.30)
 			mat.clearcoat = minf(mat.clearcoat, 0.16)
 			mat.clearcoat_roughness = maxf(mat.clearcoat_roughness, 0.28)
+
+	if is_lamp and mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS:
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+		mat.albedo_color.a = 1.0
 
 	mat.set_meta(&"m_lighting_calibrated", true)
 
@@ -1105,6 +1112,28 @@ func _wrap_mesh_in_node3d(root_name: StringName, mesh: Mesh) -> Node3D:
 	mesh_inst.mesh = mesh
 	wrapper.add_child(mesh_inst)
 	return wrapper
+
+
+func _exit_tree() -> void:
+	_mesh_cache.clear()
+	_glb_mesh_keys.clear()
+	_visual_cache.clear()
+	_glb_scene_cache.clear()
+	for cache_spec: Array in [
+		["res://materials/MaterialLibrary.gd", &"clear_cache"],
+		["res://procgen/PropBuilder.gd", &"clear_cache"],
+		["res://procgen/LandmarkBuilders.gd", &"clear_cache"],
+		["res://procgen/HovdeHallBuilder.gd", &"clear_mesh_cache"],
+		["res://procgen/WalcBuilder.gd", &"clear_mesh_cache"],
+		["res://procgen/RobotMeshBuilder.gd", &"clear_mesh_cache"],
+		["res://procgen/VehicleMeshBuilder.gd", &"clear_cache"],
+	]:
+		var spath: String = str(cache_spec[0])
+		var mname: StringName = cache_spec[1] as StringName
+		if ResourceLoader.has_cached(spath):
+			var sres: Resource = ResourceLoader.load(spath)
+			if sres != null and sres.has_method(mname):
+				sres.call(mname)
 
 
 func _make_empty_fallback(asset_id: StringName) -> Node3D:

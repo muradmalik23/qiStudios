@@ -5,7 +5,7 @@ extends "res://entities/enemies/EnemyBase.gd"
 ## telegraphed 16m ballistic pounce leap, close-range melee slash, short-range suppression bursts,
 ## lateral uncharged-hit dodge, seated-vehicle target routing, and null-safe 4-leg animation.
 
-const RobotMeshBuilder = preload("res://procgen/RobotMeshBuilder.gd")
+const RobotMeshBuilderScript = preload("res://procgen/RobotMeshBuilder.gd")
 
 enum AIState {
 	STALK,
@@ -149,7 +149,7 @@ func get_effective_move_speed() -> float:
 # ==============================================================================
 
 func _build_visual_fallback() -> Node3D:
-	return RobotMeshBuilder.build_boiler_hound()
+	return RobotMeshBuilderScript.build_boiler_hound()
 
 
 func _setup_archetype_visual_and_weakpoints() -> void:

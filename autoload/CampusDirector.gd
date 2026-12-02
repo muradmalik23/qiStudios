@@ -426,6 +426,10 @@ func reset_director() -> void:
 	clear_heat()
 
 
+func reset_state() -> void:
+	reset_director()
+
+
 func _sync_local_heat_state(score: float, stars: int, allow_spawn: bool) -> void:
 	var prev_stars: int = _last_synced_stars
 	_local_heat_score = clampf(score, 0.0, HEAT_MAX)

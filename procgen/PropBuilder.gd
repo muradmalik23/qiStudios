@@ -339,6 +339,7 @@ static func _get_streetlamp_mesh() -> Mesh:
 			return _mesh_cache[glb_key] as Mesh
 		var glb_mesh: Mesh = _extract_glb_single_mesh(&"prop_streetlamp")
 		if glb_mesh != null:
+			_strip_lantern_alpha_prepass(glb_mesh)
 			_mesh_cache[glb_key] = glb_mesh
 			return glb_mesh
 
@@ -922,8 +923,8 @@ static func build_campus_props() -> Node3D:
 	_create_mmi(root, "StreetlampsMMI", _get_streetlamp_mesh(), lamp_xforms, false, true)
 	_create_hero_omni_lights(root, hero_light_specs)
 
-	# 2. Stylized Campus Trees MultiMesh
-	_create_mmi(root, "CampusTreesMMI", _get_tree_mesh(), tree_xforms, false, true)
+	# 2. Stylized Campus Trees MultiMesh (2x2 spatial quadrants with 260m visibility culling)
+	_create_quadrant_mmi(root, "CampusTreesMMI", _get_tree_mesh(), tree_xforms, false, true, 260.0)
 
 	# 3. Metallic Bike Racks & Benches MultiMeshes
 	_create_mmi(root, "BikeRacksMMI", _get_bike_rack_mesh(), bike_xforms, false, true)
@@ -989,6 +990,73 @@ static func _create_mmi(
 	mmi.multimesh = mm
 	parent.add_child(mmi)
 	return mmi
+
+
+static func _strip_lantern_alpha_prepass(mesh: Mesh) -> void:
+	if mesh == null:
+		return
+	for s: int in range(mesh.get_surface_count()):
+		var mat: Material = mesh.surface_get_material(s)
+		if mat is StandardMaterial3D:
+			var sm: StandardMaterial3D = mat as StandardMaterial3D
+			if sm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS or sm.resource_name == "Mat_lantern_glass":
+				sm.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+				sm.albedo_color.a = 1.0
+
+
+static func _create_quadrant_mmi(
+	parent: Node3D,
+	node_name: String,
+	mesh: Mesh,
+	xforms: Array[Transform3D],
+	cast_shadows: bool,
+	use_static_gi: bool,
+	vis_range_end: float = 260.0
+) -> Node3D:
+	var group := Node3D.new()
+	group.name = node_name
+	parent.add_child(group)
+
+	var nw: Array[Transform3D] = []
+	var ne: Array[Transform3D] = []
+	var sw: Array[Transform3D] = []
+	var se: Array[Transform3D] = []
+	for xf: Transform3D in xforms:
+		if xf.origin.z < 0.0:
+			if xf.origin.x < 0.0:
+				nw.append(xf)
+			else:
+				ne.append(xf)
+		else:
+			if xf.origin.x < 0.0:
+				sw.append(xf)
+			else:
+				se.append(xf)
+
+	var quadrants: Array[Array] = [
+		["NW", nw],
+		["NE", ne],
+		["SW", sw],
+		["SE", se],
+	]
+	for qpair: Array in quadrants:
+		var qname: String = str(qpair[0])
+		var qlist: Array[Transform3D] = qpair[1] as Array[Transform3D]
+		if qlist.is_empty():
+			continue
+		var mmi: MultiMeshInstance3D = _create_mmi(
+			group,
+			"%s_%s" % [node_name, qname],
+			mesh,
+			qlist,
+			cast_shadows,
+			use_static_gi
+		)
+		if vis_range_end > 0.0:
+			mmi.visibility_range_end = vis_range_end
+			mmi.visibility_range_end_margin = 20.0
+			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+	return group
 
 
 static func _xf_yaw(pos: Vector3, yaw_rad: float, uniform_scale: float = 1.0) -> Transform3D:
@@ -1238,9 +1306,9 @@ static func _populate_bike_racks_and_benches(
 		[Vector2(66.0, 74.0), PI * 0.5], [Vector2(66.0, 81.0), PI * 0.5],
 		[Vector2(146.0, 35.0), PI * 0.5], [Vector2(146.0, 72.0), PI * 0.5],
 		[Vector2(92.0, 102.0), 0.0], [Vector2(118.0, 102.0), 0.0],
-		# Hovde South & East promenade
+		# Hovde South & Engineering Mall East promenade (outside VP03 corridor)
 		[Vector2(-52.0, -106.0), 0.0], [Vector2(-42.0, -106.0), 0.0],
-		[Vector2(16.0, -125.0), PI * 0.5], [Vector2(16.0, -135.0), PI * 0.5],
+		[Vector2(80.0, -125.0), -PI * 0.5], [Vector2(80.0, -135.0), -PI * 0.5],
 		# BHEE & Knoy / MSEE edges
 		[Vector2(116.0, -155.0), PI * 0.5], [Vector2(116.0, -165.0), PI * 0.5],
 		[Vector2(176.0, -118.0), PI * 0.5], [Vector2(176.0, -126.0), PI * 0.5],

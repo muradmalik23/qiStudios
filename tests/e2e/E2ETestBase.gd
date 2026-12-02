@@ -940,13 +940,14 @@ func capture_autoload_baseline() -> Dictionary:
 				synth_snap[prop_name] = synth.get(prop_name)
 		baseline["audio_synth"] = synth_snap
 
-	# 5. CampusDirector baseline heat & Panopticon state
+	# 5. CampusDirector baseline heat, Panopticon & Curse Protocol state
 	var cd: Node = _get_autoload_safe(&"CampusDirector")
 	if cd != null:
 		var cd_snap: Dictionary = {
 			"heat_score": 0.0,
 			"panopticon_tracking": false,
 			"panopticon_lock_progress": 0.0,
+			"curse_disabled": false,
 		}
 		if cd.has_method(&"get_heat_score") and _get_method_arg_bounds(cd, &"get_heat_score").x == 0:
 			cd_snap["heat_score"] = float(cd.call(&"get_heat_score"))
@@ -954,6 +955,10 @@ func capture_autoload_baseline() -> Dictionary:
 			cd_snap["panopticon_tracking"] = bool(cd.get("_is_panopticon_tracking"))
 		if _has_object_property(cd, "_panopticon_lock_progress"):
 			cd_snap["panopticon_lock_progress"] = float(cd.get("_panopticon_lock_progress"))
+		if cd.has_method(&"is_curse_disabled") and _get_method_arg_bounds(cd, &"is_curse_disabled").x == 0:
+			cd_snap["curse_disabled"] = bool(cd.call(&"is_curse_disabled"))
+		elif _has_object_property(cd, "curse_disabled"):
+			cd_snap["curse_disabled"] = bool(cd.get("curse_disabled"))
 		baseline["campus_director"] = cd_snap
 
 	# 6. MissionManager baseline active side-activity / mission state
@@ -1010,13 +1015,38 @@ func restore_autoload_baseline(baseline: Dictionary) -> void:
 					if b_set.x <= 1 and b_set.y >= 1:
 						gpm.call(&"set_preset", saved_preset)
 
-	# 2. Restore CampusDirector heat & Panopticon tracking state
+	# 2. Restore CampusDirector heat, Panopticon tracking & Curse Protocol state
 	var cd_snap_v: Variant = baseline.get("campus_director", {})
 	var cd_snap: Dictionary = (cd_snap_v as Dictionary) if cd_snap_v is Dictionary else {}
 	var saved_heat: float = float(cd_snap.get("heat_score", 0.0))
+	var saved_tracking: bool = bool(cd_snap.get("panopticon_tracking", false))
+	var saved_lock: float = float(cd_snap.get("panopticon_lock_progress", 0.0))
+	var saved_curse_disabled: bool = bool(cd_snap.get("curse_disabled", false))
 	if cd != null:
-		if cd.has_method(&"reset_state") and _get_method_arg_bounds(cd, &"reset_state").x == 0:
+		var did_reset_cd: bool = false
+		if cd.has_method(&"reset_director") and _get_method_arg_bounds(cd, &"reset_director").x == 0:
+			cd.call(&"reset_director")
+			did_reset_cd = true
+		elif cd.has_method(&"reset_state") and _get_method_arg_bounds(cd, &"reset_state").x == 0:
 			cd.call(&"reset_state")
+			did_reset_cd = true
+
+		if did_reset_cd:
+			if saved_heat > 0.001 and cd.has_method(&"set_heat_score"):
+				var b_sh_r: Vector2i = _get_method_arg_bounds(cd, &"set_heat_score")
+				if b_sh_r.x <= 1 and b_sh_r.y >= 1:
+					cd.call(&"set_heat_score", saved_heat)
+			if (saved_tracking or saved_lock > 0.001) and cd.has_method(&"set_panopticon_lock"):
+				var b_pl_r: Vector2i = _get_method_arg_bounds(cd, &"set_panopticon_lock")
+				if b_pl_r.x <= 2 and b_pl_r.y >= 2:
+					cd.call(&"set_panopticon_lock", saved_tracking, saved_lock)
+			if saved_curse_disabled:
+				if cd.has_method(&"set_curse_disabled"):
+					var b_sc_r: Vector2i = _get_method_arg_bounds(cd, &"set_curse_disabled")
+					if b_sc_r.x <= 1 and b_sc_r.y >= 1:
+						cd.call(&"set_curse_disabled", true)
+				elif _has_object_property(cd, "curse_disabled"):
+					cd.set("curse_disabled", true)
 		else:
 			if cd.has_method(&"set_heat_score"):
 				var b_sh: Vector2i = _get_method_arg_bounds(cd, &"set_heat_score")
@@ -1027,11 +1057,13 @@ func restore_autoload_baseline(baseline: Dictionary) -> void:
 			if cd.has_method(&"set_panopticon_lock"):
 				var b_pl: Vector2i = _get_method_arg_bounds(cd, &"set_panopticon_lock")
 				if b_pl.x <= 2 and b_pl.y >= 2:
-					cd.call(
-						&"set_panopticon_lock",
-						bool(cd_snap.get("panopticon_tracking", false)),
-						float(cd_snap.get("panopticon_lock_progress", 0.0))
-					)
+					cd.call(&"set_panopticon_lock", saved_tracking, saved_lock)
+			if cd.has_method(&"set_curse_disabled"):
+				var b_sc: Vector2i = _get_method_arg_bounds(cd, &"set_curse_disabled")
+				if b_sc.x <= 1 and b_sc.y >= 1:
+					cd.call(&"set_curse_disabled", saved_curse_disabled)
+			elif _has_object_property(cd, "curse_disabled"):
+				cd.set("curse_disabled", saved_curse_disabled)
 
 	# 3. Restore MissionManager active mission / free-roam / side-activity state
 	var mm_snap_v: Variant = baseline.get("mission_manager", {})

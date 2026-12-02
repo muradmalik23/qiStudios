@@ -685,17 +685,30 @@ func _sync_heat_environment(
 		_write_state(gs, [&"set_player_position"], ["player_position"], pos, ctx + ".gs_pos", false)
 
 
-func _reset_heat_clean(cd: Node, gs: Node) -> void:
+func _reset_heat_clean(cd: Node, gs: Node, reset_director_full: bool = true) -> void:
 	if cd != null:
-		var r1: Dictionary = _invoke_contract(
-			cd,
-			[&"reset_heat", &"clear_heat", &"set_heat_score", &"set_heat"],
-			[[], [0.0]],
-			"reset_heat",
-			false
-		)
-		if not bool(r1.get("ok", false)):
-			_write_state(cd, [], ["heat_score", "heat"], 0.0, "reset_heat_prop", false)
+		var did_full: bool = false
+		if reset_director_full:
+			var r_dir: Dictionary = _invoke_contract(
+				cd,
+				[&"reset_director", &"reset_state"],
+				[[]],
+				"reset_cd_full",
+				false
+			)
+			did_full = bool(r_dir.get("ok", false))
+		if not did_full:
+			var r1: Dictionary = _invoke_contract(
+				cd,
+				[&"reset_heat", &"clear_heat", &"set_heat_score", &"set_heat"],
+				[[], [0.0]],
+				"reset_heat",
+				false
+			)
+			if not bool(r1.get("ok", false)):
+				_write_state(cd, [], ["heat_score", "heat"], 0.0, "reset_heat_prop", false)
+			if reset_director_full:
+				_invoke_contract(cd, [&"set_curse_disabled"], [[false]], "reset_curse_flag", false)
 		_invoke_contract(cd, [&"set_in_steam_tunnels", &"set_in_tunnels"], [[false]], "reset_tunnels", false)
 		_invoke_contract(cd, [&"set_in_cryo_fog"], [[false]], "reset_cryo", false)
 	if gs != null:
@@ -1116,7 +1129,7 @@ func _w01_body(captures: Array) -> void:
 		fail("[W01] Unable to verify Provost Command Wheel lock status on GameState/MissionManager")
 
 	# Verify Panopticon Laser / Bell Tower Curse is extinguished after Ending A
-	_reset_heat_clean(campus_dir, game_state)
+	_reset_heat_clean(campus_dir, game_state, false)
 	var curse_flag: Dictionary = _read_state(
 		campus_dir,
 		[&"is_panopticon_disabled", &"is_curse_extinguished", &"is_bell_tower_extinguished", &"is_curse_active"],
@@ -1235,6 +1248,16 @@ func _w02_body(captures: Array) -> void:
 	else:
 		fail("[W02] Provost Command Wheel unlock status must be inspectable on GameState/MissionManager")
 
+	# Satisfy Conflict A campaign ordering lock: seed M01-M05 prerequisites before launching M06
+	for prereq_id: StringName in [
+		&"M01_dead_week_wakeup",
+		&"M02_grand_theft_boilermaker",
+		&"M03_silent_study_walc",
+		&"M04_midnight_fountain_run",
+		&"M05_zero_day_lawson",
+	]:
+		_invoke_contract(game_state, [&"mark_mission_completed"], [[prereq_id]], "W02.seed_prereq", false)
+
 	var cap_started: Dictionary = _track_capture(captures, event_bus, &"mission_started")
 	var cap_obj: Dictionary = _track_capture(captures, event_bus, &"mission_objective_updated")
 	var cap_completed: Dictionary = _track_capture(captures, event_bus, &"mission_completed")
@@ -1296,7 +1319,7 @@ func _w02_body(captures: Array) -> void:
 	if freeroam_obj != null:
 		hosts.insert(1, freeroam_obj)
 
-	_reset_heat_clean(campus_dir, game_state)
+	_reset_heat_clean(campus_dir, game_state, false)
 
 	# 1. Summon Gold Star-Stalkers (multi-ID retry + void-return safe; must NOT cause hostile heat spike)
 	var op1_res: Dictionary = _invoke_provost_op(
@@ -4242,12 +4265,38 @@ func _w10_body(captures: Array) -> void:
 	if crowd_mm != null and crowd_mm.multimesh != null:
 		var mm: MultiMesh = crowd_mm.multimesh
 		for inst_i: int in range(mm.instance_count):
-			var ixf: Transform3D = mm.get_instance_transform(inst_i)
+			var ixf: Transform3D = _read_multimesh_instance_transform(mm, inst_i)
 			assert_true(_transform_is_finite(ixf), "[W10] Pedestrian MultiMesh instance %d transform is non-finite" % inst_i)
 			var w_origin: Vector3 = crowd_mm.global_transform * ixf.origin
 			assert_in_range(w_origin.x, -500.0, 500.0, "[W10] Pedestrian %d X out of campus bounds" % inst_i)
 			assert_in_range(w_origin.z, -500.0, 500.0, "[W10] Pedestrian %d Z out of campus bounds" % inst_i)
 			assert_in_range(w_origin.y, -50.0, 200.0, "[W10] Pedestrian %d Y out of campus bounds" % inst_i)
+
+
+func _read_multimesh_instance_transform(mm: MultiMesh, idx: int) -> Transform3D:
+	if mm == null or mm.transform_format != MultiMesh.TRANSFORM_3D or idx < 0 or idx >= mm.instance_count:
+		return Transform3D.IDENTITY
+	var xf: Transform3D = mm.get_instance_transform(idx)
+	if xf != Transform3D.IDENTITY:
+		return xf
+	var is_headless_dummy: bool = (
+		DisplayServer.get_name() == "headless"
+		or RenderingServer.get_video_adapter_name().is_empty()
+	)
+	if not is_headless_dummy:
+		return xf
+	var buf: PackedFloat32Array = mm.buffer
+	var stride: int = 12 + (4 if mm.use_colors else 0) + (4 if mm.use_custom_data else 0)
+	var o: int = idx * stride
+	if o >= 0 and o + 11 < buf.size():
+		var b: Basis = Basis(
+			Vector3(buf[o + 0], buf[o + 4], buf[o + 8]),
+			Vector3(buf[o + 1], buf[o + 5], buf[o + 9]),
+			Vector3(buf[o + 2], buf[o + 6], buf[o + 10])
+		)
+		var orig: Vector3 = Vector3(buf[o + 3], buf[o + 7], buf[o + 11])
+		return Transform3D(b, orig)
+	return xf
 
 
 # ==============================================================================

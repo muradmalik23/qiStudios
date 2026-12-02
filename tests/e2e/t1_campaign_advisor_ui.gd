@@ -435,6 +435,12 @@ func _snapshot_runtime_state() -> Dictionary:
 			snap["heat_score"] = float(safe_call(director, hm, [], 0.0))
 		elif _has_prop(director, &"heat_score"):
 			snap["heat_score"] = float(director.get(&"heat_score"))
+		if director.has_method(&"is_curse_disabled"):
+			snap["has_curse_disabled"] = true
+			snap["curse_disabled"] = bool(safe_call(director, &"is_curse_disabled", [], false))
+		elif _has_prop(director, &"curse_disabled"):
+			snap["has_curse_disabled"] = true
+			snap["curse_disabled"] = bool(director.get(&"curse_disabled"))
 	var audio: Node = get_autoload(&"AudioSynthesizer")
 	if audio != null:
 		if _has_prop(audio, &"current_radio_station"):
@@ -506,6 +512,13 @@ func _restore_runtime_state(snap: Dictionary) -> void:
 			AudioServer.set_bus_volume_db(restore_bus_idx, float(audio.get(&"_music_base_volume_db")))
 		elif bool(snap.get("has_music_bus_db", false)):
 			AudioServer.set_bus_volume_db(restore_bus_idx, float(snap.get("music_bus_db", -3.0)))
+	var director: Node = get_autoload(&"CampusDirector")
+	if director != null and bool(snap.get("has_curse_disabled", false)):
+		var prev_curse_disabled: bool = bool(snap.get("curse_disabled", false))
+		if director.has_method(&"set_curse_disabled"):
+			safe_call(director, &"set_curse_disabled", [prev_curse_disabled], null)
+		elif _has_prop(director, &"curse_disabled"):
+			director.set(&"curse_disabled", prev_curse_disabled)
 	var gs: Node = get_autoload(&"GameState")
 	if gs != null and snap.has("gs_dict"):
 		var from_dict_cands: Array[StringName] = [&"from_dict", &"deserialize", &"load_save_data"]
@@ -526,7 +539,6 @@ func _restore_runtime_state(snap: Dictionary) -> void:
 			var saved_cues: Array = snap["advisor_cues_seen"] as Array
 			for item: Variant in saved_cues:
 				cur_arr.append(StringName(str(item)))
-	var director: Node = get_autoload(&"CampusDirector")
 	if director != null:
 		var prev_heat: float = float(snap.get("heat_score", 0.0))
 		var cur_heat: float = _get_campus_heat_score(director)

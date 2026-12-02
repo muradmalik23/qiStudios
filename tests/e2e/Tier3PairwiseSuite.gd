@@ -2165,9 +2165,11 @@ func _t3_05_witt_triggers_campaign_save_roundtrip() -> void:
 		assert_eq(_as_sn(comp_adv_args[1]), &"encouraging", "t3_05: witt_m01_complete must use 'encouraging' expression")
 
 	# Verify M06 finale progression also triggers witt_m06_final_choice (calm)
+	for prereq_id: StringName in [&"M02_grand_theft_boilermaker", &"M03_silent_study_walc", &"M04_midnight_fountain_run", &"M05_zero_day_lawson"]:
+		game_state.call(&"mark_mission_completed", prereq_id)
 	var adv_before_m06: int = _as_int(adv_cap.get("count", 0))
 	var m06_start: Dictionary = _invoke_first(mission_mgr, [&"start_mission", &"begin_mission"], [&"M06_under_the_bell_tower"])
-	if not assert_true(_as_bool(m06_start.get("ok", false)), "t3_05: MissionManager failed to start M06_under_the_bell_tower"):
+	if not assert_true(_as_bool(m06_start.get("ok", false)) and _as_bool(m06_start.get("value", true), true), "t3_05: MissionManager failed to start M06_under_the_bell_tower"):
 		return
 	if not assert_true(_advance_mission_to_step(mission_mgr, &"FINAL_SUBMISSION", 3), "t3_05: MissionManager failed to advance M06 to FINAL_SUBMISSION"):
 		return
@@ -2831,8 +2833,9 @@ func _t3_13_can_hijack_pupd_interceptor_m02_heist() -> void:
 	_create_static_floor(Vector3(-320.0, 0.0, 285.0), Vector3(160.0, 1.0, 160.0))
 
 	# Start M02_grand_theft_boilermaker and advance to HIJACK_INTERCEPTOR (step 3)
+	game_state.call(&"mark_mission_completed", &"M01_dead_week_wakeup")
 	var m02_start: Dictionary = _invoke_first(mission_mgr, [&"start_mission", &"begin_mission"], [&"M02_grand_theft_boilermaker"])
-	if not assert_true(_as_bool(m02_start.get("ok", false)), "t3_13: MissionManager missing start_mission for M02"):
+	if not assert_true(_as_bool(m02_start.get("ok", false)) and _as_bool(m02_start.get("value", true), true), "t3_13: MissionManager missing start_mission for M02"):
 		return
 	if not assert_true(_advance_mission_to_step(mission_mgr, &"HIJACK_INTERCEPTOR", 3), "t3_13: MissionManager failed to advance M02 to HIJACK_INTERCEPTOR"):
 		return
@@ -2855,6 +2858,7 @@ func _t3_13_can_hijack_pupd_interceptor_m02_heist() -> void:
 		assert_false(can_enter_before, "t3_13: Locked InterceptorEV must reject can_enter(player) before hack_can_hijack")
 	if not assert_true(veh is VehicleBody3D or veh is RigidBody3D, "t3_13: InterceptorEV.tscn root must be VehicleBody3D or RigidBody3D"):
 		return
+	await step_physics(40)
 	(veh as RigidBody3D).linear_velocity = Vector3(0.0, 0.0, -14.0)
 	await step_physics(3)
 
@@ -2878,7 +2882,7 @@ func _t3_13_can_hijack_pupd_interceptor_m02_heist() -> void:
 	var near_hack: Dictionary = _execute_deck_quickhack(deck, &"hack_can_hijack", veh as Node3D)
 	if not assert_true(_as_bool(near_hack.get("ok", false)), "t3_13: CyberDeckAbility missing hack_can_hijack execution"):
 		return
-	await step_physics(25)
+	await step_physics(55)
 
 	assert_ge(float(_as_int(hack_cap.get("count", 0))), 1.0, "t3_13: hack_executed did not emit for hack_can_hijack")
 	assert_ge(float(_as_int(ram_cap.get("count", 0))), 1.0, "t3_13: cyber_ram_changed did not emit for hack_can_hijack")
@@ -2954,8 +2958,10 @@ func _t3_14_iff_frenzy_m03_unlock_enemy_friendly_fire() -> void:
 	assert_approx(_get_cyberdeck_ram(deck, game_state), 8.0, 0.2, "t3_14: Locked hack_iff_frenzy must NOT spend RAM")
 
 	# Complete M03_silent_study_walc (+750 Grit) -> unlocks Tier-2 hack_iff_frenzy
+	for prereq_id: StringName in [&"M01_dead_week_wakeup", &"M02_grand_theft_boilermaker"]:
+		game_state.call(&"mark_mission_completed", prereq_id)
 	var m03_start: Dictionary = _invoke_first(mission_mgr, [&"start_mission", &"begin_mission"], [&"M03_silent_study_walc"])
-	if not assert_true(_as_bool(m03_start.get("ok", false)), "t3_14: MissionManager failed to start M03_silent_study_walc"):
+	if not assert_true(_as_bool(m03_start.get("ok", false)) and _as_bool(m03_start.get("value", true), true), "t3_14: MissionManager failed to start M03_silent_study_walc"):
 		return
 	var m03_done: Dictionary = _invoke_first_variants(mission_mgr, [&"complete_mission", &"complete_active_mission", &"finish_mission"], [[&"M03_silent_study_walc"], []])
 	if not assert_true(_as_bool(m03_done.get("ok", false)), "t3_14: MissionManager failed to complete M03_silent_study_walc"):
@@ -3407,7 +3413,8 @@ func _t3_19_bell_tower_curse_5star_pete_m06_disable() -> void:
 	var event_bus: Node = _require_autoload(&"EventBus", "t3_19")
 	var director: Node = _require_autoload(&"CampusDirector", "t3_19")
 	var mission_mgr: Node = _require_autoload(&"MissionManager", "t3_19")
-	if event_bus == null or director == null or mission_mgr == null:
+	var game_state: Node = _require_autoload(&"GameState", "t3_19")
+	if event_bus == null or director == null or mission_mgr == null or game_state == null:
 		return
 
 	if not assert_true(_set_director_heat(director, 0.0), "t3_19: Failed to reset CampusDirector heat to 0.0"):
@@ -3447,8 +3454,10 @@ func _t3_19_bell_tower_curse_5star_pete_m06_disable() -> void:
 	# Phase B (M06 DESCEND_INTO_NEXUS): Curse Protocol MUST disable so player can enter (0,0,0) without softlock!
 	if not assert_true(_set_director_heat(director, 0.0), "t3_19: Failed to reset heat before Phase B"):
 		return
+	for prereq_id: StringName in [&"M01_dead_week_wakeup", &"M02_grand_theft_boilermaker", &"M03_silent_study_walc", &"M04_midnight_fountain_run", &"M05_zero_day_lawson"]:
+		game_state.call(&"mark_mission_completed", prereq_id)
 	var m06_start: Dictionary = _invoke_first(mission_mgr, [&"start_mission", &"begin_mission"], [&"M06_under_the_bell_tower"])
-	if not assert_true(_as_bool(m06_start.get("ok", false)), "t3_19: MissionManager failed to start M06_under_the_bell_tower"):
+	if not assert_true(_as_bool(m06_start.get("ok", false)) and _as_bool(m06_start.get("value", true), true), "t3_19: MissionManager failed to start M06_under_the_bell_tower"):
 		return
 	if not assert_true(_advance_mission_to_step(mission_mgr, &"DESCEND_INTO_NEXUS", 2), "t3_19: MissionManager failed to advance M06 to DESCEND_INTO_NEXUS"):
 		return
@@ -3477,8 +3486,10 @@ func _t3_20_m06_ending_b_provost_wheel_save_persist() -> void:
 	var end_cap: Dictionary = _track_signal(event_bus, &"ending_triggered")
 
 	# Negative exclusivity test: Ending A (hard reset) MUST NOT unlock Provost Command Wheel
+	for prereq_id: StringName in [&"M01_dead_week_wakeup", &"M02_grand_theft_boilermaker", &"M03_silent_study_walc", &"M04_midnight_fountain_run", &"M05_zero_day_lawson"]:
+		game_state.call(&"mark_mission_completed", prereq_id)
 	var m06_a: Dictionary = _invoke_first(mission_mgr, [&"start_mission", &"begin_mission"], [&"M06_under_the_bell_tower"])
-	if not assert_true(_as_bool(m06_a.get("ok", false)), "t3_20: MissionManager failed to start M06 for Ending A check"):
+	if not assert_true(_as_bool(m06_a.get("ok", false)) and _as_bool(m06_a.get("value", true), true), "t3_20: MissionManager failed to start M06 for Ending A check"):
 		return
 	var end_a: Dictionary = _invoke_first_variants(mission_mgr, [&"trigger_ending", &"select_ending", &"choose_ending"], [[&"ending_a_hard_reset"]])
 	if not assert_true(_as_bool(end_a.get("ok", false)), "t3_20: MissionManager missing trigger_ending/select_ending contract"):
@@ -3491,7 +3502,7 @@ func _t3_20_m06_ending_b_provost_wheel_save_persist() -> void:
 
 	# Positive test: Ending B (root access) emits ending_triggered and unlocks Provost Command Wheel
 	var m06_b: Dictionary = _invoke_first(mission_mgr, [&"start_mission", &"begin_mission"], [&"M06_under_the_bell_tower"])
-	assert_true(_as_bool(m06_b.get("ok", false)), "t3_20: MissionManager failed to start M06 for Ending B check")
+	assert_true(_as_bool(m06_b.get("ok", false)) and _as_bool(m06_b.get("value", true), true), "t3_20: MissionManager failed to start M06 for Ending B check")
 	var end_b: Dictionary = _invoke_first_variants(mission_mgr, [&"trigger_ending", &"select_ending", &"choose_ending"], [[&"ending_b_root_access"]])
 	assert_true(_as_bool(end_b.get("ok", false)), "t3_20: Failed to trigger ending_b_root_access")
 	await step_frames(2)

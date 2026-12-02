@@ -33,3 +33,7 @@ Desktop.ini
 .idea/
 *.suo
 *.user
+
+# Standalone exported binaries (>100 MB GitHub limit; kept locally on disk)
+build/
+

@@ -15,7 +15,7 @@ extends "res://entities/enemies/EnemyBase.gd"
 ##   hatch smoothly closes back to 0.0 rad and disables the 2.5x weakpoint (while remaining open
 ##   during the EMP window if already past 52 deg as a tactical reward).
 
-const RobotMeshBuilder = preload("res://procgen/RobotMeshBuilder.gd")
+const RobotMeshBuilderScript = preload("res://procgen/RobotMeshBuilder.gd")
 
 enum SiegeState {
 	MOBILE,
@@ -121,7 +121,7 @@ func _physics_process(delta: float) -> void:
 # ==============================================================================
 
 func _build_visual_fallback() -> Node3D:
-	return RobotMeshBuilder.build_hotbox_mortar()
+	return RobotMeshBuilderScript.build_hotbox_mortar()
 
 
 func _setup_archetype_visual_and_weakpoints() -> void:

@@ -22,6 +22,7 @@ const SHADER_STORM_SKY: String = "res://shaders/storm_sky.gdshader"
 # Static caches store strictly Resource / RefCounted objects (never Nodes).
 static var _shader_cache: Dictionary = {}
 static var _material_cache: Dictionary = {}
+static var _texture_cache: Dictionary = {}
 
 
 # =============================================================================
@@ -43,6 +44,7 @@ static func get_shader_paths() -> Dictionary:
 static func clear_cache() -> void:
 	_material_cache.clear()
 	_shader_cache.clear()
+	_texture_cache.clear()
 
 
 static func get_all_cached_materials() -> Dictionary:
@@ -868,11 +870,22 @@ static func get_sidewalk_concrete() -> StandardMaterial3D:
 	if cached != null:
 		return cached
 
+	var tex_set: Dictionary = _get_or_build_wet_concrete_textures()
 	var mat: StandardMaterial3D = _new_standard_material()
-	mat.albedo_color = Color(0.46, 0.46, 0.445, 1.0)
+	mat.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
+	mat.albedo_texture = tex_set["albedo"] as Texture2D
 	mat.metallic = 0.0
-	mat.roughness = 0.62
-	mat.metallic_specular = 0.52
+	mat.roughness = 1.0
+	mat.roughness_texture = tex_set["roughness"] as Texture2D
+	mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	mat.normal_enabled = true
+	mat.normal_texture = tex_set["normal"] as Texture2D
+	mat.normal_scale = 0.55
+	mat.metallic_specular = 0.58
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3(0.25, 0.25, 0.25)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_material_cache[cache_key] = mat
 	return mat
 
@@ -883,13 +896,232 @@ static func get_grass_turf() -> StandardMaterial3D:
 	if cached != null:
 		return cached
 
+	var tex_set: Dictionary = _get_or_build_damp_grass_textures()
 	var mat: StandardMaterial3D = _new_standard_material()
-	mat.albedo_color = Color(0.17, 0.25, 0.15, 1.0)
+	mat.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
+	mat.albedo_texture = tex_set["albedo"] as Texture2D
 	mat.metallic = 0.0
-	mat.roughness = 0.86
-	mat.metallic_specular = 0.35
+	mat.roughness = 1.0
+	mat.roughness_texture = tex_set["roughness"] as Texture2D
+	mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	mat.normal_enabled = true
+	mat.normal_texture = tex_set["normal"] as Texture2D
+	mat.normal_scale = 0.42
+	mat.metallic_specular = 0.36
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3(0.125, 0.125, 0.125)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_material_cache[cache_key] = mat
 	return mat
+
+
+static func _proc_hash2i(ix: int, iy: int, seed_val: int) -> float:
+	var n: int = (ix * 374761393 + iy * 668265263 + seed_val * 2147483647) & 0x7FFFFFFF
+	n = (n ^ (n >> 13)) * 1274126177
+	n = (n ^ (n >> 16)) & 0x7FFFFFFF
+	return float(n) / 2147483647.0
+
+
+static func _tile_value_noise(u: float, v: float, period: int, seed_val: int) -> float:
+	var fx: float = u * float(period)
+	var fy: float = v * float(period)
+	var x0: int = int(floor(fx)) % period
+	var y0: int = int(floor(fy)) % period
+	if x0 < 0:
+		x0 += period
+	if y0 < 0:
+		y0 += period
+	var x1: int = (x0 + 1) % period
+	var y1: int = (y0 + 1) % period
+	var tx: float = fx - floor(fx)
+	var ty: float = fy - floor(fy)
+	tx = tx * tx * (3.0 - 2.0 * tx)
+	ty = ty * ty * (3.0 - 2.0 * ty)
+	var v00: float = _proc_hash2i(x0, y0, seed_val)
+	var v10: float = _proc_hash2i(x1, y0, seed_val)
+	var v01: float = _proc_hash2i(x0, y1, seed_val)
+	var v11: float = _proc_hash2i(x1, y1, seed_val)
+	return lerpf(lerpf(v00, v10, tx), lerpf(v01, v11, tx), ty)
+
+
+static func _get_or_build_wet_concrete_textures() -> Dictionary:
+	var tkey: StringName = &"tex:wet_concrete_paver"
+	if _texture_cache.has(tkey):
+		return _texture_cache[tkey] as Dictionary
+
+	const SIZE: int = 256
+	var inv_s: float = 1.0 / float(SIZE)
+	var heights := PackedFloat32Array()
+	heights.resize(SIZE * SIZE)
+	var alb_bytes := PackedByteArray()
+	alb_bytes.resize(SIZE * SIZE * 3)
+	var rough_bytes := PackedByteArray()
+	rough_bytes.resize(SIZE * SIZE * 3)
+	var norm_bytes := PackedByteArray()
+	norm_bytes.resize(SIZE * SIZE * 3)
+
+	for py: int in range(SIZE):
+		var v: float = float(py) * inv_s
+		var row_tile: int = int(floor(v * 2.0))
+		var row_f: float = fposmod(v * 2.0, 1.0)
+		var sub_row_f: float = fposmod(v * 4.0, 1.0)
+		var edge_y_maj: float = minf(row_f, 1.0 - row_f)
+		var edge_y_min: float = minf(sub_row_f, 1.0 - sub_row_f)
+		for px: int in range(SIZE):
+			var u: float = float(px) * inv_s
+			var stagger_u: float = fposmod(u + (0.25 if (row_tile % 2) == 1 else 0.0), 1.0)
+			var col_tile: int = int(floor(stagger_u * 2.0))
+			var col_f: float = fposmod(stagger_u * 2.0, 1.0)
+			var sub_col_f: float = fposmod(stagger_u * 4.0, 1.0)
+			var edge_x_maj: float = minf(col_f, 1.0 - col_f)
+			var edge_x_min: float = minf(sub_col_f, 1.0 - sub_col_f)
+
+			# Control joints between 2m architectural concrete slabs + subtle 1m score grooves
+			var maj_d: float = minf(edge_x_maj, edge_y_maj)
+			var min_d: float = minf(edge_x_min, edge_y_min)
+			var maj_groove: float = 1.0 - smoothstep(0.010, 0.024, maj_d)
+			var min_groove: float = (1.0 - smoothstep(0.008, 0.020, min_d)) * 0.45
+			var joint: float = clampf(maxf(maj_groove, min_groove), 0.0, 1.0)
+
+			# Subtle per-slab tonal variation + fine brushed mineral grain + wet rain-sheen patches
+			var slab_var: float = (_proc_hash2i(col_tile, row_tile, 19) - 0.5) * 0.09
+			var macro_n: float = _tile_value_noise(u, v, 4, 37) * 0.65 + _tile_value_noise(u, v, 8, 73) * 0.35
+			var fine_n: float = _tile_value_noise(u, v, 24, 131) * 0.55 + _tile_value_noise(u, v, 48, 211) * 0.45
+			var wet_field: float = _tile_value_noise(u, v, 2, 53) * 0.55 + _tile_value_noise(u, v, 6, 97) * 0.45
+			var wet_patch: float = smoothstep(0.46, 0.72, wet_field) * (1.0 - joint * 0.65)
+
+			# Wet-night concrete albedo (darkened damp Midwest concrete so night luma stays ~0.13-0.17)
+			var base_v: float = 0.235 + slab_var * 0.55 + (macro_n - 0.5) * 0.075 + (fine_n - 0.5) * 0.048
+			base_v *= lerpf(1.0, 0.70, wet_patch)
+			base_v *= lerpf(1.0, 0.56, joint)
+			var r_col: float = clampf(base_v * 0.98, 0.06, 0.42)
+			var g_col: float = clampf(base_v * 1.00, 0.06, 0.42)
+			var b_col: float = clampf(base_v * 1.04, 0.06, 0.44)
+
+			# Damp concrete roughness (~0.42-0.52) contrasting against smooth wet rain patches (~0.17-0.24)
+			var rough_v: float = 0.47 + (fine_n - 0.5) * 0.12 - (macro_n - 0.5) * 0.06
+			rough_v = lerpf(rough_v, 0.18, wet_patch)
+			rough_v = lerpf(rough_v, 0.68, joint)
+			rough_v = clampf(rough_v, 0.14, 0.78)
+
+			var idx: int = py * SIZE + px
+			heights[idx] = (1.0 - joint * 0.78) + (fine_n - 0.5) * 0.16 * (1.0 - wet_patch * 0.75)
+
+			var off: int = idx * 3
+			alb_bytes[off] = clampi(int(round(r_col * 255.0)), 0, 255)
+			alb_bytes[off + 1] = clampi(int(round(g_col * 255.0)), 0, 255)
+			alb_bytes[off + 2] = clampi(int(round(b_col * 255.0)), 0, 255)
+
+			var r_u8: int = clampi(int(round(rough_v * 255.0)), 0, 255)
+			rough_bytes[off] = r_u8
+			rough_bytes[off + 1] = r_u8
+			rough_bytes[off + 2] = r_u8
+
+	# Analytical seamless finite-difference normal map from heightfield
+	for py: int in range(SIZE):
+		var ym: int = (py - 1 + SIZE) % SIZE
+		var yp: int = (py + 1) % SIZE
+		for px: int in range(SIZE):
+			var xm: int = (px - 1 + SIZE) % SIZE
+			var xp: int = (px + 1) % SIZE
+			var dhx: float = (heights[py * SIZE + xp] - heights[py * SIZE + xm]) * 2.2
+			var dhy: float = (heights[yp * SIZE + px] - heights[ym * SIZE + px]) * 2.2
+			var nvec: Vector3 = Vector3(-dhx, -dhy, 1.0).normalized()
+			var off: int = (py * SIZE + px) * 3
+			norm_bytes[off] = clampi(int(round((nvec.x * 0.5 + 0.5) * 255.0)), 0, 255)
+			norm_bytes[off + 1] = clampi(int(round((nvec.y * 0.5 + 0.5) * 255.0)), 0, 255)
+			norm_bytes[off + 2] = clampi(int(round((nvec.z * 0.5 + 0.5) * 255.0)), 0, 255)
+
+	var alb_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, alb_bytes)
+	alb_img.generate_mipmaps()
+	var rough_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, rough_bytes)
+	rough_img.generate_mipmaps()
+	var norm_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, norm_bytes)
+	norm_img.generate_mipmaps()
+
+	var result: Dictionary = {
+		"albedo": ImageTexture.create_from_image(alb_img),
+		"roughness": ImageTexture.create_from_image(rough_img),
+		"normal": ImageTexture.create_from_image(norm_img),
+	}
+	_texture_cache[tkey] = result
+	return result
+
+
+static func _get_or_build_damp_grass_textures() -> Dictionary:
+	var tkey: StringName = &"tex:damp_grass_turf"
+	if _texture_cache.has(tkey):
+		return _texture_cache[tkey] as Dictionary
+
+	const SIZE: int = 128
+	var inv_s: float = 1.0 / float(SIZE)
+	var heights := PackedFloat32Array()
+	heights.resize(SIZE * SIZE)
+	var alb_bytes := PackedByteArray()
+	alb_bytes.resize(SIZE * SIZE * 3)
+	var rough_bytes := PackedByteArray()
+	rough_bytes.resize(SIZE * SIZE * 3)
+	var norm_bytes := PackedByteArray()
+	norm_bytes.resize(SIZE * SIZE * 3)
+
+	for py: int in range(SIZE):
+		var v: float = float(py) * inv_s
+		for px: int in range(SIZE):
+			var u: float = float(px) * inv_s
+			var stripe: float = 0.5 + 0.5 * sin(u * TAU * 2.0)
+			var clump: float = _tile_value_noise(u, v, 6, 41) * 0.60 + _tile_value_noise(u, v, 14, 83) * 0.40
+			var blades: float = _tile_value_noise(u, v, 32, 149) * 0.65 + _tile_value_noise(u, v, 64, 223) * 0.35
+			var damp_n: float = _tile_value_noise(u, v, 4, 173)
+
+			var shade: float = 0.72 + 0.14 * stripe + (clump - 0.5) * 0.34 + (blades - 0.5) * 0.22
+			var r_col: float = clampf(0.115 * shade, 0.04, 0.24)
+			var g_col: float = clampf(0.185 * shade, 0.06, 0.32)
+			var b_col: float = clampf(0.105 * shade, 0.04, 0.20)
+
+			var rough_v: float = clampf(0.76 - damp_n * 0.22 + (blades - 0.5) * 0.14, 0.48, 0.90)
+
+			var idx: int = py * SIZE + px
+			heights[idx] = clump * 0.45 + blades * 0.55
+
+			var off: int = idx * 3
+			alb_bytes[off] = clampi(int(round(r_col * 255.0)), 0, 255)
+			alb_bytes[off + 1] = clampi(int(round(g_col * 255.0)), 0, 255)
+			alb_bytes[off + 2] = clampi(int(round(b_col * 255.0)), 0, 255)
+
+			var r_u8: int = clampi(int(round(rough_v * 255.0)), 0, 255)
+			rough_bytes[off] = r_u8
+			rough_bytes[off + 1] = r_u8
+			rough_bytes[off + 2] = r_u8
+
+	for py: int in range(SIZE):
+		var ym: int = (py - 1 + SIZE) % SIZE
+		var yp: int = (py + 1) % SIZE
+		for px: int in range(SIZE):
+			var xm: int = (px - 1 + SIZE) % SIZE
+			var xp: int = (px + 1) % SIZE
+			var dhx: float = (heights[py * SIZE + xp] - heights[py * SIZE + xm]) * 1.8
+			var dhy: float = (heights[yp * SIZE + px] - heights[ym * SIZE + px]) * 1.8
+			var nvec: Vector3 = Vector3(-dhx, -dhy, 1.0).normalized()
+			var off: int = (py * SIZE + px) * 3
+			norm_bytes[off] = clampi(int(round((nvec.x * 0.5 + 0.5) * 255.0)), 0, 255)
+			norm_bytes[off + 1] = clampi(int(round((nvec.y * 0.5 + 0.5) * 255.0)), 0, 255)
+			norm_bytes[off + 2] = clampi(int(round((nvec.z * 0.5 + 0.5) * 255.0)), 0, 255)
+
+	var alb_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, alb_bytes)
+	alb_img.generate_mipmaps()
+	var rough_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, rough_bytes)
+	rough_img.generate_mipmaps()
+	var norm_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, norm_bytes)
+	norm_img.generate_mipmaps()
+
+	var result: Dictionary = {
+		"albedo": ImageTexture.create_from_image(alb_img),
+		"roughness": ImageTexture.create_from_image(rough_img),
+		"normal": ImageTexture.create_from_image(norm_img),
+	}
+	_texture_cache[tkey] = result
+	return result
 
 
 static func get_foliage() -> StandardMaterial3D:

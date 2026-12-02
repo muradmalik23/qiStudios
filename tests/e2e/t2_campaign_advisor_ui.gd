@@ -149,6 +149,14 @@ func _snapshot_global_state() -> Dictionary:
 	var mm: Node = get_autoload(&"MissionManager")
 	if mm != null and _has_prop(mm, "active_side_activity_id"):
 		snap["active_side_activity_id"] = mm.get("active_side_activity_id")
+	var cd: Node = get_autoload(&"CampusDirector")
+	if cd != null:
+		if _has_prop(cd, "curse_disabled"):
+			snap["has_curse_disabled"] = true
+			snap["curse_disabled"] = bool(cd.get("curse_disabled"))
+		elif cd.has_method(&"is_curse_disabled"):
+			snap["has_curse_disabled"] = true
+			snap["curse_disabled"] = bool(safe_call(cd, &"is_curse_disabled", [], false))
 	var audio_al: Node = get_autoload(&"AudioSynthesizer")
 	if audio_al != null:
 		snap["music_intensity"] = _get_prop_or(audio_al, ["current_music_intensity"], 0)
@@ -212,6 +220,13 @@ func _restore_global_state(snap: Dictionary) -> void:
 			AudioServer.set_bus_volume_db(restore_bus_idx, float(audio_al.get("_music_base_volume_db")))
 		elif bool(snap.get("has_music_bus_db", false)):
 			AudioServer.set_bus_volume_db(restore_bus_idx, float(snap.get("music_bus_db", -3.0)))
+	var cd: Node = get_autoload(&"CampusDirector")
+	if cd != null and bool(snap.get("has_curse_disabled", false)):
+		var saved_curse: bool = bool(snap.get("curse_disabled", false))
+		if cd.has_method(&"set_curse_disabled"):
+			cd.call(&"set_curse_disabled", saved_curse)
+		elif _has_prop(cd, "curse_disabled"):
+			cd.set("curse_disabled", saved_curse)
 	var gs: Node = get_autoload(&"GameState")
 	if gs != null and snap.has("game_state") and gs.has_method(&"from_dict"):
 		var gs_dict: Variant = snap["game_state"]
@@ -222,7 +237,6 @@ func _restore_global_state(snap: Dictionary) -> void:
 			gs.set("player_position", snap["player_position"])
 		if snap.has("player_rotation_y") and _has_prop(gs, "player_rotation_y"):
 			gs.set("player_rotation_y", snap["player_rotation_y"])
-	var cd: Node = get_autoload(&"CampusDirector")
 	if cd != null and gs != null and _has_prop(gs, "heat_score"):
 		var restored_heat: float = float(gs.get("heat_score"))
 		if restored_heat <= 0.0 and cd.has_method(&"clear_heat"):

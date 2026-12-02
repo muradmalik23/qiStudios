@@ -2394,6 +2394,34 @@ func _locate_crowd_manager_and_multimesh() -> Dictionary:
 	return {"manager": crowd_mgr, "multimesh_node": null}
 
 
+func _read_multimesh_instance_transform(mm: MultiMesh, idx: int) -> Transform3D:
+	var xf: Transform3D = mm.get_instance_transform(idx)
+	if xf != Transform3D.IDENTITY:
+		return xf
+	var is_headless_dummy: bool = (
+		DisplayServer.get_name() == "headless"
+		or RenderingServer.get_video_adapter_name().is_empty()
+	)
+	if not is_headless_dummy:
+		return xf
+	var buf: PackedFloat32Array = mm.buffer
+	var stride: int = (
+		(12 if mm.transform_format == MultiMesh.TRANSFORM_3D else 8)
+		+ (4 if mm.use_colors else 0)
+		+ (4 if mm.use_custom_data else 0)
+	)
+	var o: int = idx * stride
+	if stride >= 12 and o >= 0 and o + 11 < buf.size():
+		var b: Basis = Basis(
+			Vector3(buf[o + 0], buf[o + 4], buf[o + 8]),
+			Vector3(buf[o + 1], buf[o + 5], buf[o + 9]),
+			Vector3(buf[o + 2], buf[o + 6], buf[o + 10])
+		)
+		var orig: Vector3 = Vector3(buf[o + 3], buf[o + 7], buf[o + 11])
+		return Transform3D(b, orig)
+	return xf
+
+
 func _t1_f10_04_pedestrian_crowd_multimesh_gpu() -> void:
 	var found: Dictionary = await _locate_crowd_manager_and_multimesh()
 	var crowd_mgr: Node = found.get("manager", null) as Node
@@ -2415,7 +2443,7 @@ func _t1_f10_04_pedestrian_crowd_multimesh_gpu() -> void:
 	var all_finite: bool = true
 	var non_zero_origin_count: int = 0
 	for i: int in range(sample_count):
-		var xf: Transform3D = mm.get_instance_transform(i)
+		var xf: Transform3D = _read_multimesh_instance_transform(mm, i)
 		if not _is_transform_finite(xf):
 			all_finite = false
 		elif xf.origin.length() > 0.001:
@@ -2447,7 +2475,7 @@ func _t1_f10_05_crowd_reacts_to_combat_heat() -> void:
 	var sample_count: int = mini(mm.instance_count, 32)
 	var initial_origins: Array[Vector3] = []
 	for i: int in range(sample_count):
-		initial_origins.append(mm.get_instance_transform(i).origin)
+		initial_origins.append(_read_multimesh_instance_transform(mm, i).origin)
 
 	# Broadcast combat / Heat alert
 	if bus != null:
@@ -2466,7 +2494,7 @@ func _t1_f10_05_crowd_reacts_to_combat_heat() -> void:
 	var all_finite: bool = true
 	var max_moved: float = 0.0
 	for i: int in range(sample_count):
-		var xf_after: Transform3D = mm.get_instance_transform(i)
+		var xf_after: Transform3D = _read_multimesh_instance_transform(mm, i)
 		if not _is_transform_finite(xf_after):
 			all_finite = false
 		else:

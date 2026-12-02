@@ -39,6 +39,10 @@ var _reparented_controls: Array[Dictionary] = [] # {"ctrl_id": int, "orig_parent
 var _peak_vram_bytes: int = 0
 var _orig_master_muted: bool = false
 var _master_mute_overridden: bool = false
+var _orig_cd_auto_spawn: bool = true
+var _cd_auto_spawn_overridden: bool = false
+var _orig_pano_sweep_speed: float = 18.0
+var _pano_sweep_overridden: bool = false
 
 
 func _ready() -> void:
@@ -163,6 +167,16 @@ func _run_harness() -> void:
 	# 6. Apply graphics preset via GraphicsPresetManager
 	_apply_graphics_preset(_preset)
 	await _step_frames(4)
+
+	# 6b. Isolate showcase staging from CampusDirector live pursuit auto-spawns
+	var cd: Node = get_node_or_null("/root/CampusDirector")
+	if cd != null and "auto_spawn_pursuit_units" in cd:
+		_orig_cd_auto_spawn = bool(cd.get("auto_spawn_pursuit_units"))
+		cd.set("auto_spawn_pursuit_units", false)
+		_cd_auto_spawn_overridden = true
+	if cd != null and cd.has_method(&"reset_director"):
+		cd.call(&"reset_director")
+	_park_idle_player_safely()
 
 	# 7. Create persistent CalibrationCamera & per-viewpoint _staging_root
 	_staging_root = Node3D.new()
@@ -675,11 +689,11 @@ func _copy_camera_state(src: Variant, dst: Variant) -> void:
 func _set_active_camera(cam: Variant) -> void:
 	var cam_3d: Camera3D = (cam as Camera3D) if (is_instance_valid(cam) and cam is Camera3D) else null
 	_active_source_camera = cam_3d
+	if is_instance_valid(cam_3d):
+		cam_3d.current = true
 	if _using_subviewport:
 		if is_instance_valid(_sub_cam) and is_instance_valid(cam_3d):
 			_copy_camera_state(cam_3d, _sub_cam)
-	elif is_instance_valid(cam_3d):
-		cam_3d.current = true
 
 
 # =============================================================================
@@ -918,7 +932,20 @@ func _stage_vp01_bell_tower() -> void:
 	_emit_eb(&"hack_mode_toggled", [false])
 	_emit_eb(&"weather_state_changed", [&"wabash_storm", 0.85])
 
-	_position_calibration_cam(Vector3(-26.0, 6.5, 58.0), Vector3(0.0, 26.0, 0.0), 68.0)
+	# Aim Panopticon searchlight at a dramatic cross-angle (~82 deg to camera) across the storm sky
+	var pano: Node = _find_node_by_tokens(_main_world, ["PanopticonEyeController"])
+	if pano != null:
+		if "base_sweep_speed_deg" in pano and not _pano_sweep_overridden:
+			_orig_pano_sweep_speed = float(pano.get("base_sweep_speed_deg"))
+			_pano_sweep_overridden = true
+		if "base_sweep_speed_deg" in pano:
+			pano.set("base_sweep_speed_deg", 0.0)
+		if pano.has_method(&"set_sweep_angle_deg"):
+			pano.call(&"set_sweep_angle_deg", 65.0)
+		elif "sweep_angle_deg" in pano:
+			pano.set("sweep_angle_deg", 65.0)
+
+	_position_calibration_cam(Vector3(-34.0, 6.8, 52.0), Vector3(0.0, 26.0, 0.0), 68.0)
 	_set_active_camera(_calibration_cam)
 
 
@@ -931,10 +958,10 @@ func _stage_vp02_state_street() -> void:
 	_set_global_shader_param(&"global_emp_wave", Vector4(0.0, 0.0, 0.0, -1.0))
 	_emit_eb(&"hack_mode_toggled", [false])
 
-	# Optional PUPD Interceptor on State Street to enrich wet-asphalt SSR puddle reflections
-	var ev: Node = _stage_scene("res://entities/vehicles/InterceptorEV.tscn", Vector3(18.0, 0.2, 281.5))
+	# Hero PUPD Interceptor EV at ~14.7m 3/4 forward-facing showcase pose on wet State Street
+	var ev: Node = _stage_scene("res://entities/vehicles/InterceptorEV.tscn", Vector3(-27.5, 0.2, 282.8))
 	if is_instance_valid(ev) and ev is Node3D:
-		(ev as Node3D).look_at(Vector3(-30.0, 0.2, 285.0), Vector3.UP)
+		(ev as Node3D).look_at(Vector3(-42.0, 0.2, 287.5), Vector3.UP, true)
 		await _step_physics(2)
 		if is_instance_valid(ev):
 			_freeze_physics_recursive(ev)
@@ -952,8 +979,8 @@ func _stage_vp03_landmarks_cryo() -> void:
 	_set_global_shader_param(&"global_emp_wave", Vector4(0.0, 0.0, 0.0, -1.0))
 	_emit_eb(&"hack_mode_toggled", [false])
 
-	# Southern open edge of Engineering Mall framing Hovde Hall (left) & Engineering Fountain Cryo-Fog (right)
-	_position_calibration_cam(Vector3(16.0, 5.2, -108.0), Vector3(8.0, 8.5, -158.0), 66.0)
+	# Framed across wet-night Engineering Mall pavers showcasing Hovde Hall (left) & Fountain Cryo-Fog (right)
+	_position_calibration_cam(Vector3(22.0, 3.8, -114.0), Vector3(14.0, 7.2, -164.0), 62.0)
 	_set_active_camera(_calibration_cam)
 
 
@@ -966,7 +993,13 @@ func _stage_vp04_fp_witt(errs: Array[String]) -> void:
 	_set_hud_visible(true)
 
 	# Locate Player in MainWorld (or instantiate into staging root)
-	var player: Node = _find_node_by_tokens(_main_world, ["Player", "PlayerController"])
+	var player: Node = null
+	if get_tree() != null:
+		var grp_p: Node = get_tree().get_first_node_in_group(&"player")
+		if is_instance_valid(grp_p) and (not is_instance_valid(_main_world) or _main_world.is_ancestor_of(grp_p)):
+			player = grp_p
+	if player == null:
+		player = _find_node_by_tokens(_main_world, ["Player", "PlayerController"])
 	if player == null and ResourceLoader.exists("res://entities/player/Player.tscn"):
 		player = _stage_scene("res://entities/player/Player.tscn", Vector3(36.0, 0.15, 42.0))
 
@@ -998,10 +1031,20 @@ func _stage_vp04_fp_witt(errs: Array[String]) -> void:
 		_position_calibration_cam(Vector3(36.0, 1.78, 42.0), Vector3(0.0, 14.0, 0.0), 78.0)
 		_set_active_camera(_calibration_cam)
 
+	# Keep Panopticon beam sweeping cleanly across open sky without locking onto stationary showcase Player
+	var pano_vp04: Node = _find_node_by_tokens(_main_world, ["PanopticonEyeController"])
+	if pano_vp04 != null:
+		if "lock_progress" in pano_vp04:
+			pano_vp04.set("lock_progress", 0.0)
+		if pano_vp04.has_method(&"set_sweep_angle_deg"):
+			pano_vp04.call(&"set_sweep_angle_deg", 220.0)
+
 	# Populate HUD telemetry & trigger Professor Witt advisor panel (long duration so visible through 48+ frames)
 	_emit_eb(&"player_health_changed", [86.0, 100.0, 65.0])
 	_emit_eb(&"cyber_ram_changed", [10.0, 12.0])
-	_emit_eb(&"heat_level_changed", [2, 340.0])
+	_emit_eb(&"panopticon_lock_changed", [false, 0.0])
+	_set_staged_heat_score(340.0)
+	_emit_eb(&"mission_started", [&"M01_dead_week_wakeup", "DEAD WEEK WAKEUP", "Reach Knoy/BIDC Garage and consult Prof. Witt"])
 	_emit_eb(&"mission_objective_updated", [&"M01_dead_week_wakeup", 0, "Reach Knoy/BIDC Garage and consult Prof. Witt", Vector3(250.0, 0.0, -140.0)])
 
 	var advisor: Node = get_node_or_null("/root/ProfessorWittAdvisor")
@@ -1058,9 +1101,9 @@ func _stage_vp05_cockpit(errs: Array[String]) -> void:
 		return
 
 	if special is Node3D:
-		(special as Node3D).look_at(Vector3(0.0, 0.25, 0.0), Vector3.UP)
+		(special as Node3D).look_at(Vector3(0.0, 0.25, 0.0), Vector3.UP, true)
 
-	# Ensure FP cockpit mode
+	# Ensure FP cockpit mode (activates VehicleController satin-matte interior SSR hygiene)
 	for m: StringName in [&"set_third_person", &"set_camera_mode"]:
 		if special.has_method(m):
 			special.call(m, false)
@@ -1087,6 +1130,12 @@ func _stage_vp05_cockpit(errs: Array[String]) -> void:
 		_set_active_camera(_calibration_cam)
 		return
 	_freeze_physics_recursive(special)
+	special.set_physics_process(false)
+	var vmb_res: Resource = ResourceLoader.load("res://procgen/VehicleMeshBuilder.gd")
+	if vmb_res != null and vmb_res.has_method(&"update_dashboard_oled"):
+		var vroot: Node3D = _find_node_by_tokens(special, ["VisualRoot"]) as Node3D
+		if vroot != null:
+			vmb_res.call(&"update_dashboard_oled", vroot, 42.0, 0.68, 3, 0.94, false, false)
 	for en: Node in staged_enemies:
 		if is_instance_valid(en):
 			_freeze_physics_recursive(en)
@@ -1112,6 +1161,13 @@ func _stage_vp05_cockpit(errs: Array[String]) -> void:
 		_position_calibration_cam(Vector3(0.0, 2.1, 71.2), Vector3(0.0, 3.0, 0.0), 74.0)
 		_set_active_camera(_calibration_cam)
 
+	_emit_eb(&"player_health_changed", [94.0, 100.0, 65.0])
+	_emit_eb(&"cyber_ram_changed", [10.0, 12.0])
+	_emit_eb(&"panopticon_lock_changed", [false, 0.0])
+	_set_staged_heat_score(340.0)
+	_emit_eb(&"mission_started", [&"M02_grand_theft_boilermaker", "GRAND THEFT BOILERMAKER", "Breach Bell Tower Plaza in the Boilermaker Special"])
+	_emit_eb(&"mission_objective_updated", [&"M02_grand_theft_boilermaker", 1, "Breach Bell Tower Plaza in the Boilermaker Special", Vector3(0.0, 0.0, 0.0)])
+	_dismiss_advisor()
 	if is_instance_valid(special) and special is Node3D:
 		_staged_vehicle = special as Node3D
 		_emit_eb(&"vehicle_entered", [_staged_vehicle, &"veh_boilermaker_special"])
@@ -1120,15 +1176,23 @@ func _stage_vp05_cockpit(errs: Array[String]) -> void:
 
 func _stage_vp06_visor_emp() -> void:
 	_dismiss_advisor()
+	_reset_visor_emp_uniforms()
 	_set_hud_visible(true)
 	_set_global_shader_param(&"global_rain_wetness", 0.75)
 	_set_global_shader_param(&"global_corruption_pulse", 0.85)
-	_set_global_shader_param(&"global_emp_wave", Vector4(0.0, 14.0, 0.0, 11.5))
+	_set_global_shader_param(&"global_emp_wave", Vector4(0.0, 23.0, 0.0, 14.0))
+	_emit_eb(&"player_health_changed", [92.0, 100.0, 60.0])
+	_emit_eb(&"cyber_ram_changed", [10.0, 12.0])
+	_emit_eb(&"panopticon_lock_changed", [false, 0.0])
+	_set_staged_heat_score(0.0)
+	_emit_eb(&"mission_started", [&"M05_zero_day_lawson", "ZERO-DAY LAWSON", "Breach Bell Tower EMP Array with BoilerBreaker Visor"])
+	_emit_eb(&"mission_objective_updated", [&"M05_zero_day_lawson", 1, "Breach Bell Tower EMP Array with BoilerBreaker Visor", Vector3(0.0, 0.0, 0.0)])
 	_emit_eb(&"hack_mode_toggled", [true])
-	_emit_eb(&"emp_detonated", [Vector3(0.0, 14.0, 0.0), 18.0])
+	_emit_eb(&"emp_detonated", [Vector3(0.0, 23.0, 0.0), 18.0])
 	_pin_visor_emp_uniforms()
 
-	_position_calibration_cam(Vector3(19.0, 12.0, 21.0), Vector3(0.0, 16.0, 0.0), 64.0)
+	# Frame the ENTIRE 49m Bell Tower cleanly inside the EMP shockwave ring below the top HUD bar
+	_position_calibration_cam(Vector3(28.0, 9.0, 36.0), Vector3(0.0, 23.0, 0.0), 68.0)
 	_set_active_camera(_calibration_cam)
 
 
@@ -1146,15 +1210,24 @@ func _stage_vp07_pete_omega(errs: Array[String]) -> void:
 		errs.append("Viewpoint 07: Failed to instantiate PeteOmegaBoss.tscn")
 	else:
 		if is_instance_valid(boss) and boss is Node3D:
-			(boss as Node3D).look_at(Vector3(0.0, 0.05, 42.0), Vector3.UP)
+			(boss as Node3D).look_at(Vector3(2.5, 0.05, 30.8), Vector3.UP)
 		await _step_physics(2)
 		if is_instance_valid(boss):
 			_freeze_physics_recursive(boss)
 
+	# Set canonical 5-star EXPULSION PURGE & Phase II Boss HUD AFTER freezing staged boss
+	_set_staged_heat_score(1000.0)
+	_emit_eb(&"player_health_changed", [88.0, 100.0, 50.0])
+	_emit_eb(&"cyber_ram_changed", [10.0, 12.0])
+	_emit_eb(&"panopticon_lock_changed", [false, 0.0])
+	_emit_eb(&"mission_started", [&"M06_under_the_bell_tower", "UNDER THE BELL TOWER", "Defeat PETE-OMEGA in Bell Tower Arena"])
+	_emit_eb(&"mission_objective_updated", [&"M06_under_the_bell_tower", 1, "Defeat PETE-OMEGA in Bell Tower Arena", Vector3(0.0, 0.0, 22.0)])
 	_emit_eb(&"boss_health_changed", ["PETE-OMEGA // WARDEN-1869", 3150.0, 4200.0, 520.0, 800.0, 2])
-	_emit_eb(&"heat_level_changed", [5, 1000.0])
+	_dismiss_advisor()
+	_reset_visor_emp_uniforms()
 
-	_position_calibration_cam(Vector3(0.0, 4.8, 42.0), Vector3(0.0, 3.2, 16.0), 66.0)
+	# Heroic low-angle closeup (~9.2m standoff) filling ~40% of frame height in front of the Bell Tower
+	_position_calibration_cam(Vector3(2.5, 1.85, 30.8), Vector3(0.0, 2.8, 21.5), 58.0)
 	_set_active_camera(_calibration_cam)
 
 
@@ -1277,28 +1350,69 @@ func _get_first_arg_type(obj: Variant, method_name: StringName) -> int:
 
 
 func _set_global_shader_param(param_name: StringName, val: Variant) -> void:
-	var existing: PackedStringArray = RenderingServer.global_shader_parameter_get_list()
-	if existing.has(String(param_name)):
+	if ProjectSettings.has_setting("shader_globals/" + String(param_name)):
 		RenderingServer.global_shader_parameter_set(param_name, val)
 
 
 func _pin_visor_emp_uniforms() -> void:
 	_set_global_shader_param(&"global_corruption_pulse", 0.85)
-	_set_global_shader_param(&"global_emp_wave", Vector4(0.0, 14.0, 0.0, 11.5))
+	_set_global_shader_param(&"global_emp_wave", Vector4(0.0, 23.0, 0.0, 14.0))
 	var mat: ShaderMaterial = _find_visor_shader_material()
 	if mat != null:
 		mat.set_shader_parameter(&"hack_mode_blend", 0.85)
-		mat.set_shader_parameter(&"emp_progress", 0.42)
-		mat.set_shader_parameter(&"emp_screen_uv", Vector2(0.5, 0.48))
-		mat.set_shader_parameter(&"damage_trauma", 0.15)
+		mat.set_shader_parameter(&"emp_progress", 0.44)
+		mat.set_shader_parameter(&"emp_screen_uv", Vector2(0.5, 0.52))
+		mat.set_shader_parameter(&"damage_trauma", 0.0)
 
 
 func _reset_visor_emp_uniforms() -> void:
+	var hud: Node = _find_node_by_tokens(_main_world, ["HUD", "HUDController"])
+	if hud == null and get_tree() != null:
+		hud = _find_node_by_tokens(get_tree().root, ["HUD", "HUDController"])
+	if hud != null:
+		if hud.has_method(&"_reset_visor_uniforms"):
+			hud.call(&"_reset_visor_uniforms")
+		if hud.has_method(&"_sync_visor_postfx_visibility"):
+			hud.call(&"_sync_visor_postfx_visibility")
 	var mat: ShaderMaterial = _find_visor_shader_material()
 	if mat != null:
 		mat.set_shader_parameter(&"hack_mode_blend", 0.0)
 		mat.set_shader_parameter(&"emp_progress", 0.0)
 		mat.set_shader_parameter(&"damage_trauma", 0.0)
+
+
+func _set_staged_heat_score(score: float) -> void:
+	var clamped: float = clampf(score, 0.0, 1000.0)
+	var cd: Node = get_node_or_null("/root/CampusDirector")
+	if cd != null and cd.has_method(&"set_heat_score"):
+		cd.call(&"set_heat_score", clamped)
+		return
+	var gs: Node = get_node_or_null("/root/GameState")
+	if gs != null and gs.has_method(&"set_heat_score"):
+		gs.call(&"set_heat_score", clamped)
+		return
+	var stars: int = 0
+	if clamped >= 950.0:
+		stars = 5
+	elif clamped >= 700.0:
+		stars = 4
+	elif clamped >= 500.0:
+		stars = 3
+	elif clamped >= 250.0:
+		stars = 2
+	elif clamped >= 100.0:
+		stars = 1
+	_emit_eb(&"heat_level_changed", [stars, clamped])
+
+
+func _park_idle_player_safely() -> void:
+	if get_tree() == null:
+		return
+	var p: Node = get_tree().get_first_node_in_group(&"player")
+	if is_instance_valid(p) and p is Node3D:
+		(p as Node3D).global_position = Vector3(145.0, 0.20, -155.0)
+		if p is CharacterBody3D:
+			(p as CharacterBody3D).velocity = Vector3.ZERO
 
 
 func _find_visor_shader_material() -> ShaderMaterial:
@@ -1447,6 +1561,36 @@ func _clear_staging() -> void:
 				if not c.is_queued_for_deletion():
 					c.queue_free()
 
+	# 6. Strict cross-viewpoint state isolation (CampusDirector, GameState, PanopticonEye, VisorPostFX, idle Player)
+	var cd: Node = get_node_or_null("/root/CampusDirector")
+	if cd != null and cd.has_method(&"reset_director"):
+		cd.call(&"reset_director")
+	var gs: Node = get_node_or_null("/root/GameState")
+	if gs != null:
+		if gs.has_method(&"set_health"):
+			gs.call(&"set_health", 100.0)
+		elif "health" in gs:
+			gs.set("health", 100.0)
+		if "armor" in gs:
+			gs.set("armor", 65.0)
+		if gs.has_method(&"set_heat_score"):
+			gs.call(&"set_heat_score", 0.0)
+		elif "heat_stars" in gs:
+			gs.set("heat_stars", 0)
+		if "panopticon_lock_progress" in gs:
+			gs.set("panopticon_lock_progress", 0.0)
+	var pano: Node = _find_node_by_tokens(_main_world, ["PanopticonEyeController"])
+	if pano != null:
+		if _pano_sweep_overridden and "base_sweep_speed_deg" in pano:
+			pano.set("base_sweep_speed_deg", _orig_pano_sweep_speed)
+			_pano_sweep_overridden = false
+		if "lock_progress" in pano:
+			pano.set("lock_progress", 0.0)
+	_emit_eb(&"boss_health_changed", ["", 0.0, 4200.0, 0.0, 800.0, 1])
+	_emit_eb(&"panopticon_lock_changed", [false, 0.0])
+	_reset_visor_emp_uniforms()
+	_park_idle_player_safely()
+
 
 func _freeze_physics_recursive(root: Variant) -> void:
 	if not is_instance_valid(root) or not (root is Node):
@@ -1491,16 +1635,32 @@ func _find_node_by_tokens(root: Variant, tokens: Array[String]) -> Node:
 func _find_first_camera(root: Variant) -> Camera3D:
 	if not is_instance_valid(root) or not (root is Node):
 		return null
+	var fallback_subvp_cam: Camera3D = null
 	var stack: Array[Node] = [root as Node]
 	while not stack.is_empty():
 		var cur: Node = stack.pop_back()
 		if not is_instance_valid(cur):
 			continue
+		if cur is SubViewport:
+			if fallback_subvp_cam == null:
+				var sub_stack: Array[Node] = [cur]
+				while not sub_stack.is_empty():
+					var sc: Node = sub_stack.pop_back()
+					if not is_instance_valid(sc):
+						continue
+					if sc is Camera3D:
+						fallback_subvp_cam = sc as Camera3D
+						break
+					var sch: Array[Node] = sc.get_children()
+					for j: int in range(sch.size() - 1, -1, -1):
+						sub_stack.append(sch[j])
+			continue
 		if cur is Camera3D:
 			return cur as Camera3D
-		for c: Node in cur.get_children():
-			stack.append(c)
-	return null
+		var children: Array[Node] = cur.get_children()
+		for i: int in range(children.size() - 1, -1, -1):
+			stack.append(children[i])
+	return fallback_subvp_cam
 
 
 func _step_frames(count: int) -> void:
@@ -1622,6 +1782,12 @@ func _cleanup() -> void:
 	if _master_mute_overridden:
 		AudioServer.set_bus_mute(0, _orig_master_muted)
 		_master_mute_overridden = false
+
+	if _cd_auto_spawn_overridden:
+		var cd: Node = get_node_or_null("/root/CampusDirector")
+		if cd != null and "auto_spawn_pursuit_units" in cd:
+			cd.set("auto_spawn_pursuit_units", _orig_cd_auto_spawn)
+		_cd_auto_spawn_overridden = false
 
 
 func _exit_harness(code: int) -> void:

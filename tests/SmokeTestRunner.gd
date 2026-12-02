@@ -249,9 +249,8 @@ func _test_s01_autoloads_and_runtime_config() -> void:
 		assert_ge(float(AudioServer.get_bus_index(bus_name)), 0.0,
 			"Audio bus '%s' must exist in default_bus_layout.tres" % bus_name)
 
-	var rs_globals: PackedStringArray = RenderingServer.global_shader_parameter_get_list()
 	for gname: String in REQUIRED_SHADER_GLOBALS:
-		var has_g: bool = rs_globals.has(gname) or ProjectSettings.has_setting("shader_globals/" + gname)
+		var has_g: bool = ProjectSettings.has_setting("shader_globals/" + gname)
 		assert_true(has_g, "Global shader uniform '%s' must be registered in [shader_globals]" % gname)
 
 
@@ -753,14 +752,14 @@ func _test_s06_enemies_and_boss() -> void:
 		await step_frames(2)
 		if is_instance_valid(boss):
 			var phase_2: int = _read_boss_phase(boss)
-			assert_eq(phase_2, 2, "PETE-OMEGA must transition to Phase 2 below 65% HP (actual=%d)" % phase_2)
+			assert_eq(phase_2, 2, "PETE-OMEGA must transition to Phase 2 below 65%% HP (actual=%d)" % phase_2)
 
 			# Drop HP below 30% while remaining alive (23.8% w/ 800 shield, 4.8% w/ 0 shield)
 			_deal_damage_helper(boss, 1400.0)
 			await step_frames(2)
 			if is_instance_valid(boss):
 				var phase_3: int = _read_boss_phase(boss)
-				assert_eq(phase_3, 3, "PETE-OMEGA must transition to Phase 3 below 30% HP (actual=%d)" % phase_3)
+				assert_eq(phase_3, 3, "PETE-OMEGA must transition to Phase 3 below 30%% HP (actual=%d)" % phase_3)
 			else:
 				fail("PETE-OMEGA was unexpectedly freed before Phase 3")
 		else:
@@ -871,6 +870,11 @@ func _test_s08_campaign_endings_freeroam() -> void:
 	var end_cap: Dictionary = capture_signal(eb, &"ending_triggered")
 	var trig_a: bool = _try_call_any_with_arg(mm, [&"trigger_ending", &"select_ending", &"complete_ending"], &"ending_a_hard_reset")
 	await step_frames(1)
+	# Reset campaign/ending state between Ending A and Ending B to honor mutual exclusivity
+	_try_call_any_no_arg(mm, [&"reset_campaign", &"reset_state"])
+	var gs_s08: Node = get_autoload(&"GameState")
+	if gs_s08 != null and "ending_choice" in gs_s08:
+		gs_s08.set("ending_choice", &"")
 	var trig_b: bool = _try_call_any_with_arg(mm, [&"trigger_ending", &"select_ending", &"complete_ending"], &"ending_b_root_access")
 	await step_frames(1)
 	assert_true(trig_a and trig_b and int(end_cap["count"]) >= 2,
@@ -887,6 +891,14 @@ func _test_s08_campaign_endings_freeroam() -> void:
 			_try_call_any_no_arg(mm, [&"cancel_side_activity", &"abort_side_activity", &"stop_side_activity"])
 	assert_eq(side_ok_count, 4,
 		"All 4 Free-Roam side activities must initialize cleanly (succeeded=%d/4)" % side_ok_count)
+
+	# Cleanly reset campaign/director/state so S09-S11 start spotless
+	_try_call_any_no_arg(mm, [&"reset_state", &"reset_campaign"])
+	var cd_s08: Node = get_autoload(&"CampusDirector")
+	if cd_s08 != null:
+		_try_call_any_no_arg(cd_s08, [&"reset_director", &"reset_state"])
+	if gs_s08 != null:
+		_try_call_any_no_arg(gs_s08, [&"reset_for_campaign", &"reset_state"])
 
 
 # =============================================================================

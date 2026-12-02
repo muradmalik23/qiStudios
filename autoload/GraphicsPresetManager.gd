@@ -623,7 +623,7 @@ func get_preset_summary(preset: int = -1) -> Dictionary:
 				"msaa_3d": "MSAA_2X",
 				"use_taa": true,
 				"directional_shadow_splits": 4,
-				"directional_shadow_max_distance": 320.0,
+				"directional_shadow_max_distance": 200.0,
 			}
 		Preset.HIGH:
 			return {
@@ -672,7 +672,7 @@ func get_preset_summary(preset: int = -1) -> Dictionary:
 				"msaa_3d": "MSAA_2X",
 				"use_taa": true,
 				"directional_shadow_splits": 4,
-				"directional_shadow_max_distance": 220.0,
+				"directional_shadow_max_distance": 170.0,
 			}
 		_:
 			return {
@@ -721,7 +721,7 @@ func get_preset_summary(preset: int = -1) -> Dictionary:
 				"msaa_3d": "MSAA_DISABLED",
 				"use_taa": false,
 				"directional_shadow_splits": 2,
-				"directional_shadow_max_distance": 140.0,
+				"directional_shadow_max_distance": 120.0,
 			}
 
 
@@ -953,17 +953,17 @@ func _apply_directional_light_settings(sun_light: DirectionalLight3D, preset: Pr
 	match preset:
 		Preset.RTX_ULTRA:
 			sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-			sun_light.directional_shadow_max_distance = 320.0
+			sun_light.directional_shadow_max_distance = 200.0
 			sun_light.directional_shadow_blend_splits = true
 			sun_light.directional_shadow_fade_start = 0.85
-			sun_light.directional_shadow_split_1 = 0.08
-			sun_light.directional_shadow_split_2 = 0.22
-			sun_light.directional_shadow_split_3 = 0.52
+			sun_light.directional_shadow_split_1 = 0.09
+			sun_light.directional_shadow_split_2 = 0.24
+			sun_light.directional_shadow_split_3 = 0.54
 			sun_light.shadow_blur = 1.25
 
 		Preset.HIGH:
 			sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-			sun_light.directional_shadow_max_distance = 220.0
+			sun_light.directional_shadow_max_distance = 170.0
 			sun_light.directional_shadow_blend_splits = true
 			sun_light.directional_shadow_fade_start = 0.80
 			sun_light.directional_shadow_split_1 = 0.10
@@ -973,7 +973,7 @@ func _apply_directional_light_settings(sun_light: DirectionalLight3D, preset: Pr
 
 		Preset.LAPTOP:
 			sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-			sun_light.directional_shadow_max_distance = 140.0
+			sun_light.directional_shadow_max_distance = 120.0
 			sun_light.directional_shadow_blend_splits = false
 			sun_light.directional_shadow_fade_start = 0.75
 			sun_light.directional_shadow_split_1 = 0.25

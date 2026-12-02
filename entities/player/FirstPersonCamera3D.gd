@@ -45,6 +45,7 @@ var _player_body: CharacterBody3D = null
 var _viewmodel_anchor: Node3D = null
 var _viewmodel_lighting_rig: Node3D = null
 var _weapon_rig: Node3D = null
+var _viewmodel_canvas_layer: CanvasLayer = null
 var _viewmodel_container: SubViewportContainer = null
 var _viewmodel_viewport: SubViewport = null
 var _viewmodel_camera: Camera3D = null
@@ -52,6 +53,7 @@ var _viewmodel_camera: Camera3D = null
 var _is_headless: bool = false
 var _mouse_captured_logical: bool = false
 var _viewmodels_visible: bool = true
+var _last_viewmodel_active: int = -1
 
 var _pitch_rad: float = 0.0
 var _last_applied_head_pitch: float = 0.0
@@ -90,10 +92,23 @@ func _ready() -> void:
 	if _viewmodel_anchor != null:
 		_weapon_rig = _viewmodel_anchor.get_node_or_null("WeaponRig") as Node3D
 
-	if _player_body != null:
-		_viewmodel_container = _player_body.get_node_or_null(
-			"ViewmodelCanvasLayer/ViewmodelSubViewportContainer"
-		) as SubViewportContainer
+	var vm_owner: Node = _player_body
+	if vm_owner == null and _head_pivot != null:
+		vm_owner = _head_pivot.get_parent()
+	if vm_owner == null:
+		vm_owner = get_parent()
+	if vm_owner != null:
+		_viewmodel_canvas_layer = vm_owner.get_node_or_null(
+			"ViewmodelCanvasLayer"
+		) as CanvasLayer
+		if _viewmodel_canvas_layer != null:
+			_viewmodel_container = _viewmodel_canvas_layer.get_node_or_null(
+				"ViewmodelSubViewportContainer"
+			) as SubViewportContainer
+		else:
+			_viewmodel_container = vm_owner.get_node_or_null(
+				"ViewmodelCanvasLayer/ViewmodelSubViewportContainer"
+			) as SubViewportContainer
 		if _viewmodel_container != null:
 			_viewmodel_viewport = _viewmodel_container.get_node_or_null(
 				"ViewmodelSubViewport"
@@ -564,6 +579,10 @@ func get_viewmodel_container() -> SubViewportContainer:
 	return _viewmodel_container
 
 
+func get_viewmodel_canvas_layer() -> CanvasLayer:
+	return _viewmodel_canvas_layer
+
+
 func get_viewmodel_anchor() -> Node3D:
 	return _viewmodel_anchor
 
@@ -682,13 +701,20 @@ func _apply_head_transform(adopt_external_pitch: bool = true) -> void:
 
 func _sync_viewmodel_viewport() -> void:
 	var show_vm: bool = current and _viewmodels_visible
-	if _viewmodel_container != null:
-		_viewmodel_container.visible = show_vm
-	if _viewmodel_viewport != null:
-		_viewmodel_viewport.render_target_update_mode = (
-			SubViewport.UPDATE_ALWAYS if show_vm else SubViewport.UPDATE_DISABLED
-		)
-	if show_vm and _viewmodel_camera != null and is_inside_tree():
+	var active_state: int = 1 if show_vm else 0
+	if active_state != _last_viewmodel_active:
+		_last_viewmodel_active = active_state
+		if _viewmodel_canvas_layer != null and is_instance_valid(_viewmodel_canvas_layer):
+			_viewmodel_canvas_layer.visible = show_vm
+		if _viewmodel_container != null and is_instance_valid(_viewmodel_container):
+			_viewmodel_container.visible = show_vm
+		if _viewmodel_viewport != null and is_instance_valid(_viewmodel_viewport):
+			_viewmodel_viewport.render_target_update_mode = (
+				SubViewport.UPDATE_ALWAYS if show_vm else SubViewport.UPDATE_DISABLED
+			)
+		if _viewmodel_lighting_rig != null and is_instance_valid(_viewmodel_lighting_rig):
+			_viewmodel_lighting_rig.visible = show_vm
+	if show_vm and _viewmodel_camera != null and is_instance_valid(_viewmodel_camera) and is_inside_tree():
 		_viewmodel_camera.global_transform = global_transform
 		_viewmodel_camera.fov = clampf(
 			VIEWMODEL_BASE_FOV + (fov - BASE_FOV) * 0.25, 56.0, 78.0

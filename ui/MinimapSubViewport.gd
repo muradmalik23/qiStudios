@@ -191,10 +191,22 @@ func _process(delta: float) -> void:
 	_sync_camera_pose()
 
 	if not _is_headless:
-		_render_accum += safe_dt
-		if _render_accum >= VULKAN_REFRESH_INTERVAL_SEC:
-			_render_accum = 0.0
-			render_target_update_mode = SubViewport.UPDATE_ONCE
+		var parent_ctrl: CanvasItem = get_parent() as CanvasItem
+		var map_visible: bool = (parent_ctrl == null) or parent_ctrl.is_visible_in_tree()
+		if not map_visible:
+			if render_target_update_mode != SubViewport.UPDATE_DISABLED:
+				render_target_update_mode = SubViewport.UPDATE_DISABLED
+		else:
+			# Guard against Godot SubViewportContainer resetting update mode to UPDATE_ALWAYS on visibility show
+			if render_target_update_mode == SubViewport.UPDATE_ALWAYS:
+				render_target_update_mode = SubViewport.UPDATE_DISABLED
+			_render_accum += safe_dt
+			if _render_accum >= VULKAN_REFRESH_INTERVAL_SEC:
+				_render_accum = 0.0
+				render_target_update_mode = SubViewport.UPDATE_ONCE
+	else:
+		if render_target_update_mode != SubViewport.UPDATE_DISABLED:
+			render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 	_entity_poll_accum += safe_dt
 	if _entity_poll_accum >= ENTITY_POLL_INTERVAL_SEC:
@@ -393,6 +405,8 @@ func _configure_subviewport() -> void:
 	if _is_headless:
 		render_target_update_mode = SubViewport.UPDATE_DISABLED
 	else:
+		debug_draw = Viewport.DEBUG_DRAW_UNSHADED
+		scaling_3d_scale = 0.5
 		render_target_update_mode = SubViewport.UPDATE_ONCE
 
 

@@ -145,6 +145,9 @@ var _base_cabin_fill_energy: float = 0.0
 var _cowcatcher_area: Area3D = null
 var _engine_audio: Node3D = null
 var _base_linear_damp: float = 0.015
+var _cockpit_ssr_overrides_applied: bool = false
+var _cockpit_ssr_applied_targets: Array[Dictionary] = []
+var _cockpit_ssr_mat_cache: Dictionary = {}
 
 
 # ==============================================================================
@@ -1203,6 +1206,7 @@ func exit_driver(_force_eject: bool = false) -> Vector3:
 		_cockpit_cam.clear_current(false)
 	if _chase_cam != null:
 		_chase_cam.clear_current(false)
+	_set_cockpit_interior_ssr_hygiene(false)
 
 	var gs: Node = get_node_or_null("/root/GameState")
 	if gs != null:
@@ -1398,6 +1402,8 @@ func set_camera_mode(third_person: bool) -> void:
 	_is_third_person = third_person
 	if _current_driver != null:
 		_apply_camera_current(_is_third_person)
+	else:
+		_set_cockpit_interior_ssr_hygiene(not _is_third_person)
 
 	var gs: Node = get_node_or_null("/root/GameState")
 	if gs != null and gs.has_method(&"set_vehicle_third_person"):
@@ -1425,6 +1431,60 @@ func _apply_camera_current(third_person: bool) -> void:
 			_chase_cam.clear_current(false)
 		if _cockpit_cam != null:
 			_cockpit_cam.make_current()
+	_set_cockpit_interior_ssr_hygiene(not third_person)
+
+
+func _set_cockpit_interior_ssr_hygiene(enable: bool) -> void:
+	if enable == _cockpit_ssr_overrides_applied:
+		return
+	if not enable:
+		for rec: Dictionary in _cockpit_ssr_applied_targets:
+			var mi_var: Variant = rec.get("mi", null)
+			var surf: int = int(rec.get("surface", -1))
+			var expected_mat: Variant = rec.get("mat", null)
+			if is_instance_valid(mi_var) and mi_var is MeshInstance3D:
+				var mi: MeshInstance3D = mi_var as MeshInstance3D
+				if mi.mesh != null and surf >= 0 and surf < mi.mesh.get_surface_count():
+					if mi.get_surface_override_material(surf) == expected_mat:
+						mi.set_surface_override_material(surf, null)
+		_cockpit_ssr_applied_targets.clear()
+		_cockpit_ssr_overrides_applied = false
+		return
+
+	if _visual_root == null or not is_instance_valid(_visual_root):
+		return
+
+	var stack: Array[Node] = [_visual_root]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if not is_instance_valid(cur):
+			continue
+		if cur is MeshInstance3D:
+			var mi: MeshInstance3D = cur as MeshInstance3D
+			if mi.mesh != null and mi.material_override == null:
+				var surf_count: int = mi.mesh.get_surface_count()
+				for s: int in range(surf_count):
+					# Preserve existing surface overrides (e.g. unshaded Mat_cockpit_glass on surface 4).
+					if mi.get_surface_override_material(s) != null:
+						continue
+					var base_mat: Material = mi.mesh.surface_get_material(s)
+					if base_mat is StandardMaterial3D:
+						var sm: StandardMaterial3D = base_mat as StandardMaterial3D
+						if sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and sm.roughness < 0.72:
+							var matte: StandardMaterial3D = _cockpit_ssr_mat_cache.get(sm, null) as StandardMaterial3D
+							if matte == null:
+								matte = sm.duplicate(false) as StandardMaterial3D
+								matte.roughness = 0.72
+								_cockpit_ssr_mat_cache[sm] = matte
+							mi.set_surface_override_material(s, matte)
+							_cockpit_ssr_applied_targets.append({
+								"mi": mi,
+								"surface": s,
+								"mat": matte,
+							})
+		for child: Node in cur.get_children():
+			stack.append(child)
+	_cockpit_ssr_overrides_applied = true
 
 
 func set_control_inputs(
