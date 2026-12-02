@@ -575,7 +575,13 @@ func _step_ram_regen(delta: float) -> void:
 		if cur_ram < max_ram - 1e-4:
 			var regen_rate: float = maxf(0.0, float(gs.get(&"cyber_ram_regen_per_sec")))
 			if regen_rate > 0.0:
-				gs.call(&"restore_cyber_ram", regen_rate * delta)
+				var boost_mult: float = 1.0
+				if gs.has_method(&"get_cyber_ram_regen_multiplier"):
+					var m: float = float(gs.call(&"get_cyber_ram_regen_multiplier"))
+					if is_finite(m) and m > 1.0:
+						boost_mult = m
+				var effective_regen: float = regen_rate * boost_mult if boost_mult > 1.0 else regen_rate
+				gs.call(&"restore_cyber_ram", effective_regen * delta)
 		return
 
 	if _fallback_ram < _fallback_max_ram - 1e-4:

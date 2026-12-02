@@ -17,6 +17,8 @@ const COLOR_RADAR_HEADLESS := Color(0.039, 0.063, 0.094, 0.92)
 const COLOR_OLD_GOLD := Color(0.847, 0.710, 0.416, 1.0)
 const COLOR_GOLD_BRIGHT := Color(0.941, 0.769, 0.318, 1.0)
 const COLOR_CYAN := Color(0.306, 0.886, 1.000, 1.0)
+const COLOR_EMERALD := Color(0.235, 0.878, 0.608, 1.0)
+const COLOR_AMBER := Color(1.000, 0.680, 0.240, 1.0)
 const COLOR_CRIMSON := Color(1.000, 0.231, 0.306, 1.0)
 const COLOR_COBALT := Color(0.220, 0.659, 1.000, 1.0)
 const COLOR_TEXT := Color(0.957, 0.949, 0.925, 1.0)
@@ -37,6 +39,7 @@ const FULL_HALF_EXTENT_M: float = 410.0
 const VULKAN_REFRESH_INTERVAL_SEC: float = 1.0 / 6.0
 const ENTITY_POLL_INTERVAL_SEC: float = 0.20
 const MINI_OVERLAY_REDRAW_INTERVAL_SEC: float = 1.0 / 20.0
+const CUSTOM_WAYPOINT_AUTO_CLEAR_M: float = 10.0
 
 ## Canonical 8 Major Landmarks + 5 Secondary Campus Structures (docs/04 §2.3).
 const LANDMARK_RECTS: Array[Dictionary] = [
@@ -100,6 +103,9 @@ var waypoint: Vector3 = Vector3.ZERO
 
 var _has_waypoint: bool = false
 var _waypoint_label: String = ""
+var _has_custom_waypoint: bool = false
+var _custom_waypoint: Vector3 = Vector3.ZERO
+var _custom_waypoint_label: String = ""
 var _tracked_target: Node3D = null
 var _camera: Camera3D = null
 var _mini_overlay: Control = null
@@ -135,6 +141,8 @@ var _enemy_markers: Array[Vector2] = []
 var _boss_markers: Array[Vector2] = []
 var _vehicle_markers: Array[Vector2] = []
 var _witt_markers: Array[Dictionary] = []
+var _story_ally_markers: Array[Dictionary] = []
+var _activity_hub_markers: Array[Dictionary] = []
 var _cached_witt_fallback: Node3D = null
 var _witt_fallback_accum: float = 2.0
 
@@ -146,6 +154,7 @@ func _ready() -> void:
 	_load_road_corridors()
 	_auto_discover_mini_overlay()
 	_connect_signals()
+	_hydrate_custom_waypoint_from_gamestate()
 	_update_player_pose()
 	_sync_camera_pose()
 	_refresh_live_entity_markers()
@@ -181,6 +190,8 @@ func _exit_tree() -> void:
 	_full_map_close_btn = null
 	_cached_witt_fallback = null
 	_witt_markers.clear()
+	_story_ally_markers.clear()
+	_activity_hub_markers.clear()
 	if is_full_map and not _is_headless and _mouse_mode_captured_on_open:
 		_mouse_mode_captured_on_open = false
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
@@ -202,6 +213,7 @@ func _process(delta: float) -> void:
 	_sweep_angle_rad = fmod(_sweep_angle_rad + deg_to_rad(sweep_speed_deg) * safe_dt, TAU)
 
 	_update_player_pose()
+	_check_custom_waypoint_arrival()
 	_sync_camera_pose()
 
 	if not _is_headless:
@@ -327,6 +339,49 @@ func has_waypoint() -> bool:
 	return _has_waypoint
 
 
+func set_custom_waypoint(pos: Vector3, label: String = "") -> void:
+	if not pos.is_finite():
+		return
+	_custom_waypoint = Vector3(
+		clampf(pos.x, -SchemasScript.CAMPUS_HALF_EXTENT_M, SchemasScript.CAMPUS_HALF_EXTENT_M),
+		clampf(pos.y, -50.0, 200.0),
+		clampf(pos.z, -SchemasScript.CAMPUS_HALF_EXTENT_M, SchemasScript.CAMPUS_HALF_EXTENT_M)
+	)
+	_has_custom_waypoint = true
+	var clean_lbl: String = label.strip_edges()
+	_custom_waypoint_label = clean_lbl if not clean_lbl.is_empty() else "CUSTOM GPS PIN"
+	if _mini_overlay != null:
+		_mini_overlay.queue_redraw()
+	if _full_map_canvas != null and is_full_map:
+		_update_full_map_telemetry_labels()
+		_full_map_canvas.queue_redraw()
+
+
+func clear_custom_waypoint() -> void:
+	if not _has_custom_waypoint and _custom_waypoint_label.is_empty():
+		return
+	_has_custom_waypoint = false
+	_custom_waypoint = Vector3.ZERO
+	_custom_waypoint_label = ""
+	if _mini_overlay != null:
+		_mini_overlay.queue_redraw()
+	if _full_map_canvas != null and is_full_map:
+		_update_full_map_telemetry_labels()
+		_full_map_canvas.queue_redraw()
+
+
+func has_custom_waypoint() -> bool:
+	return _has_custom_waypoint
+
+
+func get_custom_waypoint() -> Vector3:
+	return _custom_waypoint
+
+
+func get_custom_waypoint_label() -> String:
+	return _custom_waypoint_label
+
+
 func set_tracked_target(target: Node3D) -> void:
 	_tracked_target = target
 	_update_player_pose()
@@ -380,6 +435,11 @@ func get_radar_snapshot() -> Dictionary:
 		"boss_blip_count": _boss_markers.size(),
 		"vehicle_blip_count": _vehicle_markers.size(),
 		"witt_blip_count": _witt_markers.size(),
+		"story_ally_blip_count": _story_ally_markers.size(),
+		"activity_hub_blip_count": _activity_hub_markers.size(),
+		"has_custom_waypoint": _has_custom_waypoint,
+		"custom_waypoint": _custom_waypoint,
+		"custom_waypoint_label": _custom_waypoint_label,
 	}
 
 
@@ -508,6 +568,9 @@ func _connect_signals() -> void:
 	var cb_lock := Callable(self, &"_on_panopticon_lock_changed")
 	if bus.has_signal(&"panopticon_lock_changed") and not bus.is_connected(&"panopticon_lock_changed", cb_lock):
 		bus.connect(&"panopticon_lock_changed", cb_lock)
+	var cb_custom := Callable(self, &"_on_custom_waypoint_changed")
+	if bus.has_signal(&"custom_waypoint_changed") and not bus.is_connected(&"custom_waypoint_changed", cb_custom):
+		bus.connect(&"custom_waypoint_changed", cb_custom)
 
 
 func _disconnect_signals() -> void:
@@ -525,6 +588,9 @@ func _disconnect_signals() -> void:
 	var cb_lock := Callable(self, &"_on_panopticon_lock_changed")
 	if bus.has_signal(&"panopticon_lock_changed") and bus.is_connected(&"panopticon_lock_changed", cb_lock):
 		bus.disconnect(&"panopticon_lock_changed", cb_lock)
+	var cb_custom := Callable(self, &"_on_custom_waypoint_changed")
+	if bus.has_signal(&"custom_waypoint_changed") and bus.is_connected(&"custom_waypoint_changed", cb_custom):
+		bus.disconnect(&"custom_waypoint_changed", cb_custom)
 
 
 func _on_mission_objective_updated(
@@ -543,6 +609,45 @@ func _on_mission_completed(_mission_id: StringName, _reward_credits: int) -> voi
 
 func _on_panopticon_lock_changed(is_tracking_player: bool, lock_progress: float) -> void:
 	set_panopticon_alert(is_tracking_player, lock_progress)
+
+
+func _on_custom_waypoint_changed(active: bool, world_pos: Vector3, label: String) -> void:
+	if active and world_pos.is_finite():
+		set_custom_waypoint(world_pos, label)
+	else:
+		clear_custom_waypoint()
+
+
+func _hydrate_custom_waypoint_from_gamestate() -> void:
+	if not is_inside_tree():
+		return
+	var gs: Node = get_node_or_null("/root/GameState")
+	if gs == null:
+		return
+	var act_var: Variant = gs.get("custom_waypoint_active")
+	if typeof(act_var) == TYPE_BOOL and bool(act_var):
+		var pos_var: Variant = gs.get("custom_waypoint_pos")
+		var lbl_var: Variant = gs.get("custom_waypoint_label")
+		if pos_var is Vector3 and (pos_var as Vector3).is_finite():
+			set_custom_waypoint(pos_var as Vector3, str(lbl_var) if lbl_var != null else "")
+
+
+func _check_custom_waypoint_arrival() -> void:
+	if not _has_custom_waypoint:
+		return
+	var pin_underground: bool = _custom_waypoint.y < -6.0
+	if pin_underground != _player_underground:
+		return
+	var horiz_dist: float = Vector2(
+		_player_pos.x - _custom_waypoint.x,
+		_player_pos.z - _custom_waypoint.z
+	).length()
+	if is_finite(horiz_dist) and horiz_dist <= CUSTOM_WAYPOINT_AUTO_CLEAR_M:
+		clear_custom_waypoint()
+		if is_inside_tree():
+			var gs: Node = get_node_or_null("/root/GameState")
+			if gs != null and gs.has_method(&"clear_custom_waypoint"):
+				gs.call(&"clear_custom_waypoint")
 
 
 func _update_player_pose() -> void:
@@ -609,6 +714,8 @@ func _refresh_live_entity_markers() -> void:
 	_boss_markers.clear()
 	_vehicle_markers.clear()
 	_witt_markers.clear()
+	_story_ally_markers.clear()
+	_activity_hub_markers.clear()
 	if not is_inside_tree():
 		return
 	var tree: SceneTree = get_tree()
@@ -648,6 +755,121 @@ func _refresh_live_entity_markers() -> void:
 					_cached_witt_fallback = found as Node3D
 		if _cached_witt_fallback != null and is_instance_valid(_cached_witt_fallback):
 			_append_witt_marker_from_node(_cached_witt_fallback)
+
+	# Story Ally 3D NPCs (M_CONTENT_NPCS contract — separate from professor_witt_npc).
+	for an: Node in tree.get_nodes_in_group(&"story_ally_npc"):
+		if an is Node3D and is_instance_valid(an):
+			_append_story_ally_marker_from_node(an as Node3D)
+
+	# Activity Hub Markers (Circuit Workbench & Railgun Target Gallery).
+	for hn: Node in tree.get_nodes_in_group(&"activity_hub_marker"):
+		if hn is Node3D and is_instance_valid(hn):
+			_append_activity_hub_marker_from_node(hn as Node3D)
+
+
+func _append_story_ally_marker_from_node(node: Node3D) -> void:
+	var wpos: Vector3 = node.global_position
+	if node.has_method(&"get_minimap_world_position"):
+		var mp_var: Variant = node.call(&"get_minimap_world_position")
+		if mp_var is Vector3 and (mp_var as Vector3).is_finite():
+			wpos = mp_var as Vector3
+	else:
+		var wp_var: Variant = node.get("world_position")
+		if wp_var is Vector3 and (wp_var as Vector3).is_finite():
+			wpos = wp_var as Vector3
+	if not wpos.is_finite():
+		return
+
+	var aid_raw: Variant = node.call(&"get_ally_id") if node.has_method(&"get_ally_id") else node.get("ally_id")
+	var aid_str: String = str(aid_raw).strip_edges().to_lower() if aid_raw != null else ""
+
+	var lbl_raw: Variant = node.call(&"get_display_name") if node.has_method(&"get_display_name") else node.get("display_name")
+	var albl: String = str(lbl_raw).strip_edges() if lbl_raw != null else ""
+	if albl.is_empty():
+		albl = "CAMPUS ALLY"
+
+	var tag_raw: Variant = node.call(&"get_map_tag") if node.has_method(&"get_map_tag") else node.get("map_tag")
+	var mtag: String = str(tag_raw).strip_edges().to_upper() if tag_raw != null else ""
+	if mtag.is_empty():
+		if aid_str == "elena_vance":
+			mtag = "V"
+		elif aid_str == "torque_kowski":
+			mtag = "T"
+		elif aid_str == "sable_dj":
+			mtag = "S"
+
+	var is_major: bool = not mtag.is_empty()
+	if node.has_method(&"is_major_ally_npc"):
+		is_major = bool(node.call(&"is_major_ally_npc"))
+	else:
+		var maj_var: Variant = node.get("is_major_ally")
+		if typeof(maj_var) == TYPE_BOOL:
+			is_major = bool(maj_var)
+
+	var is_ug: bool = wpos.y < -5.0
+	if node.has_method(&"is_underground_npc"):
+		is_ug = bool(node.call(&"is_underground_npc"))
+	else:
+		var ug_var: Variant = node.get("is_underground")
+		if typeof(ug_var) == TYPE_BOOL:
+			is_ug = bool(ug_var)
+
+	var col: Color = COLOR_OLD_GOLD
+	if node.has_method(&"get_marker_color"):
+		var mc_var: Variant = node.call(&"get_marker_color")
+		if mc_var is Color:
+			col = mc_var as Color
+	else:
+		var mc_prop: Variant = node.get("marker_color")
+		if mc_prop is Color:
+			col = mc_prop as Color
+		elif aid_str == "elena_vance":
+			col = COLOR_EMERALD
+		elif aid_str == "torque_kowski":
+			col = COLOR_AMBER
+		elif aid_str == "sable_dj":
+			col = COLOR_CYAN
+
+	_story_ally_markers.append({
+		"pos": Vector2(wpos.x, wpos.z),
+		"label": albl.to_upper(),
+		"tag": mtag,
+		"color": col,
+		"major": is_major,
+		"underground": is_ug,
+	})
+
+
+func _append_activity_hub_marker_from_node(node: Node3D) -> void:
+	var wpos: Vector3 = node.global_position
+	if node.has_method(&"get_minimap_world_position"):
+		var mp_var: Variant = node.call(&"get_minimap_world_position")
+		if mp_var is Vector3 and (mp_var as Vector3).is_finite():
+			wpos = mp_var as Vector3
+	elif node.has_method(&"get_firing_deck_position"):
+		var fp_var: Variant = node.call(&"get_firing_deck_position")
+		if fp_var is Vector3 and (fp_var as Vector3).is_finite():
+			wpos = fp_var as Vector3
+	if not wpos.is_finite():
+		return
+
+	var hlbl: String = ""
+	if node.has_meta(&"label"):
+		hlbl = str(node.get_meta(&"label")).strip_edges()
+	elif node.has_meta(&"activity_label"):
+		hlbl = str(node.get_meta(&"activity_label")).strip_edges()
+	else:
+		var p_lbl: Variant = node.get("hub_label")
+		if p_lbl != null:
+			hlbl = str(p_lbl).strip_edges()
+	if hlbl.is_empty():
+		hlbl = "ACTIVITY HUB"
+
+	_activity_hub_markers.append({
+		"pos": Vector2(wpos.x, wpos.z),
+		"label": hlbl.to_upper(),
+		"underground": wpos.y < -5.0,
+	})
 
 
 func _append_witt_marker_from_node(node: Node3D) -> void:
@@ -1065,6 +1287,113 @@ func _draw_campus_map_layer(
 				canvas.draw_rect(b_rect, Color(COLOR_GOLD_BRIGHT.r, COLOR_GOLD_BRIGHT.g, COLOR_GOLD_BRIGHT.b, 0.78), false, 1.0)
 				canvas.draw_string(mono_font, b_pos + Vector2(2.5, 9.5), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, COLOR_GOLD_BRIGHT)
 
+	# 10c. Activity Hub Beacons (Circuit Workbench & Railgun Target Gallery — Cyan diamond).
+	for hm: Dictionary in _activity_hub_markers:
+		var hub_ug: bool = bool(hm.get("underground", false))
+		var show_hub: bool = (
+			(_player_underground or (show_labels and show_tunnels))
+			if hub_ug
+			else (not _player_underground)
+		)
+		if not show_hub:
+			continue
+		var h2: Vector2 = hm.get("pos", Vector2.ZERO) as Vector2
+		var h_px: Vector2 = world_to_map_point(Vector3(h2.x, 0.0, h2.y), map_rect, center_world, half_extent_m)
+		if not map_rect.has_point(h_px):
+			continue
+		var hr: float = 4.6 if show_labels else 3.8
+		var h_dia := PackedVector2Array([
+			h_px + Vector2(0.0, -hr),
+			h_px + Vector2(hr, 0.0),
+			h_px + Vector2(0.0, hr),
+			h_px + Vector2(-hr, 0.0),
+		])
+		canvas.draw_colored_polygon(h_dia, Color(COLOR_CYAN.r, COLOR_CYAN.g, COLOR_CYAN.b, 0.90))
+		canvas.draw_polyline(PackedVector2Array([h_dia[0], h_dia[1], h_dia[2], h_dia[3], h_dia[0]]), COLOR_GOLD_BRIGHT, 1.2)
+		canvas.draw_circle(h_px, 1.2, COLOR_TEXT)
+		if show_labels and mono_font != null:
+			var hlbl: String = String(hm.get("label", "ACTIVITY HUB"))
+			var hsz: Vector2 = mono_font.get_string_size(hlbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 9)
+			var hp_pos := Vector2(
+				clampf(h_px.x + 7.0, map_rect.position.x + 4.0, map_rect.end.x - hsz.x - 10.0),
+				clampf(h_px.y - 7.0, map_rect.position.y + 4.0, map_rect.end.y - 16.0)
+			)
+			var hp_rect := Rect2(hp_pos, Vector2(hsz.x + 6.0, 13.0))
+			canvas.draw_rect(hp_rect, Color(0.039, 0.063, 0.094, 0.88), true)
+			canvas.draw_rect(hp_rect, Color(COLOR_CYAN.r, COLOR_CYAN.g, COLOR_CYAN.b, 0.72), false, 1.0)
+			canvas.draw_string(mono_font, hp_pos + Vector2(3.0, 10.0), hlbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, COLOR_CYAN)
+
+	# 10d. Story Ally & Ambient Resistance NPC Beacons (M_CONTENT_NPCS surface/underground filtered).
+	for am: Dictionary in _story_ally_markers:
+		var ally_ug: bool = bool(am.get("underground", false))
+		var show_ally: bool = (
+			(_player_underground or (show_labels and show_tunnels))
+			if ally_ug
+			else (not _player_underground)
+		)
+		if not show_ally:
+			continue
+		var a2: Vector2 = am.get("pos", Vector2.ZERO) as Vector2
+		var a_px: Vector2 = world_to_map_point(Vector3(a2.x, 0.0, a2.y), map_rect, center_world, half_extent_m)
+		if not map_rect.has_point(a_px):
+			continue
+		var is_major_ally: bool = bool(am.get("major", false))
+		var ally_col: Color = am.get("color", COLOR_OLD_GOLD) as Color
+
+		if is_major_ally:
+			var a_pulse: float = 0.5 + 0.5 * sin(_pulse_time * 3.4)
+			var a_aura_r: float = lerpf(5.8, 9.0, a_pulse)
+			canvas.draw_circle(a_px, a_aura_r, Color(ally_col.r, ally_col.g, ally_col.b, lerpf(0.26, 0.08, a_pulse)))
+			canvas.draw_arc(a_px, 5.2, 0.0, TAU, 16, COLOR_GOLD_BRIGHT, 1.5)
+			var a_core := PackedVector2Array([
+				a_px + Vector2(0.0, -4.0),
+				a_px + Vector2(4.0, 0.0),
+				a_px + Vector2(0.0, 4.0),
+				a_px + Vector2(-4.0, 0.0),
+			])
+			canvas.draw_colored_polygon(a_core, ally_col)
+			canvas.draw_circle(a_px, 1.3, COLOR_TEXT)
+
+			if show_labels:
+				if display_font != null:
+					var albl: String = String(am.get("label", "ALLY"))
+					if ally_ug and not _player_underground:
+						albl = "%s (-12m)" % albl
+					var asz: Vector2 = display_font.get_string_size(albl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
+					var ap_pos := Vector2(
+						clampf(a_px.x + 8.0, map_rect.position.x + 4.0, map_rect.end.x - asz.x - 10.0),
+						clampf(a_px.y - 8.0, map_rect.position.y + 4.0, map_rect.end.y - 18.0)
+					)
+					var ap_rect := Rect2(ap_pos, Vector2(asz.x + 8.0, 15.0))
+					canvas.draw_rect(ap_rect, Color(0.039, 0.063, 0.094, 0.88), true)
+					canvas.draw_rect(ap_rect, Color(COLOR_GOLD_BRIGHT.r, COLOR_GOLD_BRIGHT.g, COLOR_GOLD_BRIGHT.b, 0.78), false, 1.0)
+					canvas.draw_string(display_font, ap_pos + Vector2(4.0, 11.0), albl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ally_col)
+			else:
+				var atag_raw: String = String(am.get("tag", ""))
+				if not atag_raw.is_empty() and mono_font != null:
+					var atag: String = "[%s]" % atag_raw
+					var tsz: Vector2 = mono_font.get_string_size(atag, HORIZONTAL_ALIGNMENT_LEFT, -1, 9)
+					var tb_pos := Vector2(
+						clampf(a_px.x + 6.0, map_rect.position.x + 3.0, map_rect.end.x - tsz.x - 7.0),
+						clampf(a_px.y - 11.0, map_rect.position.y + 18.0, map_rect.end.y - 15.0)
+					)
+					var tb_rect := Rect2(tb_pos, Vector2(tsz.x + 5.0, 12.0))
+					canvas.draw_rect(tb_rect, Color(0.039, 0.063, 0.094, 0.90), true)
+					canvas.draw_rect(tb_rect, Color(ally_col.r, ally_col.g, ally_col.b, 0.82), false, 1.0)
+					canvas.draw_string(mono_font, tb_pos + Vector2(2.5, 9.5), atag, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ally_col)
+		else:
+			# Compact 4px muted-gold dot on corner minimap; full label on [M] Full Map.
+			canvas.draw_circle(a_px, 2.8, Color(0.039, 0.063, 0.094, 0.92))
+			canvas.draw_circle(a_px, 2.0, Color(COLOR_OLD_GOLD.r, COLOR_OLD_GOLD.g, COLOR_OLD_GOLD.b, 0.88))
+			if show_labels and mono_font != null:
+				var amb_lbl: String = String(am.get("label", "ALLY"))
+				var msz: Vector2 = mono_font.get_string_size(amb_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 9)
+				var mp_pos := Vector2(
+					clampf(a_px.x + 6.0, map_rect.position.x + 4.0, map_rect.end.x - msz.x - 8.0),
+					clampf(a_px.y - 6.0, map_rect.position.y + 4.0, map_rect.end.y - 14.0)
+				)
+				canvas.draw_string(mono_font, mp_pos + Vector2(0.0, 9.0), amb_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, COLOR_OLD_GOLD)
+
 	# 11. Active GPS Waypoint + dashed route line + edge-clamped chevron.
 	var player_px: Vector2 = world_to_map_point(_player_pos, map_rect, center_world, half_extent_m)
 	if _has_waypoint:
@@ -1092,6 +1421,46 @@ func _draw_campus_map_layer(
 			var left_pt: Vector2 = clamped_wp - dir * 4.0 + perp * 4.5
 			var right_pt: Vector2 = clamped_wp - dir * 4.0 - perp * 4.5
 			canvas.draw_colored_polygon(PackedVector2Array([tip, left_pt, right_pt]), COLOR_GOLD_BRIGHT)
+
+	# 11b. Separate Custom GPS Pin Channel (Cyan/Emerald — never overwrites mission waypoint!).
+	if _has_custom_waypoint:
+		var cwp_px: Vector2 = world_to_map_point(_custom_waypoint, map_rect, center_world, half_extent_m)
+		var clamped_cwp := Vector2(
+			clampf(cwp_px.x, map_rect.position.x + 8.0, map_rect.end.x - 8.0),
+			clampf(cwp_px.y, map_rect.position.y + 8.0, map_rect.end.y - 8.0)
+		)
+		canvas.draw_dashed_line(player_px, clamped_cwp, Color(COLOR_CYAN.r, COLOR_CYAN.g, COLOR_CYAN.b, 0.80), 1.7, 5.0)
+		var c_pulse_r: float = 6.8 + 2.4 * sin(_pulse_time * 5.2)
+		if map_rect.has_point(cwp_px):
+			canvas.draw_arc(cwp_px, c_pulse_r, 0.0, TAU, 16, Color(COLOR_CYAN.r, COLOR_CYAN.g, COLOR_CYAN.b, 0.72), 1.5)
+			var c_dia := PackedVector2Array([
+				cwp_px + Vector2(0.0, -5.0),
+				cwp_px + Vector2(5.0, 0.0),
+				cwp_px + Vector2(0.0, 5.0),
+				cwp_px + Vector2(-5.0, 0.0),
+			])
+			canvas.draw_colored_polygon(c_dia, COLOR_EMERALD)
+			canvas.draw_polyline(PackedVector2Array([c_dia[0], c_dia[1], c_dia[2], c_dia[3], c_dia[0]]), COLOR_CYAN, 1.4)
+			canvas.draw_circle(cwp_px, 1.5, COLOR_TEXT)
+			if show_labels and mono_font != null and not _custom_waypoint_label.is_empty():
+				var plbl: String = "PIN: %s" % _custom_waypoint_label
+				var psz: Vector2 = mono_font.get_string_size(plbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 9)
+				var pp_pos := Vector2(
+					clampf(cwp_px.x + 8.0, map_rect.position.x + 4.0, map_rect.end.x - psz.x - 10.0),
+					clampf(cwp_px.y + 4.0, map_rect.position.y + 4.0, map_rect.end.y - 16.0)
+				)
+				var pp_rect := Rect2(pp_pos, Vector2(psz.x + 6.0, 13.0))
+				canvas.draw_rect(pp_rect, Color(0.039, 0.063, 0.094, 0.90), true)
+				canvas.draw_rect(pp_rect, COLOR_CYAN, false, 1.0)
+				canvas.draw_string(mono_font, pp_pos + Vector2(3.0, 10.0), plbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, COLOR_CYAN)
+		else:
+			# Edge-clamped directional Cyan chevron pointing toward off-radar custom pin.
+			var cdir: Vector2 = (cwp_px - player_px).normalized()
+			var cperp := Vector2(-cdir.y, cdir.x)
+			var ctip: Vector2 = clamped_cwp + cdir * 5.0
+			var cleft_pt: Vector2 = clamped_cwp - cdir * 4.0 + cperp * 4.5
+			var cright_pt: Vector2 = clamped_cwp - cdir * 4.0 - cperp * 4.5
+			canvas.draw_colored_polygon(PackedVector2Array([ctip, cleft_pt, cright_pt]), COLOR_CYAN)
 
 	# 12. Player heading cone & directional arrow (heading_2d = -player_yaw).
 	if map_rect.has_point(player_px):
@@ -1282,6 +1651,8 @@ func _build_full_map_overlay() -> void:
 		"TACTICAL LEGEND\n"
 		+ "• WHITE CHEVRON : MAYA (HEADING)\n"
 		+ "• CYAN/GOLD [W] : PROF. WITT (MENTOR)\n"
+		+ "• [V]/[T]/[S]   : STORY ALLY HUBS\n"
+		+ "• CYAN/EMERALD  : CUSTOM GPS PIN / HUBS\n"
 		+ "• GOLD DIAMOND  : GPS WAYPOINT / HATCHES (6)\n"
 		+ "• COBALT DOT    : BLUE-LIGHT CALLBOXES (16)\n"
 		+ "• CYAN RING     : FOUNTAIN -196C CRYO-FOG\n"
@@ -1400,6 +1771,12 @@ func _on_full_map_gui_input(event: InputEvent) -> void:
 		return
 	if mb.button_index == MOUSE_BUTTON_RIGHT:
 		clear_waypoint()
+		if _has_custom_waypoint:
+			clear_custom_waypoint()
+			if is_inside_tree():
+				var gs: Node = get_node_or_null("/root/GameState")
+				if gs != null and gs.has_method(&"clear_custom_waypoint"):
+					gs.call(&"clear_custom_waypoint")
 		return
 	if mb.button_index == MOUSE_BUTTON_LEFT and _full_map_canvas != null:
 		var sz: Vector2 = _full_map_canvas.size
@@ -1430,8 +1807,18 @@ func _update_full_map_telemetry_labels() -> void:
 		var depth_str: String = "-12m STEAM TUNNELS" if _player_underground else "SURFACE LEVEL"
 		_full_map_coords_label.text = "POSITION: (%.0f, %.0f) m\nLAYER: %s" % [_player_pos.x, _player_pos.z, depth_str]
 	if _full_map_waypoint_label != null:
+		var base_txt: String = ""
 		if _has_waypoint:
 			var dist_m: float = Vector2(_player_pos.x - waypoint.x, _player_pos.z - waypoint.z).length()
-			_full_map_waypoint_label.text = "ACTIVE GPS: %s\n(%.0f, %.0f) — %.0fm" % [_waypoint_label, waypoint.x, waypoint.z, dist_m]
+			if not is_finite(dist_m):
+				dist_m = 0.0
+			base_txt = "ACTIVE GPS: %s\n(%.0f, %.0f) — %.0fm" % [_waypoint_label, waypoint.x, waypoint.z, dist_m]
 		else:
-			_full_map_waypoint_label.text = "ACTIVE GPS: NONE\n(Left-click map to set pin)"
+			base_txt = "ACTIVE GPS: NONE\n(Left-click map to set pin)"
+		if _has_custom_waypoint:
+			var cdist_m: float = Vector2(_player_pos.x - _custom_waypoint.x, _player_pos.z - _custom_waypoint.z).length()
+			if not is_finite(cdist_m):
+				cdist_m = 0.0
+			var pin_name: String = _custom_waypoint_label if not _custom_waypoint_label.is_empty() else "CUSTOM"
+			base_txt += "  |  GPS PIN: %s (%.0fm)" % [pin_name, cdist_m]
+		_full_map_waypoint_label.text = base_txt

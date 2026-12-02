@@ -1,0 +1,42 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://entities/interactables/CircuitWorkbench.gd" id="1_circuit_workbench"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_bench"]
+size = Vector3(1.85, 1.15, 0.92)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_interact"]
+size = Vector3(2.35, 1.95, 1.55)
+
+[node name="CircuitWorkbench" type="StaticBody3D" groups=["activity_hub_marker", "interactable"]]
+collision_layer = 129
+collision_mask = 0
+script = ExtResource("1_circuit_workbench")
+
+[node name="BenchCollider" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.575, 0)
+shape = SubResource("BoxShape3D_bench")
+
+[node name="InteractArea" type="Area3D" parent="." groups=["interactable"]]
+collision_layer = 128
+collision_mask = 6
+monitoring = true
+monitorable = true
+
+[node name="InteractShape" type="CollisionShape3D" parent="InteractArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.975, -0.15)
+shape = SubResource("BoxShape3D_interact")
+
+[node name="VisualMount" type="Node3D" parent="."]
+
+[node name="OverheadName" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.02, 0)
+visible = false
+cast_shadow = 0
+billboard = 1
+text = "ECE 2k1 WORKBENCH"
+font_size = 26
+outline_size = 8
+
+[node name="Socket_Interact" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.15, -0.52)

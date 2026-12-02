@@ -25,6 +25,7 @@ var _initialized: bool = false
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	if not _initialized:
 		initialize(DEFAULT_POOL_2D, DEFAULT_POOL_3D)
 
@@ -46,6 +47,7 @@ func _exit_tree() -> void:
 func initialize(pool_2d: int = DEFAULT_POOL_2D, pool_3d: int = DEFAULT_POOL_3D) -> void:
 	if _initialized:
 		return
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	var cap_2d: int = clampi(pool_2d, 1, MAX_VOICES - 1)
 	var cap_3d: int = clampi(pool_3d, 1, MAX_VOICES - cap_2d)
 	_pool_2d.clear()
@@ -54,6 +56,7 @@ func initialize(pool_2d: int = DEFAULT_POOL_2D, pool_3d: int = DEFAULT_POOL_3D) 
 	for i: int in range(cap_2d):
 		var player := AudioStreamPlayer.new()
 		player.name = "Voice2D_%02d" % i
+		player.process_mode = Node.PROCESS_MODE_ALWAYS
 		player.bus = _resolve_valid_bus(DEFAULT_BUS)
 		add_child(player)
 		_pool_2d.append({
@@ -67,6 +70,7 @@ func initialize(pool_2d: int = DEFAULT_POOL_2D, pool_3d: int = DEFAULT_POOL_3D) 
 	for j: int in range(cap_3d):
 		var player3d := AudioStreamPlayer3D.new()
 		player3d.name = "Voice3D_%02d" % j
+		player3d.process_mode = Node.PROCESS_MODE_PAUSABLE
 		player3d.bus = _resolve_valid_bus(DEFAULT_BUS)
 		player3d.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 		player3d.unit_size = DEFAULT_UNIT_SIZE

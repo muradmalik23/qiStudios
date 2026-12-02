@@ -30,6 +30,11 @@ const WEAPON_ASSET_IDS: Dictionary = {
 }
 const CANONICAL_GLB_OVERRIDES: Dictionary = {
 	&"npc_professor_witt": "res://assets/models/npc_professor_witt.glb",
+	&"npc_elena_vance": "res://assets/models/npc_elena_vance.glb",
+	&"npc_torque_kowski": "res://assets/models/npc_torque_kowski.glb",
+	&"npc_sable_dj": "res://assets/models/npc_sable_dj.glb",
+	&"npc_bhee_ta": "res://assets/models/npc_bhee_ta.glb",
+	&"npc_walc_scout": "res://assets/models/npc_walc_scout.glb",
 	&"prop_bike_rack": "res://assets/models/prop_bike_rack.glb",
 	&"prop_lamp_banner": "res://assets/models/prop_lamp_banner.glb",
 	&"prop_campus_kiosk": "res://assets/models/prop_campus_kiosk.glb",

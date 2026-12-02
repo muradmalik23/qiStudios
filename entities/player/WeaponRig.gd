@@ -160,6 +160,15 @@ func _game_state() -> Node:
 	return get_node_or_null("/root/GameState")
 
 
+func _get_overcharge_multiplier() -> float:
+	var gs: Node = _game_state()
+	if gs != null and gs.has_method(&"get_weapon_damage_multiplier"):
+		var m: float = float(gs.call(&"get_weapon_damage_multiplier"))
+		if is_finite(m) and m > 1.0:
+			return m
+	return 1.0
+
+
 func _event_bus() -> Node:
 	if not is_inside_tree():
 		return null
@@ -510,7 +519,9 @@ func _execute_secondary_arc_pin(aim_origin: Vector3, aim_dir: Vector3) -> bool:
 			else:
 				_clear_weakpoint_hit(target_owner)
 			if target_owner.has_method(&"apply_damage"):
-				target_owner.call(&"apply_damage", ARC_PIN_DAMAGE, hit_end, _owner_player, &"emp", is_wp)
+				var oc: float = _get_overcharge_multiplier()
+				var arc_dmg: float = ARC_PIN_DAMAGE * oc if oc > 1.0 else ARC_PIN_DAMAGE
+				target_owner.call(&"apply_damage", arc_dmg, hit_end, _owner_player, &"emp", is_wp)
 			if is_instance_valid(target_owner) and target_owner.has_method(&"apply_emp"):
 				target_owner.call(&"apply_emp", ARC_PIN_STUN_SEC, 0.0, _owner_player)
 			if target_wet:
@@ -887,6 +898,8 @@ func _fire_coil_nailer(
 	aim_dir: Vector3,
 	muzzle_pos: Vector3
 ) -> void:
+	var oc: float = _get_overcharge_multiplier()
+	var dmg: float = spec.damage * oc if oc > 1.0 else spec.damage
 	var pm: Node = _get_projectile_manager()
 	if pm != null and pm.has_method(&"spawn_projectile"):
 		var launch: Dictionary = _resolve_projectile_launch(aim_origin, aim_dir, muzzle_pos)
@@ -898,7 +911,7 @@ func _fire_coil_nailer(
 			spawn_origin,
 			pm_shot_dir,
 			spec.muzzle_speed,
-			spec.damage,
+			dmg,
 			_owner_player,
 			true,
 			&"kinetic",
@@ -909,7 +922,7 @@ func _fire_coil_nailer(
 	var shot_dir: Vector3 = _apply_bloom_spread(aim_dir, spec.spread_deg)
 	var hit: Dictionary = _cast_player_ray(aim_origin, shot_dir, MAX_HITSCAN_RANGE)
 	if not hit.is_empty():
-		_apply_hit_damage(hit, spec.damage, &"kinetic")
+		_apply_hit_damage(hit, dmg, &"kinetic")
 
 
 func _fire_cryo_scatter(
@@ -918,6 +931,8 @@ func _fire_cryo_scatter(
 	aim_dir: Vector3,
 	muzzle_pos: Vector3
 ) -> void:
+	var oc: float = _get_overcharge_multiplier()
+	var dmg: float = spec.damage * oc if oc > 1.0 else spec.damage
 	var pellet_count: int = maxi(1, spec.pellet_count)
 	var pm: Node = _get_projectile_manager()
 	if pm != null and pm.has_method(&"spawn_projectile"):
@@ -931,7 +946,7 @@ func _fire_cryo_scatter(
 				spawn_origin,
 				p_dir,
 				spec.muzzle_speed,
-				spec.damage,
+				dmg,
 				_owner_player,
 				true,
 				&"cryo",
@@ -966,7 +981,7 @@ func _fire_cryo_scatter(
 		elif not shot_wp_ids.has(oid):
 			_clear_weakpoint_hit(target_owner)
 		if target_owner.has_method(&"apply_damage"):
-			target_owner.call(&"apply_damage", spec.damage, hit_pos, _owner_player, &"cryo", is_wp)
+			target_owner.call(&"apply_damage", dmg, hit_pos, _owner_player, &"cryo", is_wp)
 		if is_instance_valid(target_owner) and target_owner.has_method(&"apply_cryo"):
 			if not cryo_applied_ids.has(oid):
 				cryo_applied_ids[oid] = true
@@ -979,6 +994,8 @@ func _fire_zucrow_carbine(
 	aim_dir: Vector3,
 	muzzle_pos: Vector3
 ) -> void:
+	var oc: float = _get_overcharge_multiplier()
+	var dmg: float = spec.damage * oc if oc > 1.0 else spec.damage
 	var pm: Node = _get_projectile_manager()
 	if pm != null and pm.has_method(&"spawn_projectile"):
 		var launch: Dictionary = _resolve_projectile_launch(aim_origin, aim_dir, muzzle_pos)
@@ -990,7 +1007,7 @@ func _fire_zucrow_carbine(
 			spawn_origin,
 			pm_shot_dir,
 			spec.muzzle_speed,
-			spec.damage,
+			dmg,
 			_owner_player,
 			true,
 			&"plasma",
@@ -1005,7 +1022,7 @@ func _fire_zucrow_carbine(
 	var shot_dir: Vector3 = _apply_bloom_spread(aim_dir, spec.spread_deg)
 	var hit: Dictionary = _cast_player_ray(aim_origin, shot_dir, MAX_HITSCAN_RANGE)
 	if not hit.is_empty():
-		_apply_hit_damage(hit, spec.damage, &"plasma")
+		_apply_hit_damage(hit, dmg, &"plasma")
 
 
 func _fire_lorentz_railgun(
@@ -1014,6 +1031,8 @@ func _fire_lorentz_railgun(
 	aim_dir: Vector3,
 	muzzle_pos: Vector3
 ) -> void:
+	var oc: float = _get_overcharge_multiplier()
+	var dmg: float = spec.damage * oc if oc > 1.0 else spec.damage
 	var beam_end: Vector3 = aim_origin + aim_dir * MAX_HITSCAN_RANGE
 	var pm: Node = _get_projectile_manager()
 	if pm != null and pm.has_method(&"fire_hitscan_rail"):
@@ -1022,7 +1041,7 @@ func _fire_lorentz_railgun(
 			aim_origin,
 			aim_dir,
 			MAX_HITSCAN_RANGE,
-			spec.damage,
+			dmg,
 			_owner_player,
 			spec.pierce_count,
 			true,
@@ -1125,7 +1144,7 @@ func _fire_lorentz_railgun(
 					_notify_weakpoint_hit(target_owner, use_hit_pos)
 				else:
 					_clear_weakpoint_hit(target_owner)
-				target_owner.call(&"apply_damage", spec.damage, use_hit_pos, _owner_player, &"railgun", is_wp)
+				target_owner.call(&"apply_damage", dmg, use_hit_pos, _owner_player, &"railgun", is_wp)
 				pierced_count += 1
 				beam_end = use_hit_pos
 
@@ -1231,6 +1250,8 @@ func _chain_arc_pin_shock(origin_pos: Vector3, primary_id: int) -> void:
 	)
 
 	var chained: int = 0
+	var oc: float = _get_overcharge_multiplier()
+	var chain_dmg: float = ARC_PIN_DAMAGE * oc if oc > 1.0 else ARC_PIN_DAMAGE
 	for target: Node3D in filtered:
 		if chained >= ARC_PIN_MAX_CHAINS:
 			break
@@ -1238,7 +1259,7 @@ func _chain_arc_pin_shock(origin_pos: Vector3, primary_id: int) -> void:
 			continue
 		var t_pos: Vector3 = target.global_position
 		if target.has_method(&"apply_damage"):
-			target.call(&"apply_damage", ARC_PIN_DAMAGE, t_pos, _owner_player, &"emp", false)
+			target.call(&"apply_damage", chain_dmg, t_pos, _owner_player, &"emp", false)
 		if is_instance_valid(target) and target.has_method(&"apply_emp"):
 			target.call(&"apply_emp", ARC_PIN_STUN_SEC, 0.0, _owner_player)
 		_spawn_beam_vfx(

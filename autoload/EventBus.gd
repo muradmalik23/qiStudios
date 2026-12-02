@@ -64,4 +64,12 @@ signal ending_triggered(ending_id: StringName)
 signal garage_opened(vehicle_id: StringName)
 signal interaction_prompt_changed(visible: bool, key_hint: String, label: String)
 
+# ==============================================================================
+# Minigames, Stunt Jumps, Custom GPS Waypoint & Story Allies (M_CONTENT_NPCS — 4 signals)
+# ==============================================================================
+signal minigame_completed(minigame_id: StringName, score: int, medal: String, reward_grit: int)
+signal stunt_jump_completed(jump_id: StringName, distance_m: float, reward_grit: int, total_completed: int)
+signal custom_waypoint_changed(active: bool, world_pos: Vector3, label: String)
+signal npc_interaction_started(npc_id: StringName, display_name: String)
+
 @warning_ignore_restore("unused_signal")

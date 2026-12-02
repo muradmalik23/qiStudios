@@ -61,8 +61,12 @@ const PATH_HACKABLE_TERMINAL: String = "res://entities/interactables/HackableTer
 const PATH_DESTRUCTIBLE_PROP: String = "res://entities/interactables/DestructibleProp.tscn"
 const PATH_MISSION_CORONA: String = "res://entities/interactables/MissionCorona.tscn"
 const PATH_PROFESSOR_WITT_NPC: String = "res://entities/interactables/ProfessorWittNPC.tscn"
+const PATH_STORY_ALLY_NPC: String = "res://entities/interactables/StoryAllyNPC.tscn"
+const PATH_CIRCUIT_WORKBENCH: String = "res://entities/interactables/CircuitWorkbench.tscn"
 
 const PATH_MISSION_CATALOG: String = "res://missions/MissionCatalog.gd"
+const PATH_TARGET_GALLERY: String = "res://missions/TargetGalleryMinigame.gd"
+const PATH_STUNT_JUMPS: String = "res://missions/StuntJumpManager.gd"
 const PATH_HUD: String = "res://ui/HUD.tscn"
 
 # ------------------------------------------------------------------------------
@@ -479,6 +483,73 @@ const _MENTOR_NPC_SPECS: Array[Dictionary] = [
 	},
 ]
 
+const _STORY_ALLY_SPECS: Array[Dictionary] = [
+	{
+		"name": "Ally_ElenaVance",
+		"ally_id": &"elena_vance",
+		"asset_id": &"npc_elena_vance",
+		"display_name": "Dr. Elena Vance",
+		"map_tag": "V",
+		"marker_color": Color(0.29, 0.86, 0.62, 1.0),
+		"is_major_ally": true,
+		"is_underground": true,
+		"pos": Vector3(-4.6, -12.0, 181.2),
+		"yaw_deg": -129.6,
+	},
+	{
+		"name": "Ally_TorqueKowski",
+		"ally_id": &"torque_kowski",
+		"asset_id": &"npc_torque_kowski",
+		"display_name": "Marcus \"Torque\" Kowski",
+		"map_tag": "T",
+		"marker_color": Color(0.94, 0.76, 0.32, 1.0),
+		"is_major_ally": true,
+		"is_underground": false,
+		"pos": Vector3(249.6, 0.0, -129.0),
+		"yaw_deg": -36.0,
+	},
+	{
+		"name": "Ally_SableDJ",
+		"ally_id": &"sable_dj",
+		"asset_id": &"npc_sable_dj",
+		"display_name": "Sable (99.9 FM)",
+		"map_tag": "S",
+		"marker_color": Color(0.306, 0.886, 1.0, 1.0),
+		"is_major_ally": true,
+		"is_underground": false,
+		"pos": Vector3(200.5, 0.0, 217.2),
+		"yaw_deg": -25.9,
+	},
+	{
+		"name": "Ally_CampusTA",
+		"ally_id": &"bhee_ta",
+		"asset_id": &"npc_bhee_ta",
+		"display_name": "BHEE Lab TA",
+		"map_tag": "",
+		"marker_color": Color(0.847, 0.710, 0.416, 1.0),
+		"is_major_ally": false,
+		"is_underground": false,
+		"pos": Vector3(152.2, 0.04, -156.5),
+		"yaw_deg": 101.8,
+	},
+	{
+		"name": "Ally_StudyScout",
+		"ally_id": &"walc_scout",
+		"asset_id": &"npc_walc_scout",
+		"display_name": "WALC Study Scout",
+		"map_tag": "",
+		"marker_color": Color(0.847, 0.710, 0.416, 1.0),
+		"is_major_ally": false,
+		"is_underground": false,
+		"pos": Vector3(97.5, 0.0, 94.8),
+		"yaw_deg": -153.9,
+	},
+]
+
+const _CIRCUIT_WORKBENCH_POS: Vector3 = Vector3(151.6, 0.04, -161.2)
+const _CIRCUIT_WORKBENCH_YAW_DEG: float = 180.0
+const _TARGET_GALLERY_POS: Vector3 = Vector3(296.0, 0.0, -141.0)
+
 # ------------------------------------------------------------------------------
 # Scene Container References
 # ------------------------------------------------------------------------------
@@ -505,6 +576,7 @@ var _couplers_root: Node = null
 var _dynamic_props_root: Node3D = null
 var _coronas_root: Node3D = null
 var _mentors_root: Node3D = null
+var _story_allies_root: Node3D = null
 var _ui_root: Node = null
 
 # ------------------------------------------------------------------------------
@@ -530,6 +602,9 @@ var _panopticon_controller: Node3D = null
 var _traffic_manager: Node3D = null
 var _crowd_manager: Node3D = null
 var _garage: Node3D = null
+var _circuit_workbench: Node3D = null
+var _target_gallery: Node3D = null
+var _stunt_jump_manager: Node3D = null
 
 var _reflection_probes: Array[ReflectionProbe] = []
 var _vehicles: Array[Node3D] = []
@@ -542,6 +617,7 @@ var _terminals: Array[Node3D] = []
 var _couplers: Array[Node3D] = []
 var _dynamic_props: Array[Node3D] = []
 var _mentor_npcs: Array[Node3D] = []
+var _story_allies: Array[Node3D] = []
 
 var _signal_disconnectors: Array[Callable] = []
 var _registered_with_gpm: bool = false
@@ -634,6 +710,11 @@ func _exit_tree() -> void:
 	_couplers.clear()
 	_dynamic_props.clear()
 	_mentor_npcs.clear()
+	_story_allies.clear()
+	_story_allies_root = null
+	_circuit_workbench = null
+	_target_gallery = null
+	_stunt_jump_manager = null
 	_atmosphere_fx_root = null
 	_atmosphere_fx_script = null
 
@@ -692,6 +773,7 @@ func _resolve_scene_containers() -> void:
 	_dynamic_props_root = _ensure_node3d(_interactables_root, "DynamicProps")
 	_coronas_root = _ensure_node3d(_interactables_root, "MissionCoronas")
 	_mentors_root = _ensure_node3d(_interactables_root, "MentorNPCs")
+	_story_allies_root = _ensure_node3d(_interactables_root, "StoryAlliesRoot")
 
 	_ui_root = get_node_or_null("UIRoot")
 	if _ui_root == null:
@@ -1208,6 +1290,8 @@ func _mount_interactables() -> void:
 	_mount_resonance_couplers_and_dynamic_props()
 	_mount_mission_coronas()
 	_mount_mentor_npcs()
+	_mount_story_allies()
+	_mount_activity_hubs_and_stunts()
 
 
 func _mount_callboxes() -> void:
@@ -1792,6 +1876,84 @@ func _mount_mentor_npcs() -> void:
 		_mentor_npcs.append(npc)
 
 
+func _mount_story_allies() -> void:
+	if _story_allies_root == null or not is_instance_valid(_story_allies_root):
+		return
+	if not ResourceLoader.exists(PATH_STORY_ALLY_NPC):
+		return
+	var scene: PackedScene = ResourceLoader.load(PATH_STORY_ALLY_NPC) as PackedScene
+	if scene == null:
+		return
+
+	for spec: Dictionary in _STORY_ALLY_SPECS:
+		var inst: Node = scene.instantiate()
+		if not (inst is Node3D):
+			if inst != null:
+				inst.free()
+			continue
+		var ally: Node3D = inst as Node3D
+		ally.name = String(spec["name"])
+		ally.position = spec["pos"] as Vector3
+		ally.rotation = Vector3(0.0, deg_to_rad(float(spec["yaw_deg"])), 0.0)
+		if ally.has_method(&"configure_ally"):
+			ally.call(&"configure_ally", spec)
+		else:
+			if "ally_id" in ally:
+				ally.set("ally_id", spec["ally_id"] as StringName)
+			if "asset_id" in ally:
+				ally.set("asset_id", spec["asset_id"] as StringName)
+			if "display_name" in ally:
+				ally.set("display_name", String(spec["display_name"]))
+			if "map_tag" in ally:
+				ally.set("map_tag", String(spec["map_tag"]))
+			if "marker_color" in ally:
+				ally.set("marker_color", spec["marker_color"] as Color)
+			if "is_major_ally" in ally:
+				ally.set("is_major_ally", bool(spec["is_major_ally"]))
+			if "is_underground" in ally:
+				ally.set("is_underground", bool(spec["is_underground"]))
+		_story_allies_root.add_child(ally)
+		if not ally.is_in_group(&"story_ally_npc"):
+			ally.add_to_group(&"story_ally_npc")
+		if not ally.is_in_group(&"interactable"):
+			ally.add_to_group(&"interactable")
+		_story_allies.append(ally)
+
+
+func _mount_activity_hubs_and_stunts() -> void:
+	if _interactables_root == null or not is_instance_valid(_interactables_root):
+		return
+
+	# 1. Grounded ECE 2k1 Circuit Workbench (BHEE Courtyard NE)
+	var bench_node: Node = _instantiate_packed_scene(PATH_CIRCUIT_WORKBENCH)
+	if bench_node is Node3D:
+		_circuit_workbench = bench_node as Node3D
+		_circuit_workbench.name = "ActivityWorkbench_Circuit"
+		_circuit_workbench.position = _CIRCUIT_WORKBENCH_POS
+		_circuit_workbench.rotation = Vector3(0.0, deg_to_rad(_CIRCUIT_WORKBENCH_YAW_DEG), 0.0)
+		_interactables_root.add_child(_circuit_workbench)
+	elif bench_node != null:
+		bench_node.free()
+
+	# 2. Railgun Target Range (14m x 34m East Motor Apron) — set position BEFORE add_child so _ready() caches exact world_pos
+	var gallery_scr: Script = _load_script(PATH_TARGET_GALLERY)
+	if gallery_scr != null and gallery_scr.can_instantiate():
+		var g_var: Variant = gallery_scr.call(&"new")
+		if g_var is Node3D:
+			_target_gallery = g_var as Node3D
+			_target_gallery.name = "RailgunTargetRange"
+			_target_gallery.position = _TARGET_GALLERY_POS
+			_interactables_root.add_child(_target_gallery)
+		elif g_var is Node:
+			(g_var as Node).free()
+
+	# 3. 6 GTA-Style Campus Stunt Ramps
+	var stunts_node: Node = _instantiate_script_node(PATH_STUNT_JUMPS, "CampusStuntRamps", _interactables_root)
+	if stunts_node is Node3D:
+		_stunt_jump_manager = stunts_node as Node3D
+		_stunt_jump_manager.position = Vector3.ZERO
+
+
 func _refresh_mission_coronas() -> void:
 	if _mission_coronas.is_empty():
 		return
@@ -2127,6 +2289,22 @@ func get_couplers() -> Array[Node3D]:
 
 func get_mentor_npcs() -> Array[Node3D]:
 	return _filter_valid_nodes(_mentor_npcs)
+
+
+func get_story_allies() -> Array[Node3D]:
+	return _filter_valid_nodes(_story_allies)
+
+
+func get_circuit_workbench() -> Node3D:
+	return _circuit_workbench if is_instance_valid(_circuit_workbench) else null
+
+
+func get_target_gallery() -> Node3D:
+	return _target_gallery if is_instance_valid(_target_gallery) else null
+
+
+func get_stunt_jump_manager() -> Node3D:
+	return _stunt_jump_manager if is_instance_valid(_stunt_jump_manager) else null
 
 
 func get_enemies_root() -> Node3D:

@@ -573,7 +573,7 @@ func step_simulation(delta: float) -> void:
 	if _crowd_count == 0:
 		return
 
-	if panic_active and _current_heat_stars <= 0:
+	if panic_active and _current_heat_stars <= 0 and not _boss_arena_evac_active:
 		_panic_timer -= dt
 		if _panic_timer <= 0.0:
 			calm_crowds()
@@ -1477,6 +1477,19 @@ func _bind_pedestrian_variant_materials(mesh: Mesh, is_umbrella: bool, mat_lib: 
 		elif rname.contains("raincoat") or rname.contains("umbrella") or rname.contains("jacket") or s == 0:
 			if wet_tinted != null:
 				mesh.surface_set_material(s, wet_tinted)
+		elif rname.contains("hair"):
+			if orig is StandardMaterial3D:
+				var hair_mat: StandardMaterial3D = (orig as StandardMaterial3D).duplicate() as StandardMaterial3D
+				hair_mat.resource_name = orig.resource_name
+				# Prevent MultiMesh.use_colors=true INSTANCE_COLOR from dyeing or darkening sculpted hair.
+				hair_mat.vertex_color_use_as_albedo = false
+				hair_mat.metallic = 0.0
+				hair_mat.roughness = clampf(hair_mat.roughness, 0.66, 0.78)
+				hair_mat.metallic_specular = 0.30
+				hair_mat.clearcoat_enabled = false
+				hair_mat.emission_enabled = false
+				hair_mat.cull_mode = BaseMaterial3D.CULL_BACK
+				mesh.surface_set_material(s, hair_mat)
 		elif s == 1 or s == 3:
 			if wet_dark != null:
 				mesh.surface_set_material(s, wet_dark)

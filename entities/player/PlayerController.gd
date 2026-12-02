@@ -94,6 +94,9 @@ var _in_vehicle_seat: bool = false
 var _active_vehicle: Node3D = null
 var _vehicle_toggle_cooldown: float = 0.0
 var _hovered_interactable: Node = null
+var _pending_breach_terminal: WeakRef = null
+var _pending_breach_tier: int = 1
+var _breach_modal_ref: WeakRef = null
 var _prompt_visible: bool = false
 var _prompt_key: String = ""
 var _prompt_label: String = ""
@@ -145,6 +148,32 @@ func _ready() -> void:
 		_local_max_hp = gs.max_hp
 		_local_armor = gs.armor
 		_local_max_armor = gs.max_armor
+
+
+func _exit_tree() -> void:
+	_pending_breach_terminal = null
+	_pending_breach_tier = 1
+	_disconnect_breach_modal()
+	var bus: EventBusScript = _event_bus()
+	if bus != null and bus.has_signal(&"minigame_completed"):
+		var cb := Callable(self, &"_on_breach_minigame_completed")
+		if bus.is_connected(&"minigame_completed", cb):
+			bus.disconnect(&"minigame_completed", cb)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event == null or _in_vehicle_seat or not is_inside_tree():
+		return
+	var tree: SceneTree = get_tree()
+	if tree == null or tree.paused:
+		return
+	if event is InputEventKey:
+		var key_ev: InputEventKey = event as InputEventKey
+		if key_ev.pressed and not key_ev.echo and (key_ev.physical_keycode == KEY_H or key_ev.keycode == KEY_H):
+			if try_launch_breach_minigame():
+				var vp: Viewport = get_viewport()
+				if vp != null:
+					vp.set_input_as_handled()
 
 
 func _finalize_jolt_spawn_transform() -> void:
@@ -498,6 +527,16 @@ func _physics_process(delta: float) -> void:
 	_sync_game_state_transform()
 
 	# 7. Interact hover ray & [E] trigger
+	if _pending_breach_terminal != null:
+		var pending_obj: Object = _pending_breach_terminal.get_ref()
+		if pending_obj == null or not is_instance_valid(pending_obj) or not (pending_obj is Node3D):
+			_pending_breach_terminal = null
+			_pending_breach_tier = 1
+			_disconnect_breach_modal()
+		elif (pending_obj as Node3D).is_inside_tree() and global_position.distance_to((pending_obj as Node3D).global_position) > 6.5:
+			_pending_breach_terminal = null
+			_pending_breach_tier = 1
+			_disconnect_breach_modal()
 	_update_interact_hover()
 	if Input.is_action_just_pressed(&"interact"):
 		try_interact()
@@ -729,6 +768,8 @@ func _update_interact_hover() -> void:
 					next_vis = true
 					next_key = "[E]"
 					next_label = _get_interactable_label(inter)
+					if inter.has_method(&"can_launch_breach_minigame") and bool(inter.call(&"can_launch_breach_minigame")):
+						next_label += "  |  [H] Deep Breach (2FA)"
 
 	if not next_vis:
 		var near_veh: Node3D = find_nearest_enterable_vehicle()
@@ -798,6 +839,143 @@ func try_interact() -> bool:
 			_hovered_interactable.call(&"interact", self)
 			return true
 	return false
+
+
+func try_launch_breach_minigame() -> bool:
+	if _in_vehicle_seat or not is_inside_tree():
+		return false
+	var tree: SceneTree = get_tree()
+	if tree == null or tree.paused:
+		return false
+	_update_interact_hover()
+	var target: Node = _hovered_interactable
+	if target == null or not is_instance_valid(target):
+		return false
+	if not target.has_method(&"can_launch_breach_minigame") or not bool(target.call(&"can_launch_breach_minigame")):
+		return false
+	var hud: Node = _find_hud()
+	if hud == null or not hud.has_method(&"open_minigame"):
+		return false
+	var tier: int = int(target.call(&"get_breach_tier")) if target.has_method(&"get_breach_tier") else 1
+	_disconnect_breach_modal()
+	_pending_breach_terminal = weakref(target)
+	_pending_breach_tier = clampi(tier, 1, 3)
+	var bus: EventBusScript = _event_bus()
+	if bus != null and bus.has_signal(&"minigame_completed"):
+		var cb := Callable(self, &"_on_breach_minigame_completed")
+		if not bus.is_connected(&"minigame_completed", cb):
+			bus.connect(&"minigame_completed", cb)
+	var opened: bool = bool(hud.call(
+		&"open_minigame",
+		&"boilerkey_breach",
+		{
+			"tier": tier,
+			"terminal_ref": weakref(target),
+		}
+	))
+	if not opened:
+		_pending_breach_terminal = null
+		_pending_breach_tier = 1
+		return false
+	if hud.has_method(&"get_minigame_modal"):
+		var modal_var: Variant = hud.call(&"get_minigame_modal", &"boilerkey_breach")
+		if modal_var is Node and is_instance_valid(modal_var):
+			var modal_node: Node = modal_var as Node
+			_breach_modal_ref = weakref(modal_node)
+			if modal_node.has_signal(&"minigame_closed"):
+				var close_cb := Callable(self, &"_on_breach_modal_closed")
+				if not modal_node.is_connected(&"minigame_closed", close_cb):
+					modal_node.connect(&"minigame_closed", close_cb)
+	return true
+
+
+func _disconnect_breach_modal() -> void:
+	if _breach_modal_ref == null:
+		return
+	var modal_obj: Object = _breach_modal_ref.get_ref()
+	_breach_modal_ref = null
+	if modal_obj != null and is_instance_valid(modal_obj) and modal_obj is Node:
+		var modal_node: Node = modal_obj as Node
+		if modal_node.has_signal(&"minigame_closed"):
+			var close_cb := Callable(self, &"_on_breach_modal_closed")
+			if modal_node.is_connected(&"minigame_closed", close_cb):
+				modal_node.disconnect(&"minigame_closed", close_cb)
+
+
+func _on_breach_modal_closed(closed_id: StringName = &"") -> void:
+	if closed_id != &"" and closed_id != &"boilerkey_breach":
+		return
+	_pending_breach_terminal = null
+	_pending_breach_tier = 1
+	_disconnect_breach_modal()
+
+
+func _find_hud() -> Node:
+	if not is_inside_tree():
+		return null
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return null
+	var grouped_hud: Node = tree.get_first_node_in_group(&"hud")
+	if grouped_hud != null and is_instance_valid(grouped_hud):
+		return grouped_hud
+	var cur: Node = get_parent()
+	while cur != null:
+		if cur.has_method(&"get_hud"):
+			var found: Variant = cur.call(&"get_hud")
+			if found is Node and is_instance_valid(found):
+				return found as Node
+		cur = cur.get_parent()
+	var cur_scene: Node = tree.current_scene
+	if cur_scene != null:
+		if cur_scene.has_method(&"get_hud"):
+			var scene_hud: Variant = cur_scene.call(&"get_hud")
+			if scene_hud is Node and is_instance_valid(scene_hud):
+				return scene_hud as Node
+		var child_hud: Node = cur_scene.find_child("HUD", true, false)
+		if child_hud != null and is_instance_valid(child_hud):
+			return child_hud
+	return null
+
+
+func _on_breach_minigame_completed(
+	minigame_id: StringName,
+	score: int,
+	medal: String,
+	reward_grit: int
+) -> void:
+	if minigame_id != &"boilerkey_breach" or _pending_breach_terminal == null:
+		return
+	var required_tier: int = _pending_breach_tier
+	if _breach_modal_ref != null:
+		var modal_obj: Object = _breach_modal_ref.get_ref()
+		if modal_obj != null and is_instance_valid(modal_obj):
+			if "_terminal_ref" in modal_obj and modal_obj.get("_terminal_ref") == null:
+				_pending_breach_terminal = null
+				_pending_breach_tier = 1
+				return
+			if "_tier" in modal_obj and int(modal_obj.get("_tier")) < required_tier:
+				_pending_breach_terminal = null
+				_pending_breach_tier = 1
+				return
+	var pending_obj: Object = _pending_breach_terminal.get_ref()
+	_pending_breach_terminal = null
+	_pending_breach_tier = 1
+	if pending_obj == null or not is_instance_valid(pending_obj) or not (pending_obj is Node):
+		return
+	var term_node: Node = pending_obj as Node
+	if term_node is Node3D and (term_node as Node3D).is_inside_tree() and is_inside_tree():
+		if global_position.distance_to((term_node as Node3D).global_position) > 6.5:
+			return
+	var lower_medal: String = medal.strip_edges().to_lower()
+	var won: bool = (
+		lower_medal == "bronze"
+		or lower_medal == "silver"
+		or lower_medal == "gold"
+		or reward_grit > 0
+	)
+	if won and term_node.has_method(&"complete_breach_minigame") and not bool(term_node.get(&"is_hacked")):
+		term_node.call(&"complete_breach_minigame", true, score)
 
 
 func consult_advisor() -> void:

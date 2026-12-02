@@ -176,6 +176,7 @@ var pete_omega_deployed: bool = false
 var expulsion_purge_active: bool = false
 var locomotive_vii_deployed: bool = false
 var auto_spawn_pursuit_units: bool = true
+var weapon_discharge_heat_suppressed: bool = false
 
 var heat_score: float:
 	get:
@@ -234,6 +235,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	weapon_discharge_heat_suppressed = false
 	_disconnect_event_bus()
 	_despawn_director_units()
 
@@ -396,6 +398,7 @@ func get_heat_tier_title(stars: int = -1) -> String:
 
 func reset_director() -> void:
 	curse_disabled = false
+	weapon_discharge_heat_suppressed = false
 	player_in_los = false
 	pete_omega_deployed = false
 	expulsion_purge_active = false
@@ -488,8 +491,14 @@ func report_crime(crime_id: StringName, world_pos: Vector3 = Vector3.ZERO) -> bo
 			return false
 
 
+func set_weapon_discharge_heat_suppressed(suppressed: bool) -> void:
+	weapon_discharge_heat_suppressed = suppressed
+
+
 func report_unsuppressed_shot(world_pos: Vector3 = Vector3.ZERO) -> bool:
 	if not world_pos.is_finite():
+		return false
+	if weapon_discharge_heat_suppressed:
 		return false
 	var suppressed: bool = false
 	if world_pos != Vector3.ZERO:

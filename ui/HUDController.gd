@@ -31,6 +31,16 @@ const COLOR_SHADOW := Color(0.0, 0.0, 0.0, 0.85)
 const ADVISOR_PANEL_PATH: String = "res://ui/AdvisorPanel.tscn"
 const GRAPHICS_MENU_PATH: String = "res://ui/GraphicsMenu.gd"
 const MENUS_OVERLAY_PATH: String = "res://ui/MenusOverlay.gd"
+const BOILERKEY_MINIGAME_PATH: String = "res://ui/minigames/BoilerKeyBreachMinigame.gd"
+const CIRCUIT_MINIGAME_PATH: String = "res://ui/minigames/CircuitOverclockMinigame.gd"
+const TRIVIA_MINIGAME_PATH: String = "res://ui/minigames/BoilermakerTriviaMinigame.gd"
+const STORY_ALLY_MODAL_PATH: String = "res://ui/StoryAllyModal.gd"
+
+const MINIGAME_MODAL_SPECS: Array[Dictionary] = [
+	{"id": &"boilerkey_breach", "path": BOILERKEY_MINIGAME_PATH, "name": "BoilerKeyBreachModal"},
+	{"id": &"circuit_overclock", "path": CIRCUIT_MINIGAME_PATH, "name": "CircuitOverclockModal"},
+	{"id": &"boilermaker_trivia", "path": TRIVIA_MINIGAME_PATH, "name": "BoilermakerTriviaModal"},
+]
 
 const MAX_DISPLAY_STAT: float = 999999999.0
 const MAX_DISPLAY_SPEED_MPH: float = 9999.0
@@ -156,6 +166,8 @@ var _bar_overlays: Dictionary = {}
 var _advisor_panel: Node = null
 var _graphics_menu: Node = null
 var _menus_overlay: Node = null
+var _story_ally_modal: Control = null
+var _minigame_modals: Dictionary = {}  # StringName -> Control
 
 # Cached specs
 var _weapon_specs: Dictionary = {}
@@ -207,6 +219,17 @@ var _cached_unlocked_weapons_count: int = -1
 var _cached_unlocked_hacks_count: int = -1
 var _cached_mission_id: StringName = &""
 var _cached_objective_index: int = -1
+var _cached_overcharge_sec: int = 0
+var _cached_overcharge_pct: int = 25
+var _cached_ram_boost_sec: int = 0
+var _cached_ram_boost_pct: int = 50
+var _cached_custom_pin_active: bool = false
+var _cached_custom_pin_pos: Vector3 = Vector3.ZERO
+var _cached_custom_pin_label: String = ""
+var _cached_custom_pin_dist_m: int = -1
+var _gs_last_pin_active: bool = false
+var _gs_last_pin_pos: Vector3 = Vector3.ZERO
+var _gs_last_pin_label: String = ""
 
 
 func _ready() -> void:
@@ -276,7 +299,13 @@ func _input(event: InputEvent) -> void:
 			event.is_action_pressed(&"graphics_menu")
 			or (event is InputEventKey and event.is_pressed() and not event.is_echo() and (event as InputEventKey).physical_keycode == KEY_F2)
 		)
-		if is_provost_press or is_gfx_press:
+		var is_activities_press: bool = (
+			event is InputEventKey
+			and event.is_pressed()
+			and not event.is_echo()
+			and (event as InputEventKey).physical_keycode == KEY_J
+		)
+		if is_provost_press or is_gfx_press or is_activities_press:
 			# Close Full Map without consuming the event so the requested modal opens cleanly.
 			set_full_map(false)
 
@@ -393,8 +422,81 @@ func get_graphics_menu() -> Node:
 	return _graphics_menu
 
 
-func get_menus_overlay() -> Node:
-	return _menus_overlay
+func get_menus_overlay() -> Control:
+	return _menus_overlay as Control
+
+
+func get_minigame_modal(minigame_id: StringName) -> Control:
+	var canonical: StringName = _normalize_minigame_id(minigame_id)
+	if canonical == &"":
+		return null
+	if _minigame_modals.has(canonical):
+		var existing: Variant = _minigame_modals[canonical]
+		if existing is Control and is_instance_valid(existing):
+			return existing as Control
+		_minigame_modals.erase(canonical)
+	_try_mount_minigame_modals()
+	if _minigame_modals.has(canonical):
+		var mounted: Variant = _minigame_modals[canonical]
+		if mounted is Control and is_instance_valid(mounted):
+			return mounted as Control
+	return null
+
+
+func open_minigame(minigame_id: StringName, config: Dictionary = {}) -> bool:
+	var canonical: StringName = _normalize_minigame_id(minigame_id)
+	if canonical == &"target_gallery":
+		if is_inside_tree() and get_tree() != null:
+			var gallery: Node = get_tree().get_first_node_in_group(&"target_gallery_minigame")
+			if gallery != null and is_instance_valid(gallery) and gallery.has_method(&"start_session"):
+				if is_full_map_open():
+					set_full_map(false)
+				var player_node: Node = get_tree().get_first_node_in_group(&"player")
+				var reposition: bool = bool(config.get("reposition_player", true))
+				var res: Variant = (
+					gallery.call(&"start_session", player_node, reposition)
+					if _method_accepts_arg_count(gallery, &"start_session", 2)
+					else (gallery.call(&"start_session", player_node) if _method_accepts_arg_count(gallery, &"start_session", 1) else gallery.call(&"start_session"))
+				)
+				return true if typeof(res) != TYPE_BOOL else bool(res)
+		return false
+
+	var modal: Control = get_minigame_modal(canonical)
+	if modal == null:
+		return false
+	if is_full_map_open():
+		set_full_map(false)
+	if modal.has_method(&"open_minigame"):
+		if _method_accepts_arg_count(modal, &"open_minigame", 1):
+			modal.call(&"open_minigame", config)
+		else:
+			modal.call(&"open_minigame")
+	elif modal.has_method(&"open_modal"):
+		if _method_accepts_arg_count(modal, &"open_modal", 1):
+			modal.call(&"open_modal", config)
+		else:
+			modal.call(&"open_modal")
+	else:
+		modal.visible = true
+	return true
+
+
+func open_npc_modal(npc_data: Dictionary) -> bool:
+	if _story_ally_modal == null or not is_instance_valid(_story_ally_modal):
+		_try_mount_story_ally_modal()
+	if _story_ally_modal == null or not is_instance_valid(_story_ally_modal):
+		return false
+	if is_full_map_open():
+		set_full_map(false)
+	for mname: StringName in [&"open_npc_modal", &"open_ally_modal", &"open_for_ally", &"open_modal"]:
+		if _story_ally_modal.has_method(mname):
+			if _method_accepts_arg_count(_story_ally_modal, mname, 1):
+				_story_ally_modal.call(mname, npc_data)
+			else:
+				_story_ally_modal.call(mname)
+			return true
+	_story_ally_modal.visible = true
+	return true
 
 
 func refresh_from_gamestate() -> void:
@@ -412,6 +514,8 @@ func mount_optional_overlays() -> void:
 	_try_mount_advisor_panel()
 	_try_mount_graphics_menu()
 	_try_mount_menus_overlay()
+	_try_mount_story_ally_modal()
+	_try_mount_minigame_modals()
 
 
 func get_hud_zone_rects() -> Dictionary:
@@ -517,6 +621,76 @@ func _try_mount_menus_overlay() -> void:
 			node.connect(&"menu_opened", cb_menus)
 
 
+func _try_mount_story_ally_modal() -> void:
+	if _overlay_slot == null or (_story_ally_modal != null and is_instance_valid(_story_ally_modal)):
+		return
+	var ctrl: Control = _instantiate_overlay_control_script(STORY_ALLY_MODAL_PATH, "StoryAllyModal")
+	if ctrl == null:
+		return
+	_story_ally_modal = ctrl
+	_overlay_slot.add_child(ctrl)
+	var cb_open := Callable(self, &"_on_auxiliary_modal_opened")
+	for sig_name: StringName in [&"modal_opened", &"ally_modal_opened", &"menu_opened"]:
+		if ctrl.has_signal(sig_name) and not ctrl.is_connected(sig_name, cb_open):
+			ctrl.connect(sig_name, cb_open)
+
+
+func _try_mount_minigame_modals() -> void:
+	if _overlay_slot == null:
+		return
+	var cb_open := Callable(self, &"_on_auxiliary_modal_opened")
+	for spec: Dictionary in MINIGAME_MODAL_SPECS:
+		var mid: StringName = spec["id"] as StringName
+		if _minigame_modals.has(mid):
+			var ex: Variant = _minigame_modals[mid]
+			if ex is Control and is_instance_valid(ex):
+				continue
+			_minigame_modals.erase(mid)
+		var ctrl: Control = _instantiate_overlay_control_script(str(spec["path"]), str(spec["name"]))
+		if ctrl == null:
+			continue
+		_minigame_modals[mid] = ctrl
+		_overlay_slot.add_child(ctrl)
+		if ctrl.has_signal(&"minigame_opened") and not ctrl.is_connected(&"minigame_opened", cb_open):
+			ctrl.connect(&"minigame_opened", cb_open)
+
+
+func _instantiate_overlay_control_script(script_path: String, node_name: String) -> Control:
+	if not ResourceLoader.exists(script_path):
+		return null
+	var res: Resource = ResourceLoader.load(script_path)
+	if not (res is Script):
+		return null
+	var scr: Script = res as Script
+	if not scr.can_instantiate():
+		return null
+	var inst: Variant = scr.new()
+	if not (inst is Control):
+		if inst is Node:
+			(inst as Node).queue_free()
+		return null
+	var ctrl: Control = inst as Control
+	ctrl.name = node_name
+	_apply_full_rect_layout(ctrl)
+	ctrl.visible = false
+	return ctrl
+
+
+func _normalize_minigame_id(raw: StringName) -> StringName:
+	var low: String = String(raw).strip_edges().to_lower()
+	match low:
+		"boilerkey_breach", "boilerkey_2fa", "boilerkey", "breach":
+			return &"boilerkey_breach"
+		"circuit_overclock", "ece2k1_circuit", "circuit", "overclock":
+			return &"circuit_overclock"
+		"boilermaker_trivia", "trivia", "radio_trivia":
+			return &"boilermaker_trivia"
+		"target_gallery", "railgun_gallery", "railgun_target_gallery", "gallery":
+			return &"target_gallery"
+		_:
+			return &""
+
+
 func _disconnect_optional_overlay_signals() -> void:
 	if _graphics_menu != null and is_instance_valid(_graphics_menu):
 		var cb_gfx := Callable(self, &"_on_graphics_menu_opened")
@@ -526,6 +700,17 @@ func _disconnect_optional_overlay_signals() -> void:
 		var cb_menus := Callable(self, &"_on_menus_overlay_opened")
 		if _menus_overlay.has_signal(&"menu_opened") and _menus_overlay.is_connected(&"menu_opened", cb_menus):
 			_menus_overlay.disconnect(&"menu_opened", cb_menus)
+	var cb_aux := Callable(self, &"_on_auxiliary_modal_opened")
+	if _story_ally_modal != null and is_instance_valid(_story_ally_modal):
+		for sig_name: StringName in [&"modal_opened", &"ally_modal_opened", &"menu_opened"]:
+			if _story_ally_modal.has_signal(sig_name) and _story_ally_modal.is_connected(sig_name, cb_aux):
+				_story_ally_modal.disconnect(sig_name, cb_aux)
+	for mid: Variant in _minigame_modals.keys():
+		var modal: Variant = _minigame_modals[mid]
+		if modal is Node and is_instance_valid(modal):
+			var mnode: Node = modal as Node
+			if mnode.has_signal(&"minigame_opened") and mnode.is_connected(&"minigame_opened", cb_aux):
+				mnode.disconnect(&"minigame_opened", cb_aux)
 
 
 func _on_graphics_menu_opened() -> void:
@@ -538,6 +723,11 @@ func _on_menus_overlay_opened(_tab_name: StringName = &"") -> void:
 		set_full_map(false)
 
 
+func _on_auxiliary_modal_opened(_arg: Variant = null) -> void:
+	if is_full_map_open():
+		set_full_map(false)
+
+
 func _is_blocking_modal_open() -> bool:
 	if _menus_overlay != null and is_instance_valid(_menus_overlay):
 		if _menus_overlay.has_method(&"is_any_open") and bool(_menus_overlay.call(&"is_any_open")):
@@ -545,11 +735,25 @@ func _is_blocking_modal_open() -> bool:
 	if _graphics_menu != null and is_instance_valid(_graphics_menu):
 		if _graphics_menu is CanvasItem and (_graphics_menu as CanvasItem).visible:
 			return true
+	if _story_ally_modal != null and is_instance_valid(_story_ally_modal) and _story_ally_modal.visible:
+		return true
+	for mid: Variant in _minigame_modals.keys():
+		var modal: Variant = _minigame_modals[mid]
+		if modal is CanvasItem and is_instance_valid(modal) and (modal as CanvasItem).visible:
+			return true
+	if is_inside_tree() and get_tree() != null:
+		for bnode: Node in get_tree().get_nodes_in_group(&"blocking_ui_modal"):
+			if bnode == null or not is_instance_valid(bnode) or bnode.is_queued_for_deletion():
+				continue
+			if bnode is CanvasItem and (bnode as CanvasItem).visible:
+				return true
+			if bnode.has_method(&"is_open") and bool(bnode.call(&"is_open")):
+				return true
 	return false
 
 
 # ==============================================================================
-# EventBus Signal Connections (All 25 Signals, Cleanly Disconnected on Exit)
+# EventBus Signal Connections (All 26 Signals, Cleanly Disconnected on Exit)
 # ==============================================================================
 
 func _get_signal_bindings() -> Array[Array]:
@@ -579,6 +783,7 @@ func _get_signal_bindings() -> Array[Array]:
 		[&"ending_triggered", &"_on_ending_triggered"],
 		[&"garage_opened", &"_on_garage_opened"],
 		[&"interaction_prompt_changed", &"_on_interaction_prompt_changed"],
+		[&"custom_waypoint_changed", &"_on_custom_waypoint_changed"],
 	]
 
 
@@ -844,6 +1049,77 @@ func _poll_gamestate_dirty_fields() -> void:
 	if uh_count != _cached_unlocked_hacks_count:
 		_cached_unlocked_hacks_count = uh_count
 		_refresh_quickhack_slots()
+
+	# Dirty-checked integer-second buff timers & active Custom GPS Pin distance (zero string churn)
+	var status_strip_dirty: bool = false
+	var oc_sec: int = 0
+	var oc_pct: int = 25
+	var oc_var: Variant = gs.get("weapon_overcharge_timer")
+	if (oc_var is float or oc_var is int) and is_finite(float(oc_var)) and float(oc_var) > 0.0:
+		oc_sec = maxi(1, int(ceilf(float(oc_var))))
+		var ocm_var: Variant = gs.get("weapon_overcharge_multiplier")
+		if (ocm_var is float or ocm_var is int) and is_finite(float(ocm_var)) and float(ocm_var) > 1.0:
+			oc_pct = clampi(int(roundf((float(ocm_var) - 1.0) * 100.0)), 1, 500)
+	if oc_sec != _cached_overcharge_sec or (oc_sec > 0 and oc_pct != _cached_overcharge_pct):
+		_cached_overcharge_sec = oc_sec
+		_cached_overcharge_pct = oc_pct
+		status_strip_dirty = true
+
+	var ram_sec: int = 0
+	var ram_pct: int = 50
+	var rb_var: Variant = gs.get("cyber_ram_regen_boost_timer")
+	if (rb_var is float or rb_var is int) and is_finite(float(rb_var)) and float(rb_var) > 0.0:
+		ram_sec = maxi(1, int(ceilf(float(rb_var))))
+		var rbm_var: Variant = gs.get("cyber_ram_regen_boost_multiplier")
+		if (rbm_var is float or rbm_var is int) and is_finite(float(rbm_var)) and float(rbm_var) > 1.0:
+			ram_pct = clampi(int(roundf((float(rbm_var) - 1.0) * 100.0)), 1, 500)
+	if ram_sec != _cached_ram_boost_sec or (ram_sec > 0 and ram_pct != _cached_ram_boost_pct):
+		_cached_ram_boost_sec = ram_sec
+		_cached_ram_boost_pct = ram_pct
+		status_strip_dirty = true
+
+	var gs_pin_act_var: Variant = gs.get("custom_waypoint_active")
+	if typeof(gs_pin_act_var) == TYPE_BOOL:
+		var gs_pin_act: bool = bool(gs_pin_act_var)
+		var gs_pin_pos_var: Variant = gs.get("custom_waypoint_pos")
+		var gs_pin_pos: Vector3 = gs_pin_pos_var as Vector3 if (gs_pin_pos_var is Vector3 and (gs_pin_pos_var as Vector3).is_finite()) else Vector3.ZERO
+		var gs_pin_lbl_var: Variant = gs.get("custom_waypoint_label")
+		var gs_pin_lbl: String = str(gs_pin_lbl_var).strip_edges() if gs_pin_lbl_var != null else ""
+		if gs_pin_act != _gs_last_pin_active or gs_pin_pos != _gs_last_pin_pos or gs_pin_lbl != _gs_last_pin_label:
+			_gs_last_pin_active = gs_pin_act
+			_gs_last_pin_pos = gs_pin_pos
+			_gs_last_pin_label = gs_pin_lbl
+			_cached_custom_pin_active = gs_pin_act
+			_cached_custom_pin_pos = gs_pin_pos if gs_pin_act else Vector3.ZERO
+			_cached_custom_pin_label = gs_pin_lbl if gs_pin_act else ""
+			if not gs_pin_act:
+				_cached_custom_pin_dist_m = -1
+			status_strip_dirty = true
+
+	if _cached_custom_pin_active and _cached_custom_pin_pos.is_finite():
+		var ppos: Vector3 = _get_live_player_world_pos(gs)
+		var raw_dist: float = Vector2(ppos.x - _cached_custom_pin_pos.x, ppos.z - _cached_custom_pin_pos.z).length()
+		var dist_int: int = maxi(0, int(roundf(raw_dist))) if is_finite(raw_dist) else 0
+		if dist_int != _cached_custom_pin_dist_m:
+			_cached_custom_pin_dist_m = dist_int
+			status_strip_dirty = true
+
+	if status_strip_dirty:
+		_refresh_status_strip()
+
+
+func _get_live_player_world_pos(gs: Node) -> Vector3:
+	if not _in_vehicle and is_inside_tree() and get_tree() != null:
+		var pnode: Node = get_tree().get_first_node_in_group(&"player")
+		if pnode is Node3D and is_instance_valid(pnode):
+			var gp: Vector3 = (pnode as Node3D).global_position
+			if gp.is_finite():
+				return gp
+	if gs != null:
+		var gsp: Variant = gs.get("player_position")
+		if gsp is Vector3 and (gsp as Vector3).is_finite():
+			return gsp as Vector3
+	return SchemasScript.POS_BHEE_SPAWN
 
 
 # ==============================================================================
@@ -1536,6 +1812,25 @@ func _on_interaction_prompt_changed(prompt_visible: bool, key_hint: String, labe
 			_prompt_action_lbl.text = clean_label
 
 
+func _on_custom_waypoint_changed(active: bool, world_pos: Vector3, label: String) -> void:
+	# Strictly separate from _objective_lbl so mission objective text (t3_25) stays untouched!
+	var is_valid_pin: bool = active and world_pos.is_finite()
+	var clean_lbl: String = label.strip_edges()
+	_cached_custom_pin_active = is_valid_pin
+	_cached_custom_pin_pos = world_pos if is_valid_pin else Vector3.ZERO
+	_cached_custom_pin_label = clean_lbl if is_valid_pin else ""
+	if is_valid_pin:
+		var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+		var ppos: Vector3 = _get_live_player_world_pos(gs)
+		var raw_dist: float = Vector2(ppos.x - world_pos.x, ppos.z - world_pos.z).length()
+		_cached_custom_pin_dist_m = maxi(0, int(roundf(raw_dist))) if is_finite(raw_dist) else 0
+		var display_lbl: String = clean_lbl if not clean_lbl.is_empty() else "CAMPUS PIN"
+		_show_status_toast("GPS PINNED: %s" % display_lbl, 3.0)
+	else:
+		_cached_custom_pin_dist_m = -1
+		_refresh_status_strip()
+
+
 # ==============================================================================
 # Widget Refresh & Custom Tactical Drawing (RAM, Quickhacks, Tachometer, Crosshair)
 # ==============================================================================
@@ -1951,6 +2246,15 @@ func _refresh_status_strip() -> void:
 		_status_strip_lbl.add_theme_color_override(&"font_color", COLOR_GOLD_BRIGHT)
 		return
 	var tags: PackedStringArray = PackedStringArray()
+	if _cached_overcharge_sec > 0:
+		tags.append("OVERCHARGE +%d%% (%ds)" % [_cached_overcharge_pct, _cached_overcharge_sec])
+	if _cached_ram_boost_sec > 0:
+		tags.append("RAM BOOST +%d%% (%ds)" % [_cached_ram_boost_pct, _cached_ram_boost_sec])
+	if _cached_custom_pin_active:
+		var pin_txt: String = _cached_custom_pin_label if not _cached_custom_pin_label.is_empty() else "GPS"
+		if pin_txt.length() > 18:
+			pin_txt = pin_txt.substr(0, 17) + "."
+		tags.append("PIN: %s (%dm)" % [pin_txt, maxi(0, _cached_custom_pin_dist_m)])
 	if _cached_in_tunnels:
 		tags.append("STEAM TUNNELS (-12m RF SHIELD)")
 	if _cached_in_cryo:
@@ -1960,7 +2264,8 @@ func _refresh_status_strip() -> void:
 		_status_strip_lbl.add_theme_color_override(&"font_color", COLOR_OLD_GOLD)
 	else:
 		_status_strip_lbl.text = " // ".join(tags)
-		_status_strip_lbl.add_theme_color_override(&"font_color", COLOR_CYAN)
+		var strip_col: Color = COLOR_GOLD_BRIGHT if _cached_overcharge_sec > 0 else COLOR_CYAN
+		_status_strip_lbl.add_theme_color_override(&"font_color", strip_col)
 
 
 func _draw_crosshair() -> void:

@@ -12,17 +12,30 @@ const GRAPHICS_MENU_SCRIPT_PATH: String = "res://ui/GraphicsMenu.gd"
 const UI_THEME_FACTORY_PATH: String = "res://ui/UIThemeFactory.gd"
 const MISSION_CATALOG_SCRIPT_PATH: String = "res://missions/MissionCatalog.gd"
 const INPUT_BOOTSTRAP_PATH: String = "res://core/InputBootstrap.gd"
+const BOILERKEY_MINIGAME_PATH: String = "res://ui/minigames/BoilerKeyBreachMinigame.gd"
+const CIRCUIT_MINIGAME_PATH: String = "res://ui/minigames/CircuitOverclockMinigame.gd"
+const TRIVIA_MINIGAME_PATH: String = "res://ui/minigames/BoilermakerTriviaMinigame.gd"
 
 const TAB_PAUSE: StringName = &"pause"
 const TAB_GARAGE: StringName = &"garage"
 const TAB_ARCHIVE: StringName = &"archive"
 const TAB_PROVOST: StringName = &"provost"
+const TAB_ACTIVITIES: StringName = &"activities"
 const ALL_TABS: Array[StringName] = [
 	&"pause",
 	&"garage",
 	&"archive",
 	&"provost",
+	&"activities",
 ]
+
+const MINIGAME_ID_BREACH: StringName = &"boilerkey_breach"
+const MINIGAME_ID_CIRCUIT: StringName = &"circuit_overclock"
+const MINIGAME_ID_GALLERY: StringName = &"target_gallery"
+const MINIGAME_ID_TRIVIA: StringName = &"boilermaker_trivia"
+
+const POS_CIRCUIT_WORKBENCH_FALLBACK: Vector3 = Vector3(151.6, 0.04, -161.2)
+const POS_TARGET_GALLERY_FALLBACK: Vector3 = Vector3(296.0, 0.0, -126.5)
 
 const PROVOST_CMD_STALKERS: StringName = &"summon_gold_stalkers"
 const PROVOST_CMD_LOCOMOTIVE: StringName = &"call_locomotive_vii"
@@ -49,8 +62,170 @@ const COL_GOLD_DIM: Color = Color(0.420, 0.353, 0.212, 0.88)
 const COL_CYAN: Color = Color(0.306, 0.886, 1.000, 1.00)
 const COL_CRIMSON: Color = Color(1.000, 0.231, 0.306, 1.00)
 const COL_OK_GREEN: Color = Color(0.235, 0.878, 0.608, 1.00)
+const COL_SILVER: Color = Color(0.780, 0.835, 0.902, 1.00)
+const COL_BRONZE: Color = Color(0.831, 0.561, 0.341, 1.00)
 const COL_TEXT_PRIMARY: Color = Color(0.957, 0.949, 0.925, 1.00)
 const COL_TEXT_MUTED: Color = Color(0.561, 0.608, 0.682, 1.00)
+
+# Locked M_CONTENT_NPCS Minigame, Stunt Jump & Campus NPC Hub Specifications (SCOPE.md)
+# Zero Brightspace audio-log ID tokens anywhere in TAB_ACTIVITIES (t3_22 shield).
+const MINIGAME_ACTIVITY_SPECS: Array[Dictionary] = [
+	{
+		"id": &"boilerkey_breach",
+		"title": "BOILERKEY 2FA BREACH",
+		"subtitle": "Hex-matrix buffer hack + Duo Push timing — +50% Cyber-RAM regen buff.",
+		"accent": COL_CYAN,
+		"is_ui": true,
+		"selector_key": "tier",
+		"options": [
+			{"label": "T1", "value": 1},
+			{"label": "T2", "value": 2},
+			{"label": "T3", "value": 3},
+		],
+		"default_value": 1,
+		"has_pin": false,
+	},
+	{
+		"id": &"circuit_overclock",
+		"title": "ECE 2K1 CIRCUIT OVERCLOCK",
+		"subtitle": "Kirchhoff KCL PCB trace-tile puzzle — +25% Weapon Overcharge buff.",
+		"accent": COL_GOLD_BRIGHT,
+		"is_ui": true,
+		"selector_key": "board",
+		"options": [
+			{"label": "L1", "value": 1},
+			{"label": "L2", "value": 2},
+			{"label": "L3", "value": 3},
+		],
+		"default_value": 1,
+		"has_pin": true,
+		"pin_id": "circuit_workbench",
+		"pin_label": "BHEE CIRCUIT WORKBENCH",
+		"pin_fallback": POS_CIRCUIT_WORKBENCH_FALLBACK,
+	},
+	{
+		"id": &"target_gallery",
+		"title": "KNOY / BIDC RAILGUN TARGET GALLERY",
+		"subtitle": "30s 3-wave live 3D shooting range — 2x weakpoints & rail pierce streaks.",
+		"accent": COL_GOLD_PURDUE,
+		"is_ui": false,
+		"has_pin": true,
+		"pin_id": "target_gallery",
+		"pin_label": "RAILGUN TARGET GALLERY",
+		"pin_fallback": POS_TARGET_GALLERY_FALLBACK,
+	},
+	{
+		"id": &"boilermaker_trivia",
+		"title": "99.9 FM BOILERMAKER TRIVIA",
+		"subtitle": "Sable's rapid-fire Purdue history & campus intel broadcast quiz.",
+		"accent": COL_CYAN,
+		"is_ui": true,
+		"selector_key": "question_count",
+		"options": [
+			{"label": "5Q", "value": 5},
+			{"label": "8Q", "value": 8},
+			{"label": "12Q", "value": 12},
+		],
+		"default_value": 8,
+		"has_pin": false,
+	},
+]
+
+const STUNT_JUMP_FALLBACKS: Array[Dictionary] = [
+	{
+		"id": "stunt_01_mitch_daniels",
+		"name": "Mitch Daniels Blvd Launch",
+		"sector": "South Campus",
+		"pos": Vector3(138.0, 0.0, 355.0),
+	},
+	{
+		"id": "stunt_02_stadium_east",
+		"name": "Stadium East Apron Leap",
+		"sector": "NE Campus",
+		"pos": Vector3(260.0, 0.0, -310.0),
+	},
+	{
+		"id": "stunt_03_eng_north_quad",
+		"name": "North Engineering Quad Jump",
+		"sector": "North-Central",
+		"pos": Vector3(-155.0, 0.0, -252.0),
+	},
+	{
+		"id": "stunt_04_memorial_south",
+		"name": "Memorial Promenade Flight",
+		"sector": "Central-South",
+		"pos": Vector3(-55.0, 0.0, 217.5),
+	},
+	{
+		"id": "stunt_05_west_campus",
+		"name": "West Campus Straightaway",
+		"sector": "West Campus",
+		"pos": Vector3(-320.0, 0.0, 130.0),
+	},
+	{
+		"id": "stunt_06_knoy_east_run",
+		"name": "Knoy East Motorway Launch",
+		"sector": "East Campus",
+		"pos": Vector3(334.0, 0.0, -128.0),
+	},
+]
+
+const CAMPUS_NPC_HUB_SPECS: Array[Dictionary] = [
+	{
+		"id": &"professor_witt",
+		"name": "Prof. Witt",
+		"role": "Academic Mentor — Advice & Care Packages",
+		"location": "BHEE Courtyard Alcove",
+		"group": &"professor_witt_npc",
+		"fallback_pos": Vector3(141.0, 0.04, -149.2),
+		"accent": COL_CYAN,
+	},
+	{
+		"id": &"elena_vance",
+		"name": "Dr. Elena Vance",
+		"role": "Resistance Handler — Re-Sync & 2FA Breach",
+		"location": "Junction 4B Steam Tunnel (-12m)",
+		"group": &"story_ally_npc",
+		"fallback_pos": Vector3(-4.6, -12.0, 181.2),
+		"accent": COL_OK_GREEN,
+	},
+	{
+		"id": &"torque_kowski",
+		"name": "Marcus \"Torque\" Kowski",
+		"role": "Motor Pool — Tune-Up, Garage & Target Range",
+		"location": "Knoy / BIDC South Apron",
+		"group": &"story_ally_npc",
+		"fallback_pos": Vector3(249.6, 0.0, -129.0),
+		"accent": COL_GOLD_BRIGHT,
+	},
+	{
+		"id": &"sable_dj",
+		"name": "Sable — 99.9 FM",
+		"role": "Pirate Radio Fixer — Trivia & 2FA Breach",
+		"location": "PMU North Plaza",
+		"group": &"story_ally_npc",
+		"fallback_pos": Vector3(200.5, 0.0, 217.2),
+		"accent": COL_CYAN,
+	},
+	{
+		"id": &"bhee_ta",
+		"name": "BHEE Lab TA",
+		"role": "ECE 2k1 Resistance Tipster",
+		"location": "BHEE Courtyard NE",
+		"group": &"story_ally_npc",
+		"fallback_pos": Vector3(152.2, 0.04, -156.5),
+		"accent": COL_GOLD_PURDUE,
+	},
+	{
+		"id": &"walc_scout",
+		"name": "WALC Study Scout",
+		"role": "Campus Stealth & Shortcut Scout",
+		"location": "WALC South Forecourt",
+		"group": &"story_ally_npc",
+		"fallback_pos": Vector3(97.5, 0.0, 94.8),
+		"accent": COL_GOLD_PURDUE,
+	},
+]
 
 # Fallback canonical upgrade catalog matching GameState.upgrades keys
 const FALLBACK_UPGRADE_CATALOG: Array[Dictionary] = [
@@ -159,6 +334,24 @@ var _provost_cmd_buttons: Dictionary = {}  # StringName -> Button
 var _provost_status_label: Label = null
 var _provost_log_label: Label = null
 
+# Activities & Minigames Tab UI (Tab 5 — M_CONTENT_NPCS)
+var _activities_status_label: Label = null
+var _activities_pin_status_label: Label = null
+var _activities_pin_clear_btn: Button = null
+var _activities_minigame_widgets: Dictionary = {}  # StringName -> Dictionary
+var _activities_minigame_selections: Dictionary = {
+	&"boilerkey_breach": 1,
+	&"circuit_overclock": 1,
+	&"boilermaker_trivia": 8,
+}
+var _activities_stunt_header_label: Label = null
+var _activities_stunt_list_vbox: VBoxContainer = null
+var _activities_hubs_list_vbox: VBoxContainer = null
+var _local_pin_active: bool = false
+var _local_pin_pos: Vector3 = Vector3.ZERO
+var _local_pin_label: String = ""
+var _standalone_minigame_modals: Dictionary = {}  # StringName -> Control
+
 
 func _init() -> void:
 	name = "MenusOverlay"
@@ -170,6 +363,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	add_to_group(&"blocking_ui_modal")
 	_ensure_input_actions()
 	visible = false
 	_sync_standalone_rect()
@@ -187,13 +381,24 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_disconnect_event_bus()
+	for mid: Variant in _standalone_minigame_modals.keys():
+		var modal: Variant = _standalone_minigame_modals[mid]
+		if modal is Node and is_instance_valid(modal):
+			var mnode: Node = modal as Node
+			if mnode.has_signal(&"minigame_closed") and mnode.is_connected(&"minigame_closed", _on_standalone_minigame_closed):
+				mnode.disconnect(&"minigame_closed", _on_standalone_minigame_closed)
+			if mnode.get_parent() != null:
+				mnode.get_parent().remove_child(mnode)
+			mnode.queue_free()
+	_standalone_minigame_modals.clear()
 	var vp: Viewport = get_viewport()
 	if vp != null and vp.size_changed.is_connected(_sync_standalone_rect):
 		vp.size_changed.disconnect(_sync_standalone_rect)
 
 	# Mandatory pause hygiene: never leave SceneTree paused if freed while open!
 	if _paused_by_self and get_tree() != null:
-		get_tree().paused = false
+		if not _has_other_visible_blocking_modal():
+			get_tree().paused = false
 		_paused_by_self = false
 
 
@@ -203,6 +408,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_pressed() or event.is_echo():
 		return
 	if _is_title_screen_active():
+		return
+	if _is_higher_blocking_modal_open():
 		return
 
 	var is_esc: bool = (
@@ -236,6 +443,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		var vp_p: Viewport = get_viewport()
 		if vp_p != null:
 			vp_p.set_input_as_handled()
+		return
+
+	var is_j: bool = (
+		event is InputEventKey
+		and (event as InputEventKey).physical_keycode == KEY_J
+	)
+	if is_j:
+		if visible and _active_tab == TAB_ACTIVITIES:
+			close_menu()
+		else:
+			open_activities()
+		var vp_j: Viewport = get_viewport()
+		if vp_j != null:
+			vp_j.set_input_as_handled()
 
 
 # ==============================================================================
@@ -294,6 +515,10 @@ func open_provost_wheel() -> void:
 	open_menu(TAB_PROVOST)
 
 
+func open_activities() -> void:
+	open_menu(TAB_ACTIVITIES)
+
+
 func toggle_pause() -> void:
 	if visible and _active_tab == TAB_PAUSE:
 		close_menu()
@@ -307,14 +532,16 @@ func close_menu() -> void:
 	visible = false
 	_reset_pause_right_column_to_saves()
 
+	var other_modal_open: bool = _has_other_visible_blocking_modal()
 	if _paused_by_self and is_inside_tree() and get_tree() != null:
-		get_tree().paused = false
+		if not other_modal_open:
+			get_tree().paused = false
 		_paused_by_self = false
 
 	if (
 		not _is_headless()
 		and not _is_title_screen_active()
-		and not _is_sibling_graphics_menu_open()
+		and not other_modal_open
 	):
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 
@@ -1113,6 +1340,373 @@ func get_last_provost_command() -> StringName:
 
 
 # ==============================================================================
+# Tab 5: Activities, Minigames, Stunt Jumps & Campus NPC Hubs API ([J])
+# ==============================================================================
+
+func launch_minigame(minigame_id: StringName, config: Dictionary = {}) -> bool:
+	var canonical: StringName = _normalize_minigame_id(minigame_id)
+	if canonical == &"":
+		_play_ui_sfx(&"hack_error")
+		_set_activities_status("Unknown activity identifier: %s" % String(minigame_id), COL_CRIMSON)
+		return false
+
+	var merged_cfg: Dictionary = config.duplicate(true)
+	for spec: Dictionary in MINIGAME_ACTIVITY_SPECS:
+		if (spec["id"] as StringName) == canonical and spec.has("selector_key"):
+			var sel_key: String = str(spec["selector_key"])
+			if not merged_cfg.has(sel_key):
+				merged_cfg[sel_key] = _activities_minigame_selections.get(canonical, spec.get("default_value", 1))
+			break
+
+	if canonical == MINIGAME_ID_GALLERY:
+		var gallery: Node = _find_live_target_gallery()
+		if gallery != null and gallery.has_method(&"start_session"):
+			var player_node: Node = _find_live_player_node()
+			var argc: int = _get_method_arg_count(gallery, &"start_session")
+			close_menu()
+			var started_var: Variant = (
+				gallery.call(&"start_session", player_node, true)
+				if argc >= 2
+				else (gallery.call(&"start_session", player_node) if argc >= 1 else gallery.call(&"start_session"))
+			)
+			var ok: bool = true if typeof(started_var) != TYPE_BOOL else bool(started_var)
+			if ok:
+				_play_ui_sfx(&"sfx_mission_start")
+				return true
+		var gallery_pos: Vector3 = _resolve_activity_hub_position("target_gallery", POS_TARGET_GALLERY_FALLBACK)
+		pin_activity_waypoint(gallery_pos, "RAILGUN TARGET GALLERY")
+		_set_activities_status("Pinned GPS to Knoy / BIDC Railgun Target Gallery — walk up to the range console or visit Torque.", COL_CYAN)
+		return false
+
+	# Try HUDController facade first (keeps MenusOverlay open & paused underneath at z_index=20)
+	var hud: Node = _find_hud_controller()
+	if hud != null and hud.has_method(&"open_minigame"):
+		var opened: bool = bool(hud.call(&"open_minigame", canonical, merged_cfg))
+		if opened:
+			_play_ui_sfx(&"sfx_ui_click")
+			_set_activities_status("Launched %s." % _minigame_title(canonical), COL_OK_GREEN)
+			return true
+
+	# Standalone fallback (e.g. MenusOverlay instantiated without HUDController)
+	var modal: Control = _get_or_create_standalone_minigame(canonical)
+	if modal != null:
+		_play_ui_sfx(&"sfx_ui_click")
+		if modal.has_method(&"open_minigame"):
+			modal.call(&"open_minigame", merged_cfg)
+		elif modal.has_method(&"open_modal"):
+			modal.call(&"open_modal", merged_cfg)
+		else:
+			modal.visible = true
+		_set_activities_status("Launched %s." % _minigame_title(canonical), COL_OK_GREEN)
+		return true
+
+	_play_ui_sfx(&"hack_error")
+	_set_activities_status("Minigame module unavailable: %s." % _minigame_title(canonical), COL_CRIMSON)
+	return false
+
+
+func pin_activity_waypoint(world_pos: Vector3, label: String) -> void:
+	if not world_pos.is_finite():
+		return
+	var clamped_pos := Vector3(
+		clampf(world_pos.x, -SchemasScript.CAMPUS_HALF_EXTENT_M, SchemasScript.CAMPUS_HALF_EXTENT_M),
+		clampf(world_pos.y, -50.0, 200.0),
+		clampf(world_pos.z, -SchemasScript.CAMPUS_HALF_EXTENT_M, SchemasScript.CAMPUS_HALF_EXTENT_M)
+	)
+	var clean_lbl: String = label.strip_edges()
+	if clean_lbl.is_empty():
+		clean_lbl = "CAMPUS GPS PIN"
+
+	_local_pin_active = true
+	_local_pin_pos = clamped_pos
+	_local_pin_label = clean_lbl
+
+	var dispatched: bool = false
+	var gs: Node = _game_state()
+	if gs != null and gs.has_method(&"set_custom_waypoint"):
+		gs.call(&"set_custom_waypoint", clamped_pos, clean_lbl)
+		dispatched = true
+	else:
+		var bus: Node = _event_bus()
+		if bus != null and bus.has_signal(&"custom_waypoint_changed"):
+			bus.emit_signal(&"custom_waypoint_changed", true, clamped_pos, clean_lbl)
+			dispatched = true
+
+	if not dispatched:
+		var mm: Node = _find_minimap_node()
+		if mm != null and mm.has_method(&"set_custom_waypoint"):
+			mm.call(&"set_custom_waypoint", clamped_pos, clean_lbl)
+
+	_play_ui_sfx(&"sfx_ui_click")
+	_set_activities_status("GPS Pinned: %s (%.0f, %.0f)" % [clean_lbl, clamped_pos.x, clamped_pos.z], COL_CYAN)
+	refresh_activities()
+
+
+func clear_activity_waypoint() -> void:
+	_local_pin_active = false
+	_local_pin_pos = Vector3.ZERO
+	_local_pin_label = ""
+
+	var dispatched: bool = false
+	var gs: Node = _game_state()
+	if gs != null and gs.has_method(&"clear_custom_waypoint"):
+		gs.call(&"clear_custom_waypoint")
+		dispatched = true
+	else:
+		var bus: Node = _event_bus()
+		if bus != null and bus.has_signal(&"custom_waypoint_changed"):
+			bus.emit_signal(&"custom_waypoint_changed", false, Vector3.ZERO, "")
+			dispatched = true
+
+	if not dispatched:
+		var mm: Node = _find_minimap_node()
+		if mm != null and mm.has_method(&"clear_custom_waypoint"):
+			mm.call(&"clear_custom_waypoint")
+
+	_play_ui_sfx(&"sfx_ui_click")
+	_set_activities_status("Custom GPS pin cleared.", COL_TEXT_MUTED)
+	refresh_activities()
+
+
+func refresh_activities() -> void:
+	if not _ui_built:
+		return
+
+	var gs: Node = _game_state()
+	var player_pos: Vector3 = _get_live_player_position()
+
+	# 1. Refresh 4 Minigame cards
+	for spec: Dictionary in MINIGAME_ACTIVITY_SPECS:
+		var mid: StringName = spec["id"] as StringName
+		if not _activities_minigame_widgets.has(mid):
+			continue
+		var w: Dictionary = _activities_minigame_widgets[mid] as Dictionary
+		var rec: Dictionary = _read_minigame_record(gs, mid)
+		var best_score: int = maxi(0, int(rec.get("best_score", 0)))
+		var plays: int = maxi(0, int(rec.get("plays", 0)))
+		var wins: int = maxi(0, int(rec.get("wins", 0)))
+		var best_streak: int = maxi(0, int(rec.get("best_streak", 0)))
+		var medal_up: String = _normalize_medal_label(str(rec.get("best_medal", "none")))
+
+		var medal_lbl: Label = w.get("medal_lbl", null) as Label
+		if medal_lbl != null:
+			medal_lbl.text = medal_up
+			var mcol: Color = _medal_color(medal_up)
+			medal_lbl.add_theme_color_override(&"font_color", mcol)
+			var mbox: StyleBoxFlat = _make_chamfered_stylebox(
+				Color(mcol.r * 0.14, mcol.g * 0.14, mcol.b * 0.14, 0.90),
+				Color(mcol.r, mcol.g, mcol.b, 0.78),
+				1,
+				2,
+				4,
+				8.0,
+				2.0
+			)
+			medal_lbl.add_theme_stylebox_override(&"normal", mbox)
+
+		var stats_lbl: Label = w.get("stats_lbl", null) as Label
+		if stats_lbl != null:
+			stats_lbl.text = "BEST: %d  |  PLAYS/WINS: %d/%d  |  STREAK: %d" % [
+				best_score, plays, wins, best_streak
+			]
+
+		var opt_btns: Dictionary = w.get("option_btns", {}) as Dictionary
+		if not opt_btns.is_empty():
+			var sel_val: int = int(_activities_minigame_selections.get(mid, spec.get("default_value", 1)))
+			var card_accent: Color = spec.get("accent", COL_GOLD_BRIGHT) as Color
+			for oval: Variant in opt_btns.keys():
+				var obtn: Button = opt_btns[oval] as Button
+				if obtn != null:
+					_style_button(obtn, int(oval) == sel_val, card_accent, false, 11)
+
+	# 2. Refresh Stunt Jumps Header & 6 Named Jump Rows
+	var stunt_info: Dictionary = _read_stunt_jump_summary(gs)
+	var completed_ids: Array[String] = []
+	var raw_cids: Variant = stunt_info.get("completed_ids", [])
+	if raw_cids is Array:
+		for item: Variant in (raw_cids as Array):
+			var sid: String = str(item).strip_edges()
+			if not sid.is_empty() and not completed_ids.has(sid):
+				completed_ids.append(sid)
+	var best_distances: Dictionary = {}
+	var raw_bd: Variant = stunt_info.get("best_distances", {})
+	if raw_bd is Dictionary:
+		best_distances = raw_bd as Dictionary
+	var best_overall_m: float = float(stunt_info.get("longest_jump_m", stunt_info.get("best_distance_m", 0.0)))
+	if not is_finite(best_overall_m) or best_overall_m < 0.0:
+		best_overall_m = 0.0
+
+	var jump_defs: Array[Dictionary] = _resolve_stunt_jump_definitions()
+	var total_jumps: int = maxi(6, jump_defs.size())
+	var cleared_count: int = clampi(completed_ids.size(), 0, total_jumps)
+	if _activities_stunt_header_label != null:
+		_activities_stunt_header_label.text = "STUNT JUMPS: %d / %d  |  BEST: %.1fm" % [
+			cleared_count, total_jumps, best_overall_m
+		]
+
+	if _activities_stunt_list_vbox != null:
+		for child: Node in _activities_stunt_list_vbox.get_children():
+			_activities_stunt_list_vbox.remove_child(child)
+			child.queue_free()
+
+		for j_idx: int in range(jump_defs.size()):
+			var jdef: Dictionary = jump_defs[j_idx]
+			var jid: String = str(jdef.get("id", "stunt_%02d" % (j_idx + 1)))
+			var jname: String = str(jdef.get("name", "Campus Stunt Jump %d" % (j_idx + 1)))
+			var jpos: Vector3 = jdef.get("pos", Vector3.ZERO) as Vector3
+			if not jpos.is_finite():
+				jpos = Vector3.ZERO
+			var is_cleared: bool = completed_ids.has(jid)
+			var jbest: float = 0.0
+			if best_distances.has(jid):
+				var raw_jb: Variant = best_distances[jid]
+				if raw_jb is float or raw_jb is int:
+					var fjb: float = float(raw_jb)
+					if is_finite(fjb) and fjb > 0.0:
+						jbest = fjb
+
+			var row_panel := PanelContainer.new()
+			row_panel.name = "ActivityJumpRow_%d" % j_idx
+			var rborder: Color = Color(COL_OK_GREEN.r, COL_OK_GREEN.g, COL_OK_GREEN.b, 0.52) if is_cleared else Color(COL_GOLD_DIM.r, COL_GOLD_DIM.g, COL_GOLD_DIM.b, 0.55)
+			row_panel.add_theme_stylebox_override(
+				&"panel",
+				_make_chamfered_stylebox(COL_CARD, rborder, 1, 3 if is_cleared else 2, 5, 10.0, 6.0)
+			)
+			_activities_stunt_list_vbox.add_child(row_panel)
+
+			var hbox := HBoxContainer.new()
+			hbox.add_theme_constant_override("separation", 8)
+			row_panel.add_child(hbox)
+
+			var name_lbl := Label.new()
+			name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			name_lbl.text = "%d. %s%s" % [
+				j_idx + 1,
+				jname,
+				(" (%.1fm)" % jbest) if jbest > 0.0 else "",
+			]
+			_style_label(name_lbl, &"body_medium", 12, COL_TEXT_PRIMARY if is_cleared else COL_TEXT_MUTED, false)
+			hbox.add_child(name_lbl)
+
+			var status_lbl := Label.new()
+			status_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			status_lbl.text = "CLEARED" if is_cleared else "UNCLAIMED"
+			_style_label(status_lbl, &"mono_bold", 11, COL_OK_GREEN if is_cleared else COL_TEXT_MUTED, false)
+			hbox.add_child(status_lbl)
+
+			var pin_btn := Button.new()
+			pin_btn.name = "ActivityJumpPinBtn_%d" % j_idx
+			pin_btn.text = "PIN GPS"
+			pin_btn.custom_minimum_size = Vector2(78.0, 28.0)
+			_style_button(pin_btn, false, COL_CYAN, false, 11)
+			pin_btn.pressed.connect(pin_activity_waypoint.bind(jpos, jname.to_upper()))
+			hbox.add_child(pin_btn)
+
+	# 3. Refresh Active Custom GPS Pin Status Banner
+	var pin_state: Dictionary = _read_custom_pin_state(gs)
+	var pin_active: bool = bool(pin_state.get("active", false))
+	var pin_pos: Vector3 = pin_state.get("pos", Vector3.ZERO) as Vector3
+	var pin_label: String = str(pin_state.get("label", "")).strip_edges()
+	if _activities_pin_status_label != null:
+		if pin_active and pin_pos.is_finite():
+			var pdist: float = Vector2(player_pos.x - pin_pos.x, player_pos.z - pin_pos.z).length()
+			if not is_finite(pdist):
+				pdist = 0.0
+			_activities_pin_status_label.text = "ACTIVE PIN: %s (%.0fm)" % [
+				pin_label if not pin_label.is_empty() else "CUSTOM GPS",
+				pdist,
+			]
+			_activities_pin_status_label.add_theme_color_override(&"font_color", COL_CYAN)
+		else:
+			_activities_pin_status_label.text = "NO CUSTOM GPS PIN ACTIVE"
+			_activities_pin_status_label.add_theme_color_override(&"font_color", COL_TEXT_MUTED)
+	if _activities_pin_clear_btn != null:
+		_activities_pin_clear_btn.disabled = not pin_active
+		_style_button(_activities_pin_clear_btn, false, COL_CRIMSON if pin_active else COL_GOLD_DIM, not pin_active, 11)
+
+	# 4. Refresh 6 Campus NPC Hubs Directory
+	if _activities_hubs_list_vbox != null:
+		for child: Node in _activities_hubs_list_vbox.get_children():
+			_activities_hubs_list_vbox.remove_child(child)
+			child.queue_free()
+
+		for h_idx: int in range(CAMPUS_NPC_HUB_SPECS.size()):
+			var hspec: Dictionary = CAMPUS_NPC_HUB_SPECS[h_idx]
+			var hid: StringName = hspec["id"] as StringName
+			var hname: String = str(hspec["name"])
+			var hrole: String = str(hspec["role"])
+			var hloc: String = str(hspec["location"])
+			var haccent: Color = hspec.get("accent", COL_GOLD_PURDUE) as Color
+			var hpos: Vector3 = _resolve_npc_hub_position(hspec, player_pos)
+			var met_count: int = _read_npc_interaction_count(gs, hid)
+			var is_met: bool = met_count > 0
+
+			var hcard := PanelContainer.new()
+			hcard.name = "ActivityHubCard_%d" % h_idx
+			hcard.add_theme_stylebox_override(
+				&"panel",
+				_make_chamfered_stylebox(
+					COL_CARD,
+					Color(haccent.r, haccent.g, haccent.b, 0.56 if is_met else 0.36),
+					1,
+					3,
+					6,
+					10.0,
+					8.0
+				)
+			)
+			_activities_hubs_list_vbox.add_child(hcard)
+
+			var hrow := HBoxContainer.new()
+			hrow.add_theme_constant_override("separation", 8)
+			hcard.add_child(hrow)
+
+			var info_v := VBoxContainer.new()
+			info_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			info_v.add_theme_constant_override("separation", 2)
+			hrow.add_child(info_v)
+
+			var top_line := HBoxContainer.new()
+			top_line.add_theme_constant_override("separation", 8)
+			info_v.add_child(top_line)
+
+			var nm_lbl := Label.new()
+			nm_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			nm_lbl.text = hname
+			_style_label(nm_lbl, &"display_semibold", 13, haccent, true)
+			top_line.add_child(nm_lbl)
+
+			var met_lbl := Label.new()
+			met_lbl.text = ("MET (%d)" % met_count) if is_met else "UNVISITED"
+			_style_label(met_lbl, &"mono_bold", 11, COL_OK_GREEN if is_met else COL_TEXT_MUTED, false)
+			top_line.add_child(met_lbl)
+
+			var role_lbl := Label.new()
+			role_lbl.text = hrole
+			role_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_style_label(role_lbl, &"body_medium", 11, COL_TEXT_PRIMARY, false)
+			info_v.add_child(role_lbl)
+
+			var dist_m: float = Vector2(player_pos.x - hpos.x, player_pos.z - hpos.z).length()
+			if not is_finite(dist_m):
+				dist_m = 0.0
+			var loc_lbl := Label.new()
+			loc_lbl.text = "%s  (%.0fm)" % [hloc, dist_m]
+			_style_label(loc_lbl, &"mono_regular", 10, COL_TEXT_MUTED, false)
+			info_v.add_child(loc_lbl)
+
+			var hpin_btn := Button.new()
+			hpin_btn.name = "ActivityHubPinBtn_%d" % h_idx
+			hpin_btn.text = "PIN GPS"
+			hpin_btn.custom_minimum_size = Vector2(78.0, 32.0)
+			hpin_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			_style_button(hpin_btn, false, haccent, false, 11)
+			hpin_btn.pressed.connect(pin_activity_waypoint.bind(hpos, hname.to_upper()))
+			hrow.add_child(hpin_btn)
+
+
+# ==============================================================================
 # UI Construction (Unified AAA Chamfered Dark-Glass & Purdue Old Gold UI)
 # ==============================================================================
 
@@ -1206,13 +1800,14 @@ func _build_ui() -> void:
 		{"id": TAB_GARAGE, "name": "GarageTabButton", "label": "KNOY GARAGE"},
 		{"id": TAB_ARCHIVE, "name": "ArchiveTabButton", "label": "BRIGHTSPACE ARCHIVE"},
 		{"id": TAB_PROVOST, "name": "ProvostTabButton", "label": "PROVOST WHEEL [P]"},
+		{"id": TAB_ACTIVITIES, "name": "ActivitiesTabButton", "label": "ACTIVITIES [J]"},
 	]
 	for tspec: Dictionary in tab_specs:
 		var tid: StringName = tspec["id"] as StringName
 		var tbtn := Button.new()
 		tbtn.name = str(tspec["name"])
 		tbtn.text = str(tspec["label"])
-		tbtn.custom_minimum_size = Vector2(180.0, 38.0)
+		tbtn.custom_minimum_size = Vector2(116.0, 38.0)
 		tbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tbtn.pressed.connect(set_active_tab.bind(tid))
 		tab_bar.add_child(tbtn)
@@ -1221,7 +1816,7 @@ func _build_ui() -> void:
 	var close_btn := Button.new()
 	close_btn.name = "CloseOverlayButton"
 	close_btn.text = "RESUME [ESC]"
-	close_btn.custom_minimum_size = Vector2(138.0, 38.0)
+	close_btn.custom_minimum_size = Vector2(124.0, 38.0)
 	_style_button(close_btn, false, COL_CRIMSON, false, 13)
 	close_btn.pressed.connect(close_menu)
 	tab_bar.add_child(close_btn)
@@ -1239,6 +1834,7 @@ func _build_ui() -> void:
 	_tab_panels[TAB_GARAGE] = _build_garage_tab(content_stack)
 	_tab_panels[TAB_ARCHIVE] = _build_archive_tab(content_stack)
 	_tab_panels[TAB_PROVOST] = _build_provost_tab(content_stack)
+	_tab_panels[TAB_ACTIVITIES] = _build_activities_tab(content_stack)
 
 	_apply_active_tab_visibility()
 
@@ -1269,6 +1865,9 @@ func _build_pause_tab(host: Control) -> Control:
 
 	var resume_btn := _make_action_button(left_col, "ResumeButton", "RESUME GAME [ESC]", COL_GOLD_BRIGHT)
 	resume_btn.pressed.connect(close_menu)
+
+	var act_btn := _make_action_button(left_col, "PauseActivitiesButton", "ACTIVITIES & MINIGAMES  [J]", COL_CYAN)
+	act_btn.pressed.connect(open_activities)
 
 	var gfx_toggle_btn := _make_action_button(left_col, "PauseGraphicsButton", "GRAPHICS PRESETS", COL_CYAN)
 	gfx_toggle_btn.pressed.connect(_toggle_embedded_graphics_panel)
@@ -1704,6 +2303,268 @@ func _build_provost_tab(host: Control) -> Control:
 	return root
 
 
+func _build_activities_tab(host: Control) -> Control:
+	var root := VBoxContainer.new()
+	root.name = "ActivitiesPanel"
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_theme_constant_override("separation", 8)
+	host.add_child(root)
+
+	var cols := HBoxContainer.new()
+	cols.name = "ActivitiesColumns"
+	cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cols.add_theme_constant_override("separation", 14)
+	root.add_child(cols)
+
+	# Left Column: 4 Playable Purdue Minigames + 6 Campus Stunt Jumps
+	var left_scroll := ScrollContainer.new()
+	left_scroll.name = "ActivitiesLeftScroll"
+	left_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left_scroll.size_flags_stretch_ratio = 1.18
+	cols.add_child(left_scroll)
+
+	var left_vbox := VBoxContainer.new()
+	left_vbox.name = "ActivitiesLeftVBox"
+	left_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_vbox.add_theme_constant_override("separation", 8)
+	left_scroll.add_child(left_vbox)
+
+	var mg_hdr := Label.new()
+	mg_hdr.name = "ActivitiesMinigamesHdr"
+	mg_hdr.text = "PLAYABLE PURDUE MINIGAMES"
+	_style_label(mg_hdr, &"display_bold", 14, COL_GOLD_BRIGHT, true)
+	left_vbox.add_child(mg_hdr)
+
+	_activities_minigame_widgets.clear()
+	for m_idx: int in range(MINIGAME_ACTIVITY_SPECS.size()):
+		var spec: Dictionary = MINIGAME_ACTIVITY_SPECS[m_idx]
+		var mid: StringName = spec["id"] as StringName
+		var accent: Color = spec.get("accent", COL_GOLD_BRIGHT) as Color
+
+		var card := PanelContainer.new()
+		card.name = "ActivityCard_%d" % m_idx
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_apply_glass_panel(card, accent, {
+			"chamfer_tl": 10.0,
+			"chamfer_tr": 4.0,
+			"chamfer_bl": 4.0,
+			"chamfer_br": 10.0,
+			"border_color": Color(accent.r, accent.g, accent.b, 0.58),
+			"bg_top_color": COL_SURFACE_WELL,
+			"bg_bottom_color": COL_GLASS_BOT,
+			"bracket_length": 10.0,
+			"top_accent_width": 0.28,
+			"glow_intensity": 0.16,
+			"pad_left": 12.0,
+			"pad_right": 12.0,
+			"pad_top": 9.0,
+			"pad_bottom": 9.0,
+		})
+		left_vbox.add_child(card)
+
+		var cv := VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 5)
+		card.add_child(cv)
+
+		var hdr_row := HBoxContainer.new()
+		hdr_row.add_theme_constant_override("separation", 8)
+		cv.add_child(hdr_row)
+
+		var name_lbl := Label.new()
+		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_lbl.text = str(spec["title"])
+		_style_label(name_lbl, &"display_bold", 14, accent, true)
+		hdr_row.add_child(name_lbl)
+
+		var medal_lbl := Label.new()
+		medal_lbl.name = "ActivityMedalLbl_%d" % m_idx
+		medal_lbl.text = "NONE"
+		medal_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		medal_lbl.custom_minimum_size = Vector2(68.0, 22.0)
+		_style_label(medal_lbl, &"mono_bold", 11, COL_TEXT_MUTED, false)
+		hdr_row.add_child(medal_lbl)
+
+		var sub_lbl := Label.new()
+		sub_lbl.text = str(spec["subtitle"])
+		sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_style_label(sub_lbl, &"body_medium", 11, COL_TEXT_MUTED, false)
+		cv.add_child(sub_lbl)
+
+		var stats_lbl := Label.new()
+		stats_lbl.name = "ActivityStatsLbl_%d" % m_idx
+		stats_lbl.text = "BEST: 0  |  PLAYS/WINS: 0/0  |  STREAK: 0"
+		_style_label(stats_lbl, &"mono_bold", 11, COL_TEXT_PRIMARY, false)
+		cv.add_child(stats_lbl)
+
+		var ctrl_row := HBoxContainer.new()
+		ctrl_row.add_theme_constant_override("separation", 6)
+		cv.add_child(ctrl_row)
+
+		var opt_btns: Dictionary = {}
+		if spec.has("options") and spec["options"] is Array:
+			var opts: Array = spec["options"] as Array
+			for o_idx: int in range(opts.size()):
+				var opt_dict: Dictionary = opts[o_idx] as Dictionary
+				var oval: int = int(opt_dict.get("value", 1))
+				var obtn := Button.new()
+				obtn.name = "ActivityOptBtn_%d_%d" % [m_idx, o_idx]
+				obtn.text = str(opt_dict.get("label", "T%d" % oval))
+				obtn.custom_minimum_size = Vector2(44.0, 30.0)
+				_style_button(obtn, oval == int(_activities_minigame_selections.get(mid, oval)), accent, false, 11)
+				obtn.pressed.connect(_on_activity_option_selected.bind(mid, oval))
+				ctrl_row.add_child(obtn)
+				opt_btns[oval] = obtn
+
+		var spacer := Control.new()
+		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ctrl_row.add_child(spacer)
+
+		if bool(spec.get("has_pin", false)):
+			var pin_id: String = str(spec.get("pin_id", ""))
+			var pin_lbl: String = str(spec.get("pin_label", str(spec["title"])))
+			var pin_fb: Vector3 = spec.get("pin_fallback", Vector3.ZERO) as Vector3
+			var pin_btn := Button.new()
+			pin_btn.name = "ActivityPinBtn_%d" % m_idx
+			pin_btn.text = "PIN GPS"
+			pin_btn.custom_minimum_size = Vector2(82.0, 30.0)
+			_style_button(pin_btn, false, COL_CYAN, false, 11)
+			pin_btn.pressed.connect(_on_activity_minigame_pin_pressed.bind(pin_id, pin_lbl, pin_fb))
+			ctrl_row.add_child(pin_btn)
+
+		var play_btn := Button.new()
+		play_btn.name = "ActivityPlayBtn_%d" % m_idx
+		play_btn.text = "PLAY"
+		play_btn.custom_minimum_size = Vector2(86.0, 30.0)
+		_style_button(play_btn, true, accent, false, 12)
+		play_btn.pressed.connect(_on_activity_play_pressed.bind(mid))
+		ctrl_row.add_child(play_btn)
+
+		_activities_minigame_widgets[mid] = {
+			"medal_lbl": medal_lbl,
+			"stats_lbl": stats_lbl,
+			"option_btns": opt_btns,
+			"play_btn": play_btn,
+		}
+
+	# Stunt Jumps Card (Left Column Bottom)
+	var stunts_card := PanelContainer.new()
+	stunts_card.name = "ActivitiesStuntsCard"
+	stunts_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_apply_glass_panel(stunts_card, COL_GOLD_PURDUE, {
+		"chamfer_tl": 10.0,
+		"chamfer_tr": 4.0,
+		"chamfer_bl": 4.0,
+		"chamfer_br": 10.0,
+		"border_color": Color(COL_GOLD_PURDUE.r, COL_GOLD_PURDUE.g, COL_GOLD_PURDUE.b, 0.56),
+		"bg_top_color": COL_SURFACE_WELL,
+		"bg_bottom_color": COL_GLASS_BOT,
+		"bracket_length": 10.0,
+		"top_accent_width": 0.28,
+		"glow_intensity": 0.14,
+		"pad_left": 12.0,
+		"pad_right": 12.0,
+		"pad_top": 10.0,
+		"pad_bottom": 10.0,
+	})
+	left_vbox.add_child(stunts_card)
+
+	var stunts_v := VBoxContainer.new()
+	stunts_v.add_theme_constant_override("separation", 6)
+	stunts_card.add_child(stunts_v)
+
+	_activities_stunt_header_label = Label.new()
+	_activities_stunt_header_label.name = "ActivitiesStuntsHdr"
+	_activities_stunt_header_label.text = "STUNT JUMPS: 0 / 6  |  BEST: 0.0m"
+	_style_label(_activities_stunt_header_label, &"display_bold", 14, COL_GOLD_BRIGHT, true)
+	stunts_v.add_child(_activities_stunt_header_label)
+
+	_activities_stunt_list_vbox = VBoxContainer.new()
+	_activities_stunt_list_vbox.name = "ActivitiesStuntsListVBox"
+	_activities_stunt_list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_activities_stunt_list_vbox.add_theme_constant_override("separation", 5)
+	stunts_v.add_child(_activities_stunt_list_vbox)
+
+	# Right Column: Active Custom GPS Pin Card + 6 Campus NPC Hubs
+	var right_scroll := ScrollContainer.new()
+	right_scroll.name = "ActivitiesRightScroll"
+	right_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_scroll.size_flags_stretch_ratio = 0.92
+	cols.add_child(right_scroll)
+
+	var right_vbox := VBoxContainer.new()
+	right_vbox.name = "ActivitiesRightVBox"
+	right_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_vbox.add_theme_constant_override("separation", 8)
+	right_scroll.add_child(right_vbox)
+
+	var pin_card := PanelContainer.new()
+	pin_card.name = "ActivitiesCustomPinCard"
+	pin_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_apply_glass_panel(pin_card, COL_CYAN, {
+		"chamfer_tl": 10.0,
+		"chamfer_tr": 4.0,
+		"chamfer_bl": 4.0,
+		"chamfer_br": 10.0,
+		"border_color": Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.62),
+		"bg_top_color": COL_SURFACE_WELL,
+		"bg_bottom_color": COL_GLASS_BOT,
+		"bracket_length": 10.0,
+		"top_accent_width": 0.34,
+		"glow_intensity": 0.18,
+		"pad_left": 12.0,
+		"pad_right": 12.0,
+		"pad_top": 9.0,
+		"pad_bottom": 9.0,
+	})
+	right_vbox.add_child(pin_card)
+
+	var pin_row := HBoxContainer.new()
+	pin_row.add_theme_constant_override("separation", 8)
+	pin_card.add_child(pin_row)
+
+	_activities_pin_status_label = Label.new()
+	_activities_pin_status_label.name = "ActivitiesPinStatusLbl"
+	_activities_pin_status_label.text = "NO CUSTOM GPS PIN ACTIVE"
+	_activities_pin_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_activities_pin_status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_activities_pin_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_style_label(_activities_pin_status_label, &"mono_bold", 11, COL_TEXT_MUTED, false)
+	pin_row.add_child(_activities_pin_status_label)
+
+	_activities_pin_clear_btn = Button.new()
+	_activities_pin_clear_btn.name = "ActivitiesPinClearBtn"
+	_activities_pin_clear_btn.text = "CLEAR PIN"
+	_activities_pin_clear_btn.custom_minimum_size = Vector2(92.0, 30.0)
+	_activities_pin_clear_btn.disabled = true
+	_style_button(_activities_pin_clear_btn, false, COL_GOLD_DIM, true, 11)
+	_activities_pin_clear_btn.pressed.connect(clear_activity_waypoint)
+	pin_row.add_child(_activities_pin_clear_btn)
+
+	var hubs_hdr := Label.new()
+	hubs_hdr.name = "ActivitiesHubsHdr"
+	hubs_hdr.text = "CAMPUS NPC HUBS & ALLIES"
+	_style_label(hubs_hdr, &"display_bold", 14, COL_GOLD_BRIGHT, true)
+	right_vbox.add_child(hubs_hdr)
+
+	_activities_hubs_list_vbox = VBoxContainer.new()
+	_activities_hubs_list_vbox.name = "ActivitiesHubsListVBox"
+	_activities_hubs_list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_activities_hubs_list_vbox.add_theme_constant_override("separation", 6)
+	right_vbox.add_child(_activities_hubs_list_vbox)
+
+	_activities_status_label = Label.new()
+	_activities_status_label.name = "ActivitiesStatusLabel"
+	_activities_status_label.text = "Launch minigames directly or pin custom Cyan GPS routes without overwriting mission waypoints."
+	_activities_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_style_label(_activities_status_label, &"body_medium", 11, COL_TEXT_MUTED, false)
+	root.add_child(_activities_status_label)
+
+	return root
+
+
 func _mount_embedded_graphics_menu() -> void:
 	if _embedded_graphics_container == null or not ResourceLoader.exists(GRAPHICS_MENU_SCRIPT_PATH):
 		return
@@ -1754,16 +2615,16 @@ func _apply_active_tab_visibility() -> void:
 			if tid == TAB_PROVOST:
 				btn.text = "PROVOST WHEEL [P]" if provost_unlocked else "PROVOST WHEEL [LOCKED]"
 			var tab_accent: Color = COL_GOLD_BRIGHT
-			if tid == TAB_ARCHIVE:
+			if tid == TAB_ARCHIVE or tid == TAB_ACTIVITIES:
 				tab_accent = COL_CYAN
 			elif tid == TAB_PROVOST and not provost_unlocked:
 				tab_accent = COL_CRIMSON
-			_style_button(btn, tid == _active_tab, tab_accent, false, 13)
+			_style_button(btn, tid == _active_tab, tab_accent, false, 12)
 
 	var shell_accent: Color = COL_GOLD_BRIGHT
 	if _active_tab == TAB_GARAGE:
 		shell_accent = COL_GOLD_PURDUE
-	elif _active_tab == TAB_ARCHIVE:
+	elif _active_tab == TAB_ARCHIVE or _active_tab == TAB_ACTIVITIES:
 		shell_accent = COL_CYAN
 	elif _active_tab == TAB_PROVOST:
 		shell_accent = COL_GOLD_BRIGHT if provost_unlocked else COL_CRIMSON
@@ -1779,6 +2640,7 @@ func _refresh_all_views() -> void:
 	_refresh_garage_tab()
 	refresh_archive()
 	_refresh_provost_tab()
+	refresh_activities()
 
 
 func _refresh_header_stats() -> void:
@@ -1969,6 +2831,8 @@ func _normalize_tab_name(raw: StringName) -> StringName:
 		return TAB_ARCHIVE
 	if low.contains("provost") or low.contains("wheel"):
 		return TAB_PROVOST
+	if low.contains("activit") or low.contains("minigame") or low.contains("stunt"):
+		return TAB_ACTIVITIES
 	return TAB_PAUSE
 
 
@@ -2395,6 +3259,494 @@ func _is_sibling_graphics_menu_open() -> bool:
 	return false
 
 
+func _is_higher_blocking_modal_open() -> bool:
+	if not is_inside_tree() or get_tree() == null:
+		return false
+	for node: Node in get_tree().get_nodes_in_group(&"blocking_ui_modal"):
+		if node == self or not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		if is_ancestor_of(node):
+			continue
+		if node is CanvasItem:
+			var ci: CanvasItem = node as CanvasItem
+			var is_vis: bool = ci.visible
+			if not is_vis and node.has_method(&"is_open"):
+				is_vis = bool(node.call(&"is_open"))
+			if is_vis and ci.z_index > z_index:
+				return true
+	return false
+
+
+func _has_other_visible_blocking_modal() -> bool:
+	if _is_sibling_graphics_menu_open():
+		return true
+	if not is_inside_tree() or get_tree() == null:
+		return false
+	for node: Node in get_tree().get_nodes_in_group(&"blocking_ui_modal"):
+		if node == self or not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		if is_ancestor_of(node):
+			continue
+		if node is CanvasItem:
+			var ci: CanvasItem = node as CanvasItem
+			if ci.visible:
+				return true
+		elif node.has_method(&"is_open") and bool(node.call(&"is_open")):
+			return true
+	return false
+
+
+func _normalize_minigame_id(raw: StringName) -> StringName:
+	var low: String = String(raw).strip_edges().to_lower()
+	match low:
+		"boilerkey_breach", "boilerkey_2fa", "boilerkey", "breach":
+			return MINIGAME_ID_BREACH
+		"circuit_overclock", "ece2k1_circuit", "circuit", "overclock":
+			return MINIGAME_ID_CIRCUIT
+		"target_gallery", "railgun_gallery", "railgun_target_gallery", "gallery":
+			return MINIGAME_ID_GALLERY
+		"boilermaker_trivia", "trivia", "radio_trivia":
+			return MINIGAME_ID_TRIVIA
+		_:
+			return &""
+
+
+func _minigame_title(minigame_id: StringName) -> String:
+	for spec: Dictionary in MINIGAME_ACTIVITY_SPECS:
+		if (spec["id"] as StringName) == minigame_id:
+			return str(spec["title"])
+	return String(minigame_id).replace("_", " ").to_upper()
+
+
+func _normalize_medal_label(raw_medal: String) -> String:
+	var up: String = raw_medal.strip_edges().to_upper()
+	if up == "GOLD" or up == "SILVER" or up == "BRONZE":
+		return up
+	return "NONE"
+
+
+func _medal_color(medal_up: String) -> Color:
+	match medal_up:
+		"GOLD":
+			return COL_GOLD_BRIGHT
+		"SILVER":
+			return COL_SILVER
+		"BRONZE":
+			return COL_BRONZE
+		_:
+			return COL_TEXT_MUTED
+
+
+func _read_minigame_record(gs: Node, minigame_id: StringName) -> Dictionary:
+	var out: Dictionary = {
+		"best_score": 0,
+		"best_medal": "none",
+		"plays": 0,
+		"wins": 0,
+		"best_streak": 0,
+	}
+	if gs == null:
+		return out
+	if gs.has_method(&"get_minigame_record"):
+		var raw_rec: Variant = gs.call(&"get_minigame_record", minigame_id)
+		if raw_rec is Dictionary:
+			var d: Dictionary = raw_rec as Dictionary
+			out["best_score"] = maxi(0, int(d.get("best_score", 0)))
+			out["best_medal"] = str(d.get("best_medal", "none"))
+			out["plays"] = maxi(0, int(d.get("plays", 0)))
+			out["wins"] = maxi(0, int(d.get("wins", 0)))
+			out["best_streak"] = maxi(0, int(d.get("best_streak", 0)))
+			return out
+
+	var sar_var: Variant = gs.get("side_activity_records")
+	if sar_var is Dictionary:
+		var sar: Dictionary = sar_var as Dictionary
+		var key_str: String = "minigame_%s" % String(minigame_id)
+		var entry_var: Variant = sar.get(key_str, null)
+		if entry_var is Dictionary:
+			var ed: Dictionary = entry_var as Dictionary
+			out["best_score"] = maxi(0, int(ed.get("best_score", 0)))
+			out["best_medal"] = str(ed.get("best_medal", "none"))
+			out["plays"] = maxi(0, int(ed.get("plays", 0)))
+			out["wins"] = maxi(0, int(ed.get("wins", 0)))
+			out["best_streak"] = maxi(0, int(ed.get("best_streak", 0)))
+	return out
+
+
+func _read_stunt_jump_summary(gs: Node) -> Dictionary:
+	var out: Dictionary = {
+		"completed_ids": [],
+		"best_distances": {},
+		"longest_jump_m": 0.0,
+	}
+	if gs != null and gs.has_method(&"get_stunt_jump_summary"):
+		var raw_sum: Variant = gs.call(&"get_stunt_jump_summary")
+		if raw_sum is Dictionary:
+			return (raw_sum as Dictionary).duplicate(true)
+
+	if is_inside_tree() and get_tree() != null:
+		var mgr: Node = get_tree().get_first_node_in_group(&"stunt_jump_manager")
+		if mgr != null and is_instance_valid(mgr) and mgr.has_method(&"get_progress_summary"):
+			var mgr_sum: Variant = mgr.call(&"get_progress_summary")
+			if mgr_sum is Dictionary:
+				return (mgr_sum as Dictionary).duplicate(true)
+
+	if gs != null:
+		var sar_var: Variant = gs.get("side_activity_records")
+		if sar_var is Dictionary:
+			var sj_var: Variant = (sar_var as Dictionary).get("stunt_jumps", null)
+			if sj_var is Dictionary:
+				return (sj_var as Dictionary).duplicate(true)
+	return out
+
+
+func _resolve_stunt_jump_definitions() -> Array[Dictionary]:
+	var live_by_id: Dictionary = {}
+	if is_inside_tree() and get_tree() != null:
+		var mgr: Node = get_tree().get_first_node_in_group(&"stunt_jump_manager")
+		if mgr != null and is_instance_valid(mgr) and mgr.has_method(&"get_jump_definitions"):
+			var defs_var: Variant = mgr.call(&"get_jump_definitions")
+			if defs_var is Array:
+				for item: Variant in (defs_var as Array):
+					if item is Dictionary:
+						var d: Dictionary = item as Dictionary
+						var jid: String = str(d.get("id", d.get("jump_id", ""))).strip_edges()
+						if jid.is_empty():
+							continue
+						var pos_v: Variant = d.get("world_pos", d.get("pos", d.get("position", null)))
+						var p3: Vector3 = pos_v as Vector3 if (pos_v is Vector3 and (pos_v as Vector3).is_finite()) else Vector3.ZERO
+						live_by_id[jid] = {
+							"id": jid,
+							"name": str(d.get("display_name", d.get("name", jid))),
+							"pos": p3,
+						}
+		for znode: Node in get_tree().get_nodes_in_group(&"stunt_jump_zone"):
+			if znode == null or not is_instance_valid(znode):
+				continue
+			var zid: String = ""
+			if znode.has_meta(&"jump_id"):
+				zid = str(znode.get_meta(&"jump_id")).strip_edges()
+			elif _has_property(znode, "jump_id"):
+				zid = str(znode.get("jump_id")).strip_edges()
+			if zid.is_empty():
+				continue
+			var zname: String = ""
+			if znode.has_meta(&"display_name"):
+				zname = str(znode.get_meta(&"display_name")).strip_edges()
+			var zpos: Vector3 = Vector3.ZERO
+			if znode.has_meta(&"world_pos") and znode.get_meta(&"world_pos") is Vector3:
+				zpos = znode.get_meta(&"world_pos") as Vector3
+			elif znode is Node3D:
+				zpos = (znode as Node3D).global_position
+			if zpos.is_finite():
+				live_by_id[zid] = {
+					"id": zid,
+					"name": zname if not zname.is_empty() else zid,
+					"pos": zpos,
+				}
+
+	var out: Array[Dictionary] = []
+	for fb: Dictionary in STUNT_JUMP_FALLBACKS:
+		var fbid: String = str(fb["id"])
+		var merged_name: String = str(fb["name"])
+		var merged_pos: Vector3 = fb["pos"] as Vector3
+		if live_by_id.has(fbid):
+			var live_d: Dictionary = live_by_id[fbid] as Dictionary
+			var ln: String = str(live_d.get("name", "")).strip_edges()
+			if not ln.is_empty() and ln != fbid:
+				merged_name = ln
+			var lp: Variant = live_d.get("pos", null)
+			if lp is Vector3 and (lp as Vector3).is_finite() and (lp as Vector3).length_squared() > 0.01:
+				merged_pos = lp as Vector3
+		out.append({
+			"id": fbid,
+			"name": merged_name,
+			"pos": merged_pos,
+		})
+	return out
+
+
+func _read_custom_pin_state(gs: Node) -> Dictionary:
+	if gs != null:
+		var act_var: Variant = gs.get("custom_waypoint_active")
+		if typeof(act_var) == TYPE_BOOL:
+			var is_act: bool = bool(act_var)
+			var pos_var: Variant = gs.get("custom_waypoint_pos")
+			var lbl_var: Variant = gs.get("custom_waypoint_label")
+			var p3: Vector3 = pos_var as Vector3 if (pos_var is Vector3 and (pos_var as Vector3).is_finite()) else Vector3.ZERO
+			return {
+				"active": is_act,
+				"pos": p3,
+				"label": str(lbl_var).strip_edges() if lbl_var != null else "",
+			}
+
+	var mm: Node = _find_minimap_node()
+	if mm != null and mm.has_method(&"has_custom_waypoint"):
+		var mm_act: bool = bool(mm.call(&"has_custom_waypoint"))
+		var mm_pos: Vector3 = Vector3.ZERO
+		if mm.has_method(&"get_custom_waypoint"):
+			var raw_p: Variant = mm.call(&"get_custom_waypoint")
+			if raw_p is Vector3 and (raw_p as Vector3).is_finite():
+				mm_pos = raw_p as Vector3
+		var mm_lbl: String = ""
+		if mm.has_method(&"get_custom_waypoint_label"):
+			mm_lbl = str(mm.call(&"get_custom_waypoint_label"))
+		return {
+			"active": mm_act,
+			"pos": mm_pos,
+			"label": mm_lbl,
+		}
+
+	return {
+		"active": _local_pin_active,
+		"pos": _local_pin_pos,
+		"label": _local_pin_label,
+	}
+
+
+func _read_npc_interaction_count(gs: Node, npc_id: StringName) -> int:
+	if gs == null:
+		return 0
+	if gs.has_method(&"get_npc_interaction_count"):
+		return maxi(0, int(gs.call(&"get_npc_interaction_count", npc_id)))
+	var sar_var: Variant = gs.get("side_activity_records")
+	if sar_var is Dictionary:
+		var npcs_var: Variant = (sar_var as Dictionary).get("npc_interactions", null)
+		if npcs_var is Dictionary:
+			var nd: Dictionary = npcs_var as Dictionary
+			if nd.has(String(npc_id)):
+				return maxi(0, int(nd[String(npc_id)]))
+			if nd.has(npc_id):
+				return maxi(0, int(nd[npc_id]))
+	return 0
+
+
+func _resolve_npc_hub_position(spec: Dictionary, player_pos: Vector3) -> Vector3:
+	var fallback: Vector3 = spec.get("fallback_pos", Vector3.ZERO) as Vector3
+	if not is_inside_tree() or get_tree() == null:
+		return fallback
+	var group_name: StringName = spec.get("group", &"story_ally_npc") as StringName
+	var target_id: StringName = spec.get("id", &"") as StringName
+	var player_ug: bool = player_pos.y < -6.0
+
+	if group_name == &"professor_witt_npc":
+		var best_witt: Vector3 = fallback
+		var found_any: bool = false
+		for wn: Node in get_tree().get_nodes_in_group(&"professor_witt_npc"):
+			if not (wn is Node3D) or not is_instance_valid(wn):
+				continue
+			var wp_var: Variant = wn.get("world_position")
+			var wpos: Vector3 = (wp_var as Vector3) if (wp_var is Vector3 and (wp_var as Vector3).is_finite()) else (wn as Node3D).global_position
+			if not wpos.is_finite():
+				continue
+			var ug_var: Variant = wn.get("is_underground")
+			var is_ug: bool = bool(ug_var) if typeof(ug_var) == TYPE_BOOL else (wpos.y < -5.0)
+			if not found_any:
+				best_witt = wpos
+				found_any = true
+			if is_ug == player_ug:
+				return wpos
+		return best_witt
+
+	for an: Node in get_tree().get_nodes_in_group(&"story_ally_npc"):
+		if not (an is Node3D) or not is_instance_valid(an):
+			continue
+		var aid_var: Variant = an.call(&"get_ally_id") if an.has_method(&"get_ally_id") else an.get("ally_id")
+		var aid_sn: StringName = aid_var as StringName if aid_var is StringName else StringName(str(aid_var).strip_edges())
+		if aid_sn != target_id:
+			continue
+		var apos: Vector3 = (an as Node3D).global_position
+		if an.has_method(&"get_minimap_world_position"):
+			var mp: Variant = an.call(&"get_minimap_world_position")
+			if mp is Vector3 and (mp as Vector3).is_finite():
+				apos = mp as Vector3
+		if apos.is_finite():
+			return apos
+	return fallback
+
+
+func _resolve_activity_hub_position(pin_id: String, fallback: Vector3) -> Vector3:
+	if not is_inside_tree() or get_tree() == null:
+		return fallback
+	if pin_id == "target_gallery":
+		var gal: Node = _find_live_target_gallery()
+		if gal != null and is_instance_valid(gal):
+			if gal.has_method(&"get_firing_deck_position"):
+				var fp: Variant = gal.call(&"get_firing_deck_position")
+				if fp is Vector3 and (fp as Vector3).is_finite():
+					return fp as Vector3
+			if gal is Node3D and (gal as Node3D).global_position.is_finite():
+				return (gal as Node3D).global_position
+
+	for mnode: Node in get_tree().get_nodes_in_group(&"activity_hub_marker"):
+		if not (mnode is Node3D) or not is_instance_valid(mnode):
+			continue
+		var mid_meta: String = ""
+		if mnode.has_meta(&"id"):
+			mid_meta = str(mnode.get_meta(&"id")).strip_edges().to_lower()
+		elif mnode.has_meta(&"activity_id"):
+			mid_meta = str(mnode.get_meta(&"activity_id")).strip_edges().to_lower()
+		elif _has_property(mnode, "hub_id"):
+			mid_meta = str(mnode.get("hub_id")).strip_edges().to_lower()
+		if mid_meta == pin_id or (pin_id == "circuit_workbench" and mid_meta.contains("circuit")) or (pin_id == "target_gallery" and (mid_meta.contains("gallery") or mid_meta.contains("range"))):
+			var mpos: Vector3 = (mnode as Node3D).global_position
+			if mpos.is_finite():
+				return mpos
+	return fallback
+
+
+func _get_live_player_position() -> Vector3:
+	var pnode: Node = _find_live_player_node()
+	if pnode is Node3D and is_instance_valid(pnode):
+		var gp: Vector3 = (pnode as Node3D).global_position
+		if gp.is_finite():
+			return gp
+	var gs: Node = _game_state()
+	if gs != null:
+		var gsp: Variant = gs.get("player_position")
+		if gsp is Vector3 and (gsp as Vector3).is_finite():
+			return gsp as Vector3
+	return SchemasScript.POS_BHEE_SPAWN
+
+
+func _find_live_target_gallery() -> Node:
+	if not is_inside_tree() or get_tree() == null:
+		return null
+	var gal: Node = get_tree().get_first_node_in_group(&"target_gallery_minigame")
+	if gal != null and is_instance_valid(gal):
+		return gal
+	return _find_node_by_script_suffix("TargetGalleryMinigame.gd")
+
+
+func _find_live_player_node() -> Node:
+	if not is_inside_tree() or get_tree() == null:
+		return null
+	var p: Node = get_tree().get_first_node_in_group(&"player")
+	if p != null and is_instance_valid(p):
+		return p
+	return null
+
+
+func _find_hud_controller() -> Node:
+	if not is_inside_tree():
+		return null
+	var cur: Node = get_parent()
+	while cur != null and is_instance_valid(cur):
+		if cur.has_method(&"open_minigame"):
+			return cur
+		cur = cur.get_parent()
+	return _find_node_by_script_suffix("HUDController.gd")
+
+
+func _find_minimap_node() -> Node:
+	var hud: Node = _find_hud_controller()
+	if hud != null and hud.has_method(&"get_minimap"):
+		var mm: Variant = hud.call(&"get_minimap")
+		if mm is Node and is_instance_valid(mm):
+			return mm as Node
+	return _find_node_by_script_suffix("MinimapSubViewport.gd")
+
+
+func _get_or_create_standalone_minigame(minigame_id: StringName) -> Control:
+	if _standalone_minigame_modals.has(minigame_id):
+		var existing: Variant = _standalone_minigame_modals[minigame_id]
+		if existing is Control and is_instance_valid(existing):
+			return existing as Control
+		_standalone_minigame_modals.erase(minigame_id)
+
+	var path: String = ""
+	var node_name: String = ""
+	match minigame_id:
+		MINIGAME_ID_BREACH:
+			path = BOILERKEY_MINIGAME_PATH
+			node_name = "BoilerKeyBreachModal"
+		MINIGAME_ID_CIRCUIT:
+			path = CIRCUIT_MINIGAME_PATH
+			node_name = "CircuitOverclockModal"
+		MINIGAME_ID_TRIVIA:
+			path = TRIVIA_MINIGAME_PATH
+			node_name = "BoilermakerTriviaModal"
+		_:
+			return null
+
+	if not ResourceLoader.exists(path):
+		return null
+	var res: Resource = ResourceLoader.load(path)
+	if not (res is Script):
+		return null
+	var scr: Script = res as Script
+	if not scr.can_instantiate():
+		return null
+	var inst: Variant = scr.new()
+	if not (inst is Control):
+		if inst is Node:
+			(inst as Node).queue_free()
+		return null
+
+	var ctrl: Control = inst as Control
+	ctrl.name = node_name
+	ctrl.visible = false
+	ctrl.z_index = 30
+	var host: Node = get_parent() if get_parent() != null else self
+	host.add_child(ctrl)
+	if ctrl.has_signal(&"minigame_closed") and not ctrl.is_connected(&"minigame_closed", _on_standalone_minigame_closed):
+		ctrl.connect(&"minigame_closed", _on_standalone_minigame_closed)
+	_standalone_minigame_modals[minigame_id] = ctrl
+	return ctrl
+
+
+func _on_activity_option_selected(minigame_id: StringName, option_value: int) -> void:
+	_play_ui_sfx(&"sfx_ui_click")
+	_activities_minigame_selections[minigame_id] = option_value
+	refresh_activities()
+
+
+func _on_activity_play_pressed(minigame_id: StringName) -> void:
+	launch_minigame(minigame_id)
+
+
+func _on_activity_minigame_pin_pressed(pin_id: String, pin_label: String, fallback_pos: Vector3) -> void:
+	var target_pos: Vector3 = _resolve_activity_hub_position(pin_id, fallback_pos)
+	pin_activity_waypoint(target_pos, pin_label)
+
+
+func _on_standalone_minigame_closed(_minigame_id: StringName = &"") -> void:
+	if visible:
+		_refresh_header_stats()
+		refresh_activities()
+
+
+func _on_minigame_completed(_minigame_id: Variant, _score: int, _medal: String, _reward_grit: int) -> void:
+	if visible:
+		_refresh_header_stats()
+		refresh_activities()
+
+
+func _on_stunt_jump_completed(_jump_id: Variant, _distance_m: float, _reward_grit: int, _total_completed: int) -> void:
+	if visible:
+		_refresh_header_stats()
+		refresh_activities()
+
+
+func _on_custom_waypoint_changed(active: bool, world_pos: Vector3, label: String) -> void:
+	_local_pin_active = active and world_pos.is_finite()
+	_local_pin_pos = world_pos if _local_pin_active else Vector3.ZERO
+	_local_pin_label = label.strip_edges() if _local_pin_active else ""
+	if visible and _active_tab == TAB_ACTIVITIES:
+		refresh_activities()
+
+
+func _on_npc_interaction_started(_npc_id: Variant, _display_name: String) -> void:
+	if visible and _active_tab == TAB_ACTIVITIES:
+		refresh_activities()
+
+
+func _set_activities_status(msg: String, color: Color) -> void:
+	if _activities_status_label != null:
+		_activities_status_label.text = msg
+		_activities_status_label.add_theme_color_override("font_color", color)
+
+
 func _close_sibling_graphics_menu_if_open() -> bool:
 	var sib: Node = _find_sibling_graphics_menu()
 	if sib != null and sib.has_method(&"is_open") and bool(sib.call(&"is_open")):
@@ -2702,6 +4054,14 @@ func _connect_event_bus() -> void:
 		bus.connect(&"heat_level_changed", _on_heat_level_changed)
 	if bus.has_signal(&"ending_triggered") and not bus.is_connected(&"ending_triggered", _on_ending_triggered):
 		bus.connect(&"ending_triggered", _on_ending_triggered)
+	if bus.has_signal(&"minigame_completed") and not bus.is_connected(&"minigame_completed", _on_minigame_completed):
+		bus.connect(&"minigame_completed", _on_minigame_completed)
+	if bus.has_signal(&"stunt_jump_completed") and not bus.is_connected(&"stunt_jump_completed", _on_stunt_jump_completed):
+		bus.connect(&"stunt_jump_completed", _on_stunt_jump_completed)
+	if bus.has_signal(&"custom_waypoint_changed") and not bus.is_connected(&"custom_waypoint_changed", _on_custom_waypoint_changed):
+		bus.connect(&"custom_waypoint_changed", _on_custom_waypoint_changed)
+	if bus.has_signal(&"npc_interaction_started") and not bus.is_connected(&"npc_interaction_started", _on_npc_interaction_started):
+		bus.connect(&"npc_interaction_started", _on_npc_interaction_started)
 
 
 func _disconnect_event_bus() -> void:
@@ -2718,6 +4078,14 @@ func _disconnect_event_bus() -> void:
 		bus.disconnect(&"heat_level_changed", _on_heat_level_changed)
 	if bus.has_signal(&"ending_triggered") and bus.is_connected(&"ending_triggered", _on_ending_triggered):
 		bus.disconnect(&"ending_triggered", _on_ending_triggered)
+	if bus.has_signal(&"minigame_completed") and bus.is_connected(&"minigame_completed", _on_minigame_completed):
+		bus.disconnect(&"minigame_completed", _on_minigame_completed)
+	if bus.has_signal(&"stunt_jump_completed") and bus.is_connected(&"stunt_jump_completed", _on_stunt_jump_completed):
+		bus.disconnect(&"stunt_jump_completed", _on_stunt_jump_completed)
+	if bus.has_signal(&"custom_waypoint_changed") and bus.is_connected(&"custom_waypoint_changed", _on_custom_waypoint_changed):
+		bus.disconnect(&"custom_waypoint_changed", _on_custom_waypoint_changed)
+	if bus.has_signal(&"npc_interaction_started") and bus.is_connected(&"npc_interaction_started", _on_npc_interaction_started):
+		bus.disconnect(&"npc_interaction_started", _on_npc_interaction_started)
 
 
 func _ensure_input_actions() -> void:

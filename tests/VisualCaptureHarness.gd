@@ -15,6 +15,8 @@ var _output_dir_arg: String = "qa_captures"
 var _abs_output_dir: String = ""
 var _poc_mode: bool = false
 var _witt_showcase: bool = false
+var _allies_showcase: bool = false
+var _minigames_showcase: bool = false
 var _wait_frames: int = 48
 var _wait_frames_explicit: bool = false
 var _force_subviewport: bool = false
@@ -29,6 +31,15 @@ var _ui_proxy_layer: CanvasLayer = null
 var _main_world: Node = null
 var _staging_root: Node3D = null
 var _staged_vehicle: Node3D = null
+var _staged_minigame_modal: Node = null
+var _staged_ally_node: Node3D = null
+var _staged_ally_orig_rot: Vector3 = Vector3.ZERO
+var _staged_ally_rot_saved: bool = false
+var _vp09_weapon_rig: Node3D = null
+var _vp09_fp_cam: Camera3D = null
+var _vp09_prev_weapon_rig_visible: bool = true
+var _vp09_prev_fp_viewmodels_visible: bool = true
+var _vp09_weapon_rig_hidden: bool = false
 var _calibration_cam: Camera3D = null
 var _active_source_camera: Camera3D = null
 
@@ -74,9 +85,18 @@ func _run_harness() -> void:
 	_output_dir_arg = str(cli["output_dir"])
 	_poc_mode = bool(cli["poc_mode"])
 	_witt_showcase = bool(cli.get("witt_showcase", false)) or OS.get_cmdline_args().has("--witt-showcase")
+	_allies_showcase = bool(cli.get("allies_showcase", false)) or OS.get_cmdline_args().has("--allies-showcase")
+	_minigames_showcase = bool(cli.get("minigames_showcase", false)) or OS.get_cmdline_args().has("--minigames-showcase")
+	var content_showcase: bool = (not _poc_mode and not _witt_showcase and (_allies_showcase or _minigames_showcase))
 	_force_subviewport = bool(cli["use_subviewport"])
 	_wait_frames_explicit = bool(cli["wait_frames_explicit"])
-	var mode_label: String = "poc" if _poc_mode else ("witt_showcase" if _witt_showcase else "showcase")
+	var mode_label: String = "poc" if _poc_mode else (
+		"witt_showcase" if _witt_showcase else (
+			("content_showcase" if (_allies_showcase and _minigames_showcase) else ("allies_showcase" if _allies_showcase else "minigames_showcase"))
+			if content_showcase
+			else "showcase"
+		)
+	)
 
 	if _wait_frames_explicit:
 		var req_wf: int = int(cli["wait_frames"])
@@ -204,11 +224,16 @@ func _run_harness() -> void:
 	var vp_specs: Array[Dictionary] = (
 		_get_poc_viewpoints()
 		if _poc_mode
-		else (_get_witt_showcase_viewpoints() if _witt_showcase else _get_showcase_viewpoints())
+		else (
+			_get_witt_showcase_viewpoints()
+			if _witt_showcase
+			else (_get_content_showcase_viewpoints() if content_showcase else _get_showcase_viewpoints())
+		)
 	)
 	var vp_reports: Array[Dictionary] = []
 	var all_captures_valid: bool = true
 	var zero_magenta_pass: bool = true
+	var zero_errors_pass: bool = true
 	var fps_sum: float = 0.0
 	var frame_ms_sum: float = 0.0
 	var min_vp_fps: float = 999999.0
@@ -220,6 +245,8 @@ func _run_harness() -> void:
 			all_captures_valid = false
 		if float(vp_res.get("magenta_ratio", 0.0)) > 0.0:
 			zero_magenta_pass = false
+		if _viewpoint_error_count(vp_res) > 0:
+			zero_errors_pass = false
 		var s_fps: float = float(vp_res.get("steady_state_fps", 0.0))
 		var a_ms: float = float(vp_res.get("avg_frame_ms", 0.0))
 		fps_sum += s_fps
@@ -234,6 +261,33 @@ func _run_harness() -> void:
 		min_vp_fps = 0.0
 	var peak_vram_mb: float = float(_peak_vram_bytes) / (1024.0 * 1024.0)
 
+	var tel_filename: String = (
+		"telemetry_witt_npc.json"
+		if _witt_showcase
+		else ("telemetry_content_npcs.json" if content_showcase else "telemetry_3070ti.json")
+	)
+	var tel_path: String = _abs_output_dir.path_join(tel_filename)
+
+	if content_showcase and not (_allies_showcase and _minigames_showcase):
+		var merged_info: Dictionary = _merge_existing_content_telemetry(tel_path, vp_reports, peak_vram_mb)
+		if bool(merged_info.get("merged", false)):
+			var merged_vps_var: Variant = merged_info.get("viewpoints", [])
+			if merged_vps_var is Array:
+				vp_reports.clear()
+				for mvp_var: Variant in (merged_vps_var as Array):
+					if mvp_var is Dictionary:
+						vp_reports.append(mvp_var as Dictionary)
+			overall_steady_fps = float(merged_info.get("steady_state_fps", overall_steady_fps))
+			min_vp_fps = float(merged_info.get("min_viewpoint_fps", min_vp_fps))
+			overall_avg_ms = float(merged_info.get("avg_frame_ms", overall_avg_ms))
+			peak_vram_mb = float(merged_info.get("peak_vram_mb", peak_vram_mb))
+			all_captures_valid = bool(merged_info.get("all_captures_valid", all_captures_valid))
+			zero_magenta_pass = bool(merged_info.get("zero_magenta_pass", zero_magenta_pass))
+			zero_errors_pass = bool(merged_info.get("zero_errors_pass", zero_errors_pass))
+			var merged_mode: String = str(merged_info.get("mode", mode_label))
+			if not merged_mode.is_empty():
+				mode_label = merged_mode
+
 	var steady_fps_pass: bool = overall_steady_fps >= MIN_FPS_THRESHOLD
 	var peak_vram_pass: bool = (peak_vram_mb > 0.0 and peak_vram_mb < MAX_VRAM_MB_THRESHOLD)
 	var is_rtx_3070_ti: bool = adapter.to_lower().contains("3070 ti")
@@ -246,12 +300,17 @@ func _run_harness() -> void:
 			overall_pass = all_captures_valid and steady_fps_pass and peak_vram_pass and zero_magenta_pass and is_rtx_3070_ti
 		else:
 			overall_pass = all_captures_valid and steady_fps_pass and peak_vram_pass and zero_magenta_pass
+	elif content_showcase:
+		if _preset == "RTX_ULTRA":
+			overall_pass = all_captures_valid and steady_fps_pass and peak_vram_pass and zero_magenta_pass and zero_errors_pass and is_rtx_3070_ti
+		else:
+			overall_pass = all_captures_valid and steady_fps_pass and peak_vram_pass and zero_magenta_pass and zero_errors_pass
 	elif _preset == "RTX_ULTRA":
 		overall_pass = all_captures_valid and steady_fps_pass and peak_vram_pass and is_rtx_3070_ti
 	else:
 		overall_pass = all_captures_valid and steady_fps_pass and peak_vram_pass
 
-	# 10. Write telemetry JSON (telemetry_witt_npc.json for --witt-showcase; telemetry_3070ti.json otherwise)
+	# 10. Write telemetry JSON (telemetry_witt_npc.json / telemetry_content_npcs.json / telemetry_3070ti.json)
 	var checks_dict: Dictionary = {
 		"steady_state_fps_pass": steady_fps_pass,
 		"peak_vram_pass": peak_vram_pass,
@@ -260,6 +319,9 @@ func _run_harness() -> void:
 	}
 	if _witt_showcase:
 		checks_dict["zero_magenta_pass"] = zero_magenta_pass
+	elif content_showcase:
+		checks_dict["zero_magenta_pass"] = zero_magenta_pass
+		checks_dict["zero_errors_pass"] = zero_errors_pass
 
 	var telemetry: Dictionary = {
 		"schema_version": "1.0",
@@ -288,8 +350,6 @@ func _run_harness() -> void:
 		"viewpoints": vp_reports,
 	}
 
-	var tel_filename: String = "telemetry_witt_npc.json" if _witt_showcase else "telemetry_3070ti.json"
-	var tel_path: String = _abs_output_dir.path_join(tel_filename)
 	var f: FileAccess = FileAccess.open(tel_path, FileAccess.WRITE)
 	if f == null:
 		print("[VCH][ERROR] Failed writing telemetry JSON to %s" % tel_path)
@@ -790,6 +850,23 @@ func _get_witt_showcase_viewpoints() -> Array[Dictionary]:
 	]
 
 
+func _get_content_showcase_viewpoints() -> Array[Dictionary]:
+	var specs: Array[Dictionary] = []
+	if _allies_showcase:
+		specs.append({
+			"id": "09_resistance_allies_3d_npcs",
+			"filename": "09_resistance_allies_3d_npcs.png",
+			"stage": &"vp09_resistance_allies",
+		})
+	if _minigames_showcase:
+		specs.append({
+			"id": "10_minigames_ui_showcase",
+			"filename": "10_minigames_ui_showcase.png",
+			"stage": &"vp10_minigames_ui",
+		})
+	return specs
+
+
 # =============================================================================
 # Capture Pipeline: Stage -> Converge -> Benchmark -> Readback -> Sanity -> Save
 # =============================================================================
@@ -822,6 +899,10 @@ func _capture_viewpoint(spec: Dictionary) -> Dictionary:
 			await _stage_vp07_pete_omega(errs)
 		&"vp08_witt_npc":
 			await _stage_vp08_witt_npc(errs)
+		&"vp09_resistance_allies":
+			await _stage_vp09_resistance_allies(errs)
+		&"vp10_minigames_ui":
+			await _stage_vp10_minigames_ui(errs)
 		&"poc03_vehicle_or_street":
 			if ResourceLoader.exists("res://entities/vehicles/BoilermakerSpecial.tscn"):
 				await _stage_vp05_cockpit(errs)
@@ -906,6 +987,8 @@ func _capture_viewpoint(spec: Dictionary) -> Dictionary:
 					errs.append(str(se))
 		if stage_id == &"vp08_witt_npc" and float(sanity["magenta_ratio"]) > 0.0:
 			errs.append("Viewpoint 08: Non-zero magenta/missing-shader pixels (magenta_ratio=%.4f != 0.0)" % float(sanity["magenta_ratio"]))
+		elif (stage_id == &"vp09_resistance_allies" or stage_id == &"vp10_minigames_ui") and float(sanity["magenta_ratio"]) > 0.0:
+			errs.append("Viewpoint %s: Non-zero magenta/missing-shader pixels (magenta_ratio=%.4f != 0.0)" % [vp_id, float(sanity["magenta_ratio"])])
 		var save_err: int = img.save_png(abs_png)
 		if save_err != OK:
 			errs.append("Failed to save PNG '%s' (err=%d)" % [abs_png, save_err])
@@ -1448,6 +1531,519 @@ func _stage_vp08_witt_npc(errs: Array[String]) -> void:
 		errs.append("Viewpoint 08: AdvisorPanel not found in scene tree")
 
 
+func _find_story_ally_npc(ally_id: StringName, name_tokens: Array[String]) -> Node3D:
+	var tree: SceneTree = get_tree()
+	if tree != null:
+		var world_fallback: Node3D = null
+		var any_fallback: Node3D = null
+		for n: Node in tree.get_nodes_in_group(&"story_ally_npc"):
+			if not is_instance_valid(n) or not (n is Node3D):
+				continue
+			var n3d: Node3D = n as Node3D
+			var matched: bool = false
+			if n3d.has_method(&"get_ally_id"):
+				matched = StringName(str(n3d.call(&"get_ally_id"))) == ally_id
+			elif "ally_id" in n3d:
+				matched = StringName(str(n3d.get("ally_id"))) == ally_id
+			if not matched:
+				var nlow: String = n3d.name.to_lower()
+				for tok: String in name_tokens:
+					if nlow.contains(tok.to_lower()):
+						matched = true
+						break
+			if matched:
+				if not is_instance_valid(_main_world) or _main_world.is_ancestor_of(n3d):
+					return n3d
+				if any_fallback == null:
+					any_fallback = n3d
+			elif world_fallback == null and (not is_instance_valid(_main_world) or _main_world.is_ancestor_of(n3d)):
+				var nlow_fb: String = n3d.name.to_lower()
+				for tok: String in name_tokens:
+					if nlow_fb.contains(tok.to_lower()):
+						world_fallback = n3d
+						break
+		if world_fallback != null:
+			return world_fallback
+		if any_fallback != null:
+			return any_fallback
+	var by_name: Node = _find_node_by_tokens(_main_world, name_tokens)
+	if is_instance_valid(by_name) and by_name is Node3D:
+		return by_name as Node3D
+	return null
+
+
+func _has_mesh_descendant(root: Node) -> bool:
+	if not is_instance_valid(root):
+		return false
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if not is_instance_valid(cur):
+			continue
+		if cur is MeshInstance3D and (cur as MeshInstance3D).mesh != null:
+			return true
+		if cur is MultiMeshInstance3D and (cur as MultiMeshInstance3D).multimesh != null:
+			return true
+		for c: Node in cur.get_children():
+			stack.append(c)
+	return false
+
+
+func _disable_shadows_recursive(root: Node) -> void:
+	if not is_instance_valid(root):
+		return
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if not is_instance_valid(cur):
+			continue
+		if cur is GeometryInstance3D:
+			(cur as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for c: Node in cur.get_children():
+			stack.append(c)
+
+
+func _stage_showcase_ally_visual(
+	asset_id: StringName,
+	container_name: String,
+	world_pos: Vector3,
+	look_target: Vector3,
+	yaw_offset_deg: float,
+	errs: Array[String],
+) -> Node3D:
+	if not is_instance_valid(_staging_root):
+		errs.append("Viewpoint 09: Staging root missing while mounting %s" % String(asset_id))
+		return null
+
+	var visual: Node3D = null
+	var reg: Node = get_node_or_null("/root/AssetRegistry")
+	if reg != null and reg.has_method(&"instantiate_visual"):
+		var inst_var: Variant = reg.call(&"instantiate_visual", asset_id)
+		if is_instance_valid(inst_var) and inst_var is Node3D:
+			var cand: Node3D = inst_var as Node3D
+			if _has_mesh_descendant(cand):
+				visual = cand
+			else:
+				cand.free()
+
+	if visual == null:
+		var glb_path: String = "res://assets/models/%s.glb" % String(asset_id)
+		if ResourceLoader.exists(glb_path) or FileAccess.file_exists(glb_path):
+			var glb_res: Resource = ResourceLoader.load(glb_path)
+			if glb_res is PackedScene:
+				var glb_inst: Node = (glb_res as PackedScene).instantiate()
+				if is_instance_valid(glb_inst) and glb_inst is Node3D:
+					visual = glb_inst as Node3D
+				elif is_instance_valid(glb_inst):
+					glb_inst.free()
+
+	if visual == null or not _has_mesh_descendant(visual):
+		if is_instance_valid(visual):
+			visual.free()
+		errs.append("Viewpoint 09: Failed to instantiate visual model for %s" % String(asset_id))
+		return null
+
+	var container := Node3D.new()
+	container.name = container_name
+	_staging_root.add_child(container)
+	container.add_child(visual)
+	container.global_position = world_pos
+	var flat_target := Vector3(look_target.x, world_pos.y, look_target.z)
+	if world_pos.distance_squared_to(flat_target) > 1e-4:
+		container.look_at(flat_target, Vector3.UP)
+	if absf(yaw_offset_deg) > 0.001:
+		container.rotate_y(deg_to_rad(yaw_offset_deg))
+	container.force_update_transform()
+	_disable_shadows_recursive(container)
+	return container
+
+
+func _stage_vp09_resistance_allies(errs: Array[String]) -> void:
+	_reset_visor_emp_uniforms()
+	_set_global_shader_param(&"global_rain_wetness", 0.78)
+	_set_global_shader_param(&"global_corruption_pulse", 0.15)
+	_set_global_shader_param(&"global_emp_wave", Vector4(0.0, 0.0, 0.0, -1.0))
+	_emit_eb(&"hack_mode_toggled", [false])
+	_set_hud_visible(true)
+	_dismiss_advisor()
+
+	# 1. Locate canonical Ally_TorqueKowski in-place without relocating any permanent world NPC
+	var torque_npc: Node3D = _find_story_ally_npc(&"torque_kowski", ["Ally_TorqueKowski", "StoryAlly_TorqueKowski", "TorqueKowski"])
+	var torque_pos: Vector3 = torque_npc.global_position if torque_npc != null else Vector3(249.6, 0.0, -129.0)
+	if torque_npc == null:
+		print("[VCH][WARN] Viewpoint 09: Canonical Ally_TorqueKowski not found; using fallback coord (249.6, 0.0, -129.0)")
+		errs.append("Viewpoint 09: Canonical Ally_TorqueKowski not found in scene tree")
+
+	# 2. Ground Maya at Knoy/BIDC Motor Pool crowd-free zone (3.26m <= 3.45m InteractRay to Torque)
+	var maya_pos := Vector3(252.28, 0.00, -130.86)
+	var aim_target := Vector3(torque_pos.x, torque_pos.y + 1.38, torque_pos.z)
+	var eye_pos: Vector3 = maya_pos + Vector3(0.0, 1.68, 0.0)
+	var to_aim: Vector3 = aim_target - eye_pos
+	var horiz_dist: float = maxf(Vector2(to_aim.x, to_aim.z).length(), 1e-4)
+	var target_yaw: float = atan2(-to_aim.x, -to_aim.z)
+	var target_pitch: float = atan2(to_aim.y, horiz_dist)
+
+	var player: Node = null
+	if get_tree() != null:
+		var grp_p: Node = get_tree().get_first_node_in_group(&"player")
+		if is_instance_valid(grp_p) and (not is_instance_valid(_main_world) or _main_world.is_ancestor_of(grp_p)):
+			player = grp_p
+	if player == null:
+		player = _find_node_by_tokens(_main_world, ["Player", "PlayerController"])
+	if player == null and ResourceLoader.exists("res://entities/player/Player.tscn"):
+		player = _stage_scene("res://entities/player/Player.tscn", maya_pos)
+
+	var fp_cam: Camera3D = null
+	if player is Node3D:
+		var p3d: Node3D = player as Node3D
+		if player.has_method(&"_teleport_jolt_kinematic"):
+			player.call(&"_teleport_jolt_kinematic", maya_pos, target_yaw)
+		else:
+			p3d.global_position = maya_pos
+			p3d.rotation.y = target_yaw
+		if player is CharacterBody3D:
+			(player as CharacterBody3D).velocity = Vector3.ZERO
+		if player.has_method(&"get_fp_camera"):
+			var cam_var: Variant = player.call(&"get_fp_camera")
+			if is_instance_valid(cam_var) and cam_var is Camera3D:
+				fp_cam = cam_var as Camera3D
+		if fp_cam == null:
+			fp_cam = _find_first_camera(player)
+		if fp_cam != null:
+			if fp_cam.has_method(&"set_mouse_captured"):
+				fp_cam.call(&"set_mouse_captured", false)
+			if fp_cam.has_method(&"snap_head_height"):
+				fp_cam.call(&"snap_head_height", 1.68)
+			if fp_cam.has_method(&"set_look_angles"):
+				fp_cam.call(&"set_look_angles", target_yaw, target_pitch)
+			else:
+				fp_cam.look_at(aim_target, Vector3.UP)
+			p3d.force_update_transform()
+			fp_cam.force_update_transform()
+
+		# Holster/hide Maya's FP weapon rig during the peaceful Knoy safehouse briefing so all 3 allies
+		# (including Sable's boots, cargo pants, hip SDR rig & ground contact) read 100% unobstructed.
+		var w_rig: Node3D = null
+		if player.has_method(&"get_weapon_rig"):
+			var rig_var: Variant = player.call(&"get_weapon_rig")
+			if is_instance_valid(rig_var) and rig_var is Node3D:
+				w_rig = rig_var as Node3D
+		if w_rig == null:
+			w_rig = player.get_node_or_null("HeadPivot/FirstPersonCamera3D/ViewmodelAnchor/WeaponRig") as Node3D
+		_vp09_weapon_rig = w_rig
+		_vp09_fp_cam = fp_cam
+		_vp09_prev_weapon_rig_visible = true
+		_vp09_prev_fp_viewmodels_visible = true
+		if w_rig != null:
+			if "_viewmodel_visible" in w_rig:
+				_vp09_prev_weapon_rig_visible = bool(w_rig.get("_viewmodel_visible"))
+			else:
+				_vp09_prev_weapon_rig_visible = w_rig.visible
+			if w_rig.has_method(&"set_viewmodel_visible"):
+				w_rig.call(&"set_viewmodel_visible", false)
+			else:
+				w_rig.visible = false
+		if fp_cam != null:
+			if fp_cam.has_method(&"are_viewmodels_visible"):
+				_vp09_prev_fp_viewmodels_visible = bool(fp_cam.call(&"are_viewmodels_visible"))
+			if fp_cam.has_method(&"set_viewmodels_visible"):
+				fp_cam.call(&"set_viewmodels_visible", false)
+		_vp09_weapon_rig_hidden = (w_rig != null or fp_cam != null)
+
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+
+	if fp_cam != null:
+		_set_active_camera(fp_cam)
+	else:
+		errs.append("Viewpoint 09: Player FirstPersonCamera3D not found")
+		_position_calibration_cam(eye_pos, aim_target, 74.0)
+		_set_active_camera(_calibration_cam)
+
+	# 3. Orient canonical Torque toward Maya without moving him (original rotation restored in _clear_staging)
+	if torque_npc != null:
+		_staged_ally_node = torque_npc
+		_staged_ally_orig_rot = torque_npc.rotation
+		_staged_ally_rot_saved = true
+		var torque_face := Vector3(maya_pos.x, torque_pos.y, maya_pos.z)
+		if torque_pos.distance_squared_to(torque_face) > 1e-4:
+			torque_npc.look_at(torque_face, Vector3.UP)
+			torque_npc.force_update_transform()
+
+	# 4. Mount temporary visual showcase instances of Elena Vance (screen-left) & Sable DJ (screen-right)
+	# Clean 3-hero semi-circle spaced 1.34-1.35m from Torque, >= 1.48m clear of BIDC_SouthShop wall (X=247.7),
+	# spanning unobstructed central/left ~68% viewport head-to-toe with crisp ground contact on Knoy apron.
+	_stage_showcase_ally_visual(
+		&"npc_elena_vance",
+		"VCHPlate09Ally_Elena",
+		Vector3(250.60, 0.00, -128.09),
+		maya_pos,
+		-8.0,
+		errs,
+	)
+	_stage_showcase_ally_visual(
+		&"npc_sable_dj",
+		"VCHPlate09Ally_Sable",
+		Vector3(249.18, 0.00, -130.27),
+		maya_pos,
+		-14.0,
+		errs,
+	)
+
+	# 5. Add gentle temporary non-shadow 3100K portrait fill light inside _staging_root (auto-freed in _clear_staging)
+	if is_instance_valid(_staging_root):
+		var fill := OmniLight3D.new()
+		fill.name = "VCHPlate09PortraitFill"
+		fill.shadow_enabled = false
+		fill.light_color = Color(1.0, 0.835, 0.62, 1.0)
+		fill.light_energy = 1.35
+		fill.omni_range = 8.5
+		fill.omni_attenuation = 1.20
+		fill.light_volumetric_fog_energy = 0.0
+		_staging_root.add_child(fill)
+		fill.global_position = Vector3(251.4, 2.35, -129.9)
+
+	# 6. Sweep Panopticon away & set calm 0-star HUD state (AdvisorPanel dismissed)
+	var pano_vp09: Node = _find_node_by_tokens(_main_world, ["PanopticonEyeController"])
+	if pano_vp09 != null:
+		if "lock_progress" in pano_vp09:
+			pano_vp09.set("lock_progress", 0.0)
+		if pano_vp09.has_method(&"set_sweep_angle_deg"):
+			pano_vp09.call(&"set_sweep_angle_deg", 220.0)
+
+	_emit_eb(&"player_health_changed", [94.0, 100.0, 65.0])
+	_emit_eb(&"cyber_ram_changed", [10.0, 12.0])
+	_emit_eb(&"panopticon_lock_changed", [false, 0.0])
+	_set_staged_heat_score(0.0)
+	_emit_eb(&"mission_started", [&"M02_grand_theft_boilermaker", "MOTOR POOL BRIEFING", "Meet Torque, Elena & Sable at BIDC Motor Pool"])
+	_emit_eb(&"mission_objective_updated", [&"M02_grand_theft_boilermaker", 0, "Meet Torque, Elena & Sable at BIDC Motor Pool", torque_pos])
+	_dismiss_advisor()
+
+	# 7. Step physics so Jolt syncs Torque's InteractArea & [E] Talk to Torque Kowski lights up organically
+	await _step_physics(3)
+	if is_instance_valid(player) and player.has_method(&"_update_interact_hover"):
+		player.call(&"_update_interact_hover")
+
+	# 8. Refresh MinimapSubViewport so resistance ally markers render beside Maya
+	_refresh_minimap_for_witt()
+	await _step_frames(3)
+	_refresh_minimap_for_witt()
+
+
+func _stage_vp10_minigames_ui(errs: Array[String]) -> void:
+	_reset_visor_emp_uniforms()
+	_set_global_shader_param(&"global_rain_wetness", 0.82)
+	_set_global_shader_param(&"global_corruption_pulse", 0.14)
+	_set_global_shader_param(&"global_emp_wave", Vector4(0.0, 0.0, 0.0, -1.0))
+	_emit_eb(&"hack_mode_toggled", [false])
+	_emit_eb(&"weather_state_changed", [&"wabash_storm", 0.82])
+
+	# Frame the iconic wet-night Purdue Bell Tower rain & SSR backdrop behind the smoked-glass board
+	var pano_vp10: Node = _find_node_by_tokens(_main_world, ["PanopticonEyeController"])
+	if pano_vp10 != null:
+		if "base_sweep_speed_deg" in pano_vp10 and not _pano_sweep_overridden:
+			_orig_pano_sweep_speed = float(pano_vp10.get("base_sweep_speed_deg"))
+			_pano_sweep_overridden = true
+		if "base_sweep_speed_deg" in pano_vp10:
+			pano_vp10.set("base_sweep_speed_deg", 0.0)
+		if "lock_progress" in pano_vp10:
+			pano_vp10.set("lock_progress", 0.0)
+		if pano_vp10.has_method(&"set_sweep_angle_deg"):
+			pano_vp10.call(&"set_sweep_angle_deg", 68.0)
+		elif "sweep_angle_deg" in pano_vp10:
+			pano_vp10.set("sweep_angle_deg", 68.0)
+
+	_position_calibration_cam(Vector3(28.0, 4.2, 48.0), Vector3(0.0, 18.0, 0.0), 66.0)
+	_set_active_camera(_calibration_cam)
+
+	_set_hud_visible(true)
+	_dismiss_advisor()
+	_emit_eb(&"player_health_changed", [92.0, 100.0, 65.0])
+	_emit_eb(&"cyber_ram_changed", [10.0, 12.0])
+	_emit_eb(&"panopticon_lock_changed", [false, 0.0])
+	_set_staged_heat_score(0.0)
+	_emit_eb(&"mission_started", [&"M05_zero_day_lawson", "BOILERKEY 2FA BREACH", "Override Bell Tower Access Relay"])
+	_emit_eb(&"mission_objective_updated", [&"M05_zero_day_lawson", 0, "Override Bell Tower Access Relay", Vector3(0.0, 0.0, 0.0)])
+
+	# Locate HUD & live BoilerKey 2FA Breach modal (fallback: dynamic instantiation under _staging_root)
+	var hud: Node = null
+	if is_instance_valid(_main_world) and _main_world.has_method(&"get_hud"):
+		var hud_var: Variant = _main_world.call(&"get_hud")
+		if is_instance_valid(hud_var) and hud_var is Node:
+			hud = hud_var as Node
+	if hud == null:
+		hud = _find_node_by_tokens(_main_world, ["HUD", "HUDController"])
+	if hud == null and get_tree() != null:
+		hud = _find_node_by_tokens(get_tree().root, ["HUD", "HUDController"])
+
+	var modal: Node = null
+	if hud != null and hud.has_method(&"get_minigame_modal"):
+		var m_var: Variant = hud.call(&"get_minigame_modal", &"boilerkey_breach")
+		if is_instance_valid(m_var) and m_var is Node:
+			modal = m_var as Node
+
+	if modal == null and is_instance_valid(_staging_root):
+		var mg_path: String = "res://ui/minigames/BoilerKeyBreachMinigame.gd"
+		if ResourceLoader.exists(mg_path) or FileAccess.file_exists(mg_path):
+			var mg_res: Resource = ResourceLoader.load(mg_path)
+			if mg_res is Script and (mg_res as Script).can_instantiate():
+				var mg_inst: Variant = (mg_res as Script).call(&"new")
+				if is_instance_valid(mg_inst) and mg_inst is Control:
+					var cl := CanvasLayer.new()
+					cl.name = "VCHPlate10OverlayLayer"
+					cl.layer = 20
+					_staging_root.add_child(cl)
+					var ctrl: Control = mg_inst as Control
+					ctrl.name = "VCHPlate10BreachModal"
+					cl.add_child(ctrl)
+					modal = ctrl
+				elif is_instance_valid(mg_inst) and mg_inst is Node:
+					(mg_inst as Node).free()
+
+	if modal == null:
+		errs.append("Viewpoint 10: BoilerKeyBreachMinigame modal unavailable (HUD & fallback failed)")
+		return
+
+	_staged_minigame_modal = modal
+	if modal.has_method(&"stage_showcase_state"):
+		modal.call(&"stage_showcase_state")
+	elif modal.has_method(&"open_minigame"):
+		modal.call(&"open_minigame", {"tier": 2, "pause_tree": false})
+	elif modal is CanvasItem:
+		(modal as CanvasItem).visible = true
+
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	if _using_subviewport:
+		_sync_ui_layers_to_subviewport()
+	await _step_frames(3)
+
+	if get_tree() != null and get_tree().paused:
+		errs.append("Viewpoint 10: SceneTree was paused during showcase (expected get_tree().paused == false)")
+		get_tree().paused = false
+
+	if is_instance_valid(modal) and modal is Control:
+		var m_ctrl: Control = modal as Control
+		if not m_ctrl.visible:
+			errs.append("Viewpoint 10: BoilerKeyBreachMinigame modal is not visible after stage_showcase_state()")
+		elif modal.has_method(&"is_open") and not bool(modal.call(&"is_open")):
+			errs.append("Viewpoint 10: BoilerKeyBreachMinigame modal is_open() returned false after stage_showcase_state()")
+		elif m_ctrl.size.x < 100.0 or m_ctrl.size.y < 100.0:
+			errs.append("Viewpoint 10: BoilerKeyBreachMinigame modal rect too small (%.1fx%.1f)" % [m_ctrl.size.x, m_ctrl.size.y])
+
+
+func _viewpoint_error_count(vp: Dictionary) -> int:
+	var ev: Variant = vp.get("errors", [])
+	if ev is Array:
+		return (ev as Array).size()
+	return 0
+
+
+func _merge_existing_content_telemetry(
+	tel_path: String,
+	fresh_vps: Array[Dictionary],
+	cur_peak_vram_mb: float,
+) -> Dictionary:
+	if not FileAccess.file_exists(tel_path):
+		return {"merged": false}
+	var rf: FileAccess = FileAccess.open(tel_path, FileAccess.READ)
+	if rf == null:
+		return {"merged": false}
+	var raw_txt: String = rf.get_as_text()
+	rf.close()
+	if raw_txt.strip_edges().is_empty():
+		return {"merged": false}
+
+	var parser := JSON.new()
+	if parser.parse(raw_txt) != OK or not (parser.data is Dictionary):
+		return {"merged": false}
+	var existing: Dictionary = parser.data as Dictionary
+	if str(existing.get("preset", "")).to_upper() != _preset.to_upper():
+		return {"merged": false}
+	var existing_vps_var: Variant = existing.get("viewpoints", [])
+	if not (existing_vps_var is Array):
+		return {"merged": false}
+
+	var by_id: Dictionary = {}
+	var allowed_ids: Array[String] = [
+		"09_resistance_allies_3d_npcs",
+		"10_minigames_ui_showcase",
+	]
+	var kept_sibling: bool = false
+	for evp_var: Variant in (existing_vps_var as Array):
+		if not (evp_var is Dictionary):
+			continue
+		var evp: Dictionary = evp_var as Dictionary
+		var eid: String = str(evp.get("id", ""))
+		if allowed_ids.has(eid):
+			by_id[eid] = evp
+
+	var fresh_ids: Dictionary = {}
+	for fvp: Dictionary in fresh_vps:
+		var fid: String = str(fvp.get("id", ""))
+		if not fid.is_empty():
+			fresh_ids[fid] = true
+			by_id[fid] = fvp
+
+	for k_var: Variant in by_id.keys():
+		if not fresh_ids.has(str(k_var)):
+			kept_sibling = true
+			break
+	if not kept_sibling:
+		return {"merged": false}
+
+	var merged_vps: Array[Dictionary] = []
+	for k_var: Variant in by_id.keys():
+		var entry_var: Variant = by_id[k_var]
+		if entry_var is Dictionary:
+			merged_vps.append(entry_var as Dictionary)
+	merged_vps.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return str(a.get("id", "")) < str(b.get("id", ""))
+	)
+
+	var fps_sum: float = 0.0
+	var ms_sum: float = 0.0
+	var min_fps: float = 999999.0
+	var peak_mb: float = maxf(cur_peak_vram_mb, float(existing.get("peak_vram_mb", 0.0)))
+	var all_valid: bool = not merged_vps.is_empty()
+	var zero_magenta: bool = true
+	var zero_errors: bool = true
+	for vp: Dictionary in merged_vps:
+		var sfps: float = float(vp.get("steady_state_fps", 0.0))
+		var ams: float = float(vp.get("avg_frame_ms", 0.0))
+		var vmb: float = float(vp.get("vram_mb", 0.0))
+		fps_sum += sfps
+		ms_sum += ams
+		if sfps < min_fps:
+			min_fps = sfps
+		if vmb > peak_mb:
+			peak_mb = vmb
+		if not bool(vp.get("valid", false)):
+			all_valid = false
+		if float(vp.get("magenta_ratio", 0.0)) > 0.0:
+			zero_magenta = false
+		if _viewpoint_error_count(vp) > 0:
+			zero_errors = false
+
+	var count_vp: int = maxi(1, merged_vps.size())
+	var has_vp09: bool = by_id.has("09_resistance_allies_3d_npcs")
+	var has_vp10: bool = by_id.has("10_minigames_ui_showcase")
+	var merged_mode: String = "content_showcase" if (has_vp09 and has_vp10) else (
+		"allies_showcase" if has_vp09 else "minigames_showcase"
+	)
+
+	return {
+		"merged": true,
+		"mode": merged_mode,
+		"viewpoints": merged_vps,
+		"steady_state_fps": fps_sum / float(count_vp),
+		"min_viewpoint_fps": min_fps if not merged_vps.is_empty() else 0.0,
+		"avg_frame_ms": ms_sum / float(count_vp),
+		"peak_vram_mb": peak_mb,
+		"all_captures_valid": all_valid,
+		"zero_magenta_pass": zero_magenta,
+		"zero_errors_pass": zero_errors,
+	}
+
+
 # =============================================================================
 # Pixel Luma / Variance Sanity Analysis (64x36 Grid)
 # =============================================================================
@@ -1709,6 +2305,40 @@ func _stage_scene(res_path: String, world_pos: Vector3) -> Node:
 
 
 func _clear_staging() -> void:
+	# 0. Close any staged minigame modal & restore canonical ally orientation cleanly so zero UI/world residue remains
+	if is_instance_valid(_staged_minigame_modal):
+		if _staged_minigame_modal.has_method(&"close_modal"):
+			_staged_minigame_modal.call(&"close_modal")
+		elif _staged_minigame_modal is CanvasItem:
+			(_staged_minigame_modal as CanvasItem).visible = false
+		if get_tree() != null and get_tree().paused:
+			get_tree().paused = false
+		if DisplayServer.get_name().to_lower() != "headless":
+			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	_staged_minigame_modal = null
+
+	if _staged_ally_rot_saved:
+		if is_instance_valid(_staged_ally_node) and _staged_ally_node.is_inside_tree():
+			_staged_ally_node.rotation = _staged_ally_orig_rot
+			_staged_ally_node.force_update_transform()
+		_staged_ally_node = null
+		_staged_ally_orig_rot = Vector3.ZERO
+		_staged_ally_rot_saved = false
+
+	if _vp09_weapon_rig_hidden:
+		if is_instance_valid(_vp09_weapon_rig):
+			if _vp09_weapon_rig.has_method(&"set_viewmodel_visible"):
+				_vp09_weapon_rig.call(&"set_viewmodel_visible", _vp09_prev_weapon_rig_visible)
+			else:
+				_vp09_weapon_rig.visible = _vp09_prev_weapon_rig_visible
+		if is_instance_valid(_vp09_fp_cam) and _vp09_fp_cam.has_method(&"set_viewmodels_visible"):
+			_vp09_fp_cam.call(&"set_viewmodels_visible", _vp09_prev_fp_viewmodels_visible)
+		_vp09_weapon_rig = null
+		_vp09_fp_cam = null
+		_vp09_prev_weapon_rig_visible = true
+		_vp09_prev_fp_viewmodels_visible = true
+		_vp09_weapon_rig_hidden = false
+
 	# 1. Emit vehicle_exited while staged vehicle is still valid & in tree so VP06/VP07 have zero leaked vehicle HUD
 	if is_instance_valid(_staged_vehicle) and _staged_vehicle.is_inside_tree():
 		_emit_eb(&"vehicle_exited", [_staged_vehicle, _staged_vehicle.global_position])
@@ -1901,6 +2531,8 @@ func _parse_cli_args(args: PackedStringArray) -> Dictionary:
 	var out_dir: String = "qa_captures"
 	var poc: bool = false
 	var witt_showcase: bool = false
+	var allies_showcase: bool = false
+	var minigames_showcase: bool = false
 	var wf: int = 48
 	var wf_explicit: bool = false
 	var use_subvp: bool = false
@@ -1929,6 +2561,12 @@ func _parse_cli_args(args: PackedStringArray) -> Dictionary:
 			i += 1
 		elif raw == "--witt-showcase":
 			witt_showcase = true
+			i += 1
+		elif raw == "--allies-showcase":
+			allies_showcase = true
+			i += 1
+		elif raw == "--minigames-showcase":
+			minigames_showcase = true
 			i += 1
 		elif raw == "--use-subviewport":
 			use_subvp = true
@@ -1960,6 +2598,8 @@ func _parse_cli_args(args: PackedStringArray) -> Dictionary:
 		"output_dir": out_dir,
 		"poc_mode": poc,
 		"witt_showcase": witt_showcase,
+		"allies_showcase": allies_showcase,
+		"minigames_showcase": minigames_showcase,
 		"wait_frames": wf,
 		"wait_frames_explicit": wf_explicit,
 		"use_subviewport": use_subvp,

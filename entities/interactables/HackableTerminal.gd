@@ -641,6 +641,113 @@ func hack(hack_id: StringName = SchemasScript.HACK_SHORT_CIRCUIT, source: Node =
 
 
 # ==============================================================================
+# Secondary [H] Deep Breach (BoilerKey 2FA Minigame) Integration (M_CONTENT_NPCS)
+# ==============================================================================
+
+func can_launch_breach_minigame() -> bool:
+	if is_hacked or is_destroyed or is_disabled:
+		return false
+	if _terminal_type == &"anvil_nexus":
+		if ending_choice_armed or chosen_ending != &"":
+			return false
+		var gs: Node = _game_state()
+		if gs != null and StringName(gs.get(&"ending_choice")) != &"":
+			return false
+		return true
+	return (
+		_terminal_type == &"relay"
+		or _terminal_type == &"transformer"
+		or _terminal_type == &"acoustic_box"
+	)
+
+
+func get_breach_tier() -> int:
+	match _terminal_type:
+		&"transformer":
+			return 2
+		&"anvil_nexus":
+			return 3
+		_:
+			return 1
+
+
+func get_secondary_prompt_text() -> String:
+	if can_launch_breach_minigame():
+		return "[H] Deep Breach (2FA)"
+	return ""
+
+
+func complete_breach_minigame(success: bool, score: int) -> void:
+	if not success or is_destroyed or is_hacked:
+		return
+	var safe_score: int = maxi(0, score)
+	match _terminal_type:
+		&"relay":
+			is_hacked = true
+			_grant_hack_reward_once()
+			_refresh_visual_state()
+			_sync_interaction_label(true)
+			_play_sfx(&"hack_execute")
+			terminal_hacked.emit(terminal_id, _terminal_type, &"boilerkey_breach")
+			_emit_eventbus_hack_executed(&"boilerkey_breach")
+			_notify_mission_manager(&"terminal_hacked", {
+				"terminal_id": terminal_id,
+				"terminal_type": _terminal_type,
+				"hack_id": &"boilerkey_breach",
+				"breach_score": safe_score,
+			})
+		&"transformer":
+			if not is_shunt_attached:
+				is_shunt_attached = true
+				is_hacked = true
+				_grant_hack_reward_once()
+				_refresh_visual_state()
+				_sync_interaction_label(true)
+				_play_sfx(&"hack_execute")
+				terminal_hacked.emit(terminal_id, _terminal_type, &"boilerkey_breach")
+				_emit_eventbus_hack_executed(&"boilerkey_breach")
+				_notify_mission_manager(&"transformer_shunted", {
+					"terminal_id": terminal_id,
+					"terminal_type": _terminal_type,
+					"hack_id": &"boilerkey_breach",
+					"breach_score": safe_score,
+				})
+		&"acoustic_box":
+			if is_disabled:
+				return
+			is_hacked = true
+			is_disabled = true
+			was_stealth_hacked = true
+			_grant_hack_reward_once()
+			_refresh_visual_state()
+			_sync_interaction_label(true)
+			_play_sfx(&"hack_execute")
+			acoustic_box_neutralized.emit(terminal_id, true)
+			terminal_hacked.emit(terminal_id, _terminal_type, &"boilerkey_breach")
+			_emit_eventbus_hack_executed(&"boilerkey_breach")
+			_notify_mission_manager(&"acoustic_box_neutralized", {
+				"terminal_id": terminal_id,
+				"terminal_type": _terminal_type,
+				"hack_id": &"boilerkey_breach",
+				"stealth": true,
+				"breach_score": safe_score,
+			})
+		&"anvil_nexus":
+			if not can_interact():
+				return
+			var live_player: Node = null
+			if is_inside_tree() and get_tree() != null:
+				live_player = get_tree().get_first_node_in_group(&"player")
+			is_hacked = true
+			_arm_anvil_choice(live_player)
+			_refresh_visual_state()
+			_sync_interaction_label(true)
+			_play_sfx(&"hack_execute")
+			terminal_hacked.emit(terminal_id, _terminal_type, &"boilerkey_breach")
+			_emit_eventbus_hack_executed(&"boilerkey_breach")
+
+
+# ==============================================================================
 # LN2 Cryo Geyser Valve API (M04 Engineering Fountain — F09)
 # ==============================================================================
 

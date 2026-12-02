@@ -8,6 +8,12 @@ const SchemasScript = preload("res://core/Schemas.gd")
 const EventBusScript = preload("res://autoload/EventBus.gd")
 
 const SAVE_SCHEMA_VERSION: int = 1
+const _MEDAL_RANKS: Dictionary = {
+	"none": 0,
+	"bronze": 1,
+	"silver": 2,
+	"gold": 3,
+}
 
 # ==============================================================================
 # Vitals & BoilerBreaker Cyberdeck
@@ -75,10 +81,31 @@ var radio_enabled: bool = false
 var advisor_cues_seen: Array[StringName] = []
 var play_time_sec: float = 0.0
 
+# ==============================================================================
+# Runtime-Only Temporary Buffs & Custom GPS Waypoint (NOT persisted in to_dict)
+# ==============================================================================
+var weapon_overcharge_timer: float = 0.0
+var weapon_overcharge_multiplier: float = 1.25
+var cyber_ram_regen_boost_timer: float = 0.0
+var cyber_ram_regen_boost_multiplier: float = 1.50
+
+var custom_waypoint_active: bool = false
+var custom_waypoint_pos: Vector3 = Vector3.ZERO
+var custom_waypoint_label: String = ""
+
 
 func _ready() -> void:
 	if unlocked_weapons.is_empty():
 		reset_for_campaign()
+
+
+func _physics_process(delta: float) -> void:
+	if not is_finite(delta) or delta <= 0.0:
+		return
+	if weapon_overcharge_timer > 0.0:
+		weapon_overcharge_timer = maxf(0.0, weapon_overcharge_timer - delta)
+	if cyber_ram_regen_boost_timer > 0.0:
+		cyber_ram_regen_boost_timer = maxf(0.0, cyber_ram_regen_boost_timer - delta)
 
 
 func _event_bus() -> EventBusScript:
@@ -417,6 +444,329 @@ func set_graphics_preset(preset_id: StringName) -> void:
 
 
 # ==============================================================================
+# Minigames, Stunt Jumps & NPC Interactions (Persisted in side_activity_records)
+# ==============================================================================
+
+static func _normalize_medal(medal: String) -> String:
+	var lowered: String = medal.strip_edges().to_lower()
+	if _MEDAL_RANKS.has(lowered):
+		return lowered
+	return "none"
+
+
+static func _medal_rank(medal: String) -> int:
+	return int(_MEDAL_RANKS.get(_normalize_medal(medal), 0))
+
+
+func record_minigame_result(
+	minigame_id: StringName,
+	score: int,
+	medal: String,
+	won: bool,
+	streak: int = 0,
+	extra: Dictionary = {}
+) -> Dictionary:
+	var id_str: String = String(minigame_id).strip_edges()
+	if id_str.is_empty():
+		return get_minigame_record(minigame_id)
+
+	var key: String = "minigame_" + id_str
+	var rec: Dictionary = get_minigame_record(minigame_id)
+	var safe_score: int = maxi(0, score)
+	var safe_streak: int = maxi(0, streak)
+	var norm_medal: String = _normalize_medal(medal)
+	var prev_medal: String = _normalize_medal(str(rec.get("best_medal", "none")))
+
+	rec["best_score"] = maxi(SchemasScript.safe_int(rec.get("best_score", 0), 0), safe_score)
+	rec["best_medal"] = norm_medal if _medal_rank(norm_medal) > _medal_rank(prev_medal) else prev_medal
+	rec["plays"] = maxi(0, SchemasScript.safe_int(rec.get("plays", 0), 0)) + 1
+	rec["wins"] = maxi(0, SchemasScript.safe_int(rec.get("wins", 0), 0)) + (1 if won else 0)
+	rec["best_streak"] = maxi(SchemasScript.safe_int(rec.get("best_streak", 0), 0), safe_streak)
+
+	for ek_var: Variant in extra.keys():
+		var ek_t: int = typeof(ek_var)
+		if ek_t != TYPE_STRING and ek_t != TYPE_STRING_NAME:
+			continue
+		var ek: String = String(ek_var).strip_edges()
+		if (
+			ek.is_empty()
+			or ek == "best_score"
+			or ek == "best_medal"
+			or ek == "plays"
+			or ek == "wins"
+			or ek == "best_streak"
+		):
+			continue
+		var ev: Variant = extra[ek_var]
+		var ev_t: int = typeof(ev)
+		if ev_t == TYPE_INT:
+			var iv: int = int(ev)
+			if ek.begins_with("total_"):
+				rec[ek] = maxi(0, SchemasScript.safe_int(rec.get(ek, 0), 0)) + maxi(0, iv)
+			elif ek.begins_with("best_"):
+				rec[ek] = maxi(SchemasScript.safe_int(rec.get(ek, 0), 0), maxi(0, iv))
+			else:
+				rec[ek] = iv
+		elif ev_t == TYPE_FLOAT:
+			var fv: float = float(ev)
+			if is_finite(fv):
+				if ek.begins_with("total_"):
+					rec[ek] = maxf(0.0, SchemasScript.safe_float(rec.get(ek, 0.0), 0.0)) + maxf(0.0, fv)
+				elif ek.begins_with("best_"):
+					rec[ek] = maxf(SchemasScript.safe_float(rec.get(ek, 0.0), 0.0), fv)
+				else:
+					rec[ek] = fv
+		elif ev_t == TYPE_BOOL:
+			rec[ek] = bool(ev)
+		elif ev_t == TYPE_STRING or ev_t == TYPE_STRING_NAME:
+			rec[ek] = String(ev)
+
+	side_activity_records[key] = rec
+	return rec.duplicate(true)
+
+
+func get_minigame_record(minigame_id: StringName) -> Dictionary:
+	var out: Dictionary = {
+		"best_score": 0,
+		"best_medal": "none",
+		"plays": 0,
+		"wins": 0,
+		"best_streak": 0,
+	}
+	var id_str: String = String(minigame_id).strip_edges()
+	if id_str.is_empty():
+		return out
+	var key: String = "minigame_" + id_str
+	var raw: Variant = side_activity_records.get(key, null)
+	if raw is Dictionary:
+		var d: Dictionary = raw as Dictionary
+		out["best_score"] = maxi(0, SchemasScript.safe_int(d.get("best_score", 0), 0))
+		out["best_medal"] = _normalize_medal(SchemasScript.safe_str(d.get("best_medal", "none"), "none"))
+		out["plays"] = maxi(0, SchemasScript.safe_int(d.get("plays", 0), 0))
+		out["wins"] = maxi(0, SchemasScript.safe_int(d.get("wins", 0), 0))
+		out["best_streak"] = maxi(0, SchemasScript.safe_int(d.get("best_streak", 0), 0))
+		for k_var: Variant in d.keys():
+			var kt: int = typeof(k_var)
+			if kt != TYPE_STRING and kt != TYPE_STRING_NAME:
+				continue
+			var ks: String = String(k_var)
+			if out.has(ks) or ks.is_empty():
+				continue
+			var val: Variant = d[k_var]
+			var vt: int = typeof(val)
+			if vt == TYPE_INT:
+				out[ks] = int(val)
+			elif vt == TYPE_FLOAT:
+				var fv: float = float(val)
+				if is_finite(fv):
+					out[ks] = int(fv) if (ks.begins_with("total_") and is_equal_approx(fv, roundf(fv))) else fv
+			elif vt == TYPE_BOOL:
+				out[ks] = bool(val)
+			elif vt == TYPE_STRING or vt == TYPE_STRING_NAME:
+				out[ks] = String(val)
+	return out
+
+
+func record_stunt_jump(jump_id: String, distance_m: float, total_jumps: int = 6) -> Dictionary:
+	var summary: Dictionary = get_stunt_jump_summary()
+	var clean_id: String = jump_id.strip_edges()
+	var safe_total: int = maxi(1, total_jumps)
+	if clean_id.is_empty() or not is_finite(distance_m) or distance_m < 0.0:
+		return {
+			"is_first_clear": false,
+			"is_new_record": false,
+			"is_master_complete": false,
+			"prev_best": 0.0,
+			"completed_count": int(summary["completed_count"]),
+			"longest_jump_m": float(summary["longest_jump_m"]),
+		}
+
+	var safe_dist: float = clampf(distance_m, 0.0, 2000.0)
+	var completed_ids: Array = summary["completed_ids"] as Array
+	var best_distances: Dictionary = summary["best_distances"] as Dictionary
+	var prev_best: float = maxf(0.0, SchemasScript.safe_float(best_distances.get(clean_id, 0.0), 0.0))
+	var is_first_clear: bool = not completed_ids.has(clean_id)
+	if is_first_clear:
+		completed_ids.append(clean_id)
+
+	var is_new_record: bool = (not is_first_clear) and (safe_dist > prev_best + 1.0)
+	if safe_dist > prev_best:
+		best_distances[clean_id] = safe_dist
+
+	var longest_jump_m: float = maxf(float(summary["longest_jump_m"]), safe_dist)
+	var completed_count: int = completed_ids.size()
+	var was_master_paid: bool = bool(summary["master_bonus_paid"])
+	var is_master_complete: bool = (not was_master_paid) and (completed_count >= safe_total)
+	var master_bonus_paid: bool = was_master_paid or is_master_complete
+	var total_landings: int = maxi(0, int(summary["total_landings"])) + 1
+
+	side_activity_records["stunt_jumps"] = {
+		"completed_ids": completed_ids,
+		"completed_count": completed_count,
+		"total_jumps": maxi(safe_total, completed_count),
+		"master_bonus_paid": master_bonus_paid,
+		"best_distances": best_distances,
+		"longest_jump_m": longest_jump_m,
+		"total_landings": total_landings,
+	}
+
+	return {
+		"is_first_clear": is_first_clear,
+		"is_new_record": is_new_record,
+		"is_master_complete": is_master_complete,
+		"prev_best": prev_best,
+		"completed_count": completed_count,
+		"longest_jump_m": longest_jump_m,
+	}
+
+
+func get_stunt_jump_summary() -> Dictionary:
+	var completed_ids: Array = []
+	var best_distances: Dictionary = {}
+	var total_jumps: int = 6
+	var master_bonus_paid: bool = false
+	var longest_jump_m: float = 0.0
+	var total_landings: int = 0
+
+	var raw: Variant = side_activity_records.get("stunt_jumps", null)
+	if raw is Dictionary:
+		var d: Dictionary = raw as Dictionary
+		var raw_ids: Variant = d.get("completed_ids", null)
+		if raw_ids is Array:
+			for item: Variant in (raw_ids as Array):
+				var it: int = typeof(item)
+				if it == TYPE_STRING or it == TYPE_STRING_NAME:
+					var s: String = String(item).strip_edges()
+					if not s.is_empty() and not completed_ids.has(s):
+						completed_ids.append(s)
+		var raw_best: Variant = d.get("best_distances", null)
+		if raw_best is Dictionary:
+			var bd: Dictionary = raw_best as Dictionary
+			for k_var: Variant in bd.keys():
+				var kt: int = typeof(k_var)
+				if kt != TYPE_STRING and kt != TYPE_STRING_NAME:
+					continue
+				var ks: String = String(k_var).strip_edges()
+				if ks.is_empty():
+					continue
+				var dist: float = clampf(SchemasScript.safe_float(bd[k_var], 0.0), 0.0, 2000.0)
+				best_distances[ks] = dist
+				longest_jump_m = maxf(longest_jump_m, dist)
+		total_jumps = maxi(1, SchemasScript.safe_int(d.get("total_jumps", 6), 6))
+		master_bonus_paid = SchemasScript.safe_bool(d.get("master_bonus_paid", false), false)
+		longest_jump_m = maxf(longest_jump_m, clampf(SchemasScript.safe_float(d.get("longest_jump_m", 0.0), 0.0), 0.0, 2000.0))
+		total_landings = maxi(0, SchemasScript.safe_int(d.get("total_landings", 0), 0))
+
+	return {
+		"completed_ids": completed_ids,
+		"completed_count": completed_ids.size(),
+		"total_jumps": maxi(total_jumps, completed_ids.size()),
+		"master_bonus_paid": master_bonus_paid,
+		"best_distances": best_distances,
+		"longest_jump_m": longest_jump_m,
+		"total_landings": total_landings,
+	}
+
+
+func record_npc_interaction(npc_id: StringName) -> int:
+	var id_str: String = String(npc_id).strip_edges()
+	if id_str.is_empty():
+		return 0
+	var map: Dictionary = {}
+	var raw: Variant = side_activity_records.get("npc_interactions", null)
+	if raw is Dictionary:
+		var src: Dictionary = raw as Dictionary
+		for k_var: Variant in src.keys():
+			var kt: int = typeof(k_var)
+			if kt == TYPE_STRING or kt == TYPE_STRING_NAME:
+				var ks: String = String(k_var).strip_edges()
+				if not ks.is_empty():
+					map[ks] = maxi(0, SchemasScript.safe_int(src[k_var], 0))
+	var next_count: int = maxi(0, SchemasScript.safe_int(map.get(id_str, 0), 0)) + 1
+	map[id_str] = next_count
+	side_activity_records["npc_interactions"] = map
+	return next_count
+
+
+func get_npc_interaction_count(npc_id: StringName) -> int:
+	var id_str: String = String(npc_id).strip_edges()
+	if id_str.is_empty():
+		return 0
+	var raw: Variant = side_activity_records.get("npc_interactions", null)
+	if raw is Dictionary:
+		return maxi(0, SchemasScript.safe_int((raw as Dictionary).get(id_str, 0), 0))
+	return 0
+
+
+# ==============================================================================
+# Runtime-Only Temporary Buffs & Custom GPS Waypoint
+# ==============================================================================
+
+func activate_weapon_overcharge(duration_sec: float = 60.0, multiplier: float = 1.25) -> void:
+	if is_finite(duration_sec) and duration_sec > 0.0:
+		weapon_overcharge_timer = maxf(weapon_overcharge_timer, duration_sec)
+	if is_finite(multiplier) and multiplier >= 1.0:
+		weapon_overcharge_multiplier = clampf(multiplier, 1.0, 2.0)
+
+
+func get_weapon_damage_multiplier() -> float:
+	if (
+		is_finite(weapon_overcharge_timer)
+		and weapon_overcharge_timer > 0.0
+		and is_finite(weapon_overcharge_multiplier)
+		and weapon_overcharge_multiplier > 1.0
+	):
+		return weapon_overcharge_multiplier
+	return 1.0
+
+
+func activate_cyber_ram_regen_boost(duration_sec: float = 60.0, multiplier: float = 1.50) -> void:
+	if is_finite(duration_sec) and duration_sec > 0.0:
+		cyber_ram_regen_boost_timer = maxf(cyber_ram_regen_boost_timer, duration_sec)
+	if is_finite(multiplier) and multiplier >= 1.0:
+		cyber_ram_regen_boost_multiplier = clampf(multiplier, 1.0, 3.0)
+
+
+func get_cyber_ram_regen_multiplier() -> float:
+	if (
+		is_finite(cyber_ram_regen_boost_timer)
+		and cyber_ram_regen_boost_timer > 0.0
+		and is_finite(cyber_ram_regen_boost_multiplier)
+		and cyber_ram_regen_boost_multiplier > 1.0
+	):
+		return cyber_ram_regen_boost_multiplier
+	return 1.0
+
+
+func clear_runtime_buffs() -> void:
+	weapon_overcharge_timer = 0.0
+	weapon_overcharge_multiplier = 1.25
+	cyber_ram_regen_boost_timer = 0.0
+	cyber_ram_regen_boost_multiplier = 1.50
+
+
+func set_custom_waypoint(pos: Vector3, label: String) -> void:
+	if not pos.is_finite():
+		return
+	custom_waypoint_active = true
+	custom_waypoint_pos = pos
+	custom_waypoint_label = label
+	var bus: EventBusScript = _event_bus()
+	if bus != null:
+		bus.custom_waypoint_changed.emit(true, custom_waypoint_pos, custom_waypoint_label)
+
+
+func clear_custom_waypoint(emit_signal: bool = true) -> void:
+	custom_waypoint_active = false
+	custom_waypoint_pos = Vector3.ZERO
+	custom_waypoint_label = ""
+	if emit_signal:
+		var bus: EventBusScript = _event_bus()
+		if bus != null:
+			bus.custom_waypoint_changed.emit(false, Vector3.ZERO, "")
+
+
+# ==============================================================================
 # Campaign & Free-Roam State Resets
 # ==============================================================================
 
@@ -507,6 +857,8 @@ func reset_for_campaign() -> void:
 	radio_enabled = false
 	advisor_cues_seen.clear()
 	play_time_sec = 0.0
+	clear_runtime_buffs()
+	clear_custom_waypoint(custom_waypoint_active)
 
 
 func reset_for_freeroam() -> void:
@@ -569,6 +921,53 @@ static func _json_to_string_name_array(val: Variant) -> Array[StringName]:
 					var sn := StringName(s)
 					if not out.has(sn):
 						out.append(sn)
+	return out
+
+
+const _MINIGAME_INT_KEYS: Array[String] = [
+	"best_score",
+	"plays",
+	"wins",
+	"best_streak",
+	"tier",
+	"daemons_uploaded",
+	"daemons_total",
+	"duo_streak",
+	"board",
+	"rotations_used",
+	"par_rotations",
+	"correct_count",
+	"question_total",
+	"total_hits",
+	"total_bullseyes",
+]
+
+
+static func _normalize_side_activity_records(raw_records: Dictionary) -> Dictionary:
+	var out: Dictionary = raw_records.duplicate(true)
+	for key_var: Variant in out.keys():
+		var kt: int = typeof(key_var)
+		if kt != TYPE_STRING and kt != TYPE_STRING_NAME:
+			continue
+		var key_str: String = String(key_var)
+		var val: Variant = out[key_var]
+		if not (val is Dictionary):
+			continue
+		var entry: Dictionary = val as Dictionary
+		if key_str.begins_with("minigame_"):
+			for int_key: String in _MINIGAME_INT_KEYS:
+				if entry.has(int_key):
+					entry[int_key] = maxi(0, SchemasScript.safe_int(entry[int_key], 0))
+		elif key_str == "stunt_jumps":
+			if entry.has("completed_count"):
+				entry["completed_count"] = maxi(0, SchemasScript.safe_int(entry["completed_count"], 0))
+			if entry.has("total_jumps"):
+				entry["total_jumps"] = maxi(1, SchemasScript.safe_int(entry["total_jumps"], 6))
+			if entry.has("total_landings"):
+				entry["total_landings"] = maxi(0, SchemasScript.safe_int(entry["total_landings"], 0))
+		elif key_str == "npc_interactions":
+			for npc_key: Variant in entry.keys():
+				entry[npc_key] = maxi(0, SchemasScript.safe_int(entry[npc_key], 0))
 	return out
 
 
@@ -702,7 +1101,7 @@ func from_dict(data: Dictionary) -> void:
 	collected_audio_logs = _json_to_string_name_array(data.get("collected_audio_logs", []))
 	ending_choice = SchemasScript.safe_string_name(data.get("ending_choice", null), &"", true)
 	var raw_records: Variant = data.get("side_activity_records", null)
-	side_activity_records = raw_records.duplicate(true) if raw_records is Dictionary else {}
+	side_activity_records = _normalize_side_activity_records(raw_records as Dictionary) if raw_records is Dictionary else {}
 	enemies_eliminated_total = maxi(0, SchemasScript.safe_int(data.get("enemies_eliminated_total", null), 0))
 
 	var loaded_preset: StringName = SchemasScript.safe_string_name(data.get("graphics_preset", null), SchemasScript.PRESET_RTX_ULTRA)
@@ -722,3 +1121,5 @@ func from_dict(data: Dictionary) -> void:
 	radio_enabled = SchemasScript.safe_bool(data.get("radio_enabled", null), false)
 	advisor_cues_seen = _json_to_string_name_array(data.get("advisor_cues_seen", []))
 	play_time_sec = maxf(0.0, SchemasScript.safe_float(data.get("play_time_sec", null), 0.0))
+	clear_runtime_buffs()
+	clear_custom_waypoint(custom_waypoint_active)
