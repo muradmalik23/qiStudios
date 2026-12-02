@@ -119,6 +119,8 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
+	if not is_finite(delta) or delta <= 0.0:
+		return
 	if not is_inside_tree():
 		return
 	_elapsed += maxf(0.0, delta)

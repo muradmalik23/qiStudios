@@ -127,6 +127,13 @@ func _exit_tree() -> void:
 		var cb := Callable(self, &"_on_enemy_eliminated")
 		if bus.has_signal(&"enemy_eliminated") and bus.is_connected(&"enemy_eliminated", cb):
 			bus.disconnect(&"enemy_eliminated", cb)
+	for entry: Dictionary in _active_beams:
+		var node_var: Variant = entry.get("node", null)
+		if node_var is Node and is_instance_valid(node_var):
+			var beam_node: Node = node_var as Node
+			if not beam_node.is_queued_for_deletion():
+				beam_node.queue_free()
+	_active_beams.clear()
 
 
 func setup(owner_player: Node3D, aim_camera: Camera3D) -> void:
@@ -316,7 +323,8 @@ func upgrade_max_ram(amount: float = 2.0) -> float:
 
 
 func register_weakpoint_hit(target: Node, world_pos: Vector3) -> void:
-	var safe_pos: Vector3 = world_pos if world_pos.is_finite() else global_position
+	var fallback_pos: Vector3 = global_position if is_inside_tree() else position
+	var safe_pos: Vector3 = world_pos if world_pos.is_finite() else fallback_pos
 	var tid: int = target.get_instance_id() if target != null and is_instance_valid(target) else 0
 	if tid != 0:
 		clear_weakpoint_hit(target)
@@ -444,7 +452,7 @@ func execute_quickhack(hack_id: Variant = _ARG_UNSET, target_override: Variant =
 	var target: Node3D = null
 	var hit_pos: Vector3 = Vector3.ZERO
 	if has_explicit_target:
-		if resolved_target == null or not is_instance_valid(resolved_target):
+		if resolved_target == null or not is_instance_valid(resolved_target) or not resolved_target.is_inside_tree():
 			_play_sfx_2d(&"sfx_hack_error")
 			return false
 		target = resolved_target
@@ -454,13 +462,17 @@ func execute_quickhack(hack_id: Variant = _ARG_UNSET, target_override: Variant =
 		target = hit_info.get("target", null) as Node3D
 		hit_pos = hit_info.get("hit_pos", Vector3.ZERO)
 
-	if target == null or not is_instance_valid(target):
+	if target == null or not is_instance_valid(target) or not target.is_inside_tree():
+		_play_sfx_2d(&"sfx_hack_error")
+		return false
+
+	if not origin.is_finite() or not target.global_position.is_finite():
 		_play_sfx_2d(&"sfx_hack_error")
 		return false
 
 	var dist_to_target: float = origin.distance_to(target.global_position)
 	var dist_to_hit: float = origin.distance_to(hit_pos) if hit_pos != Vector3.ZERO else dist_to_target
-	if minf(dist_to_target, dist_to_hit) > max_range + 0.5:
+	if not is_finite(dist_to_target) or not is_finite(dist_to_hit) or minf(dist_to_target, dist_to_hit) > max_range + 0.5:
 		_play_sfx_2d(&"sfx_hack_error")
 		return false
 
@@ -884,10 +896,12 @@ func _get_aim_ray_basis() -> Dictionary:
 		var dir: Vector3 = -_aim_camera.global_transform.basis.z
 		if dir.length_squared() > 1e-6:
 			return {"origin": origin, "dir": dir.normalized()}
-	var fallback_dir: Vector3 = -global_transform.basis.z
+	var in_tree: bool = is_inside_tree()
+	var fallback_dir: Vector3 = -global_transform.basis.z if in_tree else -transform.basis.z
 	if fallback_dir.length_squared() <= 1e-6:
 		fallback_dir = Vector3.FORWARD
-	return {"origin": global_position, "dir": fallback_dir.normalized()}
+	var fallback_origin: Vector3 = global_position if in_tree else position
+	return {"origin": fallback_origin, "dir": fallback_dir.normalized()}
 
 
 func _get_effective_rain_wetness() -> float:
@@ -923,16 +937,16 @@ func _get_antenna_world_position() -> Vector3:
 # ==============================================================================
 
 func _get_world_vfx_parent() -> Node:
+	if not is_inside_tree():
+		return null
 	if _owner_player != null and is_instance_valid(_owner_player):
 		var p: Node = _owner_player.get_parent()
-		if p != null:
+		if p != null and p.is_inside_tree():
 			return p
-	if is_inside_tree():
-		var cur_scene: Node = get_tree().current_scene
-		if cur_scene != null:
-			return cur_scene
-		return get_tree().root
-	return null
+	var cur_scene: Node = get_tree().current_scene
+	if cur_scene != null:
+		return cur_scene
+	return get_tree().root
 
 
 func _spawn_world_beam(

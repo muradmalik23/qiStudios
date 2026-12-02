@@ -20,6 +20,10 @@ const VISIBILITY_RANGE_END_M: float = 90.0
 
 static var _cached_bench_mesh: ArrayMesh = null
 
+
+static func clear_cache() -> void:
+	_cached_bench_mesh = null
+
 @export var default_board: int = 1
 
 @onready var _interact_area: Area3D = get_node_or_null("InteractArea") as Area3D

@@ -97,6 +97,14 @@ static var _glass_shader: Shader = null
 static var _portrait_shader: Shader = null
 
 
+static func clear_cache() -> void:
+	_font_cache.clear()
+	_icon_cache.clear()
+	_white_pixel_tex = null
+	_glass_shader = null
+	_portrait_shader = null
+
+
 # ==============================================================================
 # TYPOGRAPHY
 # ==============================================================================

@@ -208,6 +208,31 @@ func _ready() -> void:
 	call_deferred(&"_run_deferred_spawn_ground_snap")
 
 
+func _exit_tree() -> void:
+	var had_driver: bool = (_current_driver != null)
+	_current_driver = null
+	_programmatic_control_active = false
+	_cmd_throttle = 0.0
+	_cmd_steer = 0.0
+	_cmd_brake = 0.0
+	_cmd_handbrake = false
+	_cmd_boost = false
+	_is_boosting = false
+	_is_third_person = false
+	if _cockpit_cam != null and is_instance_valid(_cockpit_cam):
+		if _cockpit_cam.is_inside_tree():
+			_cockpit_cam.clear_current(false)
+		else:
+			_cockpit_cam.current = false
+	if _chase_cam != null and is_instance_valid(_chase_cam):
+		if _chase_cam.is_inside_tree():
+			_chase_cam.clear_current(false)
+		else:
+			_chase_cam.current = false
+	if had_driver:
+		_set_cockpit_interior_ssr_hygiene(false)
+
+
 func _load_vehicle_spec() -> void:
 	var specs: Dictionary = SchemasScript.get_default_vehicle_specs()
 	if specs.has(vehicle_spec_id):
@@ -951,6 +976,8 @@ func _mark_input_handled() -> void:
 # ==============================================================================
 
 func _physics_process(delta: float) -> void:
+	if not is_finite(delta) or delta <= 0.0:
+		return
 	if _pending_spawn_ground_snap:
 		_run_deferred_spawn_ground_snap()
 	elif _spawn_snap_physics_retry:
@@ -1226,7 +1253,8 @@ func _get_per_wheel_brake_impulse(dt: float = -1.0) -> float:
 func _clamp_brake_impulse_to_motion(desired_impulse: float, abs_speed: float, step_dt: float) -> float:
 	if desired_impulse <= 0.0:
 		return 0.0
-	var slope_sin: float = absf(global_basis.z.y) if global_basis.z.is_finite() else 0.0
+	var ref_z: Vector3 = global_basis.z if is_inside_tree() else basis.z
+	var slope_sin: float = absf(ref_z.y) if ref_z.is_finite() else 0.0
 	var max_non_overshoot: float = (mass * (abs_speed + 9.81 * slope_sin * step_dt * 1.5)) / 4.0
 	return minf(desired_impulse, maxf(0.0, max_non_overshoot))
 
@@ -1381,6 +1409,8 @@ func _update_telemetry(delta: float, fwd_speed: float, throttle_in: float) -> vo
 # ==============================================================================
 
 func _process(delta: float) -> void:
+	if not is_finite(delta) or delta <= 0.0:
+		return
 	var speed_mps: float = linear_velocity.length() if linear_velocity.is_finite() else 0.0
 	var top_speed: float = _spec.top_speed_mps if _spec != null else 28.0
 	var speed_ratio: float = clampf(speed_mps / maxf(1.0, top_speed), 0.0, 1.0)
@@ -1481,10 +1511,14 @@ func _refresh_visual_feedback() -> void:
 # 5. Frozen Public Entry / Exit, Camera & Programmatic Control Contract
 # ==============================================================================
 
-func can_enter(_actor: Node = null) -> bool:
+func can_enter(actor: Node = null) -> bool:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return false
+	if actor != null and (not is_instance_valid(actor) or not actor.is_inside_tree() or actor.is_queued_for_deletion()):
+		return false
 	if _is_destroyed or current_hp <= 0.0:
 		return false
-	if _current_driver != null:
+	if _current_driver != null and is_instance_valid(_current_driver) and _current_driver.is_inside_tree():
 		return false
 	if is_locked and _hijack_unlock_timer <= 0.0:
 		return false
@@ -1561,29 +1595,36 @@ func exit_driver(_force_eject: bool = false) -> Vector3:
 	steering = 0.0
 	brake = _get_per_wheel_brake_impulse() * (2.5 if _is_destroyed else 1.0)
 
-	if _cockpit_cam != null:
-		_cockpit_cam.clear_current(false)
-	if _chase_cam != null:
-		_chase_cam.clear_current(false)
+	if _cockpit_cam != null and is_instance_valid(_cockpit_cam):
+		if _cockpit_cam.is_inside_tree():
+			_cockpit_cam.clear_current(false)
+		else:
+			_cockpit_cam.current = false
+	if _chase_cam != null and is_instance_valid(_chase_cam):
+		if _chase_cam.is_inside_tree():
+			_chase_cam.clear_current(false)
+		else:
+			_chase_cam.current = false
 	_set_cockpit_interior_ssr_hygiene(false)
 
-	var gs: Node = get_node_or_null("/root/GameState")
-	if gs != null:
-		if was_third_person or bool(gs.get(&"vehicle_third_person_camera")):
-			if gs.has_method(&"set_vehicle_third_person"):
-				gs.call(&"set_vehicle_third_person", false)
-			else:
-				gs.set(&"vehicle_third_person_camera", false)
-		if gs.has_method(&"set_vehicle_state"):
-			gs.call(&"set_vehicle_state", false, &"")
-	elif was_third_person:
-		var bus_cam: Node = get_node_or_null("/root/EventBus")
-		if bus_cam != null:
-			bus_cam.emit_signal(&"vehicle_camera_mode_changed", false)
+	if is_inside_tree():
+		var gs: Node = get_node_or_null("/root/GameState")
+		if gs != null:
+			if was_third_person or bool(gs.get(&"vehicle_third_person_camera")):
+				if gs.has_method(&"set_vehicle_third_person"):
+					gs.call(&"set_vehicle_third_person", false)
+				else:
+					gs.set(&"vehicle_third_person_camera", false)
+			if gs.has_method(&"set_vehicle_state"):
+				gs.call(&"set_vehicle_state", false, &"")
+		elif was_third_person:
+			var bus_cam: Node = get_node_or_null("/root/EventBus")
+			if bus_cam != null:
+				bus_cam.emit_signal(&"vehicle_camera_mode_changed", false)
 
-	var bus: Node = get_node_or_null("/root/EventBus")
-	if bus != null:
-		bus.emit_signal(&"vehicle_exited", self, exit_pos)
+		var bus: Node = get_node_or_null("/root/EventBus")
+		if bus != null:
+			bus.emit_signal(&"vehicle_exited", self, exit_pos)
 
 	_refresh_visual_feedback()
 	return exit_pos
@@ -1595,29 +1636,32 @@ func compute_safe_exit_position() -> Vector3:
 	var hl: float = float(bounds.get("half_length", 1.80))
 	var roof_y: float = float(bounds.get("roof_y", 1.60))
 
+	var in_tree: bool = is_inside_tree()
+	var ref_basis: Basis = global_basis if in_tree else basis
 	# Level horizontal forward (+Z) and left (+X) vectors so exit never pitches into floor
-	var fwd := Vector3(global_basis.z.x, 0.0, global_basis.z.z)
+	var fwd := Vector3(ref_basis.z.x, 0.0, ref_basis.z.z)
 	if fwd.length_squared() < 1e-4:
 		fwd = Vector3.BACK
 	else:
 		fwd = fwd.normalized()
 	var left: Vector3 = Vector3.UP.cross(fwd).normalized()
 
-	var origin_pos: Vector3 = global_position
+	var origin_pos: Vector3 = global_position if in_tree else position
 	var ray_start: Vector3 = origin_pos + Vector3.UP * 1.02
-	var grounded: bool = _is_grounded()
+	var grounded: bool = _is_grounded() if in_tree else false
 
 	var ray_exclude: Array[RID] = [get_rid()]
 	var capsule_exclude: Array[RID] = []
-	if _current_driver is CollisionObject3D:
+	if _current_driver is CollisionObject3D and is_instance_valid(_current_driver):
 		var driver_rid: RID = (_current_driver as CollisionObject3D).get_rid()
 		ray_exclude.append(driver_rid)
 		capsule_exclude.append(driver_rid)
 
 	var space: PhysicsDirectSpaceState3D = null
-	var world: World3D = get_world_3d()
-	if world != null:
-		space = world.direct_space_state
+	if in_tree:
+		var world: World3D = get_world_3d()
+		if world != null:
+			space = world.direct_space_state
 
 	# Ordered standing candidates: Left (+X) -> Right (-X) -> Rear (-Z) -> Front (+Z)
 	var lateral_offsets: Array[Vector3] = [
@@ -1764,6 +1808,9 @@ func set_camera_mode(third_person: bool) -> void:
 	else:
 		_set_cockpit_interior_ssr_hygiene(not _is_third_person)
 
+	if not is_inside_tree():
+		return
+
 	var gs: Node = get_node_or_null("/root/GameState")
 	if gs != null and gs.has_method(&"set_vehicle_third_person"):
 		# GameState.set_vehicle_third_person already emits EventBus.vehicle_camera_mode_changed ONCE.
@@ -1884,7 +1931,8 @@ func set_control_inputs(
 		steering = 0.0
 		for w: VehicleWheel3D in _wheels:
 			w.engine_force = 0.0
-		var wreck_spd: float = absf(linear_velocity.dot(global_basis.z)) if (linear_velocity.is_finite() and global_basis.z.is_finite()) else 0.0
+		var ref_basis_z: Vector3 = global_basis.z if is_inside_tree() else basis.z
+		var wreck_spd: float = absf(linear_velocity.dot(ref_basis_z)) if (linear_velocity.is_finite() and ref_basis_z.is_finite()) else 0.0
 		var step_dt: float = get_physics_process_delta_time()
 		if not is_finite(step_dt) or step_dt <= 0.0:
 			step_dt = 1.0 / 120.0
@@ -1916,10 +1964,12 @@ func trigger_horn_action() -> void:
 	if _is_destroyed or current_hp <= 0.0:
 		return
 
+	var sfx_pos: Vector3 = global_position if is_inside_tree() else position
+
 	if _spec != null and _spec.has_siren:
 		_sirens_active = not _sirens_active
 		_refresh_visual_feedback()
-		_play_world_sfx(&"sfx_siren_toggle", global_position)
+		_play_world_sfx(&"sfx_siren_toggle", sfx_pos)
 		return
 
 	if _spec != null and _spec.has_train_horn:
@@ -1933,10 +1983,12 @@ func trigger_horn_action() -> void:
 
 	if _engine_audio != null and _engine_audio.has_method(&"trigger_horn"):
 		_engine_audio.call(&"trigger_horn", false)
-	_play_world_sfx(&"sfx_vehicle_horn", global_position)
+	_play_world_sfx(&"sfx_vehicle_horn", sfx_pos)
 
 
 func _apply_train_horn_stun_wave() -> void:
+	if not is_inside_tree():
+		return
 	var tree: SceneTree = get_tree()
 	if tree == null:
 		return
@@ -2087,7 +2139,7 @@ func _handle_vehicle_destroyed() -> void:
 	if _headlight_cones_mmi != null and is_instance_valid(_headlight_cones_mmi):
 		_headlight_cones_mmi.visible = false
 	_refresh_visual_feedback()
-	_play_world_sfx(&"sfx_vehicle_disabled", global_position)
+	_play_world_sfx(&"sfx_vehicle_disabled", global_position if is_inside_tree() else position)
 
 	if _current_driver != null:
 		var ejected_driver: Node3D = _current_driver
@@ -2106,7 +2158,7 @@ func apply_emp(duration_sec: float, damage: float = 0.0, source: Node = null) ->
 		engine_force = 0.0
 		brake = _get_per_wheel_brake_impulse()
 	if safe_dmg > 0.0:
-		apply_damage(safe_dmg, global_position, source, &"emp", false)
+		apply_damage(safe_dmg, global_position if is_inside_tree() else position, source, &"emp", false)
 
 
 func apply_cryo(stacks: float = 1.0, _source: Node = null) -> void:
@@ -2131,7 +2183,7 @@ func apply_quickhack(hack_id: StringName, source: Node = null, params: Dictionar
 			_hijack_unlock_timer = maxf(_hijack_unlock_timer, unlock_sec)
 			engine_force = 0.0
 			brake = _get_per_wheel_brake_impulse()
-			_play_world_sfx(&"sfx_hack_can_hijack", global_position)
+			_play_world_sfx(&"sfx_hack_can_hijack", global_position if is_inside_tree() else position)
 			return true
 
 		SchemasScript.HACK_SHORT_CIRCUIT:
@@ -2197,6 +2249,8 @@ func get_speed_mph() -> float:
 # ==============================================================================
 
 func _has_upgrade(key: String) -> bool:
+	if not is_inside_tree():
+		return false
 	var gs: Node = get_node_or_null("/root/GameState")
 	if gs == null:
 		return false
@@ -2207,6 +2261,8 @@ func _has_upgrade(key: String) -> bool:
 
 
 func _play_world_sfx(patch_id: StringName, pos: Vector3) -> void:
+	if not is_inside_tree():
+		return
 	var synth: Node = get_node_or_null("/root/AudioSynthesizer")
 	if synth == null:
 		return
@@ -2219,12 +2275,15 @@ func _play_world_sfx(patch_id: StringName, pos: Vector3) -> void:
 func _play_train_horn_sfx() -> void:
 	if _engine_audio != null and _engine_audio.has_method(&"trigger_horn"):
 		_engine_audio.call(&"trigger_horn", true)
+	if not is_inside_tree():
+		return
 	var synth: Node = get_node_or_null("/root/AudioSynthesizer")
 	if synth == null:
 		return
+	var horn_pos: Vector3 = global_position if is_inside_tree() else position
 	if synth.has_method(&"trigger_train_horn"):
-		synth.call(&"trigger_train_horn", global_position)
+		synth.call(&"trigger_train_horn", horn_pos)
 	elif synth.has_method(&"play_sfx_3d"):
-		synth.call(&"play_sfx_3d", &"sfx_train_horn", global_position)
+		synth.call(&"play_sfx_3d", &"sfx_train_horn", horn_pos)
 	elif synth.has_method(&"play_sfx"):
 		synth.call(&"play_sfx", &"sfx_train_horn")

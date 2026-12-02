@@ -54,6 +54,15 @@ static var _cached_valkyrie_mesh: ArrayMesh = null
 static var _cached_gold_valkyrie_mesh: ArrayMesh = null
 static var _cached_bullseye_mesh: SphereMesh = null
 
+
+static func clear_cache() -> void:
+	_cached_static_mesh = null
+	_cached_console_mesh = null
+	_cached_starship_mesh = null
+	_cached_valkyrie_mesh = null
+	_cached_gold_valkyrie_mesh = null
+	_cached_bullseye_mesh = null
+
 var _static_visuals: MeshInstance3D = null
 var _backstop_body: StaticBody3D = null
 var _start_console: _RangeConsoleBody = null
@@ -148,7 +157,7 @@ class _RangeTargetNode extends Node3D:
 		return _destroyed
 
 	func step_target(dt: float) -> void:
-		if _destroyed or _expired:
+		if _destroyed or _expired or not is_finite(dt) or dt <= 0.0:
 			return
 		elapsed += dt
 		if archetype == &"starship_popup":
@@ -186,7 +195,7 @@ class _RangeTargetNode extends Node3D:
 		damage_type: StringName = &"kinetic",
 		is_weakpoint: bool = false
 	) -> float:
-		if _destroyed or not is_finite(amount) or amount <= 0.0:
+		if _destroyed or _expired or not is_finite(amount) or amount <= 0.0:
 			return 0.0
 		_destroyed = true
 		target_scored.emit(self, is_weakpoint, base_points, hit_pos, damage_type)
@@ -584,6 +593,30 @@ func _step_active_targets(dt: float) -> void:
 			(ch as _RangeTargetNode).step_target(dt)
 
 
+func _retire_target_node(target_node: Node3D) -> void:
+	if target_node == null or not is_instance_valid(target_node):
+		return
+	target_node.visible = false
+	var stack: Array[Node] = [target_node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is Area3D:
+			var area: Area3D = cur as Area3D
+			area.monitoring = false
+			area.monitorable = false
+			area.collision_layer = 0
+			area.collision_mask = 0
+		elif cur is CollisionObject3D:
+			var co: CollisionObject3D = cur as CollisionObject3D
+			co.collision_layer = 0
+			co.collision_mask = 0
+		elif cur is CollisionShape3D:
+			(cur as CollisionShape3D).disabled = true
+		for ch: Node in cur.get_children():
+			stack.append(ch)
+	target_node.queue_free()
+
+
 func _on_target_scored(
 	target_node: Node3D,
 	is_weakpoint: bool,
@@ -592,8 +625,7 @@ func _on_target_scored(
 	_damage_type: StringName
 ) -> void:
 	if not _session_active:
-		if target_node != null and is_instance_valid(target_node):
-			target_node.queue_free()
+		_retire_target_node(target_node)
 		return
 
 	_hits += 1
@@ -614,11 +646,7 @@ func _on_target_scored(
 	else:
 		_play_sfx(&"enemy_death", -5.0, clampf(1.05 + float(_streak) * 0.025, 1.05, 1.32))
 
-	if target_node != null and is_instance_valid(target_node):
-		var parent_n: Node = target_node.get_parent()
-		if parent_n != null:
-			parent_n.remove_child(target_node)
-		target_node.queue_free()
+	_retire_target_node(target_node)
 
 	_update_hud_labels()
 	target_hit.emit(awarded, is_weakpoint, _streak, _score)
@@ -628,11 +656,7 @@ func _on_target_expired(target_node: Node3D) -> void:
 	if _session_active:
 		_streak = 0
 		_time_since_last_hit = 0.0
-	if target_node != null and is_instance_valid(target_node):
-		var parent_n: Node = target_node.get_parent()
-		if parent_n != null:
-			parent_n.remove_child(target_node)
-		target_node.queue_free()
+	_retire_target_node(target_node)
 	if _session_active:
 		_update_hud_labels()
 
@@ -730,6 +754,8 @@ func _clear_active_targets() -> void:
 	if _active_targets_root == null or not is_instance_valid(_active_targets_root):
 		return
 	for child: Node in _active_targets_root.get_children():
+		if not is_instance_valid(child) or child.is_queued_for_deletion():
+			continue
 		_active_targets_root.remove_child(child)
 		child.free()
 

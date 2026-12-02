@@ -41,6 +41,8 @@ var _paused_by_self: bool = false
 var _ui_built: bool = false
 var _tf: GDScript = null
 var _npc_data_cache: Dictionary = {}
+var _npc_ref: Object = null
+var _actor_ref: Node = null
 
 # UI References
 var _scrim: ColorRect = null
@@ -89,6 +91,8 @@ func _exit_tree() -> void:
 	var was_open: bool = visible or _paused_by_self
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_npc_ref = null
+	_actor_ref = null
 	if was_open:
 		_restore_pause_and_mouse_on_close(true)
 
@@ -145,6 +149,10 @@ func open_for_ally(npc_data: Dictionary) -> void:
 		add_to_group(BLOCKING_MODAL_GROUP)
 
 	_npc_data_cache = npc_data.duplicate(false)
+	var raw_npc: Variant = npc_data.get("npc_ref", null)
+	_npc_ref = raw_npc as Object if (raw_npc is Object and is_instance_valid(raw_npc)) else null
+	var raw_actor: Variant = npc_data.get("actor", null)
+	_actor_ref = raw_actor as Node if (raw_actor is Node and is_instance_valid(raw_actor)) else null
 	_ally_id = StringName(str(npc_data.get("ally_id", npc_data.get("npc_id", &"elena_vance"))))
 	var defaults: Dictionary = _default_profile_for_ally(_ally_id)
 
@@ -202,6 +210,8 @@ func close_modal() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if _scrim != null:
 		_scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_npc_ref = null
+	_actor_ref = null
 	_restore_pause_and_mouse_on_close(false)
 	if was_open:
 		modal_closed.emit(closed_id)
@@ -221,13 +231,16 @@ func trigger_action(index: int) -> bool:
 		return false
 
 	var act_id: StringName = StringName(str(act.get("id", "action_%d" % index)))
-	action_selected.emit(_ally_id, act_id)
-
 	var is_transition: bool = _is_transition_action(act_id, act)
 	var cb_var: Variant = act.get("callback", null)
 
-	if cb_var is Callable and (cb_var as Callable).is_valid():
+	if act.has("callback") and cb_var is Callable:
 		var cb: Callable = cb_var as Callable
+		if not cb.is_valid():
+			_play_sfx(&"hack_error", -6.0, 0.92)
+			_set_status("ALLY UNAVAILABLE // CONNECTION LOST", COL_CRIMSON)
+			return false
+		action_selected.emit(_ally_id, act_id)
 		if is_transition:
 			_play_sfx(&"sfx_ui_click", -4.5, 1.08)
 			close_modal()
@@ -249,8 +262,11 @@ func trigger_action(index: int) -> bool:
 				_set_status("%s complete." % str(act.get("label", "Action")), COL_EMERALD)
 			if bool(act.get("close_on_select", false)):
 				close_modal()
+			elif visible:
+				_refresh_actions_from_npc()
 		return true
 
+	action_selected.emit(_ally_id, act_id)
 	# Built-in fallback action routing when no explicit callback Callable is attached
 	return _dispatch_builtin_action(act_id, act)
 
@@ -358,11 +374,21 @@ func _dispatch_builtin_action(act_id: StringName, act: Dictionary) -> bool:
 		var gs: Node = _game_state()
 		if gs != null:
 			var max_ram: float = float(gs.get("max_cyber_ram")) if gs.get("max_cyber_ram") != null else 8.0
+			if not is_finite(max_ram) or max_ram <= 0.0:
+				max_ram = 8.0
 			var max_arm: float = float(gs.get("max_armor")) if gs.get("max_armor") != null else 100.0
-			var cur_hp: float = float(gs.get("hp")) if gs.get("hp") != null else 100.0
-			if gs.has_method(&"set_cyber_ram"):
+			if not is_finite(max_arm) or max_arm <= 0.0:
+				max_arm = 100.0
+			if gs.has_method(&"restore_cyber_ram"):
+				gs.call(&"restore_cyber_ram", max_ram)
+			elif gs.has_method(&"set_cyber_ram"):
 				gs.call(&"set_cyber_ram", max_ram)
-			if gs.has_method(&"set_health"):
+			if gs.has_method(&"heal_player"):
+				gs.call(&"heal_player", 0.0, max_arm)
+			elif gs.has_method(&"set_health"):
+				var cur_hp: float = float(gs.get("hp")) if gs.get("hp") != null else 100.0
+				if not is_finite(cur_hp) or cur_hp < 0.0:
+					cur_hp = 0.0
 				gs.call(&"set_health", cur_hp, max_arm)
 		_play_sfx(&"sfx_brightspace_chime", -3.5, 1.04)
 		_set_status("RE-SYNC COMPLETE // CYBER-RAM & ARMOR RESTORED TO 100%", COL_EMERALD)
@@ -667,6 +693,10 @@ func _refresh_ui() -> void:
 	if _dialogue_lbl != null:
 		_dialogue_lbl.text = "\"%s\"" % _dialogue_text
 
+	_refresh_action_buttons()
+
+
+func _refresh_action_buttons() -> void:
 	for i: int in range(_action_buttons.size()):
 		var btn: Button = _action_buttons[i]
 		if i < _actions.size():
@@ -681,6 +711,24 @@ func _refresh_ui() -> void:
 			_style_button(btn, btn_acc, false, is_dis, 14)
 		else:
 			btn.visible = false
+
+
+func _refresh_actions_from_npc() -> void:
+	if _npc_ref == null or not is_instance_valid(_npc_ref) or not _npc_ref.has_method(&"build_modal_data"):
+		return
+	var safe_actor: Node = _actor_ref if (_actor_ref != null and is_instance_valid(_actor_ref)) else null
+	var refreshed_var: Variant = _npc_ref.call(&"build_modal_data", safe_actor)
+	if not (refreshed_var is Dictionary):
+		return
+	var refreshed: Dictionary = refreshed_var as Dictionary
+	var raw_actions: Variant = refreshed.get("actions", null)
+	if not (raw_actions is Array) or (raw_actions as Array).is_empty():
+		return
+	_actions.clear()
+	for item: Variant in (raw_actions as Array):
+		if item is Dictionary and _actions.size() < MAX_ACTIONS:
+			_actions.append((item as Dictionary).duplicate(false))
+	_refresh_action_buttons()
 
 
 func _set_status(msg: String, col: Color) -> void:
@@ -713,16 +761,39 @@ func _sync_viewport_layout() -> void:
 		_main_card.custom_minimum_size = Vector2(w, h)
 
 
+func assume_pause_ownership() -> void:
+	_paused_by_self = true
+
+
+func _find_other_visible_pause_owner() -> Node:
+	if not is_inside_tree() or get_tree() == null:
+		return null
+	for node: Node in get_tree().get_nodes_in_group(BLOCKING_MODAL_GROUP):
+		if node == self or not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		if is_ancestor_of(node):
+			continue
+		if not node.has_method(&"assume_pause_ownership"):
+			continue
+		if node is CanvasItem and (node as CanvasItem).visible:
+			return node
+	return null
+
+
 func _restore_pause_and_mouse_on_close(exiting: bool) -> void:
+	if _paused_by_self:
+		_paused_by_self = false
+		var next_owner: Node = _find_other_visible_pause_owner()
+		if next_owner != null:
+			next_owner.call(&"assume_pause_ownership")
+		elif is_inside_tree() and get_tree() != null:
+			get_tree().paused = false
+
 	var has_sibling: bool = _has_other_visible_blocking_modal()
 	if not has_sibling:
-		if _paused_by_self and is_inside_tree() and get_tree() != null:
-			get_tree().paused = false
-		_paused_by_self = false
 		if not exiting and not _is_headless() and not _is_title_screen_active():
 			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	else:
-		_paused_by_self = false
 		if not exiting and not _is_headless():
 			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
@@ -731,14 +802,14 @@ func _has_other_visible_blocking_modal() -> bool:
 	if not is_inside_tree() or get_tree() == null:
 		return false
 	for node: Node in get_tree().get_nodes_in_group(BLOCKING_MODAL_GROUP):
-		if node == self or not is_instance_valid(node):
+		if node == self or not is_instance_valid(node) or node.is_queued_for_deletion():
 			continue
 		if node is CanvasItem and (node as CanvasItem).visible:
 			return true
 	var p: Node = get_parent()
 	if p != null and is_instance_valid(p):
 		for sib: Node in p.get_children():
-			if sib == self or not is_instance_valid(sib):
+			if sib == self or not is_instance_valid(sib) or sib.is_queued_for_deletion():
 				continue
 			if sib is CanvasItem and (sib as CanvasItem).visible:
 				if sib.has_method(&"is_any_open") or sib.name == "MenusOverlay" or sib.name == "GraphicsMenu":

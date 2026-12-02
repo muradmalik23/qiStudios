@@ -147,6 +147,7 @@ func _exit_tree() -> void:
 		_synthwave.stop()
 	if _voice_pool != null:
 		_voice_pool.stop_all()
+	SFXPatchesScript.clear_cache()
 	_duck_sources.clear()
 	_recompute_music_ducking(0.0)
 
@@ -874,7 +875,9 @@ func _on_boss_health_changed(
 	_max_shield: float,
 	phase: int
 ) -> void:
-	if is_finite(hp) and hp > 0.0:
+	if not is_finite(hp):
+		return
+	if hp > 0.0:
 		_boss_intensity_floor = 3 if phase >= 3 else 2
 	else:
 		_boss_intensity_floor = 0

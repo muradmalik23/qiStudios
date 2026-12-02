@@ -1685,7 +1685,9 @@ func _on_boss_health_changed(
 	max_shield: float,
 	phase: int
 ) -> void:
-	var alive: bool = is_finite(hp) and hp > 0.0
+	if not is_finite(hp):
+		return
+	var alive: bool = hp > 0.0
 	if not alive:
 		if _boss_panel != null:
 			_boss_panel.visible = false

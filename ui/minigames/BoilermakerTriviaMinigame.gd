@@ -324,7 +324,7 @@ func _process(delta: float) -> void:
 		_spectrum_canvas.energy = 0.45 if _phase == PHASE_SUMMARY else 0.92
 		_spectrum_canvas.queue_redraw()
 
-	if _showcase_mode or _finished:
+	if _showcase_mode or _finished or _round_questions.is_empty():
 		return
 
 	if _phase == PHASE_QUESTION:
@@ -585,7 +585,7 @@ func _load_current_question() -> void:
 
 
 func _handle_timeout() -> void:
-	if _phase != PHASE_QUESTION or _finished:
+	if _phase != PHASE_QUESTION or _finished or _question_index < 0 or _question_index >= _round_questions.size():
 		return
 	_chosen_display_idx = -1
 	_streak = 0

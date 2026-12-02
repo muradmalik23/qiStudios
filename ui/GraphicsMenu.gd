@@ -115,6 +115,8 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
+	if not is_finite(delta) or delta <= 0.0:
+		return
 	if not is_inside_tree():
 		return
 	_sample_peak_vram()
@@ -507,13 +509,13 @@ func _build_ui() -> void:
 			"id": PRESET_RTX_ULTRA,
 			"name": "RtxUltraButton",
 			"title": "RTX_ULTRA",
-			"desc": "6-Cascade SDFGI • 128³ Froxel Fog • Full-Res Hi-Z SSR • SSAO + SSIL • 8192² Shadows • AgX",
+			"desc": "6-Cascade SDFGI • 64³ Froxel Fog • Full-Res Hi-Z SSR • SSAO + SSIL • 4096² Shadows • AgX",
 		},
 		{
 			"id": PRESET_HIGH,
 			"name": "HighButton",
 			"title": "HIGH",
-			"desc": "4-Cascade SDFGI • 96³ Volumetric Fog • Half-Res SSR • SSAO • 4096² Shadows • AgX",
+			"desc": "4-Cascade SDFGI • 64³ Volumetric Fog • Half-Res SSR • SSAO • 4096² Shadows • AgX",
 		},
 		{
 			"id": PRESET_LAPTOP,

@@ -744,8 +744,9 @@ func _on_emp_detonated(world_pos: Vector3, radius: float) -> void:
 func _on_heat_level_changed(stars: int, heat_score: float) -> void:
 	_current_heat_stars = clampi(stars, 0, 5)
 	if _current_heat_stars <= 0:
-		# Only calm crowds when Heat actually reaches clear (0.0), not on residual 0-star decay ticks.
-		if is_finite(heat_score) and heat_score <= 0.001:
+		# Only calm crowds when Heat actually reaches clear (0.0), not on residual 0-star decay ticks,
+		# and never cancel an active live PETE-OMEGA boss arena evacuation.
+		if is_finite(heat_score) and heat_score <= 0.001 and not _boss_arena_evac_active:
 			calm_crowds()
 		return
 	if _crowd_count <= 0:
@@ -822,12 +823,17 @@ func _on_boss_health_changed(
 	_max_shield: float,
 	_phase: int
 ) -> void:
-	if is_finite(hp) and hp > 0.0:
+	if not is_finite(hp):
+		return
+	if hp > 0.0:
 		_boss_arena_evac_active = true
 		_evacuate_boss_arena_agents()
 		_update_multimesh_transforms()
 	else:
+		var was_evac: bool = _boss_arena_evac_active
 		_boss_arena_evac_active = false
+		if (was_evac or not panic_active) and _current_heat_stars <= 0:
+			calm_crowds()
 
 
 func _evacuate_boss_arena_agents() -> void:

@@ -8,6 +8,14 @@ const SchemasScript = preload("res://core/Schemas.gd")
 const EventBusScript = preload("res://autoload/EventBus.gd")
 
 const SAVE_SCHEMA_VERSION: int = 1
+const CANONICAL_STUNT_JUMP_IDS: Dictionary = {
+	"stunt_01_mitch_daniels": true,
+	"stunt_02_stadium_east": true,
+	"stunt_03_eng_north_quad": true,
+	"stunt_04_memorial_south": true,
+	"stunt_05_west_campus": true,
+	"stunt_06_knoy_east_run": true,
+}
 const _MEDAL_RANKS: Dictionary = {
 	"none": 0,
 	"bronze": 1,
@@ -136,6 +144,10 @@ func apply_player_damage(
 ) -> void:
 	if not is_finite(amount) or amount <= 0.0:
 		return
+	if not is_finite(hp):
+		hp = 0.0
+	if not is_finite(armor):
+		armor = 0.0
 	var safe_source: Vector3 = world_source if world_source.is_finite() else Vector3.ZERO
 	var remaining: float = amount
 	if armor > 0.0:
@@ -155,6 +167,10 @@ func heal_player(hp_amount: float, armor_amount: float = 0.0) -> void:
 	var apply_armor: bool = is_finite(armor_amount) and armor_amount > 0.0
 	if not apply_hp and not apply_armor:
 		return
+	if not is_finite(hp):
+		hp = 0.0
+	if not is_finite(armor):
+		armor = 0.0
 	if apply_hp:
 		hp = clampf(hp + hp_amount, 0.0, max_hp)
 	if apply_armor:
@@ -180,6 +196,8 @@ func set_cyber_ram(new_ram: float) -> void:
 func consume_cyber_ram(cost: float) -> bool:
 	if not is_finite(cost) or cost < 0.0:
 		return false
+	if not is_finite(cyber_ram):
+		cyber_ram = 0.0
 	if cyber_ram + 1e-5 < cost:
 		return false
 	set_cyber_ram(cyber_ram - cost)
@@ -189,6 +207,8 @@ func consume_cyber_ram(cost: float) -> bool:
 func restore_cyber_ram(delta_ram: float) -> void:
 	if not is_finite(delta_ram) or delta_ram <= 0.0:
 		return
+	if not is_finite(cyber_ram):
+		cyber_ram = 0.0
 	set_cyber_ram(cyber_ram + delta_ram)
 
 
@@ -209,6 +229,8 @@ func set_heat_score(new_score: float) -> void:
 func add_heat_score(delta: float) -> void:
 	if not is_finite(delta):
 		return
+	if not is_finite(heat_score):
+		heat_score = 0.0
 	set_heat_score(heat_score + delta)
 
 
@@ -571,7 +593,7 @@ func record_stunt_jump(jump_id: String, distance_m: float, total_jumps: int = 6)
 	var summary: Dictionary = get_stunt_jump_summary()
 	var clean_id: String = jump_id.strip_edges()
 	var safe_total: int = maxi(1, total_jumps)
-	if clean_id.is_empty() or not is_finite(distance_m) or distance_m < 0.0:
+	if clean_id.is_empty() or not CANONICAL_STUNT_JUMP_IDS.has(clean_id) or not is_finite(distance_m) or distance_m < 0.0:
 		return {
 			"is_first_clear": false,
 			"is_new_record": false,
@@ -637,7 +659,7 @@ func get_stunt_jump_summary() -> Dictionary:
 				var it: int = typeof(item)
 				if it == TYPE_STRING or it == TYPE_STRING_NAME:
 					var s: String = String(item).strip_edges()
-					if not s.is_empty() and not completed_ids.has(s):
+					if CANONICAL_STUNT_JUMP_IDS.has(s) and not completed_ids.has(s):
 						completed_ids.append(s)
 		var raw_best: Variant = d.get("best_distances", null)
 		if raw_best is Dictionary:
@@ -647,7 +669,7 @@ func get_stunt_jump_summary() -> Dictionary:
 				if kt != TYPE_STRING and kt != TYPE_STRING_NAME:
 					continue
 				var ks: String = String(k_var).strip_edges()
-				if ks.is_empty():
+				if not CANONICAL_STUNT_JUMP_IDS.has(ks):
 					continue
 				var dist: float = clampf(SchemasScript.safe_float(bd[k_var], 0.0), 0.0, 2000.0)
 				best_distances[ks] = dist
@@ -924,6 +946,14 @@ static func _json_to_string_name_array(val: Variant) -> Array[StringName]:
 	return out
 
 
+static func _filter_string_name_allowlist(items: Array[StringName], allowlist: Array[StringName]) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for item: StringName in items:
+		if allowlist.has(item) and not out.has(item):
+			out.append(item)
+	return out
+
+
 const _MINIGAME_INT_KEYS: Array[String] = [
 	"best_score",
 	"plays",
@@ -959,8 +989,29 @@ static func _normalize_side_activity_records(raw_records: Dictionary) -> Diction
 				if entry.has(int_key):
 					entry[int_key] = maxi(0, SchemasScript.safe_int(entry[int_key], 0))
 		elif key_str == "stunt_jumps":
-			if entry.has("completed_count"):
-				entry["completed_count"] = maxi(0, SchemasScript.safe_int(entry["completed_count"], 0))
+			var filtered_ids: Array = []
+			var raw_ids: Variant = entry.get("completed_ids", null)
+			if raw_ids is Array:
+				for item: Variant in (raw_ids as Array):
+					var it: int = typeof(item)
+					if it == TYPE_STRING or it == TYPE_STRING_NAME:
+						var s: String = String(item).strip_edges()
+						if CANONICAL_STUNT_JUMP_IDS.has(s) and not filtered_ids.has(s):
+							filtered_ids.append(s)
+			entry["completed_ids"] = filtered_ids
+			entry["completed_count"] = filtered_ids.size()
+			var raw_best: Variant = entry.get("best_distances", null)
+			if raw_best is Dictionary:
+				var filtered_best: Dictionary = {}
+				var bd: Dictionary = raw_best as Dictionary
+				for k_var: Variant in bd.keys():
+					var bkt: int = typeof(k_var)
+					if bkt != TYPE_STRING and bkt != TYPE_STRING_NAME:
+						continue
+					var ks: String = String(k_var).strip_edges()
+					if CANONICAL_STUNT_JUMP_IDS.has(ks):
+						filtered_best[ks] = clampf(SchemasScript.safe_float(bd[k_var], 0.0), 0.0, 2000.0)
+				entry["best_distances"] = filtered_best
 			if entry.has("total_jumps"):
 				entry["total_jumps"] = maxi(1, SchemasScript.safe_int(entry["total_jumps"], 6))
 			if entry.has("total_landings"):
@@ -1054,7 +1105,10 @@ func from_dict(data: Dictionary) -> void:
 	grit_tokens = maxi(0, SchemasScript.safe_int(data.get("grit_tokens", null), 0))
 	grit_skill_points = maxi(0, SchemasScript.safe_int(data.get("grit_skill_points", null), 0))
 
-	unlocked_weapons = _json_to_string_name_array(data.get("unlocked_weapons", [String(SchemasScript.WEAPON_COIL_NAILER)]))
+	unlocked_weapons = _filter_string_name_allowlist(
+		_json_to_string_name_array(data.get("unlocked_weapons", [String(SchemasScript.WEAPON_COIL_NAILER)])),
+		SchemasScript.ALL_WEAPON_IDS
+	)
 	if unlocked_weapons.is_empty():
 		unlocked_weapons.append(SchemasScript.WEAPON_COIL_NAILER)
 	var loaded_weapon: StringName = SchemasScript.safe_string_name(data.get("active_weapon_id", null), unlocked_weapons[0])
@@ -1065,7 +1119,7 @@ func from_dict(data: Dictionary) -> void:
 	if raw_ammo is Dictionary:
 		for key_variant: Variant in raw_ammo.keys():
 			var wid: StringName = SchemasScript.safe_string_name(key_variant, &"")
-			if wid == &"":
+			if wid == &"" or not SchemasScript.ALL_WEAPON_IDS.has(wid):
 				continue
 			var entry_variant: Variant = raw_ammo[key_variant]
 			if entry_variant is Dictionary:
@@ -1077,7 +1131,10 @@ func from_dict(data: Dictionary) -> void:
 					"reserve": maxi(0, SchemasScript.safe_int(entry_variant.get("reserve", null), default_res)),
 				}
 
-	unlocked_quickhacks = _json_to_string_name_array(data.get("unlocked_quickhacks", [String(SchemasScript.HACK_SHORT_CIRCUIT)]))
+	unlocked_quickhacks = _filter_string_name_allowlist(
+		_json_to_string_name_array(data.get("unlocked_quickhacks", [String(SchemasScript.HACK_SHORT_CIRCUIT)])),
+		SchemasScript.ALL_QUICKHACK_IDS
+	)
 	if unlocked_quickhacks.is_empty():
 		unlocked_quickhacks.append(SchemasScript.HACK_SHORT_CIRCUIT)
 	var loaded_hack: StringName = SchemasScript.safe_string_name(data.get("active_quickhack_id", null), unlocked_quickhacks[0])
@@ -1088,18 +1145,38 @@ func from_dict(data: Dictionary) -> void:
 	max_grenade_count = maxi(1, SchemasScript.safe_int(data.get("max_grenade_count", null), 4))
 	grenade_count = clampi(SchemasScript.safe_int(data.get("grenade_count", null), 4), 0, max_grenade_count)
 
-	unlocked_vehicles = _json_to_string_name_array(data.get("unlocked_vehicles", [String(SchemasScript.VEH_SPIN_SCOOTER)]))
+	unlocked_vehicles = _filter_string_name_allowlist(
+		_json_to_string_name_array(data.get("unlocked_vehicles", [String(SchemasScript.VEH_SPIN_SCOOTER)])),
+		SchemasScript.ALL_VEHICLE_IDS
+	)
 	var raw_upgrades: Variant = data.get("upgrades", null)
 	upgrades = raw_upgrades.duplicate(true) if raw_upgrades is Dictionary else {}
 
 	is_freeroam = SchemasScript.safe_bool(data.get("is_freeroam", null), false)
-	current_mission_id = SchemasScript.safe_string_name(data.get("current_mission_id", null), &"", true)
+	var loaded_mission: StringName = SchemasScript.safe_string_name(data.get("current_mission_id", null), &"", true)
+	current_mission_id = loaded_mission if (loaded_mission == &"" or SchemasScript.ALL_MISSION_IDS.has(loaded_mission)) else &""
 	current_objective_index = maxi(0, SchemasScript.safe_int(data.get("current_objective_index", null), 0))
-	completed_missions = _json_to_string_name_array(data.get("completed_missions", []))
+	completed_missions = _filter_string_name_allowlist(
+		_json_to_string_name_array(data.get("completed_missions", [])),
+		SchemasScript.ALL_MISSION_IDS
+	)
 	var raw_flags: Variant = data.get("mission_flags", null)
 	mission_flags = raw_flags.duplicate(true) if raw_flags is Dictionary else {}
-	collected_audio_logs = _json_to_string_name_array(data.get("collected_audio_logs", []))
-	ending_choice = SchemasScript.safe_string_name(data.get("ending_choice", null), &"", true)
+	var raw_audio_logs: Array[StringName] = _json_to_string_name_array(data.get("collected_audio_logs", []))
+	collected_audio_logs = []
+	for log_id: StringName in raw_audio_logs:
+		if SchemasScript.AUDIO_LOG_CATALOG.has(log_id) and not collected_audio_logs.has(log_id):
+			collected_audio_logs.append(log_id)
+	var loaded_ending: StringName = SchemasScript.safe_string_name(data.get("ending_choice", null), &"", true)
+	ending_choice = (
+		loaded_ending
+		if (
+			loaded_ending == &""
+			or loaded_ending == SchemasScript.ENDING_A_HARD_RESET
+			or loaded_ending == SchemasScript.ENDING_B_ROOT_ACCESS
+		)
+		else &""
+	)
 	var raw_records: Variant = data.get("side_activity_records", null)
 	side_activity_records = _normalize_side_activity_records(raw_records as Dictionary) if raw_records is Dictionary else {}
 	enemies_eliminated_total = maxi(0, SchemasScript.safe_int(data.get("enemies_eliminated_total", null), 0))
@@ -1112,7 +1189,7 @@ func from_dict(data: Dictionary) -> void:
 
 	var raw_in_vehicle: bool = SchemasScript.safe_bool(data.get("is_in_vehicle", null), false)
 	var raw_vehicle_id: StringName = SchemasScript.safe_string_name(data.get("active_vehicle_id", null), &"", true)
-	is_in_vehicle = raw_in_vehicle and raw_vehicle_id != &""
+	is_in_vehicle = raw_in_vehicle and SchemasScript.ALL_VEHICLE_IDS.has(raw_vehicle_id)
 	active_vehicle_id = raw_vehicle_id if is_in_vehicle else &""
 	vehicle_third_person_camera = SchemasScript.safe_bool(data.get("vehicle_third_person_camera", null), false)
 	player_position = SchemasScript.array_to_vec3(data.get("player_position", null), SchemasScript.POS_BHEE_SPAWN)

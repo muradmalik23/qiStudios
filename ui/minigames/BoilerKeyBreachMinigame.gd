@@ -354,7 +354,18 @@ func get_solution_path() -> Array[Vector2i]:
 func pick_cell(row: int, col: int) -> bool:
 	if not visible or _finished:
 		return false
-	if row < 0 or row >= _grid_size or col < 0 or col >= _grid_size:
+	if (
+		_used.is_empty()
+		or _grid.is_empty()
+		or row < 0
+		or row >= _grid_size
+		or row >= _used.size()
+		or row >= _grid.size()
+		or col < 0
+		or col >= _grid_size
+		or col >= (_used[row] as Array).size()
+		or col >= (_grid[row] as Array).size()
+	):
 		return false
 	if _used[row][col]:
 		return false

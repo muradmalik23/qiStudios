@@ -459,7 +459,7 @@ static func _dispose_container(container_var: Variant) -> void:
 	var container: Node = container_var as Node
 	if container.is_queued_for_deletion():
 		return
-	if container.get_child_count() == 0:
+	if not container.is_inside_tree() and container.get_child_count() == 0:
 		var parent_node: Node = container.get_parent()
 		if is_instance_valid(parent_node):
 			parent_node.remove_child(container)

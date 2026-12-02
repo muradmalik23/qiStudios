@@ -380,6 +380,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	visible = false
 	_disconnect_event_bus()
 	for mid: Variant in _standalone_minigame_modals.keys():
 		var modal: Variant = _standalone_minigame_modals[mid]
@@ -387,19 +388,19 @@ func _exit_tree() -> void:
 			var mnode: Node = modal as Node
 			if mnode.has_signal(&"minigame_closed") and mnode.is_connected(&"minigame_closed", _on_standalone_minigame_closed):
 				mnode.disconnect(&"minigame_closed", _on_standalone_minigame_closed)
-			if mnode.get_parent() != null:
-				mnode.get_parent().remove_child(mnode)
-			mnode.queue_free()
+			if mnode.has_method(&"close_modal"):
+				mnode.call(&"close_modal")
+			elif mnode is CanvasItem:
+				(mnode as CanvasItem).visible = false
+			if not mnode.is_queued_for_deletion():
+				mnode.queue_free()
 	_standalone_minigame_modals.clear()
 	var vp: Viewport = get_viewport()
 	if vp != null and vp.size_changed.is_connected(_sync_standalone_rect):
 		vp.size_changed.disconnect(_sync_standalone_rect)
 
-	# Mandatory pause hygiene: never leave SceneTree paused if freed while open!
-	if _paused_by_self and get_tree() != null:
-		if not _has_other_visible_blocking_modal():
-			get_tree().paused = false
-		_paused_by_self = false
+	# Mandatory pause hygiene: transfer pause ownership or unpause if freed while owning pause!
+	_release_or_transfer_pause_ownership()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -466,6 +467,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func open_menu(tab_name: StringName = TAB_PAUSE) -> void:
 	if not _ui_built and is_inside_tree():
 		_build_ui()
+	if is_inside_tree() and not is_in_group(&"blocking_ui_modal"):
+		add_to_group(&"blocking_ui_modal")
 	var resolved_tab: StringName = _normalize_tab_name(tab_name)
 	_active_tab = resolved_tab
 	visible = true
@@ -526,18 +529,19 @@ func toggle_pause() -> void:
 		open_menu(TAB_PAUSE)
 
 
+func assume_pause_ownership() -> void:
+	_paused_by_self = true
+
+
 func close_menu() -> void:
 	if not visible and not _paused_by_self:
 		return
 	visible = false
 	_reset_pause_right_column_to_saves()
 
-	var other_modal_open: bool = _has_other_visible_blocking_modal()
-	if _paused_by_self and is_inside_tree() and get_tree() != null:
-		if not other_modal_open:
-			get_tree().paused = false
-		_paused_by_self = false
+	_release_or_transfer_pause_ownership()
 
+	var other_modal_open: bool = _has_other_visible_blocking_modal()
 	if (
 		not _is_headless()
 		and not _is_title_screen_active()
@@ -3275,6 +3279,35 @@ func _is_higher_blocking_modal_open() -> bool:
 			if is_vis and ci.z_index > z_index:
 				return true
 	return false
+
+
+func _find_other_visible_pause_owner() -> Node:
+	if not is_inside_tree() or get_tree() == null:
+		return null
+	for node: Node in get_tree().get_nodes_in_group(&"blocking_ui_modal"):
+		if node == self or not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		if is_ancestor_of(node):
+			continue
+		if not node.has_method(&"assume_pause_ownership"):
+			continue
+		if node is CanvasItem:
+			if (node as CanvasItem).visible:
+				return node
+		elif node.has_method(&"is_open") and bool(node.call(&"is_open")):
+			return node
+	return null
+
+
+func _release_or_transfer_pause_ownership() -> void:
+	if not _paused_by_self:
+		return
+	_paused_by_self = false
+	var next_owner: Node = _find_other_visible_pause_owner()
+	if next_owner != null:
+		next_owner.call(&"assume_pause_ownership")
+	elif is_inside_tree() and get_tree() != null:
+		get_tree().paused = false
 
 
 func _has_other_visible_blocking_modal() -> bool:

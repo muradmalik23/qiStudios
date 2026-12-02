@@ -262,17 +262,40 @@ func _sync_viewport_layout() -> void:
 		_main_card.custom_minimum_size = _get_card_size_for_viewport(vp_rect.size)
 
 
+func assume_pause_ownership() -> void:
+	_paused_by_self = true
+
+
+func _find_other_visible_pause_owner() -> Node:
+	if not is_inside_tree() or get_tree() == null:
+		return null
+	for node: Node in get_tree().get_nodes_in_group(BLOCKING_MODAL_GROUP):
+		if node == self or not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		if is_ancestor_of(node):
+			continue
+		if not node.has_method(&"assume_pause_ownership"):
+			continue
+		if node is CanvasItem and (node as CanvasItem).visible:
+			return node
+	return null
+
+
 func _restore_pause_and_mouse_on_close(exiting: bool) -> void:
+	if _paused_by_self:
+		_paused_by_self = false
+		var next_owner: Node = _find_other_visible_pause_owner()
+		if next_owner != null:
+			next_owner.call(&"assume_pause_ownership")
+		elif is_inside_tree() and get_tree() != null:
+			get_tree().paused = false
+
 	var has_sibling: bool = _has_other_visible_blocking_modal()
 	if not has_sibling:
-		if _paused_by_self and is_inside_tree() and get_tree() != null:
-			get_tree().paused = false
-		_paused_by_self = false
 		if not exiting and not _is_headless() and not _is_title_screen_active():
 			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	else:
-		# Keep tree paused & mouse visible for the underlying modal (e.g. MenusOverlay)
-		_paused_by_self = false
+		# Keep mouse visible for the underlying modal (e.g. MenusOverlay / GraphicsMenu)
 		if not exiting and not _is_headless():
 			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 		if not exiting:
@@ -283,7 +306,7 @@ func _has_other_visible_blocking_modal() -> bool:
 	if not is_inside_tree() or get_tree() == null:
 		return false
 	for node: Node in get_tree().get_nodes_in_group(BLOCKING_MODAL_GROUP):
-		if node == self or not is_instance_valid(node):
+		if node == self or not is_instance_valid(node) or node.is_queued_for_deletion():
 			continue
 		if node is CanvasItem and (node as CanvasItem).visible:
 			return true
@@ -291,7 +314,7 @@ func _has_other_visible_blocking_modal() -> bool:
 	var p: Node = get_parent()
 	if p != null and is_instance_valid(p):
 		for sib: Node in p.get_children():
-			if sib == self or not is_instance_valid(sib):
+			if sib == self or not is_instance_valid(sib) or sib.is_queued_for_deletion():
 				continue
 			if sib is CanvasItem and (sib as CanvasItem).visible:
 				if sib.has_method(&"is_any_open") or sib.name == "MenusOverlay" or sib.name == "GraphicsMenu":

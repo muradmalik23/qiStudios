@@ -504,9 +504,11 @@ static func _get_infill_window_shader(base_shader: Shader) -> Shader:
 		if cached != null:
 			return cached
 	if base_shader == null:
+		push_warning("CampusInfillBuilder: _get_infill_window_shader received null base_shader; returning null.")
 		return null
 	var src: String = base_shader.code
 	if src.is_empty():
+		push_warning("CampusInfillBuilder: base infill window shader source is empty; falling back to unpatched shader.")
 		return base_shader
 	var target_a: String = "float wet_rough = clamp(glass_roughness * mix(1.0, 0.68, rain_w) - rain_streak * 0.025, 0.03, 0.40);"
 	var target_b: String = "ROUGHNESS = mix(mix(wet_rough, 0.36, mullion_mask), 0.24, flat_fallback);"
@@ -518,10 +520,12 @@ static func _get_infill_window_shader(base_shader: Shader) -> Shader:
 			target_b,
 			"ROUGHNESS = mix(mix(wet_rough, 0.58, mullion_mask), 0.58, flat_fallback);"
 		)
-		var sh := Shader.new()
-		sh.code = patched
-		_mesh_cache[cache_key] = sh
-		return sh
+		if patched != src:
+			var sh := Shader.new()
+			sh.code = patched
+			_mesh_cache[cache_key] = sh
+			return sh
+	push_warning("CampusInfillBuilder: interior_window.gdshader source drift detected (expected roughness targets missing); falling back to unpatched shader.")
 	return base_shader
 
 

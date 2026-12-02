@@ -313,6 +313,8 @@ func add_heat(delta: float, reason: StringName = &"") -> void:
 		if is_in_steam_tunnels() or is_in_cryo_fog():
 			return
 	var current: float = get_heat_score()
+	if not is_finite(current):
+		current = 0.0
 	set_heat_score(current + delta)
 	if delta > 0.0:
 		# Recent crime holds passive cooldown briefly so alarms/infractions register cleanly.
@@ -832,6 +834,9 @@ func step_heat_decay(delta: float, pos_or_in_tunnel: Variant = null) -> void:
 	if not is_finite(delta) or delta <= 0.0:
 		return
 	var score: float = get_heat_score()
+	if not is_finite(score):
+		set_heat_score(0.0)
+		return
 	if score <= 0.0:
 		return
 
@@ -913,6 +918,8 @@ func step_simulation(delta: float) -> void:
 		and (_sim_clock_sec - _last_external_panopticon_heat_sec) > 0.05
 	):
 		var cur_heat: float = get_heat_score()
+		if not is_finite(cur_heat):
+			cur_heat = 0.0
 		set_heat_score(cur_heat + HEAT_PANOPTICON_PER_SEC * dt)
 
 	# Passive vehicle-on-Memorial-Mall-grass detection when driving in live world.

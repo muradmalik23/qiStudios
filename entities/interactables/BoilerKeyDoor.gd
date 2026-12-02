@@ -763,7 +763,7 @@ func _is_traversable_actor(actor: Variant) -> bool:
 	if typeof(actor) != TYPE_OBJECT or not is_instance_valid(actor) or not (actor is Node3D):
 		return false
 	var actor_3d: Node3D = actor as Node3D
-	if actor_3d.is_queued_for_deletion():
+	if not actor_3d.is_inside_tree() or actor_3d.is_queued_for_deletion():
 		return false
 	if actor_3d is VehicleBody3D or actor_3d.is_in_group(&"vehicles"):
 		return false
@@ -776,13 +776,13 @@ func _resolve_traversal_actor(actor: Variant) -> Node3D:
 	if typeof(actor) != TYPE_NIL:
 		if is_instance_valid(actor) and actor is Node3D:
 			var actor_3d: Node3D = actor as Node3D
-			if not actor_3d.is_queued_for_deletion():
+			if actor_3d.is_inside_tree() and not actor_3d.is_queued_for_deletion():
 				return actor_3d
 		return null
 	if is_inside_tree():
 		var players: Array[Node] = get_tree().get_nodes_in_group(&"player")
 		for p: Node in players:
-			if p is Node3D and is_instance_valid(p) and not p.is_queued_for_deletion():
+			if p is Node3D and is_instance_valid(p) and p.is_inside_tree() and not p.is_queued_for_deletion():
 				return p as Node3D
 	return null
 

@@ -176,10 +176,8 @@ func _exit_tree() -> void:
 		if _full_map_canvas.gui_input.is_connected(cb_gui):
 			_full_map_canvas.gui_input.disconnect(cb_gui)
 	if _full_map_overlay != null and is_instance_valid(_full_map_overlay):
-		if not _is_node_or_ancestor_dying(_full_map_overlay):
-			var overlay_parent: Node = _full_map_overlay.get_parent()
-			if overlay_parent != null:
-				overlay_parent.remove_child(_full_map_overlay)
+		_full_map_overlay.visible = false
+		if not _full_map_overlay.is_queued_for_deletion():
 			_full_map_overlay.queue_free()
 	_full_map_overlay = null
 	_full_map_canvas = null
@@ -195,6 +193,7 @@ func _exit_tree() -> void:
 	if is_full_map and not _is_headless and _mouse_mode_captured_on_open:
 		_mouse_mode_captured_on_open = false
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	is_full_map = false
 
 
 static func _is_node_or_ancestor_dying(node: Node) -> bool:
@@ -260,7 +259,7 @@ func toggle_full_map() -> bool:
 
 
 func set_full_map(open: bool) -> void:
-	if is_full_map == open:
+	if is_full_map == open and (not open or _full_map_overlay != null or _full_map_host == null):
 		if _full_map_overlay != null:
 			_full_map_overlay.visible = open
 		return
@@ -270,7 +269,7 @@ func set_full_map(open: bool) -> void:
 		_camera.size = FULL_ORTHO_SIZE_M if is_full_map else MINI_ORTHO_SIZE_M
 		_sync_camera_pose()
 
-	if _full_map_host != null and _full_map_overlay == null:
+	if _full_map_host != null and is_instance_valid(_full_map_host) and _full_map_overlay == null:
 		_build_full_map_overlay()
 
 	if _full_map_overlay != null:

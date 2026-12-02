@@ -148,6 +148,28 @@ func _ready() -> void:
 	_update_pose_immediate()
 
 
+func _exit_tree() -> void:
+	for entry: Dictionary in _active_vfx:
+		var node_var: Variant = entry.get("node", null)
+		if node_var is Node and is_instance_valid(node_var):
+			var vfx_node: Node = node_var as Node
+			if not vfx_node.is_queued_for_deletion():
+				vfx_node.queue_free()
+	_active_vfx.clear()
+
+	for g_entry: Dictionary in _active_grenades:
+		var orb_var: Variant = g_entry.get("node", null)
+		if orb_var is Node and is_instance_valid(orb_var):
+			var orb_node: Node = orb_var as Node
+			if not orb_node.is_queued_for_deletion():
+				orb_node.queue_free()
+	_active_grenades.clear()
+
+	if _emp_wave_active:
+		_emp_wave_active = false
+		_set_global_emp_wave(Vector4(0.0, 0.0, 0.0, -1.0))
+
+
 func setup(owner_player: Node3D, aim_camera: Camera3D, cyberdeck: Node3D = null) -> void:
 	_owner_player = owner_player
 	_aim_camera = aim_camera
@@ -628,7 +650,8 @@ func throw_grenade() -> bool:
 
 
 func detonate_grenade_at(world_pos: Vector3, grenade_type: StringName = &"") -> int:
-	var safe_pos: Vector3 = world_pos if world_pos.is_finite() else global_position
+	var fallback_pos: Vector3 = global_position if is_inside_tree() else position
+	var safe_pos: Vector3 = world_pos if world_pos.is_finite() else fallback_pos
 	var gtype: StringName = grenade_type if grenade_type != &"" else get_active_grenade_type()
 
 	var pm: Node = _get_projectile_manager()
@@ -1402,6 +1425,8 @@ func _set_global_emp_wave(val: Vector4) -> void:
 
 
 func _start_global_emp_wave(origin: Vector3) -> void:
+	if not is_inside_tree():
+		return
 	_emp_wave_active = true
 	_emp_wave_origin = origin
 	_emp_wave_elapsed = 0.0
@@ -1422,16 +1447,16 @@ func _step_global_emp_wave(delta: float) -> void:
 
 
 func _get_world_vfx_parent() -> Node:
+	if not is_inside_tree():
+		return null
 	if _owner_player != null and is_instance_valid(_owner_player):
 		var p: Node = _owner_player.get_parent()
-		if p != null:
+		if p != null and p.is_inside_tree():
 			return p
-	if is_inside_tree():
-		var cur_scene: Node = get_tree().current_scene
-		if cur_scene != null:
-			return cur_scene
-		return get_tree().root
-	return null
+	var cur_scene: Node = get_tree().current_scene
+	if cur_scene != null:
+		return cur_scene
+	return get_tree().root
 
 
 func _spawn_beam_vfx(
@@ -1685,10 +1710,12 @@ func _get_aim_ray_basis() -> Dictionary:
 		var dir: Vector3 = -_aim_camera.global_transform.basis.z
 		if dir.length_squared() > 1e-6:
 			return {"origin": origin, "dir": dir.normalized()}
-	var fallback_dir: Vector3 = -global_transform.basis.z
+	var in_tree: bool = is_inside_tree()
+	var fallback_dir: Vector3 = -global_transform.basis.z if in_tree else -transform.basis.z
 	if fallback_dir.length_squared() <= 1e-6:
 		fallback_dir = Vector3.FORWARD
-	return {"origin": global_position, "dir": fallback_dir.normalized()}
+	var fallback_origin: Vector3 = global_position if in_tree else position
+	return {"origin": fallback_origin, "dir": fallback_dir.normalized()}
 
 
 func _get_space_state() -> PhysicsDirectSpaceState3D:
@@ -1805,7 +1832,9 @@ func _flash_muzzle(col: Color, energy: float) -> void:
 
 
 func _add_proximity_trauma(blast_pos: Vector3, max_dist: float, max_trauma: float) -> void:
-	if _aim_camera == null or not is_instance_valid(_aim_camera) or not _aim_camera.has_method(&"add_trauma"):
+	if not is_inside_tree():
+		return
+	if _aim_camera == null or not is_instance_valid(_aim_camera) or not _aim_camera.is_inside_tree() or not _aim_camera.has_method(&"add_trauma"):
 		return
 	var dist: float = _aim_camera.global_position.distance_to(blast_pos)
 	if dist < max_dist:

@@ -455,7 +455,16 @@ func load_board(board_idx: int, rng_seed: int = -1) -> Dictionary:
 
 
 func rotate_tile(row: int, col: int, steps: int = 1) -> Dictionary:
-	if _finished or row < 0 or row >= _rows or col < 0 or col >= _cols:
+	if (
+		_finished
+		or _tiles.is_empty()
+		or row < 0
+		or row >= _rows
+		or row >= _tiles.size()
+		or col < 0
+		or col >= _cols
+		or col >= (_tiles[row] as Array).size()
+	):
 		return _last_solve.duplicate(true)
 	var tile: Dictionary = _tiles[row][col] as Dictionary
 	if not bool(tile.get("rotatable", false)):
@@ -488,10 +497,17 @@ func reset_board() -> Dictionary:
 	if _tiles.is_empty():
 		return {}
 	for r: int in range(_rows):
+		if r >= _tiles.size():
+			break
+		var tile_row: Array = _tiles[r] as Array
+		var has_init_row: bool = r < _initial_rotations.size() and (_initial_rotations[r] is Array)
+		var init_row: Array = (_initial_rotations[r] as Array) if has_init_row else []
 		for c: int in range(_cols):
-			var tile: Dictionary = _tiles[r][c] as Dictionary
+			if c >= tile_row.size():
+				break
+			var tile: Dictionary = tile_row[c] as Dictionary
 			if bool(tile.get("rotatable", false)):
-				var init_rot: int = int(_initial_rotations[r][c])
+				var init_rot: int = int(init_row[c]) if c < init_row.size() else int(tile.get("rot", 0))
 				tile["rot"] = init_rot
 				tile["mask"] = rotate_mask_cw(int(tile["base_mask"]), init_rot)
 	_rotations_used = 0
@@ -510,9 +526,26 @@ func reset_board() -> Dictionary:
 func apply_known_solution() -> Dictionary:
 	if _tiles.is_empty():
 		_build_board_spec(_board_index)
+		_initial_rotations.clear()
+		for r: int in range(_rows):
+			var init_row: Array = []
+			if r < _tiles.size():
+				var tile_row: Array = _tiles[r] as Array
+				for c: int in range(_cols):
+					if c < tile_row.size():
+						var t: Dictionary = tile_row[c] as Dictionary
+						init_row.append(int(t.get("target_rot", int(t.get("rot", 0)))))
+					else:
+						init_row.append(0)
+			_initial_rotations.append(init_row)
 	for r: int in range(_rows):
+		if r >= _tiles.size():
+			break
+		var tile_row: Array = _tiles[r] as Array
 		for c: int in range(_cols):
-			var tile: Dictionary = _tiles[r][c] as Dictionary
+			if c >= tile_row.size():
+				break
+			var tile: Dictionary = tile_row[c] as Dictionary
 			if bool(tile.get("rotatable", false)):
 				var tgt: int = int(tile["target_rot"])
 				tile["rot"] = tgt
@@ -526,6 +559,11 @@ func apply_known_solution() -> Dictionary:
 
 
 func solve_circuit() -> Dictionary:
+	if _tiles.is_empty() or _tiles.size() < _rows:
+		return {}
+	for r_chk: int in range(_rows):
+		if not (_tiles[r_chk] is Array) or (_tiles[r_chk] as Array).size() < _cols:
+			return {}
 	# Step 1: Reciprocal-port BFS from SOURCE tiles
 	_energized.clear()
 	_voltages.clear()

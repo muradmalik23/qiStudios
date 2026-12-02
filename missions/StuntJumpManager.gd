@@ -106,6 +106,11 @@ signal stunt_jump_landed(result: Dictionary)
 static var _cached_ramp_mesh: ArrayMesh = null
 static var _cached_wedge_shape: ConvexPolygonShape3D = null
 
+
+static func clear_cache() -> void:
+	_cached_ramp_mesh = null
+	_cached_wedge_shape = null
+
 var _ramp_nodes: Array[Node3D] = []
 var _spec_by_id: Dictionary = {}
 var _ramp_cooldowns: Dictionary = {}
@@ -178,6 +183,9 @@ func _physics_process(delta: float) -> void:
 				return
 			var grounded: bool = _is_vehicle_grounded(_tracked_vehicle)
 			var vel: Vector3 = _get_vehicle_linear_velocity(_tracked_vehicle)
+			if not vel.is_finite() or not _tracked_vehicle.global_position.is_finite():
+				_reset_jump_state_only()
+				return
 			var pos_y: float = _tracked_vehicle.global_position.y
 			if not grounded and (vel.y >= LAUNCH_MIN_VY or pos_y >= LAUNCH_MIN_Y):
 				_state = STATE_AIRBORNE
@@ -239,11 +247,15 @@ func evaluate_jump_completion(
 	var id_str: String = String(jump_id).strip_edges()
 	var safe_dist: float = distance_m if (is_finite(distance_m) and distance_m >= 0.0) else 0.0
 	var safe_air: float = air_time_sec if (is_finite(air_time_sec) and air_time_sec >= 0.0) else 0.0
+	if _spec_by_id.is_empty():
+		for spec: Dictionary in JUMP_SPECS:
+			_spec_by_id[spec["id"] as StringName] = spec
 	var valid_spec: Dictionary = _spec_by_id.get(jump_id, {}) as Dictionary
 	var display_name: String = String(valid_spec.get("display_name", id_str))
 
 	var passed: bool = (
 		not id_str.is_empty()
+		and not valid_spec.is_empty()
 		and safe_dist >= MIN_VALID_DISTANCE_M
 		and safe_air >= MIN_VALID_AIR_TIME_SEC
 		and landed_upright

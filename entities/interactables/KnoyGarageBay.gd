@@ -147,6 +147,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if not is_finite(delta) or delta <= 0.0:
+		return
 	_anim_time += delta
 
 	if _beacon_left_pivot != null:

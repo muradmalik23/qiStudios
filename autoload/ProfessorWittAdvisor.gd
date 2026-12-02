@@ -307,6 +307,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_disconnect_event_bus()
 	_stop_voice_audio()
 	_portrait_cache.clear()
 	_voice_cache.clear()
@@ -526,6 +527,26 @@ func _connect_event_bus() -> void:
 		bus.aurelius_broadcast.connect(_on_aurelius_broadcast)
 	if not bus.ending_triggered.is_connected(_on_ending_triggered):
 		bus.ending_triggered.connect(_on_ending_triggered)
+
+
+func _disconnect_event_bus() -> void:
+	var bus: EventBusScript = _event_bus()
+	if bus == null:
+		return
+	if bus.mission_started.is_connected(_on_mission_started):
+		bus.mission_started.disconnect(_on_mission_started)
+	if bus.mission_completed.is_connected(_on_mission_completed):
+		bus.mission_completed.disconnect(_on_mission_completed)
+	if bus.mission_objective_updated.is_connected(_on_mission_objective_updated):
+		bus.mission_objective_updated.disconnect(_on_mission_objective_updated)
+	if bus.heat_level_changed.is_connected(_on_heat_level_changed):
+		bus.heat_level_changed.disconnect(_on_heat_level_changed)
+	if bus.player_health_changed.is_connected(_on_player_health_changed):
+		bus.player_health_changed.disconnect(_on_player_health_changed)
+	if bus.aurelius_broadcast.is_connected(_on_aurelius_broadcast):
+		bus.aurelius_broadcast.disconnect(_on_aurelius_broadcast)
+	if bus.ending_triggered.is_connected(_on_ending_triggered):
+		bus.ending_triggered.disconnect(_on_ending_triggered)
 
 
 # ==============================================================================

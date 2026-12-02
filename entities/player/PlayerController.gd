@@ -151,6 +151,18 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _in_vehicle_seat:
+		var veh: Node3D = _active_vehicle
+		_in_vehicle_seat = false
+		_active_vehicle = null
+		if is_instance_valid(veh) and veh.has_method(&"exit_driver"):
+			veh.call(&"exit_driver", false)
+		var gs: GameStateScript = _game_state()
+		if gs != null:
+			if gs.vehicle_third_person_camera:
+				gs.set_vehicle_third_person(false)
+			if gs.is_in_vehicle:
+				gs.set_vehicle_state(false, &"")
 	_pending_breach_terminal = null
 	_pending_breach_tier = 1
 	_disconnect_breach_modal()
@@ -197,6 +209,10 @@ func _teleport_jolt_kinematic(target_pos: Vector3, target_yaw: float) -> void:
 	_jolt_spawn_pending = false
 	var safe_pos: Vector3 = target_pos if target_pos.is_finite() else SchemasScript.POS_BHEE_SPAWN
 	var safe_yaw: float = wrapf(target_yaw, -PI, PI) if is_finite(target_yaw) else 0.0
+	if not is_inside_tree():
+		position = safe_pos
+		rotation.y = safe_yaw
+		return
 	var body_rid: RID = get_rid()
 	if body_rid.is_valid():
 		PhysicsServer3D.body_set_mode(body_rid, PhysicsServer3D.BODY_MODE_STATIC)
@@ -323,11 +339,16 @@ func _physics_process(delta: float) -> void:
 	# 3. Seated vehicle branch (gated on explicit _in_vehicle_seat because in Godot 4.6
 	#    `<Freed Object> != null` evaluates false when a vehicle is freed mid-ride!)
 	if _in_vehicle_seat:
-		if not is_instance_valid(_active_vehicle):
-			_restore_on_foot_state(global_position + Vector3.UP * 1.2)
+		if not is_instance_valid(_active_vehicle) or not _active_vehicle.is_inside_tree():
+			var safe_exit: Vector3 = (global_position + Vector3.UP * 1.2) if global_position.is_finite() else SchemasScript.POS_BHEE_SPAWN
+			_restore_on_foot_state(safe_exit)
 			return
-		global_position = _active_vehicle.global_position
-		rotation.y = _compute_vehicle_forward_yaw(_active_vehicle)
+		var veh_pos: Vector3 = _active_vehicle.global_position
+		if veh_pos.is_finite():
+			global_position = veh_pos
+		var veh_yaw: float = _compute_vehicle_forward_yaw(_active_vehicle)
+		if is_finite(veh_yaw):
+			rotation.y = veh_yaw
 		velocity = Vector3.ZERO
 		_sync_game_state_transform()
 		return
@@ -1044,7 +1065,7 @@ func _resolve_vehicle_from_object(collider: Object) -> Node3D:
 
 
 func _is_vehicle_enterable(vehicle: Node3D) -> bool:
-	if vehicle == null or not is_instance_valid(vehicle):
+	if vehicle == null or not is_instance_valid(vehicle) or not vehicle.is_inside_tree() or vehicle.is_queued_for_deletion():
 		return false
 	if not vehicle.has_method(&"can_enter") or not vehicle.has_method(&"enter_driver"):
 		return false
@@ -1076,17 +1097,20 @@ func _get_vehicle_prompt_label(vehicle: Node3D) -> String:
 
 
 func _compute_vehicle_forward_yaw(veh: Node3D) -> float:
-	if veh == null or not is_instance_valid(veh):
+	if veh == null or not is_instance_valid(veh) or not veh.is_inside_tree() or not veh.global_basis.is_finite():
 		return rotation.y
 	var veh_fwd := Vector3(veh.global_basis.z.x, 0.0, veh.global_basis.z.z)
 	if veh_fwd.length_squared() > 1e-4:
 		return wrapf(atan2(-veh_fwd.x, -veh_fwd.z), -PI, PI)
-	return wrapf(veh.global_rotation.y + PI, -PI, PI)
+	var raw_yaw: float = veh.global_rotation.y
+	return wrapf(raw_yaw + PI, -PI, PI) if is_finite(raw_yaw) else rotation.y
 
 
 func enter_vehicle(vehicle: Node3D) -> bool:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return false
 	if _in_vehicle_seat:
-		if not is_instance_valid(_active_vehicle):
+		if not is_instance_valid(_active_vehicle) or not _active_vehicle.is_inside_tree():
 			_restore_on_foot_state(global_position + Vector3.UP * 1.2)
 		else:
 			return false
@@ -1125,7 +1149,7 @@ func exit_vehicle() -> bool:
 	if not _in_vehicle_seat:
 		return false
 	var exit_pos: Vector3 = global_position + Vector3.UP * 1.2
-	if is_instance_valid(_active_vehicle) and _active_vehicle.has_method(&"exit_driver"):
+	if is_instance_valid(_active_vehicle) and _active_vehicle.is_inside_tree() and _active_vehicle.has_method(&"exit_driver"):
 		var raw_pos: Variant = _active_vehicle.call(&"exit_driver", false)
 		if raw_pos is Vector3 and (raw_pos as Vector3).is_finite():
 			exit_pos = raw_pos as Vector3
@@ -1254,7 +1278,7 @@ func apply_damage(
 	if not is_finite(amount) or amount <= 0.0:
 		return 0.0
 
-	var safe_pos: Vector3 = hit_pos if hit_pos.is_finite() else global_position
+	var safe_pos: Vector3 = hit_pos if hit_pos.is_finite() else (global_position if is_inside_tree() else position)
 	var effective_amount: float = amount
 	var is_emp_hit: bool = (damage_type == &"emp")
 
@@ -1294,16 +1318,21 @@ func apply_damage(
 
 
 func respawn(spawn_pos: Vector3 = SchemasScript.POS_BHEE_SPAWN) -> void:
+	var gs: GameStateScript = _game_state()
 	if _in_vehicle_seat:
-		if is_instance_valid(_active_vehicle):
+		if is_instance_valid(_active_vehicle) and _active_vehicle.is_inside_tree():
 			exit_vehicle()
 		else:
 			_in_vehicle_seat = false
 			_active_vehicle = null
+			if gs != null:
+				if gs.vehicle_third_person_camera:
+					gs.set_vehicle_third_person(false)
+				if gs.is_in_vehicle:
+					gs.set_vehicle_state(false, &"")
 
 	var target_pos: Vector3 = spawn_pos if spawn_pos.is_finite() else SchemasScript.POS_BHEE_SPAWN
 
-	var gs: GameStateScript = _game_state()
 	if gs != null:
 		_local_max_hp = gs.max_hp
 		_local_max_armor = gs.max_armor
@@ -1335,7 +1364,7 @@ func respawn(spawn_pos: Vector3 = SchemasScript.POS_BHEE_SPAWN) -> void:
 		_collision_shape.disabled = true
 	_set_crouch_collider(false)
 	_teleport_jolt_kinematic(target_pos, 0.0)
-	_last_ground_y = global_position.y
+	_last_ground_y = global_position.y if is_inside_tree() else position.y
 	if _collision_shape != null:
 		_collision_shape.disabled = false
 
@@ -1362,7 +1391,7 @@ func apply_emp(duration_sec: float, damage: float = 0.0, source: Node = null) ->
 	if valid_dur:
 		_emp_timer = maxf(_emp_timer, duration_sec)
 	if valid_dmg:
-		apply_damage(damage, global_position, source, &"emp", false)
+		apply_damage(damage, global_position if is_inside_tree() else position, source, &"emp", false)
 	if _fp_camera != null and _fp_camera.has_method(&"add_trauma"):
 		_fp_camera.call(&"add_trauma", 0.35)
 	if _cyberdeck != null and _cyberdeck.has_method(&"is_visor_active") and bool(_cyberdeck.call(&"is_visor_active")):
