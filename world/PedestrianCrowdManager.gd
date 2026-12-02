@@ -1,13 +1,17 @@
 class_name PedestrianCrowdManager
 extends Node3D
-## GPU-Instanced Purdue Student Crowd Manager (Milestone M_AAA_FINISH).
-## Renders a bounded pool of sculpted hooded raincoat, umbrella, and jacket
-## Purdue students via 3 always-populated variant MultiMeshInstance3Ds plus a
-## shared ground-locked contact-shadow MultiMeshInstance3D (Child 0 is ALWAYS
-## StudentCrowdRaincoatMMI with >= 36 moving agents for E2E compatibility).
-## Uses zero-allocation Packed*Array SoA simulation buffers, wet-fabric &
+## GPU-Instanced Purdue Student Crowd Manager (Milestone M_DENSITY).
+## Renders a bounded pool of 232 sculpted hooded raincoat, umbrella, and jacket
+## Purdue students (HARD_MAX_CROWD = 256) via 3 always-populated variant
+## MultiMeshInstance3Ds plus a shared ground-locked contact-shadow
+## MultiMeshInstance3D (Child 0 is ALWAYS StudentCrowdRaincoatMMI with 104
+## moving agents, >= 36 and <= 256, for E2E compatibility).
+## Uses zero-allocation Packed*Array SoA simulation buffers, direct inline trig
+## transform packing, non-headless camera-distance stagger & non-singular 1e-4
+## micro-scale GPU culling (strictly bypassed on headless), wet-fabric &
 ## analytical wrap-SSS skin shaders (never subsurf_scatter_enabled), upright
-## stride kinematics, 54m Boss-Arena evacuation, and an 8m Professor Witt guard.
+## stride kinematics, dynamic CampusInfillBuilder exclusion sync, 4 Resonance
+## Coupler exclusions, 54m Boss-Arena evacuation, and an 8m Professor Witt guard.
 
 # ==============================================================================
 # 1. Constants & Agent State Enum
@@ -19,8 +23,8 @@ enum AgentState {
 	DETAINED = 3,
 }
 
-const DEFAULT_CROWD_COUNT: int = 80
-const HARD_MAX_CROWD: int = 128
+const DEFAULT_CROWD_COUNT: int = 232
+const HARD_MAX_CROWD: int = 256
 const CAMPUS_CLAMP_XZ: float = 392.0
 
 const WALK_SPEED_MIN: float = 1.25
@@ -35,9 +39,17 @@ const BOSS_ARENA_EVAC_R: float = 54.0
 const BOSS_ARENA_EVAC_TARGET_R: float = 58.0
 const WITT_HUB_CENTER := Vector2(141.0, -149.2)
 const WITT_HUB_EXCLUSION_R: float = 8.0
+const RESONANCE_COUPLER_CENTERS: Array[Vector2] = [
+	Vector2(-28.0, -28.0),
+	Vector2(28.0, -28.0),
+	Vector2(-28.0, 28.0),
+	Vector2(28.0, 28.0),
+]
+const RESONANCE_COUPLER_EXCLUSION_R: float = 3.2
 const RECENT_SHOT_WINDOW_SEC: float = 8.0
 
 const MATERIAL_LIBRARY_PATH: String = "res://materials/MaterialLibrary.gd"
+const INFILL_BUILDER_PATH: String = "res://procgen/CampusInfillBuilder.gd"
 const VARIANT_RAINCOAT_ASSET_ID: StringName = &"npc_pedestrian_raincoat"
 const VARIANT_UMBRELLA_ASSET_ID: StringName = &"npc_pedestrian_umbrella"
 const VARIANT_JACKET_ASSET_ID: StringName = &"npc_pedestrian_jacket_backpack"
@@ -45,12 +57,40 @@ const SHADOW_QUAD_SIZE := Vector2(0.95, 0.95)
 const SHADOW_CUSTOM_DATA := Color(0.66, 1.0, 0.58, 0.0)
 const SHADOW_GROUND_LIFT_Y: float = 0.008
 
+# Non-headless GPU LOD & micro-scale culling thresholds (strictly bypassed on headless).
+const LOD_FULL_EULER_DIST_SQ: float = 65.0 * 65.0
+const LOD_NEAR_SIM_DIST_SQ: float = 65.0 * 65.0
+const LOD_CULL_DIST_SQ: float = 130.0 * 130.0
+const LOD_SHADOW_CULL_DIST_SQ: float = 68.0 * 68.0
+const LOD_CAM_JUMP_DIST_SQ: float = 25.0 * 25.0
+const MICRO_CULL_SCALE: float = 0.0001
+
+# Spawn-only camera/vantage & vehicle comfort clearances.
+const VP01_CAM_XZ := Vector2(-34.0, 52.0)
+const VP01_CLEAR_R_SQ: float = 8.0 * 8.0
+const VP02_CAM_XZ := Vector2(-42.0, 285.0)
+const VP02_CLEAR_R_SQ: float = 14.0 * 14.0
+const VP03_CAM_XZ := Vector2(22.0, -114.0)
+const VP03_CLEAR_R_SQ: float = 12.0 * 12.0
+const VP03_WEDGE_RECT := Rect2(4.0, -146.0, 22.0, 32.0)
+const VP04_PLAYER_XZ := Vector2(36.0, 42.0)
+const VP04_CLEAR_R_SQ: float = 7.5 * 7.5
+const VP08_MAYA_XZ := Vector2(142.45, -151.18)
+const VP08_CLEAR_R_SQ: float = 10.0 * 10.0
+const VP08_CORRIDOR_DIR := Vector2(-0.651289, 0.758830)
+const VP08_CORRIDOR_MAX_T: float = 38.0
+const VP08_CORRIDOR_HALF_W: float = 6.5
+const SCOOTER_SPAWN_XZ := Vector2(145.0, -138.0)
+const SCOOTER_CLEAR_R_SQ: float = 4.0 * 4.0
+const SPECIAL_SPAWN_XZ := Vector2(160.0, 204.0)
+const SPECIAL_CLEAR_R_SQ: float = 5.5 * 5.5
+
 # Realistic Midwest wet-night dark outerwear palettes (sRGB; converted via srgb_to_linear() for MultiMesh buffer).
 const RAINCOAT_COLORS: Array[Color] = [
 	Color(0.13, 0.14, 0.17, 1.0),  # Charcoal
 	Color(0.11, 0.16, 0.24, 1.0),  # Dark Navy
 	Color(0.14, 0.19, 0.14, 1.0),  # Muted Olive
-	Color(0.24, 0.08, 0.09, 1.0),  # Deep Oxblood Burgundy
+	Color(0.20, 0.09, 0.10, 1.0),  # Muted Oxblood Burgundy
 	Color(0.35, 0.27, 0.15, 1.0),  # Dark Weathered Ochre
 	Color(0.24, 0.22, 0.20, 1.0),  # Slate Taupe
 	Color(0.14, 0.16, 0.23, 1.0),  # Midnight Indigo
@@ -60,7 +100,7 @@ const UMBRELLA_COLORS: Array[Color] = [
 	Color(0.10, 0.11, 0.13, 1.0),  # Matte Black
 	Color(0.12, 0.17, 0.26, 1.0),  # Deep Navy
 	Color(0.36, 0.29, 0.17, 1.0),  # Weathered Old Gold
-	Color(0.25, 0.09, 0.10, 1.0),  # Deep Oxblood
+	Color(0.21, 0.09, 0.10, 1.0),  # Muted Oxblood
 	Color(0.22, 0.24, 0.28, 1.0),  # Wet Slate
 	Color(0.15, 0.20, 0.16, 1.0),  # Forest Olive
 ]
@@ -70,7 +110,7 @@ const JACKET_COLORS: Array[Color] = [
 	Color(0.36, 0.28, 0.16, 1.0),  # Dark Weathered Ochre
 	Color(0.16, 0.21, 0.15, 1.0),  # Dark Olive
 	Color(0.26, 0.25, 0.24, 1.0),  # Slate Taupe
-	Color(0.24, 0.09, 0.09, 1.0),  # Deep Oxblood Burgundy
+	Color(0.20, 0.09, 0.10, 1.0),  # Muted Oxblood Burgundy
 ]
 const PURDUE_JACKET_COLORS: Array[Color] = RAINCOAT_COLORS
 
@@ -94,6 +134,7 @@ const MEMORIAL_MALL_GRASS := Rect2(-80.0, 55.0, 125.0, 130.0)
 
 static var _math_geo_script: Script = null
 static var _cached_student_mesh: ArrayMesh = null
+static var _infill_builder_script: Script = null
 
 # ==============================================================================
 # 2. Public State Properties (Zero Method-Name Collisions)
@@ -111,10 +152,16 @@ var _mmi_umbrella: MultiMeshInstance3D = null
 var _mmi_jacket: MultiMeshInstance3D = null
 var _mmi_shadow: MultiMeshInstance3D = null
 var _crowd_count: int = DEFAULT_CROWD_COUNT
-var _count_raincoat: int = 36
-var _count_umbrella: int = 24
-var _count_jacket: int = 20
+var _count_raincoat: int = 104
+var _count_umbrella: int = 70
+var _count_jacket: int = 58
 var _zones: Array[Dictionary] = []
+var _infill_exclusions: Array[Rect2] = []
+var _infill_q00: Array[Rect2] = []
+var _infill_q10: Array[Rect2] = []
+var _infill_q01: Array[Rect2] = []
+var _infill_q11: Array[Rect2] = []
+var _infill_exclusions_loaded: bool = false
 
 var _positions := PackedVector3Array()
 var _velocities := PackedVector3Array()
@@ -130,12 +177,19 @@ var _zone_ids := PackedInt32Array()
 var _seed_angles := PackedFloat32Array()
 var _ground_ys := PackedFloat32Array()
 var _jacket_colors := PackedColorArray()
+var _cam_dist_sq := PackedFloat32Array()
+var _dirty_mask := PackedByteArray()
+var _was_micro_culled := PackedByteArray()
+var _was_shadow_culled := PackedByteArray()
 var _mm_buf_raincoat := PackedFloat32Array()
 var _mm_buf_umbrella := PackedFloat32Array()
 var _mm_buf_jacket := PackedFloat32Array()
 var _mm_buf_shadow := PackedFloat32Array()
 
 var _sim_clock_sec: float = 0.0
+var _sim_tick: int = 0
+var _last_cam_pos: Vector3 = Vector3.ZERO
+var _has_last_cam_pos: bool = false
 var _panic_timer: float = 0.0
 var _current_heat_stars: int = 0
 var _boss_arena_evac_active: bool = false
@@ -151,6 +205,7 @@ var _signals_connected: bool = false
 
 func _enter_tree() -> void:
 	if _initialized:
+		_ensure_infill_exclusions()
 		_connect_event_bus()
 
 
@@ -161,8 +216,19 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_disconnect_event_bus()
+	clear_cache()
+	_infill_exclusions.clear()
+	_infill_q00.clear()
+	_infill_q10.clear()
+	_infill_q01.clear()
+	_infill_q11.clear()
+	_infill_exclusions_loaded = false
+
+
+static func clear_cache() -> void:
 	_cached_student_mesh = null
 	_math_geo_script = null
+	_infill_builder_script = null
 
 
 func _process(delta: float) -> void:
@@ -178,9 +244,44 @@ func _ensure_initialized() -> void:
 	if _initialized:
 		return
 	_initialized = true
+	_ensure_infill_exclusions()
 	_build_walkable_zones()
 	_ensure_multimesh_node()
 	spawn_crowds()
+
+
+func _ensure_infill_exclusions() -> void:
+	if _infill_exclusions_loaded:
+		return
+	_infill_exclusions_loaded = true
+	_infill_exclusions.clear()
+	_infill_q00.clear()
+	_infill_q10.clear()
+	_infill_q01.clear()
+	_infill_q11.clear()
+	if _infill_builder_script == null and ResourceLoader.exists(INFILL_BUILDER_PATH):
+		var res: Resource = load(INFILL_BUILDER_PATH)
+		if res is Script:
+			_infill_builder_script = res as Script
+	if _infill_builder_script != null and _infill_builder_script.has_method(&"get_infill_exclusion_rects"):
+		var rects_var: Variant = _infill_builder_script.call(&"get_infill_exclusion_rects")
+		if rects_var is Array:
+			for item: Variant in (rects_var as Array):
+				if item is Rect2:
+					var rect: Rect2 = item as Rect2
+					_infill_exclusions.append(rect)
+					var has_nx: bool = rect.position.x <= 0.0
+					var has_px: bool = rect.end.x >= 0.0
+					var has_nz: bool = rect.position.y <= 0.0
+					var has_pz: bool = rect.end.y >= 0.0
+					if has_nx and has_nz:
+						_infill_q00.append(rect)
+					if has_px and has_nz:
+						_infill_q10.append(rect)
+					if has_nx and has_pz:
+						_infill_q01.append(rect)
+					if has_px and has_pz:
+						_infill_q11.append(rect)
 
 
 func _connect_event_bus() -> void:
@@ -236,9 +337,9 @@ func _compute_variant_counts(n: int) -> void:
 		_count_jacket = 0
 		return
 	if n == DEFAULT_CROWD_COUNT:
-		_count_raincoat = 36
-		_count_umbrella = 24
-		_count_jacket = 20
+		_count_raincoat = 104
+		_count_umbrella = 70
+		_count_jacket = 58
 		return
 	_count_umbrella = int(floor(float(n) * 0.30))
 	_count_jacket = int(floor(float(n) * 0.25))
@@ -253,6 +354,7 @@ func spawn_crowds() -> void:
 	if not _initialized:
 		_ensure_initialized()
 		return
+	_ensure_infill_exclusions()
 	_ensure_multimesh_node()
 	var n: int = clampi(_crowd_count, 0, HARD_MAX_CROWD)
 	_crowd_count = n
@@ -264,6 +366,8 @@ func spawn_crowds() -> void:
 	crowd_state = &"calm"
 	_panic_timer = 0.0
 	_boss_arena_evac_active = false
+	_sim_tick = 0
+	_has_last_cam_pos = false
 
 	if _mmi_raincoat != null and _mmi_raincoat.multimesh != null:
 		_mmi_raincoat.multimesh.instance_count = _count_raincoat
@@ -306,6 +410,10 @@ func spawn_crowds() -> void:
 		_states[i] = AgentState.WALK
 		_seed_angles[i] = fposmod(float(i) * 2.3999632 + 0.31, TAU)
 		_ground_ys[i] = spawn_pt.y
+		_cam_dist_sq[i] = 0.0
+		_dirty_mask[i] = 1
+		_was_micro_culled[i] = 0
+		_was_shadow_culled[i] = 0
 
 		var tint_col: Color
 		if i < u_start:
@@ -474,30 +582,90 @@ func step_simulation(delta: float) -> void:
 	if _boss_arena_evac_active or _current_heat_stars >= 4:
 		_evacuate_boss_arena_agents()
 
+	var is_headless: bool = (DisplayServer.get_name() == "headless")
+	var cam: Camera3D = null
+	if not is_headless and is_inside_tree():
+		var vp: Viewport = get_viewport()
+		if vp != null:
+			cam = vp.get_camera_3d()
+	var use_cam_lod: bool = (not is_headless) and (cam != null)
+	var cam_pos := Vector3.ZERO
+	var cam_jumped: bool = false
+	if use_cam_lod:
+		cam_pos = cam.global_position
+		if not _has_last_cam_pos or cam_pos.distance_squared_to(_last_cam_pos) > LOD_CAM_JUMP_DIST_SQ:
+			cam_jumped = true
+		_last_cam_pos = cam_pos
+		_has_last_cam_pos = true
+
+	var panic_or_evac: bool = panic_active or _boss_arena_evac_active or (_current_heat_stars >= 4)
+	var force_full: bool = (not use_cam_lod) or (_sim_tick == 0) or cam_jumped
+	var tick_mod4: int = _sim_tick & 3
+	var tick_mod8: int = _sim_tick & 7
+	var dt4: float = minf(dt * 4.0, 0.25)
+	var dt8: float = minf(dt * 8.0, 0.25)
+
 	var any_fleeing: bool = false
 	var any_detained: bool = false
 
 	for i: int in range(_crowd_count):
 		var st: int = _states[i]
+		if st == AgentState.DETAINED:
+			any_detained = true
+		elif st == AgentState.FLEE:
+			any_fleeing = true
+
 		var pos: Vector3 = _positions[i]
 		if not pos.is_finite():
 			pos = Vector3(65.0, 0.020, 10.0)
+			_positions[i] = pos
+
+		var c_dist_sq: float = 0.0
+		if use_cam_lod:
+			var cdx: float = pos.x - cam_pos.x
+			var cdz: float = pos.z - cam_pos.z
+			c_dist_sq = cdx * cdx + cdz * cdz
+		_cam_dist_sq[i] = c_dist_sq
+
+		var should_step: bool = true
+		var dt_eff: float = dt
+		if not force_full:
+			if panic_or_evac:
+				if c_dist_sq > LOD_CULL_DIST_SQ:
+					if (i & 3) == tick_mod4:
+						dt_eff = dt4
+					else:
+						should_step = false
+			else:
+				if c_dist_sq > LOD_CULL_DIST_SQ:
+					if (i & 7) == tick_mod8:
+						dt_eff = dt8
+					else:
+						should_step = false
+				elif c_dist_sq > LOD_NEAR_SIM_DIST_SQ:
+					if (i & 3) == tick_mod4:
+						dt_eff = dt4
+					else:
+						should_step = false
+
+		if should_step:
+			_dirty_mask[i] = 1
+		else:
+			continue
 
 		if st == AgentState.DETAINED:
-			any_detained = true
 			_velocities[i] = Vector3.ZERO
-			_phases[i] = fposmod(_phases[i] + dt * 2.4, TAU)
+			_phases[i] = fposmod(_phases[i] + dt_eff * 2.4, TAU)
 			continue
 
 		if st == AgentState.FLEE:
-			any_fleeing = true
 			var flee_dir: Vector3 = _compute_safe_flee_dir(i, pos, _last_threat_origin)
 			var spd: float = _flee_speeds[i]
-			var step_vec: Vector3 = flee_dir * (spd * dt)
+			var step_vec: Vector3 = flee_dir * (spd * dt_eff)
 			var next_pos: Vector3 = _resolve_move_with_obstacles(pos, step_vec, false, _velocities[i])
 			# Transition smoothly onto plaza/ground level when sprinting off raised sidewalks.
 			var target_y: float = _resolve_ground_y(next_pos, _ground_ys[i], true)
-			next_pos.y = move_toward(pos.y, target_y, 2.5 * dt)
+			next_pos.y = move_toward(pos.y, target_y, 2.5 * dt_eff)
 			var actual_delta: Vector3 = next_pos - pos
 			actual_delta.y = 0.0
 			if actual_delta.length_squared() > 1e-8:
@@ -508,7 +676,7 @@ func step_simulation(delta: float) -> void:
 				_velocities[i] = flee_dir * spd
 				_yaws[i] = atan2(-flee_dir.x, -flee_dir.z)
 			_positions[i] = next_pos
-			_phases[i] = fposmod(_phases[i] + dt * (spd * 2.15), TAU)
+			_phases[i] = fposmod(_phases[i] + dt_eff * (spd * 2.15), TAU)
 			continue
 
 		# AgentState.WALK (calm campus stroll within assigned walkway zone).
@@ -525,7 +693,7 @@ func step_simulation(delta: float) -> void:
 
 		var walk_dir: Vector3 = to_t.normalized() if dist_sq > 1e-4 else Vector3(cos(_seed_angles[i]), 0.0, sin(_seed_angles[i]))
 		var walk_spd: float = _walk_speeds[i]
-		var step_len: float = walk_spd * dt
+		var step_len: float = walk_spd * dt_eff
 		var step_walk: Vector3 = walk_dir * step_len
 		var next_walk: Vector3 = _resolve_move_with_obstacles(pos, step_walk, true, _velocities[i])
 		var actual_walk := Vector2(next_walk.x - pos.x, next_walk.z - pos.z)
@@ -538,7 +706,7 @@ func step_simulation(delta: float) -> void:
 		_positions[i] = next_walk
 		_velocities[i] = walk_dir * walk_spd
 		_yaws[i] = atan2(-walk_dir.x, -walk_dir.z)
-		_phases[i] = fposmod(_phases[i] + dt * (walk_spd * 3.1), TAU)
+		_phases[i] = fposmod(_phases[i] + dt_eff * (walk_spd * 3.1), TAU)
 
 	if any_detained:
 		panic_active = true
@@ -553,7 +721,8 @@ func step_simulation(delta: float) -> void:
 		flee_active = false
 		crowd_state = &"calm"
 
-	_update_multimesh_transforms()
+	_update_multimesh_transforms_internal(force_full, use_cam_lod, cam_pos, is_headless)
+	_sim_tick += 1
 
 
 # ==============================================================================
@@ -700,22 +869,32 @@ func _evacuate_boss_arena_agents() -> void:
 # ==============================================================================
 
 func _build_walkable_zones() -> void:
-	# Strictly off roads, off buildings, off Fountain (r >= 25m), off Bell Tower (r >= 39m),
-	# off Witt alcove (r >= 8m), and strictly outside Memorial Mall grass [-80, 45] x [55, 185].
+	# 20 reconciled walkable zones (Zone 16 split around W1 EQ_01_MidLeft) summing to 232.
+	# Strictly off roads, off buildings/infill, off Fountain (r >= 24.8m), off Bell Tower (r >= 12m),
+	# off Resonance Couplers (r >= 3.2m), off Witt alcove (r >= 8m), and strictly outside
+	# Memorial Mall grass [-80, 45] x [55, 185].
 	_zones = [
-		{"name": &"bell_tower_ring", "type": "ring", "cx": 0.0, "cz": 0.0, "r_min": 39.0, "r_max": 46.5, "y": 0.025, "weight": 6},
-		{"name": &"hello_walk", "type": "rect", "x0": -72.0, "x1": 54.0, "z0": 46.8, "z1": 53.2, "y": 0.020, "weight": 8},
-		{"name": &"centennial_north", "type": "rect", "x0": 60.5, "x1": 69.5, "z0": -98.0, "z1": -18.0, "y": 0.020, "weight": 2},
-		{"name": &"centennial_south", "type": "rect", "x0": 60.5, "x1": 69.5, "z0": 110.0, "z1": 172.0, "y": 0.020, "weight": 2},
-		{"name": &"centennial_mid", "type": "rect", "x0": 60.5, "x1": 69.5, "z0": -10.0, "z1": 102.0, "y": 0.020, "weight": 8},
-		{"name": &"mem_mall_west", "type": "rect", "x0": -81.6, "x1": -80.4, "z0": 58.0, "z1": 182.0, "y": 0.020, "weight": 6},
-		{"name": &"mem_mall_east", "type": "rect", "x0": 45.8, "x1": 48.2, "z0": 58.0, "z1": 182.0, "y": 0.020, "weight": 6},
-		{"name": &"mem_mall_south", "type": "rect", "x0": -78.0, "x1": 44.0, "z0": 185.8, "z1": 188.2, "y": 0.020, "weight": 6},
-		{"name": &"eng_mall_north", "type": "rect", "x0": -6.0, "x1": 81.0, "z0": -236.0, "z1": -204.0, "y": 0.020, "weight": 8},
-		{"name": &"eng_mall_south", "type": "rect", "x0": 14.0, "x1": 81.0, "z0": -145.0, "z1": -114.0, "y": 0.020, "weight": 8},
-		{"name": &"pmu_north_plaza", "type": "rect", "x0": 88.0, "x1": 226.0, "z0": 192.0, "z1": 208.0, "y": 0.000, "weight": 8},
-		{"name": &"state_st_sidewalks", "type": "sidewalk_x", "x0": -166.0, "x1": 246.0, "za": 274.4, "zb": 295.6, "y": 0.120, "weight": 8},
-		{"name": &"univ_st_sidewalk", "type": "rect", "x0": -177.2, "x1": -175.6, "z0": -240.0, "z1": 260.0, "y": 0.120, "weight": 4},
+		{"name": &"bell_tower_outer_rim", "type": "ring", "cx": 0.0, "cz": 0.0, "r_min": 41.5, "r_max": 47.8, "y": 0.025, "weight": 16},
+		{"name": &"bell_tower_north_promenade", "type": "rect", "x0": -46.0, "x1": 52.0, "z0": -54.0, "z1": -46.5, "y": 0.020, "weight": 10},
+		{"name": &"bell_tower_west_flank", "type": "rect", "x0": -56.0, "x1": -47.5, "z0": -38.0, "z1": 38.0, "y": 0.020, "weight": 8},
+		{"name": &"hello_walk", "type": "rect", "x0": -74.0, "x1": 54.0, "z0": 47.2, "z1": 52.8, "y": 0.020, "weight": 16},
+		{"name": &"centennial_north", "type": "rect", "x0": 60.5, "x1": 69.5, "z0": -108.0, "z1": -18.0, "y": 0.020, "weight": 14},
+		{"name": &"centennial_mid", "type": "rect", "x0": 60.5, "x1": 69.5, "z0": -14.0, "z1": 104.0, "y": 0.020, "weight": 14},
+		{"name": &"centennial_south", "type": "rect", "x0": 60.5, "x1": 69.5, "z0": 108.0, "z1": 178.0, "y": 0.020, "weight": 8},
+		{"name": &"mem_mall_west", "type": "rect", "x0": -81.6, "x1": -80.4, "z0": 58.0, "z1": 182.0, "y": 0.020, "weight": 8},
+		{"name": &"mem_mall_east", "type": "rect", "x0": 45.8, "x1": 48.2, "z0": 58.0, "z1": 182.0, "y": 0.020, "weight": 10},
+		{"name": &"mem_mall_south", "type": "rect", "x0": -78.0, "x1": 44.0, "z0": 185.8, "z1": 188.2, "y": 0.020, "weight": 8},
+		{"name": &"eng_mall_north", "type": "rect", "x0": -6.0, "x1": 81.0, "z0": -236.0, "z1": -203.0, "y": 0.020, "weight": 16},
+		{"name": &"eng_mall_west_flank", "type": "rect", "x0": -8.0, "x1": 8.0, "z0": -202.0, "z1": -155.0, "y": 0.020, "weight": 10},
+		{"name": &"eng_mall_east_flank", "type": "rect", "x0": 62.0, "x1": 82.0, "z0": -202.0, "z1": -148.0, "y": 0.020, "weight": 12},
+		{"name": &"eng_mall_south", "type": "rect", "x0": 18.0, "x1": 81.0, "z0": -147.0, "z1": -125.0, "y": 0.020, "weight": 10},
+		{"name": &"bhee_knoy_midground", "type": "rect", "x0": 88.0, "x1": 148.0, "z0": -134.0, "z1": -104.0, "y": 0.020, "weight": 14},
+		{"name": &"knoy_walc_connector", "type": "rect", "x0": 76.0, "x1": 95.0, "z0": -102.0, "z1": -28.0, "y": 0.020, "weight": 6},
+		{"name": &"bhee_north_plaza_walk", "type": "rect", "x0": 84.0, "x1": 148.0, "z0": -102.0, "z1": -72.0, "y": 0.020, "weight": 4},
+		{"name": &"pmu_north_plaza", "type": "rect", "x0": 88.0, "x1": 226.0, "z0": 192.0, "z1": 208.0, "y": 0.000, "weight": 10},
+		{"name": &"state_st_core_sidewalks", "type": "sidewalk_x", "x0": -16.0, "x1": 164.0, "za": 274.85, "zb": 295.15, "z_jitter": 0.22, "y": 0.120, "weight": 22},
+		{"name": &"state_st_outer_sidewalks", "type": "sidewalk_x", "x0": -166.0, "x1": 246.0, "za": 274.85, "zb": 295.15, "z_jitter": 0.22, "y": 0.120, "weight": 10},
+		{"name": &"univ_st_sidewalk", "type": "rect", "x0": -177.2, "x1": -175.6, "z0": -240.0, "z1": 260.0, "y": 0.120, "weight": 6},
 	]
 
 
@@ -746,25 +925,57 @@ func _build_zone_assignments(n: int) -> PackedInt32Array:
 	return out
 
 
+func _is_spawn_vantage_clear(pt: Vector3) -> bool:
+	var p2 := Vector2(pt.x, pt.z)
+	if p2.distance_squared_to(VP01_CAM_XZ) < VP01_CLEAR_R_SQ:
+		return false
+	if p2.distance_squared_to(VP02_CAM_XZ) < VP02_CLEAR_R_SQ:
+		return false
+	if p2.distance_squared_to(VP03_CAM_XZ) < VP03_CLEAR_R_SQ:
+		return false
+	if VP03_WEDGE_RECT.has_point(p2):
+		return false
+	if p2.distance_squared_to(VP04_PLAYER_XZ) < VP04_CLEAR_R_SQ:
+		return false
+	if absf(pt.x) < 10.0 and pt.z >= 45.0 and pt.z <= 56.0:
+		return false
+	if p2.distance_squared_to(VP08_MAYA_XZ) < VP08_CLEAR_R_SQ:
+		return false
+	var v_witt: Vector2 = p2 - VP08_MAYA_XZ
+	var t_proj: float = v_witt.x * VP08_CORRIDOR_DIR.x + v_witt.y * VP08_CORRIDOR_DIR.y
+	if t_proj >= 0.0 and t_proj <= VP08_CORRIDOR_MAX_T:
+		var d_perp: float = absf(v_witt.x * (-VP08_CORRIDOR_DIR.y) + v_witt.y * VP08_CORRIDOR_DIR.x)
+		if d_perp < VP08_CORRIDOR_HALF_W:
+			return false
+	if p2.distance_squared_to(SCOOTER_SPAWN_XZ) < SCOOTER_CLEAR_R_SQ:
+		return false
+	if p2.distance_squared_to(SPECIAL_SPAWN_XZ) < SPECIAL_CLEAR_R_SQ:
+		return false
+	return true
+
+
 func _sample_point_in_zone(zone_idx: int, agent_idx: int, rng: RandomNumberGenerator) -> Vector3:
 	var z: Dictionary = _zones[clampi(zone_idx, 0, _zones.size() - 1)]
 	var ztype: String = str(z["type"])
 	var y: float = float(z["y"])
-	for _attempt: int in range(16):
+	for _attempt: int in range(32):
 		var pt: Vector3
 		if ztype == "ring":
-			var ang: float = (TAU * float(agent_idx % 8) / 8.0) + rng.randf_range(-0.18, 0.18)
+			var ang: float = (TAU * float(agent_idx % 16) / 16.0) + rng.randf_range(-0.18, 0.18)
 			var rad: float = rng.randf_range(float(z["r_min"]), float(z["r_max"]))
 			pt = Vector3(float(z["cx"]) + cos(ang) * rad, y, float(z["cz"]) + sin(ang) * rad)
 		elif ztype == "sidewalk_x":
 			var x: float = rng.randf_range(float(z["x0"]), float(z["x1"]))
 			var zv: float = float(z["za"]) if (agent_idx % 2 == 0) else float(z["zb"])
+			var z_jit: float = float(z.get("z_jitter", 0.0))
+			if z_jit > 0.0:
+				zv += rng.randf_range(-z_jit, z_jit)
 			pt = Vector3(x, y, zv)
 		else:
 			var x: float = rng.randf_range(float(z["x0"]), float(z["x1"]))
 			var zv: float = rng.randf_range(float(z["z0"]), float(z["z1"]))
 			pt = Vector3(x, y, zv)
-		if not _is_point_blocked(pt, true):
+		if not _is_point_blocked(pt, true) and _is_spawn_vantage_clear(pt):
 			return pt
 	return Vector3(65.0, 0.020, 20.0 + float(agent_idx % 10) * 3.0)
 
@@ -773,7 +984,7 @@ func _sample_target_in_zone(zone_idx: int, current_pos: Vector3, rng: RandomNumb
 	var z: Dictionary = _zones[clampi(zone_idx, 0, _zones.size() - 1)]
 	var ztype: String = str(z["type"])
 	var y: float = float(z["y"])
-	for _attempt: int in range(10):
+	for _attempt: int in range(16):
 		var pt: Vector3
 		if ztype == "ring":
 			var cur_ang: float = atan2(current_pos.z - float(z["cz"]), current_pos.x - float(z["cx"]))
@@ -785,6 +996,9 @@ func _sample_target_in_zone(zone_idx: int, current_pos: Vector3, rng: RandomNumb
 			var za: float = float(z["za"])
 			var zb: float = float(z["zb"])
 			var sidewalk_z: float = za if absf(current_pos.z - za) <= absf(current_pos.z - zb) else zb
+			var z_jit: float = float(z.get("z_jitter", 0.0))
+			if z_jit > 0.0:
+				sidewalk_z += rng.randf_range(-z_jit, z_jit)
 			pt = Vector3(x, y, sidewalk_z)
 		else:
 			var x: float = rng.randf_range(float(z["x0"]), float(z["x1"]))
@@ -813,11 +1027,24 @@ func _is_point_blocked(pt: Vector3, forbid_grass: bool) -> bool:
 		return true
 	if (_boss_arena_evac_active or _current_heat_stars >= 4) and p2.length_squared() < BOSS_ARENA_EVAC_R * BOSS_ARENA_EVAC_R:
 		return true
+	var coupler_r_sq: float = RESONANCE_COUPLER_EXCLUSION_R * RESONANCE_COUPLER_EXCLUSION_R
+	for c_center: Vector2 in RESONANCE_COUPLER_CENTERS:
+		if p2.distance_squared_to(c_center) < coupler_r_sq:
+			return true
 	if forbid_grass and MEMORIAL_MALL_GRASS.has_point(p2):
 		return true
 	for rect: Rect2 in LANDMARK_EXCLUSIONS:
 		if rect.has_point(p2):
 			return true
+	if not _infill_exclusions.is_empty():
+		var q_rects: Array[Rect2]
+		if pt.x < 0.0:
+			q_rects = _infill_q00 if pt.z < 0.0 else _infill_q01
+		else:
+			q_rects = _infill_q10 if pt.z < 0.0 else _infill_q11
+		for infill_rect: Rect2 in q_rects:
+			if infill_rect.has_point(p2):
+				return true
 	return false
 
 
@@ -840,7 +1067,7 @@ func _resolve_move_with_obstacles(
 	if step_len <= 1e-6:
 		return pos
 
-	# 1. Exact circle-rim tangent glide for Engineering Fountain & Bell Tower.
+	# 1. Exact circle-rim tangent glide for Fountain, Bell Tower, Witt Hub, Boss Arena & Couplers.
 	# Eliminates stateless +-90 deg ping-pong oscillation in both WALK and FLEE.
 	var cand2 := Vector2(cand.x, cand.z)
 	var hit_circle: bool = false
@@ -857,6 +1084,13 @@ func _resolve_move_with_obstacles(
 	elif (_boss_arena_evac_active or _current_heat_stars >= 4) and cand2.length_squared() < BOSS_ARENA_EVAC_R * BOSS_ARENA_EVAC_R:
 		hit_circle = true
 		circle_center = Vector2.ZERO
+	else:
+		var coupler_r_sq: float = RESONANCE_COUPLER_EXCLUSION_R * RESONANCE_COUPLER_EXCLUSION_R
+		for c_center: Vector2 in RESONANCE_COUPLER_CENTERS:
+			if cand2.distance_squared_to(c_center) < coupler_r_sq:
+				hit_circle = true
+				circle_center = c_center
+				break
 	if hit_circle:
 		var rad := Vector2(pos.x - circle_center.x, pos.z - circle_center.y)
 		if rad.length_squared() > 1e-6:
@@ -1010,7 +1244,7 @@ func _compute_obstacle_detour_target(pos: Vector3, walk_dir: Vector3, ground_y: 
 func _resolve_ground_y(pos: Vector3, home_y: float, is_fleeing_agent: bool) -> float:
 	if not is_fleeing_agent:
 		return home_y
-	if absf(pos.z - 274.4) < 1.5 or absf(pos.z - 295.6) < 1.5 or absf(pos.x + 176.4) < 1.5:
+	if absf(pos.z - 274.4) < 1.6 or absf(pos.z - 295.6) < 1.6 or absf(pos.x + 176.4) < 1.5:
 		return 0.120
 	return 0.020
 
@@ -1053,6 +1287,10 @@ func _resize_soa(n: int) -> void:
 	_seed_angles.resize(n)
 	_ground_ys.resize(n)
 	_jacket_colors.resize(n)
+	_cam_dist_sq.resize(n)
+	_dirty_mask.resize(n)
+	_was_micro_culled.resize(n)
+	_was_shadow_culled.resize(n)
 	_mm_buf_raincoat.resize(_count_raincoat * 16)
 	_mm_buf_umbrella.resize(_count_umbrella * 16)
 	_mm_buf_jacket.resize(_count_jacket * 16)
@@ -1088,16 +1326,16 @@ func _ensure_multimesh_node() -> void:
 	var mat_lib: Script = _load_material_library()
 
 	# Mount strictly in locked child order:
-	#   Child 0 (mms[0]): StudentCrowdRaincoatMMI (36 agents, ALWAYS non-empty & moving!)
-	#   Child 1: StudentCrowdUmbrellaMMI (24 agents)
-	#   Child 2: StudentCrowdJacketMMI (20 agents)
-	#   Child 3: CrowdContactShadowMMI (80 ground-locked contact-AO quads)
+	#   Child 0 (mms[0]): StudentCrowdRaincoatMMI (104 agents, >= 36 & <= 256 E2E LOCKED!)
+	#   Child 1: StudentCrowdUmbrellaMMI (70 agents)
+	#   Child 2: StudentCrowdJacketMMI (58 agents)
+	#   Child 3: CrowdContactShadowMMI (232 ground-locked contact-AO quads, <= 256)
 	_mmi_raincoat = _ensure_variant_mmi(
 		"StudentCrowdRaincoatMMI",
 		VARIANT_RAINCOAT_ASSET_ID,
 		false,
 		_count_raincoat,
-		195.0,
+		140.0,
 		mat_lib
 	)
 	_mmi = _mmi_raincoat
@@ -1106,7 +1344,7 @@ func _ensure_multimesh_node() -> void:
 		VARIANT_UMBRELLA_ASSET_ID,
 		true,
 		_count_umbrella,
-		195.0,
+		140.0,
 		mat_lib
 	)
 	_mmi_jacket = _ensure_variant_mmi(
@@ -1114,7 +1352,7 @@ func _ensure_multimesh_node() -> void:
 		VARIANT_JACKET_ASSET_ID,
 		false,
 		_count_jacket,
-		195.0,
+		140.0,
 		mat_lib
 	)
 	_mmi_shadow = _ensure_shadow_mmi(clampi(_crowd_count, 0, HARD_MAX_CROWD), mat_lib)
@@ -1141,7 +1379,7 @@ func _ensure_variant_mmi(
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		mmi.visibility_range_end = vis_end
-		mmi.visibility_range_end_margin = 18.0
+		mmi.visibility_range_end_margin = 16.0
 		add_child(mmi)
 
 	var mm := MultiMesh.new()
@@ -1160,8 +1398,8 @@ func _ensure_shadow_mmi(inst_count: int, mat_lib: Script) -> MultiMeshInstance3D
 		mmi.name = "CrowdContactShadowMMI"
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		mmi.visibility_range_end = 110.0
-		mmi.visibility_range_end_margin = 14.0
+		mmi.visibility_range_end = 78.0
+		mmi.visibility_range_end_margin = 12.0
 		add_child(mmi)
 
 	var quad := PlaneMesh.new()
@@ -1250,6 +1488,34 @@ func _bind_pedestrian_variant_materials(mesh: Mesh, is_umbrella: bool, mat_lib: 
 func _update_multimesh_transforms() -> void:
 	if _crowd_count <= 0:
 		return
+	var is_headless: bool = (DisplayServer.get_name() == "headless")
+	var cam: Camera3D = null
+	if not is_headless and is_inside_tree():
+		var vp: Viewport = get_viewport()
+		if vp != null:
+			cam = vp.get_camera_3d()
+	var use_cam_lod: bool = (not is_headless) and (cam != null)
+	var cam_pos := Vector3.ZERO
+	if use_cam_lod:
+		cam_pos = cam.global_position
+		_last_cam_pos = cam_pos
+		_has_last_cam_pos = true
+		for i: int in range(_crowd_count):
+			var p: Vector3 = _positions[i]
+			var dx: float = p.x - cam_pos.x
+			var dz: float = p.z - cam_pos.z
+			_cam_dist_sq[i] = dx * dx + dz * dz
+	_update_multimesh_transforms_internal(true, use_cam_lod, cam_pos, is_headless)
+
+
+func _update_multimesh_transforms_internal(
+	force_full: bool,
+	use_cam_lod: bool,
+	_cam_pos: Vector3,
+	is_headless: bool
+) -> void:
+	if _crowd_count <= 0:
+		return
 	var mm_r: MultiMesh = _mmi_raincoat.multimesh if (_mmi_raincoat != null and is_instance_valid(_mmi_raincoat)) else null
 	var mm_u: MultiMesh = _mmi_umbrella.multimesh if (_mmi_umbrella != null and is_instance_valid(_mmi_umbrella)) else null
 	var mm_j: MultiMesh = _mmi_jacket.multimesh if (_mmi_jacket != null and is_instance_valid(_mmi_jacket)) else null
@@ -1262,146 +1528,256 @@ func _update_multimesh_transforms() -> void:
 
 	if _mm_buf_raincoat.size() != nr * 16:
 		_mm_buf_raincoat.resize(nr * 16)
+		force_full = true
 	if _mm_buf_umbrella.size() != nu * 16:
 		_mm_buf_umbrella.resize(nu * 16)
+		force_full = true
 	if _mm_buf_jacket.size() != nj * 16:
 		_mm_buf_jacket.resize(nj * 16)
+		force_full = true
 	if _mm_buf_shadow.size() != ns * 16:
 		_mm_buf_shadow.resize(ns * 16)
+		force_full = true
 
-	var is_headless: bool = (DisplayServer.get_name() == "headless")
+	# Throttle real-GPU MultiMesh packing & SSBO uploads to 60 Hz (every 2nd 120 Hz
+	# physics tick), while keeping tick 0/1, camera jumps, explicit refreshes,
+	# headless runs, and cam == null runs 100% immediate.
+	if (not is_headless) and use_cam_lod and (not force_full) and (_sim_tick > 1) and ((_sim_tick & 1) == 1):
+		return
+
 	var u_start: int = _count_raincoat
 	var j_start: int = _count_raincoat + _count_umbrella
 
 	for i: int in range(_crowd_count):
+		var c_dist_sq: float = _cam_dist_sq[i] if use_cam_lod else 0.0
+		var want_micro: bool = use_cam_lod and (c_dist_sq > LOD_CULL_DIST_SQ)
+		var want_shadow_micro: bool = use_cam_lod and (c_dist_sq > LOD_SHADOW_CULL_DIST_SQ)
+		var dirty: bool = (_dirty_mask[i] == 1)
+		var need_agent_write: bool = force_full or dirty or (want_micro != (_was_micro_culled[i] == 1))
+		var need_shadow_write: bool = force_full or dirty or (want_shadow_micro != (_was_shadow_culled[i] == 1))
+		if not need_agent_write and not need_shadow_write:
+			continue
+		_dirty_mask[i] = 0
+
 		var pos: Vector3 = _positions[i]
-		var yaw: float = _yaws[i]
-		var phase: float = _phases[i]
-		var h: float = _heights[i]
-		var st: int = _states[i]
-
-		var y_bob: float = 0.0
-		var pitch: float = 0.0
-		var roll: float = 0.0
-		var scale_v := Vector3(1.0, h, 1.0)
-
-		if st == AgentState.FLEE:
-			y_bob = absf(sin(phase)) * 0.015
-			pitch = -0.038
-			roll = sin(phase) * 0.022
-		elif st == AgentState.DETAINED:
-			y_bob = 0.0
-			pitch = 0.045 + sin(phase) * 0.012
-			roll = sin(phase * 1.3) * 0.010
-			scale_v = Vector3(1.02, h * 0.88, 1.02)
-		elif st == AgentState.IDLE:
-			y_bob = 0.0
-			pitch = 0.0
-			roll = 0.0
-		else:
-			y_bob = absf(sin(phase)) * 0.010
-			pitch = -0.012
-			roll = sin(phase) * 0.014
-
-		var b: Basis = Basis.from_euler(Vector3(pitch, yaw, roll))
-		b = b.scaled(scale_v)
-		var orig := Vector3(pos.x, pos.y + y_bob, pos.z)
-		var xf := Transform3D(b, orig)
-		if not xf.is_finite():
+		if not pos.is_finite():
 			continue
 
-		var col: Color = _jacket_colors[i]
-		if i < u_start:
-			if i < nr:
-				if is_headless:
-					mm_r.set_instance_transform(i, xf)
-				var base_r: int = i * 16
-				_mm_buf_raincoat[base_r + 0] = b.x.x
-				_mm_buf_raincoat[base_r + 1] = b.y.x
-				_mm_buf_raincoat[base_r + 2] = b.z.x
-				_mm_buf_raincoat[base_r + 3] = orig.x
-				_mm_buf_raincoat[base_r + 4] = b.x.y
-				_mm_buf_raincoat[base_r + 5] = b.y.y
-				_mm_buf_raincoat[base_r + 6] = b.z.y
-				_mm_buf_raincoat[base_r + 7] = orig.y
-				_mm_buf_raincoat[base_r + 8] = b.x.z
-				_mm_buf_raincoat[base_r + 9] = b.y.z
-				_mm_buf_raincoat[base_r + 10] = b.z.z
-				_mm_buf_raincoat[base_r + 11] = orig.z
-				_mm_buf_raincoat[base_r + 12] = col.r
-				_mm_buf_raincoat[base_r + 13] = col.g
-				_mm_buf_raincoat[base_r + 14] = col.b
-				_mm_buf_raincoat[base_r + 15] = col.a
-		elif i < j_start:
-			var ui: int = i - u_start
-			if ui < nu:
-				if is_headless:
-					mm_u.set_instance_transform(ui, xf)
-				var base_u: int = ui * 16
-				_mm_buf_umbrella[base_u + 0] = b.x.x
-				_mm_buf_umbrella[base_u + 1] = b.y.x
-				_mm_buf_umbrella[base_u + 2] = b.z.x
-				_mm_buf_umbrella[base_u + 3] = orig.x
-				_mm_buf_umbrella[base_u + 4] = b.x.y
-				_mm_buf_umbrella[base_u + 5] = b.y.y
-				_mm_buf_umbrella[base_u + 6] = b.z.y
-				_mm_buf_umbrella[base_u + 7] = orig.y
-				_mm_buf_umbrella[base_u + 8] = b.x.z
-				_mm_buf_umbrella[base_u + 9] = b.y.z
-				_mm_buf_umbrella[base_u + 10] = b.z.z
-				_mm_buf_umbrella[base_u + 11] = orig.z
-				_mm_buf_umbrella[base_u + 12] = col.r
-				_mm_buf_umbrella[base_u + 13] = col.g
-				_mm_buf_umbrella[base_u + 14] = col.b
-				_mm_buf_umbrella[base_u + 15] = col.a
-		else:
-			var ji: int = i - j_start
-			if ji < nj:
-				if is_headless:
-					mm_j.set_instance_transform(ji, xf)
-				var base_j: int = ji * 16
-				_mm_buf_jacket[base_j + 0] = b.x.x
-				_mm_buf_jacket[base_j + 1] = b.y.x
-				_mm_buf_jacket[base_j + 2] = b.z.x
-				_mm_buf_jacket[base_j + 3] = orig.x
-				_mm_buf_jacket[base_j + 4] = b.x.y
-				_mm_buf_jacket[base_j + 5] = b.y.y
-				_mm_buf_jacket[base_j + 6] = b.z.y
-				_mm_buf_jacket[base_j + 7] = orig.y
-				_mm_buf_jacket[base_j + 8] = b.x.z
-				_mm_buf_jacket[base_j + 9] = b.y.z
-				_mm_buf_jacket[base_j + 10] = b.z.z
-				_mm_buf_jacket[base_j + 11] = orig.z
-				_mm_buf_jacket[base_j + 12] = col.r
-				_mm_buf_jacket[base_j + 13] = col.g
-				_mm_buf_jacket[base_j + 14] = col.b
-				_mm_buf_jacket[base_j + 15] = col.a
+		var y_bob: float = 0.0
+		if need_agent_write:
+			_was_micro_culled[i] = 1 if want_micro else 0
+			var m00: float
+			var m01: float
+			var m02: float
+			var m10: float
+			var m11: float
+			var m12: float
+			var m20: float
+			var m21: float
+			var m22: float
+			var tx: float = pos.x
+			var ty: float = pos.y
+			var tz: float = pos.z
+
+			if want_micro:
+				# Non-singular 1e-4 micro-scale basis: zero GPU fragments, zero NaN normals.
+				m00 = MICRO_CULL_SCALE
+				m01 = 0.0
+				m02 = 0.0
+				m10 = 0.0
+				m11 = MICRO_CULL_SCALE
+				m12 = 0.0
+				m20 = 0.0
+				m21 = 0.0
+				m22 = MICRO_CULL_SCALE
+			elif use_cam_lod and c_dist_sq > LOD_FULL_EULER_DIST_SQ:
+				# Mid-distance lean yaw + height scale (4 trig/mul ops, zero Basis allocation).
+				var yaw_m: float = _yaws[i]
+				var cos_ym: float = cos(yaw_m)
+				var sin_ym: float = sin(yaw_m)
+				var st_m: int = _states[i]
+				var h_m: float = _heights[i]
+				var sxz_m: float = 1.02 if st_m == AgentState.DETAINED else 1.0
+				var sy_m: float = (h_m * 0.88) if st_m == AgentState.DETAINED else h_m
+				m00 = cos_ym * sxz_m
+				m01 = 0.0
+				m02 = sin_ym * sxz_m
+				m10 = 0.0
+				m11 = sy_m
+				m12 = 0.0
+				m20 = -sin_ym * sxz_m
+				m21 = 0.0
+				m22 = cos_ym * sxz_m
+			else:
+				# Full inline YXZ pitch/yaw/roll + scale (matches Basis.from_euler().scaled()).
+				var yaw: float = _yaws[i]
+				var phase: float = _phases[i]
+				var h: float = _heights[i]
+				var st: int = _states[i]
+				var pitch: float = 0.0
+				var roll: float = 0.0
+				var scale_xz: float = 1.0
+				var scale_y: float = h
+				if st == AgentState.FLEE:
+					var sp_f: float = sin(phase)
+					y_bob = absf(sp_f) * 0.015
+					pitch = -0.038
+					roll = sp_f * 0.022
+				elif st == AgentState.DETAINED:
+					pitch = 0.045 + sin(phase) * 0.012
+					roll = sin(phase * 1.3) * 0.010
+					scale_xz = 1.02
+					scale_y = h * 0.88
+				elif st == AgentState.WALK:
+					var sp_w: float = sin(phase)
+					y_bob = absf(sp_w) * 0.010
+					pitch = -0.012
+					roll = sp_w * 0.014
+
+				var cos_y: float = cos(yaw)
+				var sin_y: float = sin(yaw)
+				var cos_p: float = cos(pitch)
+				var sin_p: float = sin(pitch)
+				var cos_r: float = cos(roll)
+				var sin_r: float = sin(roll)
+				m00 = (cos_y * cos_r + sin_y * sin_p * sin_r) * scale_xz
+				m01 = (-cos_y * sin_r + sin_y * sin_p * cos_r) * scale_xz
+				m02 = (sin_y * cos_p) * scale_xz
+				m10 = (cos_p * sin_r) * scale_y
+				m11 = (cos_p * cos_r) * scale_y
+				m12 = (-sin_p) * scale_y
+				m20 = (-sin_y * cos_r + cos_y * sin_p * sin_r) * scale_xz
+				m21 = (sin_y * sin_r + cos_y * sin_p * cos_r) * scale_xz
+				m22 = (cos_y * cos_p) * scale_xz
+				ty = pos.y + y_bob
+
+			if is_finite(m00) and is_finite(m11) and is_finite(m22) and is_finite(ty):
+				var col: Color = _jacket_colors[i]
+				if i < u_start:
+					if i < nr:
+						if is_headless:
+							var xf_r := Transform3D(
+								Basis(Vector3(m00, m10, m20), Vector3(m01, m11, m21), Vector3(m02, m12, m22)),
+								Vector3(tx, ty, tz)
+							)
+							mm_r.set_instance_transform(i, xf_r)
+						var base_r: int = i * 16
+						_mm_buf_raincoat[base_r + 0] = m00
+						_mm_buf_raincoat[base_r + 1] = m01
+						_mm_buf_raincoat[base_r + 2] = m02
+						_mm_buf_raincoat[base_r + 3] = tx
+						_mm_buf_raincoat[base_r + 4] = m10
+						_mm_buf_raincoat[base_r + 5] = m11
+						_mm_buf_raincoat[base_r + 6] = m12
+						_mm_buf_raincoat[base_r + 7] = ty
+						_mm_buf_raincoat[base_r + 8] = m20
+						_mm_buf_raincoat[base_r + 9] = m21
+						_mm_buf_raincoat[base_r + 10] = m22
+						_mm_buf_raincoat[base_r + 11] = tz
+						_mm_buf_raincoat[base_r + 12] = col.r
+						_mm_buf_raincoat[base_r + 13] = col.g
+						_mm_buf_raincoat[base_r + 14] = col.b
+						_mm_buf_raincoat[base_r + 15] = col.a
+				elif i < j_start:
+					var ui: int = i - u_start
+					if ui < nu:
+						if is_headless:
+							var xf_u := Transform3D(
+								Basis(Vector3(m00, m10, m20), Vector3(m01, m11, m21), Vector3(m02, m12, m22)),
+								Vector3(tx, ty, tz)
+							)
+							mm_u.set_instance_transform(ui, xf_u)
+						var base_u: int = ui * 16
+						_mm_buf_umbrella[base_u + 0] = m00
+						_mm_buf_umbrella[base_u + 1] = m01
+						_mm_buf_umbrella[base_u + 2] = m02
+						_mm_buf_umbrella[base_u + 3] = tx
+						_mm_buf_umbrella[base_u + 4] = m10
+						_mm_buf_umbrella[base_u + 5] = m11
+						_mm_buf_umbrella[base_u + 6] = m12
+						_mm_buf_umbrella[base_u + 7] = ty
+						_mm_buf_umbrella[base_u + 8] = m20
+						_mm_buf_umbrella[base_u + 9] = m21
+						_mm_buf_umbrella[base_u + 10] = m22
+						_mm_buf_umbrella[base_u + 11] = tz
+						_mm_buf_umbrella[base_u + 12] = col.r
+						_mm_buf_umbrella[base_u + 13] = col.g
+						_mm_buf_umbrella[base_u + 14] = col.b
+						_mm_buf_umbrella[base_u + 15] = col.a
+				else:
+					var ji: int = i - j_start
+					if ji < nj:
+						if is_headless:
+							var xf_j := Transform3D(
+								Basis(Vector3(m00, m10, m20), Vector3(m01, m11, m21), Vector3(m02, m12, m22)),
+								Vector3(tx, ty, tz)
+							)
+							mm_j.set_instance_transform(ji, xf_j)
+						var base_j: int = ji * 16
+						_mm_buf_jacket[base_j + 0] = m00
+						_mm_buf_jacket[base_j + 1] = m01
+						_mm_buf_jacket[base_j + 2] = m02
+						_mm_buf_jacket[base_j + 3] = tx
+						_mm_buf_jacket[base_j + 4] = m10
+						_mm_buf_jacket[base_j + 5] = m11
+						_mm_buf_jacket[base_j + 6] = m12
+						_mm_buf_jacket[base_j + 7] = ty
+						_mm_buf_jacket[base_j + 8] = m20
+						_mm_buf_jacket[base_j + 9] = m21
+						_mm_buf_jacket[base_j + 10] = m22
+						_mm_buf_jacket[base_j + 11] = tz
+						_mm_buf_jacket[base_j + 12] = col.r
+						_mm_buf_jacket[base_j + 13] = col.g
+						_mm_buf_jacket[base_j + 14] = col.b
+						_mm_buf_jacket[base_j + 15] = col.a
 
 		# Ground-locked contact AO shadow (pos.y + 0.008, strictly NO y_bob!).
-		if i < ns:
-			var sh_scale: float = clampf(1.0 - y_bob * 1.6, 0.85, 1.0)
-			var sh_b: Basis = Basis.IDENTITY.scaled(Vector3(sh_scale, 1.0, sh_scale))
-			var sh_orig := Vector3(pos.x, pos.y + SHADOW_GROUND_LIFT_Y, pos.z)
-			if is_headless:
-				mm_s.set_instance_transform(i, Transform3D(sh_b, sh_orig))
-				mm_s.set_instance_custom_data(i, SHADOW_CUSTOM_DATA)
+		if need_shadow_write and i < ns:
+			_was_shadow_culled[i] = 1 if want_shadow_micro else 0
+			var sh_y: float = pos.y + SHADOW_GROUND_LIFT_Y
 			var base_s: int = i * 16
-			_mm_buf_shadow[base_s + 0] = sh_b.x.x
-			_mm_buf_shadow[base_s + 1] = sh_b.y.x
-			_mm_buf_shadow[base_s + 2] = sh_b.z.x
-			_mm_buf_shadow[base_s + 3] = sh_orig.x
-			_mm_buf_shadow[base_s + 4] = sh_b.x.y
-			_mm_buf_shadow[base_s + 5] = sh_b.y.y
-			_mm_buf_shadow[base_s + 6] = sh_b.z.y
-			_mm_buf_shadow[base_s + 7] = sh_orig.y
-			_mm_buf_shadow[base_s + 8] = sh_b.x.z
-			_mm_buf_shadow[base_s + 9] = sh_b.y.z
-			_mm_buf_shadow[base_s + 10] = sh_b.z.z
-			_mm_buf_shadow[base_s + 11] = sh_orig.z
-			_mm_buf_shadow[base_s + 12] = SHADOW_CUSTOM_DATA.r
-			_mm_buf_shadow[base_s + 13] = SHADOW_CUSTOM_DATA.g
-			_mm_buf_shadow[base_s + 14] = SHADOW_CUSTOM_DATA.b
-			_mm_buf_shadow[base_s + 15] = SHADOW_CUSTOM_DATA.a
+			if want_shadow_micro:
+				_mm_buf_shadow[base_s + 0] = MICRO_CULL_SCALE
+				_mm_buf_shadow[base_s + 1] = 0.0
+				_mm_buf_shadow[base_s + 2] = 0.0
+				_mm_buf_shadow[base_s + 3] = pos.x
+				_mm_buf_shadow[base_s + 4] = 0.0
+				_mm_buf_shadow[base_s + 5] = MICRO_CULL_SCALE
+				_mm_buf_shadow[base_s + 6] = 0.0
+				_mm_buf_shadow[base_s + 7] = sh_y
+				_mm_buf_shadow[base_s + 8] = 0.0
+				_mm_buf_shadow[base_s + 9] = 0.0
+				_mm_buf_shadow[base_s + 10] = MICRO_CULL_SCALE
+				_mm_buf_shadow[base_s + 11] = pos.z
+				_mm_buf_shadow[base_s + 12] = SHADOW_CUSTOM_DATA.r
+				_mm_buf_shadow[base_s + 13] = SHADOW_CUSTOM_DATA.g
+				_mm_buf_shadow[base_s + 14] = SHADOW_CUSTOM_DATA.b
+				_mm_buf_shadow[base_s + 15] = SHADOW_CUSTOM_DATA.a
+			else:
+				var sh_scale: float = clampf(1.0 - y_bob * 1.6, 0.85, 1.0)
+				if is_headless:
+					var sh_xf := Transform3D(
+						Basis(Vector3(sh_scale, 0.0, 0.0), Vector3(0.0, 1.0, 0.0), Vector3(0.0, 0.0, sh_scale)),
+						Vector3(pos.x, sh_y, pos.z)
+					)
+					mm_s.set_instance_transform(i, sh_xf)
+					mm_s.set_instance_custom_data(i, SHADOW_CUSTOM_DATA)
+				_mm_buf_shadow[base_s + 0] = sh_scale
+				_mm_buf_shadow[base_s + 1] = 0.0
+				_mm_buf_shadow[base_s + 2] = 0.0
+				_mm_buf_shadow[base_s + 3] = pos.x
+				_mm_buf_shadow[base_s + 4] = 0.0
+				_mm_buf_shadow[base_s + 5] = 1.0
+				_mm_buf_shadow[base_s + 6] = 0.0
+				_mm_buf_shadow[base_s + 7] = sh_y
+				_mm_buf_shadow[base_s + 8] = 0.0
+				_mm_buf_shadow[base_s + 9] = 0.0
+				_mm_buf_shadow[base_s + 10] = sh_scale
+				_mm_buf_shadow[base_s + 11] = pos.z
+				_mm_buf_shadow[base_s + 12] = SHADOW_CUSTOM_DATA.r
+				_mm_buf_shadow[base_s + 13] = SHADOW_CUSTOM_DATA.g
+				_mm_buf_shadow[base_s + 14] = SHADOW_CUSTOM_DATA.b
+				_mm_buf_shadow[base_s + 15] = SHADOW_CUSTOM_DATA.a
 
 	if nr > 0:
 		mm_r.buffer = _mm_buf_raincoat

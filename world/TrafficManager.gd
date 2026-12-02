@@ -12,7 +12,7 @@ extends Node3D
 # ==============================================================================
 # 1. Tunables & Bounds Constants
 # ==============================================================================
-const DEFAULT_MAX_VEHICLES: int = 14
+const DEFAULT_MAX_VEHICLES: int = 20
 const HARD_MAX_VEHICLES: int = 24
 const CAMPUS_CLAMP_XZ: float = 392.0
 
@@ -37,10 +37,102 @@ const _Y_ROADS: float = 0.015
 const _Y_NW_AVE: float = 0.022
 const _Y_MALLS: float = 0.020
 
+# Private inline wet-asphalt vehicle light reflection sheen shader
+# (0 extra lights, 0 depth-buffer reads, SPIR-V safe smoothstep e0 < e1, ALPHA <= 0.16 / 0.12).
+const _ROAD_SHEEN_SHADER_CODE: String = """shader_type spatial;
+render_mode blend_add, depth_draw_never, cull_back, unshaded;
+
+global uniform float global_rain_wetness;
+uniform vec3 sheen_color : source_color = vec3(1.00, 0.82, 0.52);
+uniform float sheen_energy : hint_range(0.1, 2.0) = 0.85;
+uniform float peak_alpha : hint_range(0.01, 0.16) = 0.16;
+uniform float lamp_sep : hint_range(0.10, 0.45) = 0.22;
+uniform float beam_spread : hint_range(0.05, 0.40) = 0.16;
+uniform float flip_z : hint_range(0.0, 1.0) = 0.0;
+
+void fragment() {
+	float t = clamp(mix(1.0 - UV.y, UV.y, flip_z), 0.0, 1.0);
+	float u = UV.x - 0.5;
+
+	float sep = lamp_sep + t * 0.06;
+	float sigma = max(0.075 + t * beam_spread, 1e-4);
+	float dl = (u + sep) / sigma;
+	float dr = (u - sep) / sigma;
+	float twin_l = exp(-0.5 * dl * dl);
+	float twin_r = exp(-0.5 * dr * dr);
+	float center_sigma = max(sep + sigma * 0.85, 1e-4);
+	float dc = u / center_sigma;
+	float center_fill = exp(-0.5 * dc * dc) * 0.32;
+	float lateral = clamp(max(twin_l, twin_r) + center_fill, 0.0, 1.25);
+
+	float edge_x = 1.0 - smoothstep(0.32, 0.49, abs(u));
+	float near_fade = smoothstep(0.0, 0.10, t);
+	float far_fade = (1.0 - smoothstep(0.55, 0.99, t)) * exp(-t * 1.40);
+	float longitudinal = near_fade * far_fade;
+
+	float nl = length(NORMAL);
+	vec3 n_dir = nl > 1e-5 ? (NORMAL / nl) : vec3(0.0, 1.0, 0.0);
+	float vl = length(VIEW);
+	vec3 v_dir = vl > 1e-5 ? (VIEW / vl) : vec3(0.0, 0.0, 1.0);
+	float ndotv = clamp(abs(dot(n_dir, v_dir)), 0.0, 1.0);
+	float graze_boost = mix(1.36, 0.68, ndotv);
+
+	float view_d = max(-VERTEX.z, 0.0);
+	float dist_fade = 1.0 - smoothstep(160.0, 215.0, view_d);
+	float rain_mod = mix(0.45, 1.00, clamp(global_rain_wetness, 0.0, 1.0));
+
+	ALBEDO = max(sheen_color, vec3(0.0)) * clamp(sheen_energy, 0.0, 2.0);
+	ALPHA = clamp(lateral * edge_x * longitudinal * graze_boost * dist_fade * rain_mod * peak_alpha, 0.0, peak_alpha);
+}
+"""
+
+# Private inline directional headlamp/taillight damp-air mist aureole shader
+# (cull_back directional: front visible ONLY on oncoming cars, rear ONLY on receding cars;
+#  0 extra lights, 0 depth-buffer reads, SPIR-V safe smoothstep e0 < e1, ALPHA <= 0.22 / 0.18).
+const _LIGHT_AUREOLE_SHADER_CODE: String = """shader_type spatial;
+render_mode blend_add, depth_draw_never, cull_back, unshaded;
+
+global uniform float global_rain_wetness;
+uniform vec3 aureole_color : source_color = vec3(1.00, 0.84, 0.56);
+uniform float aureole_energy : hint_range(0.1, 2.0) = 0.95;
+uniform float peak_alpha : hint_range(0.01, 0.22) = 0.22;
+
+void fragment() {
+	vec2 p = (UV - vec2(0.5)) * 2.0;
+	float r2 = dot(p, p);
+	float r = sqrt(r2);
+
+	float core = exp(-r2 * 10.5) * 0.65;
+	float halo = exp(-r2 * 2.6) * 0.45;
+	float border = 1.0 - smoothstep(0.55, 0.98, r);
+
+	float nl = length(NORMAL);
+	vec3 n_dir = nl > 1e-5 ? (NORMAL / nl) : vec3(0.0, 0.0, 1.0);
+	float vl = length(VIEW);
+	vec3 v_dir = vl > 1e-5 ? (VIEW / vl) : vec3(0.0, 0.0, 1.0);
+	float facing = smoothstep(0.08, 0.45, clamp(dot(n_dir, v_dir), 0.0, 1.0));
+
+	float view_d = max(-VERTEX.z, 0.0);
+	float dist_fade = smoothstep(14.0, 32.0, view_d) * (1.0 - smoothstep(175.0, 225.0, view_d));
+	float rain_mod = mix(0.65, 1.00, clamp(global_rain_wetness, 0.0, 1.0));
+
+	ALBEDO = max(aureole_color, vec3(0.0)) * clamp(aureole_energy, 0.0, 2.0);
+	ALPHA = clamp((core + halo) * border * facing * dist_fade * rain_mod * peak_alpha, 0.0, peak_alpha);
+}
+"""
+
 # Static caches shared across instances (zero orphan resources, zero .glb loads).
 static var _math_geo_script: Script = null
 static var _mesh_cache: Dictionary = {}
 static var _material_cache: Dictionary = {}
+static var _shader_cache: Dictionary = {}
+
+
+static func clear_cache() -> void:
+	_mesh_cache.clear()
+	_material_cache.clear()
+	_shader_cache.clear()
+	_math_geo_script = null
 
 
 static func _math_geo() -> Script:
@@ -134,6 +226,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	_disconnect_event_bus()
 	_clear_agents(true)
+	clear_cache()
 
 
 func _process(delta: float) -> void:
@@ -901,23 +994,31 @@ func _sample_route(route: Dictionary, dist_m: float) -> Dictionary:
 # ==============================================================================
 
 func _get_spawn_presets() -> Array[Dictionary]:
-	# Vehicle 0 is placed mid-block on State St Eastbound (X = -90, Z = 289.4,
-	# dist = 78.0m along Route 0) with green ahead and 12.5 m/s cruise speed.
+	# Vehicle 0 is strictly locked mid-block on State St Eastbound (X = -90, Z = 289.4,
+	# dist = 78.0m along Route 0) with green ahead and 12.5 m/s cruise speed (t3_23 lock).
+	# State Street bidirectional cruisers ([0], [4], [7], [8], [14], [15], [16]) are spaced
+	# >= 37m apart and >= 78m clear of VP02 hero Interceptor EV (-27.5, 282.8) & MainWorld EV (-304, 289).
 	return [
 		{"route": 0, "exact_dist": 78.0, "frac": 0.035, "archetype": &"silver_loop_bus", "speed": 12.5},
 		{"route": 0, "exact_dist": -1.0, "frac": 0.28, "archetype": &"campus_sedan_obsidian", "speed": 13.5},
 		{"route": 0, "exact_dist": -1.0, "frac": 0.54, "archetype": &"pupd_cruiser", "speed": 14.0},
 		{"route": 0, "exact_dist": -1.0, "frac": 0.80, "archetype": &"campus_sedan_gold", "speed": 12.8},
-		{"route": 1, "exact_dist": -1.0, "frac": 0.06, "archetype": &"campus_sedan_slate", "speed": 13.0},
+		{"route": 1, "exact_dist": 158.0, "frac": 0.06, "archetype": &"campus_sedan_slate", "speed": 12.4},
 		{"route": 1, "exact_dist": -1.0, "frac": 0.34, "archetype": &"campus_van", "speed": 11.4},
 		{"route": 1, "exact_dist": -1.0, "frac": 0.68, "archetype": &"pupd_cruiser", "speed": 13.8},
 		{"route": 2, "exact_dist": -1.0, "frac": 0.16, "archetype": &"campus_sedan_gold", "speed": 13.2},
-		{"route": 2, "exact_dist": -1.0, "frac": 0.64, "archetype": &"silver_loop_bus", "speed": 11.5},
+		{"route": 2, "exact_dist": -1.0, "frac": 0.56, "archetype": &"silver_loop_bus", "speed": 11.5},
 		{"route": 3, "exact_dist": -1.0, "frac": 0.22, "archetype": &"campus_sedan_obsidian", "speed": 13.5},
 		{"route": 4, "exact_dist": -1.0, "frac": 0.18, "archetype": &"campus_van", "speed": 12.2},
 		{"route": 5, "exact_dist": -1.0, "frac": 0.26, "archetype": &"pupd_cruiser", "speed": 13.4},
 		{"route": 6, "exact_dist": -1.0, "frac": 0.25, "archetype": &"campus_sedan_slate", "speed": 12.4},
 		{"route": 7, "exact_dist": -1.0, "frac": 0.24, "archetype": &"campus_van", "speed": 10.6},
+		{"route": 0, "exact_dist": 248.0, "frac": 0.12, "archetype": &"campus_sedan_obsidian", "speed": 13.0},
+		{"route": 1, "exact_dist": 76.0, "frac": 0.038, "archetype": &"campus_sedan_gold", "speed": 12.8},
+		{"route": 2, "exact_dist": 528.0, "frac": 0.375, "archetype": &"campus_sedan_slate", "speed": 12.6},
+		{"route": 3, "exact_dist": -1.0, "frac": 0.68, "archetype": &"campus_sedan_slate", "speed": 13.0},
+		{"route": 4, "exact_dist": -1.0, "frac": 0.66, "archetype": &"campus_sedan_obsidian", "speed": 12.8},
+		{"route": 5, "exact_dist": -1.0, "frac": 0.72, "archetype": &"campus_van", "speed": 11.8},
 	]
 
 
@@ -948,8 +1049,10 @@ func _spawn_agent_from_preset(index: int, preset: Dictionary) -> void:
 	var body_mi := MeshInstance3D.new()
 	body_mi.name = "ChassisMesh"
 	body_mi.mesh = _get_or_build_vehicle_mesh(arch)
-	body_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	body_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body_mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	body_mi.visibility_range_end = 255.0
+	body_mi.visibility_range_end_margin = 15.0
 	node.add_child(body_mi)
 
 	var tail_mi := MeshInstance3D.new()
@@ -958,8 +1061,38 @@ func _spawn_agent_from_preset(index: int, preset: Dictionary) -> void:
 	tail_mi.material_override = _get_material(&"taillight_cruise")
 	tail_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	tail_mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	tail_mi.visibility_range_end = 255.0
+	tail_mi.visibility_range_end_margin = 15.0
 	node.add_child(tail_mi)
 	ag.taillight_mesh = tail_mi
+
+	var sheen_mi := MeshInstance3D.new()
+	sheen_mi.name = "RoadLightSheenMesh"
+	sheen_mi.mesh = _get_or_build_road_sheen_mesh(arch)
+	sheen_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sheen_mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	sheen_mi.visibility_range_end = 215.0
+	sheen_mi.visibility_range_end_margin = 15.0
+	node.add_child(sheen_mi)
+
+	var aureole_mi := MeshInstance3D.new()
+	aureole_mi.name = "LightAureoleMesh"
+	aureole_mi.mesh = _get_or_build_light_aureole_mesh(arch)
+	aureole_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	aureole_mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	aureole_mi.visibility_range_end = 225.0
+	aureole_mi.visibility_range_end_margin = 15.0
+	node.add_child(aureole_mi)
+
+	var shadow_mi := MeshInstance3D.new()
+	shadow_mi.name = "UnderbodyShadowMesh"
+	shadow_mi.mesh = _get_or_build_underbody_shadow_mesh(arch)
+	shadow_mi.position = Vector3(0.0, 0.012, 0.0)
+	shadow_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shadow_mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	shadow_mi.visibility_range_end = 95.0
+	shadow_mi.visibility_range_end_margin = 12.0
+	node.add_child(shadow_mi)
 
 	if ag.is_pupd:
 		var siren_mi := MeshInstance3D.new()
@@ -968,6 +1101,8 @@ func _spawn_agent_from_preset(index: int, preset: Dictionary) -> void:
 		siren_mi.material_override = _get_material(&"siren_idle")
 		siren_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		siren_mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		siren_mi.visibility_range_end = 255.0
+		siren_mi.visibility_range_end_margin = 15.0
 		node.add_child(siren_mi)
 		ag.siren_mesh = siren_mi
 
@@ -1055,30 +1190,90 @@ func _get_or_build_vehicle_mesh(archetype: StringName) -> ArrayMesh:
 	return built
 
 
+func _get_archetype_light_spec(archetype: StringName) -> Dictionary:
+	match archetype:
+		&"silver_loop_bus":
+			return {
+				"z_front": -4.15,
+				"z_rear": 4.12,
+				"head_x": 0.82,
+				"head_y": 0.77,
+				"tail_x": 0.64,
+				"tail_y": 0.96,
+				"sheen_front_w": 3.8,
+				"sheen_front_len": 12.5,
+				"sheen_rear_w": 3.1,
+				"sheen_rear_len": 6.0,
+				"shadow_size": Vector2(2.70, 8.70),
+			}
+		&"pupd_cruiser":
+			return {
+				"z_front": -2.45,
+				"z_rear": 2.34,
+				"head_x": 0.67,
+				"head_y": 0.70,
+				"tail_x": 0.525,
+				"tail_y": 0.78,
+				"sheen_front_w": 3.2,
+				"sheen_front_len": 11.5,
+				"sheen_rear_w": 2.6,
+				"sheen_rear_len": 5.6,
+				"shadow_size": Vector2(2.35, 5.15),
+			}
+		&"campus_van":
+			return {
+				"z_front": -2.49,
+				"z_rear": 2.48,
+				"head_x": 0.67,
+				"head_y": 0.745,
+				"tail_x": 0.525,
+				"tail_y": 0.92,
+				"sheen_front_w": 3.2,
+				"sheen_front_len": 11.5,
+				"sheen_rear_w": 2.6,
+				"sheen_rear_len": 5.6,
+				"shadow_size": Vector2(2.35, 5.35),
+			}
+		_:
+			return {
+				"z_front": -2.26,
+				"z_rear": 2.25,
+				"head_x": 0.63,
+				"head_y": 0.65,
+				"tail_x": 0.49,
+				"tail_y": 0.76,
+				"sheen_front_w": 3.2,
+				"sheen_front_len": 11.5,
+				"sheen_rear_w": 2.6,
+				"sheen_rear_len": 5.6,
+				"shadow_size": Vector2(2.25, 4.90),
+			}
+
+
 func _get_or_build_taillight_mesh(archetype: StringName) -> ArrayMesh:
 	var cache_key: StringName = StringName("traffic_tail_" + String(archetype))
 	if _mesh_cache.has(cache_key):
 		return _mesh_cache[cache_key] as ArrayMesh
 	var z_rear: float = 2.24
-	var y_tail: float = 0.78
+	var y_tail: float = 0.76
 	var half_w: float = 0.78
-	var bar_h: float = 0.12
+	var bar_h: float = 0.16
 	match archetype:
 		&"silver_loop_bus":
 			z_rear = 4.10
 			y_tail = 0.96
 			half_w = 1.02
-			bar_h = 0.16
+			bar_h = 0.20
 		&"pupd_cruiser":
 			z_rear = 2.34
-			y_tail = 0.80
+			y_tail = 0.78
 			half_w = 0.84
-			bar_h = 0.12
+			bar_h = 0.16
 		&"campus_van":
 			z_rear = 2.45
 			y_tail = 0.92
 			half_w = 0.84
-			bar_h = 0.18
+			bar_h = 0.21
 		_:
 			pass
 	var buf: Dictionary = _new_buf()
@@ -1087,6 +1282,115 @@ func _get_or_build_taillight_mesh(archetype: StringName) -> ArrayMesh:
 	var mesh: ArrayMesh = _commit_mesh(buf, null, _get_material(&"taillight_cruise"))
 	_mesh_cache[cache_key] = mesh
 	return mesh
+
+
+func _get_or_build_road_sheen_mesh(archetype: StringName) -> ArrayMesh:
+	var cache_key: StringName = StringName("traffic_sheen_" + String(archetype))
+	if _mesh_cache.has(cache_key):
+		return _mesh_cache[cache_key] as ArrayMesh
+	var spec: Dictionary = _get_archetype_light_spec(archetype)
+	var z_front: float = float(spec["z_front"])
+	var z_rear: float = float(spec["z_rear"])
+	var fw: float = float(spec["sheen_front_w"]) * 0.5
+	var flen: float = float(spec["sheen_front_len"])
+	var rw: float = float(spec["sheen_rear_w"]) * 0.5
+	var rlen: float = float(spec["sheen_rear_len"])
+	var y_sheen: float = 0.028
+
+	# S0: Forward headlight wet-asphalt reflection quad (2 tris, +Y outward CW, UV.y = 1 near bumper -> 0 far ahead).
+	var fwd_buf: Dictionary = _new_buf()
+	var fz0: float = z_front - flen
+	var fz1: float = z_front - 0.35
+	_add_quad(
+		fwd_buf,
+		Vector3(-fw, y_sheen, fz0),
+		Vector3(fw, y_sheen, fz0),
+		Vector3(fw, y_sheen, fz1),
+		Vector3(-fw, y_sheen, fz1),
+		Vector3.UP
+	)
+
+	# S1: Rear taillight wet-asphalt reflection quad (2 tris, +Y outward CW, UV.y = 0 near bumper -> 1 far behind).
+	var rear_buf: Dictionary = _new_buf()
+	var rz0: float = z_rear + 0.25
+	var rz1: float = z_rear + rlen
+	_add_quad(
+		rear_buf,
+		Vector3(-rw, y_sheen, rz0),
+		Vector3(rw, y_sheen, rz0),
+		Vector3(rw, y_sheen, rz1),
+		Vector3(-rw, y_sheen, rz1),
+		Vector3.UP
+	)
+
+	var is_xenon: bool = (archetype == &"pupd_cruiser")
+	var mesh := ArrayMesh.new()
+	mesh = _commit_mesh(fwd_buf, mesh, _get_road_sheen_material(false, is_xenon))
+	mesh = _commit_mesh(rear_buf, mesh, _get_road_sheen_material(true, false))
+	_mesh_cache[cache_key] = mesh
+	return mesh
+
+
+func _get_or_build_light_aureole_mesh(archetype: StringName) -> ArrayMesh:
+	var cache_key: StringName = StringName("traffic_aureole_" + String(archetype))
+	if _mesh_cache.has(cache_key):
+		return _mesh_cache[cache_key] as ArrayMesh
+	var spec: Dictionary = _get_archetype_light_spec(archetype)
+	var z_front: float = float(spec["z_front"]) - 0.07
+	var z_rear: float = float(spec["z_rear"]) + 0.07
+	var hx_pos: float = float(spec["head_x"])
+	var hy_pos: float = float(spec["head_y"])
+	var tx_pos: float = float(spec["tail_x"])
+	var ty_pos: float = float(spec["tail_y"])
+
+	# S0: Twin front headlamp mist aureoles (0.68 x 0.48 m) facing -Z (CW, cull_back -> oncoming ONLY).
+	var fwd_buf: Dictionary = _new_buf()
+	var fhw: float = 0.34
+	var fhh: float = 0.24
+	for sign_x: float in [-1.0, 1.0]:
+		var cx: float = sign_x * hx_pos
+		_add_quad(
+			fwd_buf,
+			Vector3(cx - fhw, hy_pos - fhh, z_front),
+			Vector3(cx + fhw, hy_pos - fhh, z_front),
+			Vector3(cx + fhw, hy_pos + fhh, z_front),
+			Vector3(cx - fhw, hy_pos + fhh, z_front),
+			Vector3.FORWARD
+		)
+
+	# S1: Twin rear taillight mist aureoles (0.68 x 0.38 m) facing +Z (CW, cull_back -> receding ONLY).
+	var rear_buf: Dictionary = _new_buf()
+	var rhw: float = 0.34
+	var rhh: float = 0.19
+	for sign_x: float in [-1.0, 1.0]:
+		var cx: float = sign_x * tx_pos
+		_add_quad(
+			rear_buf,
+			Vector3(cx + rhw, ty_pos - rhh, z_rear),
+			Vector3(cx - rhw, ty_pos - rhh, z_rear),
+			Vector3(cx - rhw, ty_pos + rhh, z_rear),
+			Vector3(cx + rhw, ty_pos + rhh, z_rear),
+			Vector3.BACK
+		)
+
+	var is_xenon: bool = (archetype == &"pupd_cruiser")
+	var mesh := ArrayMesh.new()
+	mesh = _commit_mesh(fwd_buf, mesh, _get_light_aureole_material(false, is_xenon))
+	mesh = _commit_mesh(rear_buf, mesh, _get_light_aureole_material(true, false))
+	_mesh_cache[cache_key] = mesh
+	return mesh
+
+
+func _get_or_build_underbody_shadow_mesh(archetype: StringName) -> PlaneMesh:
+	var cache_key: StringName = StringName("traffic_shadow_" + String(archetype))
+	if _mesh_cache.has(cache_key) and _mesh_cache[cache_key] is PlaneMesh:
+		return _mesh_cache[cache_key] as PlaneMesh
+	var spec: Dictionary = _get_archetype_light_spec(archetype)
+	var plane := PlaneMesh.new()
+	plane.size = spec["shadow_size"] as Vector2
+	plane.material = _get_underbody_shadow_material()
+	_mesh_cache[cache_key] = plane
+	return plane
 
 
 func _get_or_build_siren_mesh() -> ArrayMesh:
@@ -1131,9 +1435,9 @@ func _build_vehicle_archetype_mesh(archetype: StringName) -> ArrayMesh:
 			# Iconic Old Gold Silver Loop transit beltline stripe + destination header.
 			_add_box(accent_buf, Vector3(-1.18, 1.12, -3.92), Vector3(1.18, 1.30, 3.96))
 			_add_box(head_buf, Vector3(-0.78, 2.34, -4.02), Vector3(0.78, 2.50, -3.94))
-			# Dual xenon bus headlights.
-			_add_box(head_buf, Vector3(-1.02, 0.68, -4.12), Vector3(-0.62, 0.86, -4.04))
-			_add_box(head_buf, Vector3(0.62, 0.68, -4.12), Vector3(1.02, 0.86, -4.04))
+			# Dual warm 3200K transit bus headlights (+4 cm vertical thickness for 110-260m readability).
+			_add_box(head_buf, Vector3(-1.02, 0.66, -4.12), Vector3(-0.62, 0.88, -4.04))
+			_add_box(head_buf, Vector3(0.62, 0.66, -4.12), Vector3(1.02, 0.88, -4.04))
 			# 4 heavy transit wheels (r = 0.48m, touching Y = 0.0).
 			_add_wheel_set(wheel_buf, 1.06, -2.55, 2.55, 0.48, 0.28)
 
@@ -1153,9 +1457,9 @@ func _build_vehicle_archetype_mesh(archetype: StringName) -> ArrayMesh:
 			_add_box(trim_buf, Vector3(-0.74, 0.30, -2.44), Vector3(0.74, 0.78, -2.30))
 			_add_box(trim_buf, Vector3(-0.98, 0.24, -2.34), Vector3(0.98, 0.42, -2.18))
 			_add_box(trim_buf, Vector3(-0.96, 0.24, 2.18), Vector3(0.96, 0.44, 2.34))
-			# Aggressive slim LED headlights.
-			_add_box(head_buf, Vector3(-0.88, 0.64, -2.35), Vector3(-0.46, 0.76, -2.27))
-			_add_box(head_buf, Vector3(0.46, 0.64, -2.35), Vector3(0.88, 0.76, -2.27))
+			# Crisp xenon PUPD LED headlights (+4 cm vertical thickness).
+			_add_box(head_buf, Vector3(-0.88, 0.62, -2.35), Vector3(-0.46, 0.78, -2.27))
+			_add_box(head_buf, Vector3(0.46, 0.62, -2.35), Vector3(0.88, 0.78, -2.27))
 			_add_wheel_set(wheel_buf, 0.88, -1.44, 1.44, 0.35, 0.24)
 
 		&"campus_van":
@@ -1173,9 +1477,9 @@ func _build_vehicle_archetype_mesh(archetype: StringName) -> ArrayMesh:
 			_add_box(trim_buf, Vector3(-0.98, 0.28, -2.48), Vector3(0.98, 0.48, -2.32))
 			_add_box(trim_buf, Vector3(-0.98, 0.28, 2.34), Vector3(0.98, 0.48, 2.48))
 			_add_box(accent_buf, Vector3(-0.98, 0.88, -1.65), Vector3(0.98, 1.04, 2.38))
-			# Headlights + amber roof beacon.
-			_add_box(head_buf, Vector3(-0.86, 0.66, -2.45), Vector3(-0.48, 0.82, -2.38))
-			_add_box(head_buf, Vector3(0.48, 0.66, -2.45), Vector3(0.86, 0.82, -2.38))
+			# Warm 3200K headlights (+3 cm vertical thickness) + roof beacon.
+			_add_box(head_buf, Vector3(-0.86, 0.65, -2.45), Vector3(-0.48, 0.84, -2.38))
+			_add_box(head_buf, Vector3(0.48, 0.65, -2.45), Vector3(0.86, 0.84, -2.38))
 			_add_cylinder_y(head_buf, Vector3(0.0, 1.98, -1.05), 0.11, 0.11, 8)
 			_add_wheel_set(wheel_buf, 0.88, -1.52, 1.50, 0.37, 0.24)
 
@@ -1197,23 +1501,24 @@ func _build_vehicle_archetype_mesh(archetype: StringName) -> ArrayMesh:
 			_add_box(trim_buf, Vector3(-0.94, 0.22, -2.26), Vector3(0.94, 0.36, -2.05))
 			_add_box(trim_buf, Vector3(-0.94, 0.22, 2.06), Vector3(0.94, 0.38, 2.25))
 			_add_box(accent_buf, Vector3(-0.94, 0.42, -1.12), Vector3(0.94, 0.48, 1.12))
-			# Full-width EV light blade headlights.
-			_add_box(head_buf, Vector3(-0.84, 0.60, -2.25), Vector3(-0.42, 0.70, -2.17))
-			_add_box(head_buf, Vector3(0.42, 0.60, -2.25), Vector3(0.84, 0.70, -2.17))
+			# Warm 3200K EV headlamp blades (0.14m tall for crisp 2-3 px readability at 110-260m).
+			_add_box(head_buf, Vector3(-0.84, 0.58, -2.25), Vector3(-0.42, 0.72, -2.17))
+			_add_box(head_buf, Vector3(0.42, 0.58, -2.25), Vector3(0.84, 0.72, -2.17))
 			_add_wheel_set(wheel_buf, 0.84, -1.38, 1.38, 0.33, 0.22)
 
+	var head_mat_key: StringName = &"headlight_xenon" if archetype == &"pupd_cruiser" else &"headlight_warm"
 	var mesh := ArrayMesh.new()
 	mesh = _commit_mesh(body_buf, mesh, _get_material(body_mat_key))
 	mesh = _commit_mesh(glass_buf, mesh, _get_material(&"glass_tinted"))
 	mesh = _commit_mesh(trim_buf, mesh, _get_material(&"trim_dark"))
 	mesh = _commit_mesh(accent_buf, mesh, _get_material(accent_mat_key))
 	mesh = _commit_mesh(wheel_buf, mesh, _get_material(&"tire_rubber"))
-	mesh = _commit_mesh(head_buf, mesh, _get_material(&"headlight_xenon"))
+	mesh = _commit_mesh(head_buf, mesh, _get_material(head_mat_key))
 	return mesh
 
 
 func _get_material(key: StringName) -> StandardMaterial3D:
-	if _material_cache.has(key):
+	if _material_cache.has(key) and _material_cache[key] is StandardMaterial3D:
 		return _material_cache[key] as StandardMaterial3D
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = false
@@ -1270,22 +1575,28 @@ func _get_material(key: StringName) -> StandardMaterial3D:
 			mat.albedo_color = Color(0.07, 0.07, 0.08)
 			mat.metallic = 0.05
 			mat.roughness = 0.88
-		&"headlight_xenon":
-			mat.albedo_color = Color(0.98, 0.96, 0.88)
+		&"headlight_warm":
+			mat.albedo_color = Color(1.0, 0.92, 0.76)
 			mat.emission_enabled = true
-			mat.emission = Color(1.0, 0.96, 0.86)
-			mat.emission_energy_multiplier = 5.0
+			mat.emission = Color(1.00, 0.84, 0.56)
+			mat.emission_energy_multiplier = 4.2
+			mat.roughness = 0.15
+		&"headlight_xenon":
+			mat.albedo_color = Color(0.95, 0.97, 1.00)
+			mat.emission_enabled = true
+			mat.emission = Color(0.94, 0.96, 1.00)
+			mat.emission_energy_multiplier = 4.4
 			mat.roughness = 0.15
 		&"taillight_cruise":
-			mat.albedo_color = Color(0.85, 0.08, 0.08)
+			mat.albedo_color = Color(0.88, 0.08, 0.05)
 			mat.emission_enabled = true
-			mat.emission = Color(1.0, 0.10, 0.08)
-			mat.emission_energy_multiplier = 3.0
+			mat.emission = Color(1.00, 0.09, 0.05)
+			mat.emission_energy_multiplier = 3.6
 		&"taillight_brake":
-			mat.albedo_color = Color(1.0, 0.12, 0.10)
+			mat.albedo_color = Color(1.00, 0.12, 0.06)
 			mat.emission_enabled = true
-			mat.emission = Color(1.0, 0.14, 0.08)
-			mat.emission_energy_multiplier = 6.5
+			mat.emission = Color(1.00, 0.12, 0.06)
+			mat.emission_energy_multiplier = 6.0
 		&"siren_idle":
 			mat.albedo_color = Color(0.16, 0.22, 0.30)
 			mat.emission_enabled = true
@@ -1305,6 +1616,92 @@ func _get_material(key: StringName) -> StandardMaterial3D:
 			mat.albedo_color = Color(0.5, 0.5, 0.5)
 	_material_cache[key] = mat
 	return mat
+
+
+func _get_inline_shader(key: StringName, code: String) -> Shader:
+	if _shader_cache.has(key) and _shader_cache[key] is Shader:
+		return _shader_cache[key] as Shader
+	var sh := Shader.new()
+	sh.code = code
+	_shader_cache[key] = sh
+	return sh
+
+
+func _get_road_sheen_material(is_rear: bool, is_xenon: bool) -> ShaderMaterial:
+	var key: StringName = &"sheen_rear" if is_rear else (&"sheen_fwd_xenon" if is_xenon else &"sheen_fwd_warm")
+	if _material_cache.has(key) and _material_cache[key] is ShaderMaterial:
+		return _material_cache[key] as ShaderMaterial
+	var mat := ShaderMaterial.new()
+	mat.shader = _get_inline_shader(&"road_sheen", _ROAD_SHEEN_SHADER_CODE)
+	if is_rear:
+		mat.set_shader_parameter(&"sheen_color", Color(1.00, 0.10, 0.06))
+		mat.set_shader_parameter(&"sheen_energy", 0.95)
+		mat.set_shader_parameter(&"peak_alpha", 0.12)
+		mat.set_shader_parameter(&"lamp_sep", 0.21)
+		mat.set_shader_parameter(&"beam_spread", 0.14)
+		mat.set_shader_parameter(&"flip_z", 1.0)
+	elif is_xenon:
+		mat.set_shader_parameter(&"sheen_color", Color(0.92, 0.95, 1.00))
+		mat.set_shader_parameter(&"sheen_energy", 0.85)
+		mat.set_shader_parameter(&"peak_alpha", 0.16)
+		mat.set_shader_parameter(&"lamp_sep", 0.22)
+		mat.set_shader_parameter(&"beam_spread", 0.16)
+		mat.set_shader_parameter(&"flip_z", 0.0)
+	else:
+		mat.set_shader_parameter(&"sheen_color", Color(1.00, 0.82, 0.52))
+		mat.set_shader_parameter(&"sheen_energy", 0.85)
+		mat.set_shader_parameter(&"peak_alpha", 0.16)
+		mat.set_shader_parameter(&"lamp_sep", 0.22)
+		mat.set_shader_parameter(&"beam_spread", 0.16)
+		mat.set_shader_parameter(&"flip_z", 0.0)
+	_material_cache[key] = mat
+	return mat
+
+
+func _get_light_aureole_material(is_rear: bool, is_xenon: bool) -> ShaderMaterial:
+	var key: StringName = &"aureole_rear" if is_rear else (&"aureole_fwd_xenon" if is_xenon else &"aureole_fwd_warm")
+	if _material_cache.has(key) and _material_cache[key] is ShaderMaterial:
+		return _material_cache[key] as ShaderMaterial
+	var mat := ShaderMaterial.new()
+	mat.shader = _get_inline_shader(&"light_aureole", _LIGHT_AUREOLE_SHADER_CODE)
+	if is_rear:
+		mat.set_shader_parameter(&"aureole_color", Color(1.00, 0.09, 0.05))
+		mat.set_shader_parameter(&"aureole_energy", 1.05)
+		mat.set_shader_parameter(&"peak_alpha", 0.18)
+	elif is_xenon:
+		mat.set_shader_parameter(&"aureole_color", Color(0.94, 0.96, 1.00))
+		mat.set_shader_parameter(&"aureole_energy", 0.95)
+		mat.set_shader_parameter(&"peak_alpha", 0.22)
+	else:
+		mat.set_shader_parameter(&"aureole_color", Color(1.00, 0.84, 0.56))
+		mat.set_shader_parameter(&"aureole_energy", 0.95)
+		mat.set_shader_parameter(&"peak_alpha", 0.22)
+	_material_cache[key] = mat
+	return mat
+
+
+func _get_underbody_shadow_material() -> Material:
+	var key: StringName = &"underbody_shadow"
+	if _material_cache.has(key) and _material_cache[key] is Material:
+		return _material_cache[key] as Material
+	var shadow_mat: Material = null
+	if ResourceLoader.exists("res://materials/MaterialLibrary.gd"):
+		var res: Resource = ResourceLoader.load("res://materials/MaterialLibrary.gd")
+		if res is Script and (res as Script).has_method(&"get_contact_ao_shadow"):
+			var sv: Variant = (res as Script).call(&"get_contact_ao_shadow")
+			if sv is Material:
+				shadow_mat = sv as Material
+	if shadow_mat == null:
+		var fallback := StandardMaterial3D.new()
+		fallback.vertex_color_use_as_albedo = false
+		fallback.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		fallback.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		fallback.albedo_color = Color(0.04, 0.05, 0.07, 0.42)
+		fallback.disable_fog = true
+		fallback.cull_mode = BaseMaterial3D.CULL_BACK
+		shadow_mat = fallback
+	_material_cache[key] = shadow_mat
+	return shadow_mat
 
 
 # ==============================================================================

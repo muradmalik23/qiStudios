@@ -30,11 +30,20 @@ const WEAPON_ASSET_IDS: Dictionary = {
 }
 const CANONICAL_GLB_OVERRIDES: Dictionary = {
 	&"npc_professor_witt": "res://assets/models/npc_professor_witt.glb",
+	&"prop_bike_rack": "res://assets/models/prop_bike_rack.glb",
+	&"prop_lamp_banner": "res://assets/models/prop_lamp_banner.glb",
+	&"prop_campus_kiosk": "res://assets/models/prop_campus_kiosk.glb",
+	&"prop_seating_wall": "res://assets/models/prop_seating_wall.glb",
+	&"prop_hedge_cluster": "res://assets/models/prop_hedge_cluster.glb",
+	&"prop_fire_hydrant": "res://assets/models/prop_fire_hydrant.glb",
+	&"prop_utility_cabinet": "res://assets/models/prop_utility_cabinet.glb",
+	&"prop_newspaper_box": "res://assets/models/prop_newspaper_box.glb",
 }
 const FOLIAGE_ASSET_IDS: Dictionary = {
 	"prop_purdue_tree": true,
 	"prop_oak_tree_lush": true,
 	"prop_planter_bed": true,
+	"prop_hedge_cluster": true,
 }
 const PBR_DETAIL_EXCLUDED_MATERIALS: Dictionary = {
 	"Mat_cockpit_glass": true,
@@ -51,6 +60,8 @@ const PBR_DETAIL_EXCLUDED_MATERIALS: Dictionary = {
 	"Mat_foliage_outer": true,
 	"Mat_foliage_inner": true,
 	"Mat_foliage_autumn_gold": true,
+	"Mat_lamp_banner": true,
+	"Mat_kiosk_panel": true,
 }
 const PBR_DETAIL_DIR: String = "res://assets/textures/pbr_detail"
 const FOLIAGE_TEX_DIR: String = "res://assets/textures/foliage"
@@ -65,6 +76,7 @@ var _pbr_tex_cache: Dictionary = {}  # String -> Texture2D (or null if pre-impor
 var _foliage_tex_cache: Dictionary = {}  # String -> Texture2D (or null if pre-import/absent)
 var _foliage_shader_mat_tree: ShaderMaterial = null
 var _foliage_shader_mat_shrub: ShaderMaterial = null
+var _parked_sedan_clearcoat_mat: StandardMaterial3D = null
 var _material_library_script: Script = null
 
 var _cache_hits: int = 0
@@ -392,6 +404,7 @@ func clear_cache() -> void:
 	_foliage_tex_cache.clear()
 	_foliage_shader_mat_tree = null
 	_foliage_shader_mat_shrub = null
+	_parked_sedan_clearcoat_mat = null
 	_material_library_script = null
 	_cache_hits = 0
 	_cache_misses = 0
@@ -685,6 +698,8 @@ func _calibrate_glb_materials_recursive(
 			for s: int in range(surf_count):
 				if is_foliage and _calibrate_foliage_surface(mi, s, id_str):
 					continue
+				if id_str == "prop_parked_sedan" and _calibrate_parked_sedan_surface(mi, s, mi.mesh.surface_get_material(s)):
+					continue
 				if is_vehicle and mesh_node_name == "SteeringWheelMesh":
 					if _upgrade_steering_wheel_leather_surface(mi, s):
 						continue
@@ -755,7 +770,11 @@ func _get_or_create_foliage_canopy_material(is_shrub: bool) -> ShaderMaterial:
 	if ml != null and ml.has_method(&"get_foliage_canopy"):
 		var mat_var: Variant = ml.call(&"get_foliage_canopy", is_shrub)
 		if mat_var is ShaderMaterial:
-			var fmat: ShaderMaterial = mat_var as ShaderMaterial
+			# Shallow-duplicate so MaterialLibrary's shared canopy material stays unmutated while
+			# keeping wet foliage roughness >= 0.50 (0% 96-step Hi-Z SSR across canopies at 0 MB VRAM).
+			var fmat: ShaderMaterial = (mat_var as ShaderMaterial).duplicate(false) as ShaderMaterial
+			fmat.set_shader_parameter(&"dry_roughness_scale", 1.38)
+			fmat.set_shader_parameter(&"wet_roughness_min", 0.58)
 			fmat.set_meta(&"m_aaa_foliage_bound", true)
 			if is_shrub:
 				_foliage_shader_mat_shrub = fmat
@@ -780,6 +799,8 @@ func _get_or_create_foliage_canopy_material(is_shrub: bool) -> ShaderMaterial:
 	var leaf_rough: Texture2D = _load_texture_safe(FOLIAGE_TEX_DIR + "/oak_leaf_atlas_roughness.png", _foliage_tex_cache)
 	if leaf_rough != null:
 		fallback_mat.set_shader_parameter(&"leaf_roughness_tex", leaf_rough)
+	fallback_mat.set_shader_parameter(&"dry_roughness_scale", 1.38)
+	fallback_mat.set_shader_parameter(&"wet_roughness_min", 0.58)
 	if is_shrub:
 		fallback_mat.set_shader_parameter(&"wind_strength", 0.010)
 		fallback_mat.set_shader_parameter(&"sway_height_start", 0.50)
@@ -806,7 +827,8 @@ func _calibrate_foliage_surface(mi: MeshInstance3D, surface_idx: int, id_str: St
 
 	var rname: String = sm.resource_name
 	if rname == "Mat_foliage_outer":
-		var foliage_mat: ShaderMaterial = _get_or_create_foliage_canopy_material(id_str == "prop_planter_bed")
+		var is_shrub: bool = (id_str == "prop_planter_bed" or id_str == "prop_hedge_cluster")
+		var foliage_mat: ShaderMaterial = _get_or_create_foliage_canopy_material(is_shrub)
 		if foliage_mat != null:
 			# Bind directly on Mesh surface (NOT surface_override) so get_mesh() & MultiMesh retain it after glb_inst.free().
 			mi.mesh.surface_set_material(surface_idx, foliage_mat)
@@ -861,6 +883,62 @@ func _calibrate_foliage_surface(mi: MeshInstance3D, surface_idx: int, id_str: St
 			sm.set_meta(&"m_lighting_calibrated", true)
 		return true
 
+	return false
+
+
+func _get_or_create_parked_sedan_clearcoat_material() -> StandardMaterial3D:
+	if _parked_sedan_clearcoat_mat != null:
+		return _parked_sedan_clearcoat_mat
+	var coat_mat := StandardMaterial3D.new()
+	coat_mat.resource_name = "Mat_parked_car_body"
+	coat_mat.albedo_color = Color(0.92, 0.92, 0.92, 1.0)
+	coat_mat.metallic = 0.60
+	coat_mat.roughness = 0.22
+	coat_mat.metallic_specular = 0.65
+	coat_mat.clearcoat_enabled = true
+	coat_mat.clearcoat = 0.90
+	coat_mat.clearcoat_roughness = 0.055
+	coat_mat.vertex_color_use_as_albedo = true
+	coat_mat.vertex_color_is_srgb = false
+	coat_mat.cull_mode = BaseMaterial3D.CULL_BACK
+	coat_mat.set_meta(&"m_density_sedan_clearcoat", true)
+	coat_mat.set_meta(&"m_lighting_calibrated", true)
+	_parked_sedan_clearcoat_mat = coat_mat
+	return coat_mat
+
+
+func _calibrate_parked_sedan_surface(mi: MeshInstance3D, surface_idx: int, sm: Material) -> bool:
+	if mi == null or mi.mesh == null:
+		return false
+	if sm != null and sm.has_meta(&"m_density_sedan_clearcoat"):
+		return true
+	var rname: String = sm.resource_name if sm != null else ""
+	if sm is StandardMaterial3D:
+		var std_check: StandardMaterial3D = sm as StandardMaterial3D
+		if rname.begins_with("Mat_witt_") or std_check.albedo_texture != null:
+			std_check.set_meta(&"m_lighting_calibrated", true)
+			return true
+	if rname == "Mat_parked_car_body" or (surface_idx == 0 and rname != "Mat_sedan_trim_glass"):
+		if sm is ShaderMaterial:
+			return true
+		var clearcoat_mat: StandardMaterial3D = _get_or_create_parked_sedan_clearcoat_material()
+		if clearcoat_mat != null:
+			# Bind directly on Mesh surface (NOT surface_override) so get_mesh() & MultiMesh retain it after glb_inst.free().
+			mi.mesh.surface_set_material(surface_idx, clearcoat_mat)
+			if mi.get_surface_override_material(surface_idx) != null:
+				mi.set_surface_override_material(surface_idx, null)
+			return true
+		return false
+	if rname == "Mat_sedan_trim_glass" or surface_idx == 1:
+		var ov_trim: Material = mi.get_surface_override_material(surface_idx)
+		if ov_trim is BaseMaterial3D:
+			(ov_trim as BaseMaterial3D).vertex_color_use_as_albedo = false
+		if sm is BaseMaterial3D:
+			var trim_mat: BaseMaterial3D = sm as BaseMaterial3D
+			# Prevent MultiMesh.use_colors=true from tinting dark glass, bumpers, and rubber tires.
+			trim_mat.vertex_color_use_as_albedo = false
+			trim_mat.set_meta(&"m_lighting_calibrated", true)
+			return true
 	return false
 
 
@@ -993,6 +1071,9 @@ func _apply_pbr_detail_maps(
 			_bind_triplanar_pbr_family(mat, PBR_DETAIL_DIR, "matte_rubber", _pbr_tex_cache, uv_r, ns_r, 0.92, true)
 		"Mat_bark_wood":
 			_bind_triplanar_pbr_family(mat, FOLIAGE_TEX_DIR, "oak_bark", _foliage_tex_cache, 1.8, 0.80, 0.76, true)
+		"Mat_fire_hydrant", "Mat_newspaper_box":
+			# Preserve base painted albedo tint while adding wet brushed-metal micro-normal/roughness.
+			_bind_triplanar_pbr_family(mat, PBR_DETAIL_DIR, "brushed_gunmetal", _pbr_tex_cache, 3.0, 0.34, 0.86, false)
 		_:
 			if (
 				mat_name == "Mat_concrete"
@@ -1109,6 +1190,10 @@ func _calibrate_single_glb_material(
 				mat.albedo_color.a = 1.0
 		"Mat_cryo_frost":
 			mat.emission_energy_multiplier = 0.55
+		"Mat_kiosk_panel":
+			# Preserve warm muted backlit campus kiosk map/notices (<= 0.85, zero neon!).
+			if mat.emission_enabled:
+				mat.emission_energy_multiplier = clampf(mat.emission_energy_multiplier, 0.0, 0.85)
 		_:
 			emissive_handled = false
 
@@ -1133,7 +1218,10 @@ func _calibrate_single_glb_material(
 		"Mat_cast_iron":
 			mat.albedo_color = Color(0.220, 0.236, 0.264, alpha)
 			mat.metallic = minf(mat.metallic, 0.78)
-			mat.roughness = clampf(mat.roughness, 0.38, 0.48)
+			if id_str.begins_with("prop_"):
+				mat.roughness = clampf(maxf(mat.roughness, 0.58), 0.58, 0.66)
+			else:
+				mat.roughness = clampf(mat.roughness, 0.38, 0.48)
 		"Mat_gunmetal":
 			mat.albedo_color = Color(0.275, 0.296, 0.332, alpha)
 			mat.metallic = minf(mat.metallic, 0.80)
@@ -1493,6 +1581,7 @@ func _exit_tree() -> void:
 	_foliage_tex_cache.clear()
 	_foliage_shader_mat_tree = null
 	_foliage_shader_mat_shrub = null
+	_parked_sedan_clearcoat_mat = null
 	_material_library_script = null
 	for cache_spec: Array in [
 		["res://materials/MaterialLibrary.gd", &"clear_cache"],
@@ -1503,6 +1592,8 @@ func _exit_tree() -> void:
 		["res://procgen/RobotMeshBuilder.gd", &"clear_mesh_cache"],
 		["res://procgen/VehicleMeshBuilder.gd", &"clear_cache"],
 		["res://procgen/CampusLayoutGenerator.gd", &"clear_cache"],
+		["res://world/TrafficManager.gd", &"clear_cache"],
+		["res://world/PedestrianCrowdManager.gd", &"clear_cache"],
 	]:
 		var spath: String = str(cache_spec[0])
 		var mname: StringName = cache_spec[1] as StringName

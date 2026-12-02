@@ -24,18 +24,21 @@ const SchemasScript = preload("res://core/Schemas.gd")
 const PhysicsLayersScript = preload("res://core/PhysicsLayers.gd")
 const MaterialLibraryScript = preload("res://materials/MaterialLibrary.gd")
 const ArchPrimitivesScript = preload("res://procgen/ArchPrimitives.gd")
+const PropDensityPopulatorScript = preload("res://procgen/PropDensityPopulator.gd")
 
 # Strictly Resource/ArrayMesh/Material/Texture caches (never Nodes).
 static var _mesh_cache: Dictionary = {}
 static var _prop_tex_cache: Dictionary = {}
 static var _prop_mat_cache: Dictionary = {}
+static var _cached_infill_rects: Array[Rect2] = []
+static var _infill_rects_loaded: bool = false
 
 # Exported deterministic coordinate handoffs for AtmosphereFXBuilder.gd
 static var _cached_hero_lantern_positions: Array[Vector3] = []
 static var _cached_all_lantern_positions: Array[Vector3] = []
 static var _cached_storm_drain_steam_positions: Array[Vector3] = []
 
-# Locked sister milestone M_WITT_NPC surface hub exclusion center (r = 7.0m + prop_radius)
+# Locked sister milestone M_WITT_NPC surface hub exclusion center (r = 8.0m + prop_radius)
 const WITT_HUB_EXCLUSION_POS: Vector2 = Vector2(141.0, -149.2)
 
 # Exact 8 hero curb storm-drain steam grate coordinates synchronized 1-to-1 with AtmosphereFXBuilder.gd
@@ -74,8 +77,12 @@ varying vec3 v_world_pos;
 varying vec3 v_apex_world;
 
 void vertex() {
+	vec3 origin_w = MODEL_MATRIX[3].xyz;
+	vec4 origin_vp = VIEW_MATRIX * vec4(origin_w, 1.0);
+	float cull_vis = step(-origin_vp.z, 52.0);
+	VERTEX *= cull_vis;
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	v_apex_world = MODEL_MATRIX[3].xyz + vec3(0.0, 5.10, 0.0);
+	v_apex_world = origin_w + vec3(0.0, 5.10, 0.0);
 }
 
 void fragment() {
@@ -107,7 +114,7 @@ void fragment() {
 
 	float shimmer = 0.90 + 0.10 * sin(v_world_pos.y * 2.6 + TIME * 6.4 + v_world_pos.x * 0.9);
 	float frag_d = max(-VERTEX.z, 0.0);
-	float cam_fade = smoothstep(2.0, 5.2, frag_d) * (1.0 - smoothstep(64.0, 94.0, frag_d));
+	float cam_fade = smoothstep(2.0, 5.2, frag_d) * (1.0 - smoothstep(34.0, 48.0, frag_d));
 	float rain_mod = mix(0.42, 1.00, clamp(global_rain_wetness, 0.0, 1.0));
 
 	ALBEDO = max(cone_color, vec3(0.0)) * clamp(cone_energy, 0.0, 1.5);
@@ -129,6 +136,9 @@ void vertex() {
 	float sx = max(length(MODEL_MATRIX[0].xyz), 1e-4);
 	float sy = max(length(MODEL_MATRIX[1].xyz), 1e-4);
 	vec4 vp = VIEW_MATRIX * vec4(wp, 1.0);
+	float cull_vis = step(-vp.z, 112.0);
+	sx *= cull_vis;
+	sy *= cull_vis;
 	MODELVIEW_MATRIX = mat4(
 		vec4(sx, 0.0, 0.0, 0.0),
 		vec4(0.0, sy, 0.0, 0.0),
@@ -144,7 +154,7 @@ void fragment() {
 	float halo = exp(-(r * r) * 3.2) * 0.18;
 	float border = 1.0 - smoothstep(0.60, 0.98, r);
 	float frag_d = max(-VERTEX.z, 0.0);
-	float cam_fade = smoothstep(1.8, 4.4, frag_d) * (1.0 - smoothstep(160.0, 206.0, frag_d));
+	float cam_fade = smoothstep(1.8, 4.4, frag_d) * (1.0 - smoothstep(82.0, 108.0, frag_d));
 	float rain_mod = mix(0.60, 1.00, clamp(global_rain_wetness, 0.0, 1.0));
 	ALBEDO = max(halo_color, vec3(0.0)) * clamp(halo_energy, 0.0, 1.5);
 	ALPHA = clamp((core + halo) * border * cam_fade * rain_mod, 0.0, peak_alpha);
@@ -160,6 +170,13 @@ uniform vec3 pool_color : source_color = vec3(1.00, 0.72, 0.36);
 uniform float pool_energy : hint_range(0.1, 1.0) = 0.42;
 uniform float peak_alpha : hint_range(0.01, 0.16) = 0.11;
 
+void vertex() {
+	vec3 wp = MODEL_MATRIX[3].xyz;
+	vec4 vp = VIEW_MATRIX * vec4(wp, 1.0);
+	float cull_vis = step(-vp.z, 76.0);
+	VERTEX *= cull_vis;
+}
+
 void fragment() {
 	vec2 p = (UV - vec2(0.5)) * 2.0;
 	float r = length(p);
@@ -171,7 +188,7 @@ void fragment() {
 	float ndotv = clamp(abs(dot(n_dir, v_dir)), 0.0, 1.0);
 	float graze_boost = mix(1.20, 0.78, ndotv);
 	float frag_d = max(-VERTEX.z, 0.0);
-	float cam_fade = 1.0 - smoothstep(100.0, 142.0, frag_d);
+	float cam_fade = 1.0 - smoothstep(48.0, 72.0, frag_d);
 	float rain_mod = mix(0.55, 1.00, clamp(global_rain_wetness, 0.0, 1.0));
 	ALBEDO = max(pool_color, vec3(0.0)) * clamp(pool_energy, 0.0, 1.0);
 	ALPHA = clamp(radial * graze_boost * cam_fade * rain_mod * 0.24, 0.0, peak_alpha);
@@ -210,7 +227,7 @@ void fragment() {
 	mask *= mask;
 
 	float view_d = max(-VERTEX.z, 0.0);
-	float dist_fade = 1.0 - smoothstep(68.0, 128.0, view_d);
+	float dist_fade = 1.0 - smoothstep(48.0, 76.0, view_d);
 
 	vec3 shadow_tint = vec3(0.08, 0.10, 0.14);
 	ALBEDO = mix(vec3(1.0), shadow_tint, mask * strength * dist_fade);
@@ -226,9 +243,12 @@ static func clear_cache() -> void:
 	_mesh_cache.clear()
 	_prop_tex_cache.clear()
 	_prop_mat_cache.clear()
+	_cached_infill_rects.clear()
+	_infill_rects_loaded = false
 	_cached_hero_lantern_positions.clear()
 	_cached_all_lantern_positions.clear()
 	_cached_storm_drain_steam_positions.clear()
+	PropDensityPopulatorScript.clear_cache()
 
 
 static func get_hero_lantern_positions() -> Array[Vector3]:
@@ -274,7 +294,7 @@ static func build_street_lamp() -> Node3D:
 static func build_bike_rack() -> Node3D:
 	var root := Node3D.new()
 	root.name = "CampusBikeRack"
-	var mi := ArchPrimitivesScript.create_mesh_instance("BikeRackMesh", _get_bike_rack_mesh(), Vector3.ZERO, root)
+	var mi := _create_prop_mesh_instance("BikeRackMesh", _get_bike_rack_mesh(), Vector3.ZERO, root)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 	ArchPrimitivesScript.create_static_box_collider("BikeRackCollider", Vector3(0.0, 0.425, 0.0), Vector3(2.40, 0.85, 0.70), root)
@@ -473,6 +493,10 @@ static func _try_instantiate_glb(asset_id: StringName) -> Node3D:
 
 static func _extract_glb_single_mesh(asset_id: StringName) -> Mesh:
 	var reg: Node = _get_asset_registry()
+	if reg != null and reg.has_method(&"get_glb_primary_mesh"):
+		var prim_var: Variant = reg.call(&"get_glb_primary_mesh", asset_id)
+		if prim_var is Mesh and (prim_var as Mesh).get_surface_count() > 0:
+			return prim_var as Mesh
 	if (
 		reg != null
 		and reg.has_method(&"has_glb_override")
@@ -629,26 +653,9 @@ static func _get_tree_mesh() -> Mesh:
 	return mesh
 
 
-static func _get_bike_rack_mesh() -> ArrayMesh:
-	var key: StringName = &"prop:bike_rack"
-	if _mesh_cache.has(key):
-		return _mesh_cache[key] as ArrayMesh
-
-	var st_metal: SurfaceTool = ArchPrimitivesScript.begin_surface()
-	# Twin base anchor rails (2.40m W x 0.70m D, Y in [0.00, 0.08])
-	ArchPrimitivesScript.add_box(st_metal, Vector3(0.0, 0.04, -0.30), Vector3(2.40, 0.08, 0.10), _vc(0.62, 0.25, 0.0, 0.35), _vc(0.88, 0.12, 0.0, 0.35))
-	ArchPrimitivesScript.add_box(st_metal, Vector3(0.0, 0.04, 0.30), Vector3(2.40, 0.08, 0.10), _vc(0.62, 0.25, 0.0, 0.35), _vc(0.88, 0.12, 0.0, 0.35))
-	# 5 inverted-U tubular steel bike hoops: legs span strictly [0.08, 0.7825] below top bar [0.7825, 0.8475] (0 coplanar faces!)
-	for hi: int in range(5):
-		var hx: float = -1.00 + float(hi) * 0.50
-		ArchPrimitivesScript.add_box(st_metal, Vector3(hx, 0.43125, -0.28), Vector3(0.065, 0.7025, 0.065), _vc(0.66, 0.20, 0.0, 0.35), _vc(0.95, 0.08, 0.0, 0.35))
-		ArchPrimitivesScript.add_box(st_metal, Vector3(hx, 0.43125, 0.28), Vector3(0.065, 0.7025, 0.065), _vc(0.66, 0.20, 0.0, 0.35), _vc(0.95, 0.08, 0.0, 0.35))
-		ArchPrimitivesScript.add_box(st_metal, Vector3(hx, 0.815, 0.0), Vector3(0.065, 0.065, 0.62), _vc(0.75, 0.14, 0.0, 0.35), _vc(0.98, 0.05, 0.0, 0.35))
-
-	var mesh := ArrayMesh.new()
-	ArchPrimitivesScript.commit_surface(st_metal, MaterialLibraryScript.get_dark_metal(), mesh, false)
-	_mesh_cache[key] = mesh
-	return mesh
+static func _get_bike_rack_mesh() -> Mesh:
+	# Upgraded to GLB-first prop_bike_rack.glb (with parked bikes) + clean procedural fallback.
+	return PropDensityPopulatorScript.get_bike_rack_mesh()
 
 
 static func _get_bench_mesh() -> Mesh:
@@ -1107,8 +1114,29 @@ static func _get_landmark_exclusion_rects() -> Array[Rect2]:
 		Rect2(-239.0, -312.0, 46.0, 52.0),   # PurdueArmoryReamerGarage
 		Rect2(357.0, 268.0, 16.0, 34.0),     # ChaunceyWabashBarricade
 		Rect2(72.0, 14.0, 66.0, 82.0),       # WALC (+4m pad)
-		Rect2(-60.0, -152.0, 70.0, 38.0),    # HovdeHall + South Portico Steps
+		Rect2(-60.0, -152.0, 68.4, 38.0),    # HovdeHall (East wall X=+8.0; allows X[9.2,11.6] low plinth!)
 	]
+
+
+static func _get_infill_exclusion_rects() -> Array[Rect2]:
+	if _infill_rects_loaded:
+		return _cached_infill_rects
+	_infill_rects_loaded = true
+	_cached_infill_rects.clear()
+	var infill_path: String = "res://procgen/CampusInfillBuilder.gd"
+	if ResourceLoader.exists(infill_path):
+		var s: Resource = load(infill_path)
+		if s != null:
+			var has_fn: bool = s.has_method(&"get_infill_exclusion_rects")
+			if not has_fn and s is Script:
+				has_fn = _script_has_method(s as Script, &"get_infill_exclusion_rects")
+			if has_fn:
+				var raw: Variant = s.call(&"get_infill_exclusion_rects")
+				if raw is Array:
+					for item: Variant in (raw as Array):
+						if item is Rect2:
+							_cached_infill_rects.append(item as Rect2)
+	return _cached_infill_rects
 
 
 static func _is_on_any_road(p: Vector2, pad: float) -> bool:
@@ -1218,7 +1246,8 @@ static func _is_prop_spot_clear(
 	p: Vector2,
 	prop_radius: float,
 	is_tall_visual: bool = false,
-	allow_plaza_rim: bool = false
+	allow_plaza_rim: bool = false,
+	allow_outer_plaza: bool = false
 ) -> bool:
 	if not p.is_finite():
 		return false
@@ -1229,10 +1258,31 @@ static func _is_prop_spot_clear(
 	if _is_on_any_road(p, prop_radius):
 		return false
 
-	# 2. Bell Tower 90x90m Boss Plaza interior & cardinal entrances
+	# 2. Bell Tower 90x90m Boss Plaza: strict inner 22m PETE-OMEGA combat ring,
+	#    4 cardinal avenues (|X|<13.5 or |Z|<13.5), 4 couplers (+-28,+-28 r=6m),
+	#    Socket_BossSpawn (0,34 r=7.5m), VP07 cam-to-boss lane & SW VP01 sightline!
 	if absf(p.x) < 44.5 and absf(p.y) < 44.5:
-		return false
-	if not allow_plaza_rim and absf(p.x) < 46.0 and absf(p.y) < 46.0:
+		if not allow_outer_plaza:
+			return false
+		if p.length() < (22.0 + prop_radius):
+			return false
+		if absf(p.x) < (13.5 + prop_radius) or absf(p.y) < (13.5 + prop_radius):
+			return false
+		for cx_c: float in [-28.0, 28.0]:
+			for cz_c: float in [-28.0, 28.0]:
+				if p.distance_to(Vector2(cx_c, cz_c)) < (6.0 + prop_radius):
+					return false
+		if p.distance_to(Vector2(0.0, 34.0)) < (7.5 + prop_radius):
+			return false
+		if absf(p.x) < (14.0 + prop_radius) and p.y >= 0.0 and p.y <= 36.0:
+			return false
+		# Keep SW VP01 sightline around (-19.5,+36.5) 100% open
+		if p.x >= -29.0 and p.x <= -10.0 and p.y >= 28.0 and p.y <= 45.0:
+			return false
+		# Clear Bell Tower Plaza perimeter waist walls (|w| = 44.7m)
+		if absf(p.x) > (43.8 - minf(prop_radius, 1.4)) or absf(p.y) > (43.8 - minf(prop_radius, 1.4)):
+			return false
+	if not allow_plaza_rim and not allow_outer_plaza and absf(p.x) < 46.0 and absf(p.y) < 46.0:
 		return false
 	if (absf(p.x) < 12.0 and absf(p.y) < 52.0) or (absf(p.y) < 12.0 and absf(p.x) < 52.0):
 		return false
@@ -1245,11 +1295,16 @@ static func _is_prop_spot_clear(
 	if p.x > (-80.0 - prop_radius) and p.x < (45.0 + prop_radius) and p.y > (55.0 - prop_radius) and p.y < (185.0 + prop_radius):
 		return false
 
-	# 5. All 12 synchronized landmark footprints + Knoy Garage Bay drive-in circle (r=16m)
+	# 5. All 12 synchronized landmark footprints + Knoy Garage Bay (r=16m) + dynamic M_DENSITY infill sync
 	if p.distance_to(Vector2(250.0, -140.0)) < (16.0 + prop_radius):
 		return false
 	for rect: Rect2 in _get_landmark_exclusion_rects():
 		if rect.grow(prop_radius).has_point(p):
+			return false
+	# CampusInfillBuilder rects are already pre-padded (+2.5m buildings / +1.0m walls); add compact prop margin.
+	var infill_pad: float = minf(prop_radius, 0.85)
+	for infill_rect: Rect2 in _get_infill_exclusion_rects():
+		if infill_rect.grow(infill_pad).has_point(p):
 			return false
 
 	# 6. All 16 Blue-Light Callboxes (>= 5.0m) & all 6 Steam Tunnel Hatches (>= 4.5m)
@@ -1261,7 +1316,36 @@ static func _is_prop_spot_clear(
 		if p.distance_to(Vector2(hp.x, hp.z)) < (4.5 + prop_radius):
 			return false
 
-	# 7. Mission Coronas & key world points
+	# 7. Mission Coronas, 4 Vehicle Spawns (r>=5.5m), 6 Dynamic Props (r>=4.0m), BHEE Door & M01 Corona
+	var vehicle_spawns: Array[Vector2] = [
+		Vector2(145.0, -138.0),   # Vehicle_SpinScooter
+		Vector2(238.0, -96.0),    # Vehicle_TurboGator
+		Vector2(-304.0, 289.0),   # Vehicle_InterceptorEV
+		Vector2(160.0, 204.0),    # Vehicle_BoilermakerSpecial
+	]
+	for vs: Vector2 in vehicle_spawns:
+		if p.distance_to(vs) < (5.5 + prop_radius):
+			return false
+
+	var dynamic_props: Array[Vector2] = [
+		Vector2(155.0, -142.0),
+		Vector2(71.0, -60.0),
+		Vector2(71.0, 20.0),
+		Vector2(80.0, -145.0),
+		Vector2(-193.0, 240.0),
+		Vector2(242.0, -122.0),
+	]
+	for dp: Vector2 in dynamic_props:
+		if p.distance_to(dp) < (4.0 + prop_radius):
+			return false
+
+	if p.distance_to(Vector2(145.0, -143.0)) < (4.5 + prop_radius):  # SecurityDoor_BHEE_007B
+		return false
+	if p.distance_to(Vector2(145.0, -155.0)) < (5.0 + prop_radius):  # M01 Corona
+		return false
+	if p.distance_to(Vector2(135.0, -145.0)) < (4.5 + prop_radius):  # HATCH_BHEE
+		return false
+
 	var mission_points: Array[Vector2] = [
 		Vector2(205.0, 215.0),  # M02 Corona
 		Vector2(65.0, -135.0),  # M04 Corona
@@ -1286,21 +1370,34 @@ static func _is_prop_spot_clear(
 		# Preserve canonical VP02 left-sidewalk warm reflection HeroLamp at (-18.0, 274.2) only
 		if not (allow_plaza_rim and p.distance_to(Vector2(-18.0, 274.2)) < 0.75):
 			return false
-	# VP03 camera (22, 3.8, -114) -> Hovde & Fountain (14, 7.2, -164) — guard BOTH tall AND low props!
+	# VP03 camera (22, 3.8, -114) -> Hovde & Fountain (14, 7.2, -164)
+	# Reconciled narrow Hovde<->Fountain corridor X[+13,+33], Z[-152,-120] leaves Hovde East plinth
+	# X[+9.2,+11.6] and East Mall islands X[+48,+76] open for low props while blocking tall visuals across X[8,46].
 	if p.distance_to(Vector2(22.0, -114.0)) < (7.5 + prop_radius):
 		return false
-	if p.x >= -6.0 and p.x <= 48.0 and p.y >= -178.0 and p.y <= -106.0:
-		# Preserve exact Hovde east-wall backlight hero lamps sitting on the -6.0 boundary line
-		if not (allow_plaza_rim and absf(p.x + 6.0) < 0.25):
-			return false
+	if p.x >= 13.0 and p.x <= 33.0 and p.y >= -152.0 and p.y <= -120.0:
+		return false
+	if is_tall_visual and p.x >= 8.0 and p.x <= 46.0 and p.y >= -178.0 and p.y <= -106.0:
+		return false
 	# VP04 player FP (36, 42) & VP06 (28, 36)
 	if p.distance_to(Vector2(36.0, 42.0)) < (7.5 + prop_radius):
 		return false
 	if p.distance_to(Vector2(28.0, 36.0)) < (7.0 + prop_radius):
 		return false
-	# VP08 Professor Witt locked BHEE surface hub alcove (141.0, -149.2), r = 7.0m + prop_radius
-	if p.distance_to(WITT_HUB_EXCLUSION_POS) < (7.0 + prop_radius):
+	# VP08 Expanded Professor Witt BHEE Hub Bubble: r >= 8.0m + prop_radius around (141.0, -149.2)
+	if p.distance_to(WITT_HUB_EXCLUSION_POS) < (8.0 + prop_radius):
 		return false
+	# VP08 Witt -> Bell Tower Sightline Corridor for tall visuals (perp dist < 11.0m for t in [0.08, 0.82])
+	if is_tall_visual:
+		var seg_a: Vector2 = WITT_HUB_EXCLUSION_POS
+		var seg_ab: Vector2 = Vector2.ZERO - seg_a
+		var ab_len_sq: float = seg_ab.length_squared()
+		if ab_len_sq > 1e-4:
+			var t_proj: float = (p - seg_a).dot(seg_ab) / ab_len_sq
+			if t_proj >= 0.08 and t_proj <= 0.82:
+				var closest_pt: Vector2 = seg_a + seg_ab * t_proj
+				if p.distance_to(closest_pt) < 11.0:
+					return false
 
 	return true
 
@@ -1321,6 +1418,9 @@ static func _far_enough_from_list(p: Vector2, existing: Array[Transform3D], min_
 # ==============================================================================
 
 static func build_campus_props() -> Node3D:
+	# Refresh dynamic infill exclusion sync once per campus prop build.
+	_infill_rects_loaded = false
+
 	var root := Node3D.new()
 	root.name = "CampusProps"
 	root.position = Vector3.ZERO
@@ -1328,6 +1428,7 @@ static func build_campus_props() -> Node3D:
 	# Collect per-category validated transforms
 	var lamp_xforms: Array[Transform3D] = []
 	var hero_light_specs: Array[Dictionary] = []
+	var lamp_banner_xforms: Array[Transform3D] = []
 	var tree_xforms: Array[Transform3D] = []
 	var tree_col_pos: Array[Vector3] = []
 	var bike_xforms: Array[Transform3D] = []
@@ -1338,37 +1439,110 @@ static func build_campus_props() -> Node3D:
 	var signage_gold_xforms: Array[Transform3D] = []
 	var signage_cyan_xforms: Array[Transform3D] = []
 
-	# AAA M_AAA_FINISH storytelling prop arrays
+	# Grounded campus storytelling & M_DENSITY world-fill prop arrays
 	var planter_xforms: Array[Transform3D] = []
+	var seating_wall_xforms: Array[Transform3D] = []
+	var hedge_xforms: Array[Transform3D] = []
+	var kiosk_xforms: Array[Transform3D] = []
 	var railing_xforms: Array[Transform3D] = []
 	var sedan_xforms: Array[Transform3D] = []
 	var sedan_colors: Array[Color] = []
+	var sedan_light_xforms: Array[Transform3D] = []
 	var signal_xforms: Array[Transform3D] = []
 	var shelter_xforms: Array[Transform3D] = []
 	var bin_xforms: Array[Transform3D] = []
 	var bollard_xforms: Array[Transform3D] = []
+	var hydrant_xforms: Array[Transform3D] = []
+	var cabinet_xforms: Array[Transform3D] = []
+	var newsbox_xforms: Array[Transform3D] = []
 	var cone_xforms: Array[Transform3D] = []
 	var storm_grate_xforms: Array[Transform3D] = []
 	var leaf_xforms: Array[Transform3D] = []
 
+	var is_clear_fn := Callable(PropBuilder, &"_is_prop_spot_clear")
+	var sample_y_fn := Callable(PropBuilder, &"_sample_surface_y")
+
+	# 1. Streetlamps (22-28m cadence) + 28 existing + 2 VP08 non-shadow OmniLight3Ds + Twin Lamp Banners
 	_populate_streetlamps_and_hero_lights(lamp_xforms, hero_light_specs)
-	_populate_campus_trees(tree_xforms, tree_col_pos, lamp_xforms)
-	_populate_bike_racks_and_benches(bike_xforms, bench_xforms, lamp_xforms, tree_xforms)
+	PropDensityPopulatorScript.populate_density_lamps(lamp_xforms, is_clear_fn, sample_y_fn)
+	PropDensityPopulatorScript.populate_lamp_banners(lamp_banner_xforms, lamp_xforms)
+
+	# 2. Hero VP01 / VP03 / VP08 Plaza Framing Islands FIRST so general trees wrap cleanly around them
+	PropDensityPopulatorScript.populate_plaza_framing_islands(
+		seating_wall_xforms,
+		planter_xforms,
+		hedge_xforms,
+		bench_xforms,
+		railing_xforms,
+		bin_xforms,
+		leaf_xforms,
+		lamp_xforms,
+		tree_xforms,
+		is_clear_fn,
+		sample_y_fn
+	)
+
+	# 3. Mature Botanical Oaks (~2.8x -> ~440-470, capped <= 14 in VP05 center frustum, 24m State St cadence)
+	_populate_campus_trees(tree_xforms, tree_col_pos, lamp_xforms, planter_xforms, seating_wall_xforms, bench_xforms)
+
+	# 4. Transit Shelters, Traffic Signals, Gantries, Barricades & Signage
+	_populate_bus_shelters(shelter_xforms, lamp_xforms, tree_xforms)
+	_populate_traffic_signals(signal_xforms, lamp_xforms)
 	_populate_traffic_gantries(gantry_xforms)
 	_populate_cyber_barricades(barricade_xforms, lamp_xforms)
 	_populate_holo_signage(signage_stanchion_xforms, signage_gold_xforms, signage_cyan_xforms, lamp_xforms, tree_xforms)
 
-	# Populate all 12 grounded campus storytelling prop categories
-	_populate_bus_shelters(shelter_xforms, lamp_xforms, tree_xforms)
-	_populate_traffic_signals(signal_xforms, lamp_xforms)
+	# 5. Bike Racks (w/ bikes, VP03 foreground strictly banned!), Benches & Warm Backlit Campus Kiosks
+	_populate_bike_racks_and_benches(bike_xforms, bench_xforms, lamp_xforms, tree_xforms, planter_xforms, seating_wall_xforms)
+	PropDensityPopulatorScript.populate_campus_kiosks(
+		kiosk_xforms,
+		lamp_xforms,
+		tree_xforms,
+		shelter_xforms,
+		planter_xforms,
+		bench_xforms,
+		is_clear_fn,
+		sample_y_fn
+	)
+
+	# 6. Double-Curb Parked Sedans (~84, .srgb_to_linear() palette) + Subtle Parking Lights (~38%)
 	_populate_parked_sedans(sedan_xforms, sedan_colors, lamp_xforms, tree_xforms, shelter_xforms)
+	PropDensityPopulatorScript.populate_parked_sedan_lights(sedan_light_xforms, sedan_xforms)
+
+	# 7. Remaining Planters, Seating Walls, Hedges, Railings, Bins, Bollards, Cones, Street Clutter, Grates & Leaves
 	_populate_planter_beds(planter_xforms, lamp_xforms, tree_xforms, bench_xforms, bike_xforms, shelter_xforms, signage_stanchion_xforms)
+	PropDensityPopulatorScript.populate_seating_walls_and_hedges(
+		seating_wall_xforms,
+		hedge_xforms,
+		planter_xforms,
+		bench_xforms,
+		lamp_xforms,
+		tree_xforms,
+		shelter_xforms,
+		is_clear_fn,
+		sample_y_fn
+	)
 	_populate_wrought_railings(railing_xforms, lamp_xforms, tree_xforms, bench_xforms, planter_xforms)
-	_populate_trash_bins(bin_xforms, lamp_xforms, bench_xforms, shelter_xforms, planter_xforms)
+	_populate_trash_bins(bin_xforms, lamp_xforms, bench_xforms, shelter_xforms, planter_xforms, kiosk_xforms)
 	_populate_bollards(bollard_xforms, lamp_xforms, planter_xforms, railing_xforms)
 	_populate_caution_cones(cone_xforms, barricade_xforms, lamp_xforms)
+	PropDensityPopulatorScript.populate_street_edge_clutter(
+		hydrant_xforms,
+		cabinet_xforms,
+		newsbox_xforms,
+		lamp_xforms,
+		tree_xforms,
+		shelter_xforms,
+		signal_xforms,
+		sedan_xforms,
+		planter_xforms,
+		bench_xforms,
+		kiosk_xforms,
+		is_clear_fn,
+		sample_y_fn
+	)
 	_populate_storm_drain_grates(storm_grate_xforms)
-	_populate_wet_autumn_leaves(leaf_xforms, tree_xforms, storm_grate_xforms)
+	_populate_wet_autumn_leaves(leaf_xforms, tree_xforms, storm_grate_xforms, planter_xforms, hedge_xforms)
 
 	# Populate exported deterministic lantern & storm-drain steam coordinate caches
 	_cached_all_lantern_positions.clear()
@@ -1379,45 +1553,53 @@ static func build_campus_props() -> Node3D:
 		_cached_hero_lantern_positions.append(h_spec["pos"] as Vector3)
 	_cached_storm_drain_steam_positions = HERO_STORM_DRAIN_STEAM_POSITIONS.duplicate()
 
-	# 1. Streetlamps MultiMesh + 28 Non-Shadow Hero OmniLight3D Pools + Stratum 2A Mie Cones/Halos/Pools
-	_create_mmi(root, "StreetlampsMMI", _get_streetlamp_mesh(), lamp_xforms, false, true)
+	# 1. Streetlamps (4x4, vis = 162m, GI_DISABLED cuts 11-surf SDFGI cascade cost) + Twin Banners (1x1) + Non-Shadow Lights + Mie Cones/Halos/Pools
+	_create_grid_4x4_mmi(root, "StreetlampsMMI", _get_streetlamp_mesh(), lamp_xforms, false, false, 162.0, 15.0)
+	_create_mmi(root, "LampBannersMMI", PropDensityPopulatorScript.get_lamp_banner_mesh(), lamp_banner_xforms, false, false, 115.0, 12.0)
 	_create_hero_omni_lights(root, hero_light_specs)
 	_build_streetlamp_atmosphere_mmis(root, lamp_xforms)
 
-	# 2. Botanical Campus Trees MultiMesh (upgraded to 4x4 spatial grid, vis_range_end = 240m, cast_shadow = OFF)
-	_create_grid_4x4_mmi(root, "CampusTreesMMI", _get_tree_mesh(), tree_xforms, false, true, 240.0, 20.0)
+	# 2. Botanical Campus Trees MultiMesh (4x4 spatial grid, vis = 148m, cast_shadow = OFF, GI_DISABLED -> still receives SDFGI/ambient/lights without 1.70M-tri voxelization)
+	_create_grid_4x4_mmi(root, "CampusTreesMMI", _get_tree_mesh(), tree_xforms, false, false, 148.0, 15.0)
 
-	# 3. Metallic Bike Racks (4x4) & Scrolled Campus Benches (2x2)
-	_create_grid_4x4_mmi(root, "BikeRacksMMI", _get_bike_rack_mesh(), bike_xforms, false, true, 140.0, 16.0)
-	_create_quadrant_mmi(root, "CampusBenchesMMI", _get_bench_mesh(), bench_xforms, false, true, 145.0, 16.0)
+	# 3. Bike Racks w/ Bikes (2x2, GI_DISABLED) & Scrolled Campus Benches (2x2, GI_DISABLED)
+	_create_grid_2x2_mmi(root, "BikeRacksMMI", _get_bike_rack_mesh(), bike_xforms, false, false, 110.0, 12.0)
+	_create_grid_2x2_mmi(root, "CampusBenchesMMI", _get_bench_mesh(), bench_xforms, false, false, 105.0, 12.0)
 
-	# 4. Traffic Signal Gantries + Hooded Cantilever Traffic Signals (1x1)
+	# 4. Traffic Signal Gantries (8x) + Hooded Cantilever Traffic Signals (2x2, GI_DISABLED)
 	_create_mmi(root, "TrafficGantriesMMI", _get_traffic_gantry_mesh(), gantry_xforms, true, true)
-	_create_mmi(root, "TrafficSignalsMMI", _get_traffic_signal_mesh(), signal_xforms, false, true, 220.0, 20.0)
+	_create_grid_2x2_mmi(root, "TrafficSignalsMMI", _get_traffic_signal_mesh(), signal_xforms, false, false, 165.0, 14.0)
 
-	# 5. Cyber-Corrupted Roadblock Barricades MultiMesh
-	_create_mmi(root, "CyberBarricadesMMI", _get_barricade_mesh(), barricade_xforms, false, true)
+	# 5. Cyber-Corrupted Roadblock Barricades (4x4, GI_DISABLED)
+	_create_grid_4x4_mmi(root, "CyberBarricadesMMI", _get_barricade_mesh(), barricade_xforms, false, false, 112.0, 12.0)
 
 	# 6. 6 Physical Iron Steam Tunnel Grates (exact Schemas.STEAM_HATCH_POSITIONS)
 	_build_all_steam_grates(root)
 
-	# 7. Backlit Architectural Purdue Wayfinding Signage (Stanchions + UV-Mapped Cabinets)
-	_create_mmi(root, "SignageStanchionsMMI", _get_signage_stanchion_mesh(), signage_stanchion_xforms, false, true)
-	_create_mmi(root, "SignageHoloGoldMMI", _get_signage_holo_mesh(false), signage_gold_xforms, false, false)
-	_create_mmi(root, "SignageHoloCyanMMI", _get_signage_holo_mesh(true), signage_cyan_xforms, false, false)
+	# 7. Backlit Architectural Purdue Wayfinding Signage (1x1, GI_DISABLED)
+	_create_mmi(root, "SignageStanchionsMMI", _get_signage_stanchion_mesh(), signage_stanchion_xforms, false, false, 165.0, 16.0)
+	_create_mmi(root, "SignageHoloGoldMMI", _get_signage_holo_mesh(false), signage_gold_xforms, false, false, 165.0, 16.0)
+	_create_mmi(root, "SignageHoloCyanMMI", _get_signage_holo_mesh(true), signage_cyan_xforms, false, false, 165.0, 16.0)
 
-	# 8. Tiered Grounded Campus Storytelling Props (2x2 medium-density, 4x4 1-surf clutter, 1x1 low-count)
-	_create_quadrant_mmi(root, "PlanterBedsMMI", _get_planter_bed_mesh(), planter_xforms, false, true, 175.0, 18.0)
-	_create_quadrant_mmi(root, "ParkedSedansMMI", _get_parked_sedan_mesh(), sedan_xforms, false, false, 175.0, 18.0, true, sedan_colors)
-	_create_mmi(root, "BusSheltersMMI", _get_bus_shelter_mesh(), shelter_xforms, false, true, 190.0, 18.0)
-	_create_grid_4x4_mmi(root, "WroughtRailingsMMI", _get_wrought_railing_mesh(), railing_xforms, false, true, 145.0, 16.0)
-	_create_grid_4x4_mmi(root, "TrashBinsMMI", _get_trash_bin_mesh(), bin_xforms, false, false, 115.0, 14.0)
-	_create_grid_4x4_mmi(root, "BollardsMMI", _get_bollard_mesh(), bollard_xforms, false, false, 115.0, 14.0)
-	_create_mmi(root, "CautionConesMMI", _get_caution_cone_mesh(), cone_xforms, false, false, 95.0, 12.0)
-	_create_grid_4x4_mmi(root, "StormDrainGratesMMI", _get_storm_grate_mesh(), storm_grate_xforms, false, false, 120.0, 14.0)
-	_create_grid_4x4_mmi(root, "WetAutumnLeavesMMI", _get_wet_leaves_mesh(), leaf_xforms, false, false, 85.0, 12.0)
+	# 8. Grounded Balanced 4x4 / 2x2 / 1x1 Campus Density & Storytelling Props (ALL cast_shadow = OFF!)
+	_create_grid_2x2_mmi(root, "PlanterBedsMMI", _get_planter_bed_mesh(), planter_xforms, false, false, 140.0, 14.0)
+	_create_grid_2x2_mmi(root, "HedgeClustersMMI", PropDensityPopulatorScript.get_hedge_cluster_mesh(), hedge_xforms, false, false, 112.0, 12.0)
+	_create_mmi(root, "SeatingWallsMMI", PropDensityPopulatorScript.get_seating_wall_mesh(), seating_wall_xforms, false, false, 125.0, 14.0)
+	_create_mmi(root, "CampusKiosksMMI", PropDensityPopulatorScript.get_campus_kiosk_mesh(), kiosk_xforms, false, false, 140.0, 14.0)
+	_create_grid_4x4_mmi(root, "ParkedSedansMMI", _get_parked_sedan_mesh(), sedan_xforms, false, false, 118.0, 14.0, true, sedan_colors)
+	_create_grid_2x2_mmi(root, "ParkedSedanLightsMMI", PropDensityPopulatorScript.get_parked_sedan_lights_mesh(), sedan_light_xforms, false, false, 118.0, 14.0)
+	_create_grid_2x2_mmi(root, "BusSheltersMMI", _get_bus_shelter_mesh(), shelter_xforms, false, false, 165.0, 14.0)
+	_create_grid_2x2_mmi(root, "WroughtRailingsMMI", _get_wrought_railing_mesh(), railing_xforms, false, false, 115.0, 12.0)
+	_create_mmi(root, "TrashBinsMMI", _get_trash_bin_mesh(), bin_xforms, false, false, 95.0, 12.0)
+	_create_mmi(root, "BollardsMMI", _get_bollard_mesh(), bollard_xforms, false, false, 95.0, 12.0)
+	_create_grid_2x2_mmi(root, "FireHydrantsMMI", PropDensityPopulatorScript.get_fire_hydrant_mesh(), hydrant_xforms, false, false, 90.0, 12.0)
+	_create_grid_2x2_mmi(root, "UtilityCabinetsMMI", PropDensityPopulatorScript.get_utility_cabinet_mesh(), cabinet_xforms, false, false, 105.0, 12.0)
+	_create_mmi(root, "NewspaperBoxesMMI", PropDensityPopulatorScript.get_newspaper_box_mesh(), newsbox_xforms, false, false, 95.0, 12.0)
+	_create_mmi(root, "CautionConesMMI", _get_caution_cone_mesh(), cone_xforms, false, false, 85.0, 12.0)
+	_create_mmi(root, "StormDrainGratesMMI", _get_storm_grate_mesh(), storm_grate_xforms, false, false, 95.0, 12.0)
+	_create_grid_2x2_mmi(root, "WetAutumnLeavesMMI", _get_wet_leaves_mesh(), leaf_xforms, false, false, 55.0, 10.0)
 
-	# 9. Grounded Urban Contact AO Shadows (4x4 grid, vis = 135m, covering all static props, 16 callboxes & 4 couplers)
+	# 9. Grounded Urban Contact AO Shadows (4x4 grid, tightened vis = 78m, full static prop + callbox + coupler coverage)
 	_build_contact_shadows_mmi(
 		root,
 		sedan_xforms,
@@ -1431,7 +1613,13 @@ static func build_campus_props() -> Node3D:
 		lamp_xforms,
 		signal_xforms,
 		signage_stanchion_xforms,
-		tree_xforms
+		tree_xforms,
+		seating_wall_xforms,
+		hedge_xforms,
+		kiosk_xforms,
+		hydrant_xforms,
+		cabinet_xforms,
+		newsbox_xforms
 	)
 
 	# 10. Compound Jolt WORLD_STATIC (0x01 / 0x00) StaticBody3D Colliders (all CollisionShape3D.scale == ONE)
@@ -1448,7 +1636,12 @@ static func build_campus_props() -> Node3D:
 		shelter_xforms,
 		railing_xforms,
 		sedan_xforms,
-		signal_xforms
+		signal_xforms,
+		seating_wall_xforms,
+		kiosk_xforms,
+		cabinet_xforms,
+		newsbox_xforms,
+		hydrant_xforms
 	)
 
 	# Mirror deterministic coordinate handoffs onto CampusProps root metadata
@@ -1570,6 +1763,70 @@ static func _create_quadrant_mmi(
 	return group
 
 
+static func _create_grid_2x2_mmi(
+	parent: Node3D,
+	node_name: String,
+	mesh: Mesh,
+	xforms: Array[Transform3D],
+	cast_shadows: bool,
+	use_static_gi: bool,
+	vis_range_end: float = 130.0,
+	vis_margin: float = 14.0,
+	use_colors: bool = false,
+	colors: Array[Color] = [],
+	use_custom_data: bool = false,
+	custom_data: Array[Color] = []
+) -> Node3D:
+	var group := Node3D.new()
+	group.name = node_name
+	parent.add_child(group)
+
+	var cell_x: Array[Array] = [[], [], [], []]
+	var cell_c: Array[Array] = [[], [], [], []]
+	var cell_u: Array[Array] = [[], [], [], []]
+
+	for i: int in range(xforms.size()):
+		var xf: Transform3D = xforms[i]
+		var cx: int = 0 if xf.origin.x < 0.0 else 1
+		var cz: int = 0 if xf.origin.z < 0.0 else 1
+		var idx: int = cz * 2 + cx
+		(cell_x[idx] as Array).append(xf)
+		if use_colors and i < colors.size():
+			(cell_c[idx] as Array).append(colors[i])
+		if use_custom_data and i < custom_data.size():
+			(cell_u[idx] as Array).append(custom_data[i])
+
+	for cz: int in range(2):
+		for cx: int in range(2):
+			var idx: int = cz * 2 + cx
+			var raw_x: Array = cell_x[idx] as Array
+			if raw_x.is_empty():
+				continue
+			var typed_x: Array[Transform3D] = []
+			typed_x.assign(raw_x)
+			var typed_c: Array[Color] = []
+			if use_colors:
+				typed_c.assign(cell_c[idx] as Array)
+			var typed_u: Array[Color] = []
+			if use_custom_data:
+				typed_u.assign(cell_u[idx] as Array)
+			_create_mmi(
+				group,
+				"%s_q%d_%d" % [node_name, cx, cz],
+				mesh,
+				typed_x,
+				cast_shadows,
+				use_static_gi,
+				vis_range_end,
+				vis_margin,
+				use_colors,
+				typed_c,
+				use_custom_data,
+				typed_u
+			)
+	return group
+
+
 static func _create_grid_4x4_mmi(
 	parent: Node3D,
 	node_name: String,
@@ -1677,24 +1934,24 @@ static func _populate_streetlamps_and_hero_lights(
 	var warm_sodium := Color(1.0, 0.75, 0.40, 1.0)
 	var heroes: Array = [
 		# Bell Tower 90x90m Boss Plaza Perimeter & South Approaches (10 lights -> VP01, VP04, VP05, VP06, VP07)
-		[Vector2(-45.5, 16.0), PI * 0.5, 2.55, 21.0, warm_tungsten, 1.60, 0.65],
-		[Vector2(45.5, 16.0), -PI * 0.5, 2.55, 21.0, warm_tungsten, 1.60, 0.65],
-		[Vector2(-34.0, -45.5), 0.0, 2.55, 21.0, warm_tungsten, 1.60, 0.65],
-		[Vector2(34.0, -45.5), 0.0, 2.55, 21.0, warm_tungsten, 1.60, 0.65],
-		[Vector2(-45.5, 34.0), PI * 0.5, 2.55, 21.0, warm_tungsten, 1.60, 0.65],
-		[Vector2(-45.5, -34.0), PI * 0.5, 2.55, 21.0, warm_tungsten, 1.60, 0.65],
-		[Vector2(45.5, 34.0), -PI * 0.5, 2.55, 21.0, warm_tungsten, 1.60, 0.65],
-		[Vector2(45.5, -34.0), -PI * 0.5, 2.55, 21.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(-45.5, 16.0), PI * 0.5, 2.55, 17.5, warm_tungsten, 1.60, 0.65],
+		[Vector2(45.5, 16.0), -PI * 0.5, 2.55, 17.5, warm_tungsten, 1.60, 0.65],
+		[Vector2(-34.0, -45.5), 0.0, 2.55, 17.5, warm_tungsten, 1.60, 0.65],
+		[Vector2(34.0, -45.5), 0.0, 2.55, 17.5, warm_tungsten, 1.60, 0.65],
+		[Vector2(-45.5, 34.0), PI * 0.5, 2.55, 17.5, warm_tungsten, 1.60, 0.65],
+		[Vector2(-45.5, -34.0), PI * 0.5, 2.55, 17.5, warm_tungsten, 1.60, 0.65],
+		[Vector2(45.5, 34.0), -PI * 0.5, 2.55, 17.5, warm_tungsten, 1.60, 0.65],
+		[Vector2(45.5, -34.0), -PI * 0.5, 2.55, 17.5, warm_tungsten, 1.60, 0.65],
 		[Vector2(-22.0, 44.6), PI, 2.55, 20.0, warm_tungsten, 1.60, 0.65],
 		[Vector2(22.0, 44.6), PI, 2.55, 20.0, warm_tungsten, 1.60, 0.65],
-		# State St Wet-Asphalt SSR Showcase Strip (4 lights -> VP02 hero puddle reflections; duplicates removed)
-		[Vector2(-18.0, 274.2), 0.0, 2.9, 24.0, warm_sodium, 1.60, 0.65],
-		[Vector2(12.0, 295.8), PI, 2.9, 24.0, warm_sodium, 1.60, 0.65],
-		[Vector2(42.0, 274.2), 0.0, 2.9, 24.0, warm_sodium, 1.60, 0.65],
-		[Vector2(72.0, 295.8), PI, 2.9, 24.0, warm_sodium, 1.60, 0.65],
-		# Engineering Mall & Hovde Approach (4 lights -> VP03 Hovde + Cryo-Fog backlight)
+		# State St Wet-Asphalt SSR Showcase Strip (N=16.0m < 16.15m SN infill; S=15.0m < 15.15m SS infill -> 0.00m facade overlap!)
+		[Vector2(-18.0, 274.2), 0.0, 3.10, 16.0, warm_sodium, 1.45, 0.65],
+		[Vector2(12.0, 295.8), PI, 3.10, 15.0, warm_sodium, 1.45, 0.65],
+		[Vector2(42.0, 274.2), 0.0, 3.10, 16.0, warm_sodium, 1.45, 0.65],
+		[Vector2(72.0, 295.8), PI, 3.10, 15.0, warm_sodium, 1.45, 0.65],
+		# Engineering Mall & Hovde Approach (4 lights -> VP03 Hovde + Cryo-Fog backlight; (78,-140) clears DynamicProp (80,-145) >= 5.3m!)
 		[Vector2(-6.0, -110.5), 0.0, 2.50, 20.0, warm_tungsten, 1.60, 0.65],
-		[Vector2(78.0, -145.0), -PI * 0.5, 2.50, 20.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(78.0, -140.0), -PI * 0.5, 2.50, 20.0, warm_tungsten, 1.60, 0.65],
 		[Vector2(-6.0, -175.0), PI * 0.5, 2.50, 20.0, warm_tungsten, 1.60, 0.65],
 		[Vector2(78.0, -205.0), -PI * 0.5, 2.50, 20.0, warm_tungsten, 1.60, 0.65],
 		# WALC / Centennial Mall / Memorial Mall Concrete Border / PMU Plaza (10 lights -> VP04, VP05 & campus hubs)
@@ -1705,9 +1962,12 @@ static func _populate_streetlamps_and_hero_lights(
 		[Vector2(47.5, 65.0), -PI * 0.5, 2.45, 20.0, warm_tungsten, 1.60, 0.65],
 		[Vector2(47.5, 109.0), -PI * 0.5, 2.45, 20.0, warm_tungsten, 1.60, 0.65],
 		[Vector2(-82.5, 109.0), PI * 0.5, 2.45, 20.0, warm_tungsten, 1.60, 0.65],
-		[Vector2(55.5, 37.0), PI * 0.5, 2.45, 21.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(55.5, 37.0), PI * 0.5, 2.45, 16.5, warm_tungsten, 1.60, 0.65, 52.0, 16.0],
 		[Vector2(74.5, -5.0), -PI * 0.5, 2.45, 20.0, warm_tungsten, 1.60, 0.65],
-		[Vector2(55.5, 16.0), PI * 0.5, 2.45, 20.0, warm_tungsten, 1.60, 0.65],
+		[Vector2(55.5, 16.0), PI * 0.5, 2.45, 16.5, warm_tungsten, 1.60, 0.65, 52.0, 16.0],
+		# VP08 BHEE Mid-Ground Warm Walkway Pools (max 2 non-shadow OmniLight3Ds, fade 48-60m -> 100% culled at VP05!)
+		[Vector2(118.0, -124.0), PI * 0.25, 2.30, 19.0, warm_tungsten, 1.60, 0.55, 48.0, 12.0],
+		[Vector2(96.0, -86.0), -PI * 0.25, 2.30, 19.0, warm_tungsten, 1.60, 0.55, 48.0, 12.0],
 	]
 
 	for h_var: Variant in heroes:
@@ -1719,6 +1979,8 @@ static func _populate_streetlamps_and_hero_lights(
 		var l_color: Color = h[4] as Color
 		var l_atten: float = float(h[5])
 		var l_vol_fog: float = float(h[6])
+		var fade_begin: float = float(h[7]) if h.size() > 7 else 78.0
+		var fade_len: float = float(h[8]) if h.size() > 8 else 28.0
 		if _try_add_lamp(lamps, p2, yaw, 2.0, true):
 			var arm_off := Vector3(sin(yaw) * 0.95, 5.10, cos(yaw) * 0.95)
 			var sy_h: float = _sample_surface_y(p2)
@@ -1729,33 +1991,35 @@ static func _populate_streetlamps_and_hero_lights(
 				"color": l_color,
 				"atten": l_atten,
 				"vol_fog": l_vol_fog,
+				"fade_begin": fade_begin,
+				"fade_len": fade_len,
 			})
 
-	# B. State Street E-W Boulevard (Z = 274.2 & 295.8, X in [-360, +340] step 42m)
-	for x_i: int in range(-360, 345, 42):
+	# B. State Street E-W Boulevard (Z = 274.2 & 295.8, X in [-360, +340] tightened 42m -> 26m)
+	for x_i: int in range(-360, 345, 26):
 		var xf: float = float(x_i)
-		_try_add_lamp(lamps, Vector2(xf, 274.2), 0.0, 18.0)
-		_try_add_lamp(lamps, Vector2(xf + 21.0, 295.8), PI, 18.0)
+		_try_add_lamp(lamps, Vector2(xf, 274.2), 0.0, 12.0)
+		_try_add_lamp(lamps, Vector2(xf + 13.0, 295.8), PI, 12.0)
 
-	# C. Stadium Ave E-W Northern Arterial (Z = -350.0 & -330.0, X in [-350, +310] step 46m)
-	for x_i: int in range(-350, 315, 46):
+	# C. Stadium Ave E-W Northern Arterial (Z = -350.0 & -330.0, tightened 46m -> 28m)
+	for x_i: int in range(-350, 315, 28):
 		var xf: float = float(x_i)
-		_try_add_lamp(lamps, Vector2(xf, -350.0), 0.0, 20.0)
-		_try_add_lamp(lamps, Vector2(xf + 23.0, -330.0), PI, 20.0)
+		_try_add_lamp(lamps, Vector2(xf, -350.0), 0.0, 13.0)
+		_try_add_lamp(lamps, Vector2(xf + 14.0, -330.0), PI, 13.0)
 
-	# D. N. University St N-S Spine (X = -194.2 & -175.8, Z in [-320, +260] step 44m)
-	for z_i: int in range(-320, 265, 44):
+	# D. N. University St N-S Spine (X = -194.2 & -175.8, tightened 44m -> 28m)
+	for z_i: int in range(-320, 265, 28):
 		var zf: float = float(z_i)
-		_try_add_lamp(lamps, Vector2(-194.2, zf), PI * 0.5, 18.0)
-		_try_add_lamp(lamps, Vector2(-175.8, zf + 22.0), -PI * 0.5, 18.0)
+		_try_add_lamp(lamps, Vector2(-194.2, zf), PI * 0.5, 13.0)
+		_try_add_lamp(lamps, Vector2(-175.8, zf + 14.0), -PI * 0.5, 13.0)
 
-	# E. N. Grant St N-S East Spine (X = 256.4 & 273.6, Z in [-240, +360] step 46m)
-	for z_i: int in range(-240, 365, 46):
+	# E. N. Grant St N-S East Spine (X = 256.4 & 273.6, tightened 46m -> 28m)
+	for z_i: int in range(-240, 365, 28):
 		var zf: float = float(z_i)
-		_try_add_lamp(lamps, Vector2(256.4, zf), PI * 0.5, 18.0)
-		_try_add_lamp(lamps, Vector2(273.6, zf + 23.0), -PI * 0.5, 18.0)
+		_try_add_lamp(lamps, Vector2(256.4, zf), PI * 0.5, 13.0)
+		_try_add_lamp(lamps, Vector2(273.6, zf + 14.0), -PI * 0.5, 13.0)
 
-	# F. Diagonal Northwestern Ave (s in [35, 515] step 46m, d_perp = +-10.0m)
+	# F. Diagonal Northwestern Ave (s in [35, 515], tightened 46m -> 28m, d_perp = +-10.0m)
 	var nw_delta: Vector2 = NW_LINE_B - NW_LINE_A
 	var nw_len: float = nw_delta.length()
 	var nw_t: Vector2 = nw_delta / nw_len
@@ -1765,23 +2029,23 @@ static func _populate_streetlamps_and_hero_lights(
 	var s_cur: float = 35.0
 	while s_cur <= 515.0:
 		var base_p: Vector2 = NW_LINE_A + nw_t * s_cur
-		_try_add_lamp(lamps, base_p + nw_n * 10.0, nw_yaw_pos, 18.0)
-		_try_add_lamp(lamps, base_p - nw_n * 10.0, nw_yaw_neg, 18.0)
-		s_cur += 46.0
+		_try_add_lamp(lamps, base_p + nw_n * 10.0, nw_yaw_pos, 13.0)
+		_try_add_lamp(lamps, base_p - nw_n * 10.0, nw_yaw_neg, 13.0)
+		s_cur += 28.0
 
-	# G. Centennial Mall, Engineering Mall Promenade, Memorial Mall Outer Concrete Walkways & Third St / Mitch Daniels
-	for z_i: int in range(-110, 175, 42):
+	# G. Centennial Mall (24m), Memorial Mall Border (26m), Third St & Mitch Daniels (28m)
+	for z_i: int in range(-110, 175, 24):
 		var zf: float = float(z_i)
-		_try_add_lamp(lamps, Vector2(55.5, zf), PI * 0.5, 18.0)
-		_try_add_lamp(lamps, Vector2(74.5, zf + 21.0), -PI * 0.5, 18.0)
-	for z_i: int in range(65, 185, 44):
+		_try_add_lamp(lamps, Vector2(55.5, zf), PI * 0.5, 11.0)
+		_try_add_lamp(lamps, Vector2(74.5, zf + 12.0), -PI * 0.5, 11.0)
+	for z_i: int in range(65, 185, 26):
 		var zf: float = float(z_i)
-		_try_add_lamp(lamps, Vector2(-82.5, zf), PI * 0.5, 18.0)
-		_try_add_lamp(lamps, Vector2(47.5, zf), -PI * 0.5, 18.0)
-	for x_i: int in range(-355, -200, 44):
-		_try_add_lamp(lamps, Vector2(float(x_i), -16.8), PI, 18.0)
-	for x_i: int in range(-360, 110, 48):
-		_try_add_lamp(lamps, Vector2(float(x_i), 363.0), PI, 20.0)
+		_try_add_lamp(lamps, Vector2(-82.5, zf), PI * 0.5, 12.0)
+		_try_add_lamp(lamps, Vector2(47.5, zf), -PI * 0.5, 12.0)
+	for x_i: int in range(-355, -200, 28):
+		_try_add_lamp(lamps, Vector2(float(x_i), -16.8), PI, 13.0)
+	for x_i: int in range(-360, 110, 28):
+		_try_add_lamp(lamps, Vector2(float(x_i), 363.0), PI, 13.0)
 
 
 static func _create_hero_omni_lights(parent: Node3D, hero_specs: Array[Dictionary]) -> void:
@@ -1802,173 +2066,292 @@ static func _create_hero_omni_lights(parent: Node3D, hero_specs: Array[Dictionar
 		# CRITICAL: shadow_enabled = false prevents RTX_ULTRA 1440p primitive blowup (keeps >= 110 FPS!)
 		omni.shadow_enabled = false
 		omni.distance_fade_enabled = true
-		omni.distance_fade_begin = 78.0
-		omni.distance_fade_length = 28.0
+		omni.distance_fade_begin = float(spec.get("fade_begin", 78.0))
+		omni.distance_fade_length = float(spec.get("fade_len", 28.0))
 		lights_root.add_child(omni)
 
 
 static func _populate_campus_trees(
 	trees: Array[Transform3D],
 	tree_cols: Array[Vector3],
-	lamps: Array[Transform3D]
+	lamps: Array[Transform3D],
+	planters: Array[Transform3D] = [],
+	seating_walls: Array[Transform3D] = [],
+	benches: Array[Transform3D] = []
 ) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 18690506  # Purdue founding date deterministic seed
+	var vp05_center_count: int = 0
+	const VP05_CENTER_OAK_CAP: int = 14
 
-	var candidates: Array[Vector2] = []
-	# 1. Memorial Mall outer perimeter walkways (strictly outside canonical MEMORIAL_MALL_BOUNDS [-80,+45]x[+55,+185]!)
-	for z_i: int in range(62, 186, 13):
-		candidates.append(Vector2(-85.0, float(z_i)))
-		candidates.append(Vector2(50.0, float(z_i)))
-	for x_i: int in range(-76, 44, 14):
-		candidates.append(Vector2(float(x_i), 190.5))
-		candidates.append(Vector2(float(x_i), 206.0))
-	# 2. North of Hello Walk & West Plaza parkway groves (strictly clear of Hello Walk Z[45,55], VP01 & VP05!)
-	for x_i: int in range(-78, -50, 12):
-		candidates.append(Vector2(float(x_i), 38.0))
-	for z_i: int in range(60, 114, 16):
-		candidates.append(Vector2(-98.0, float(z_i)))
-	# 3. Engineering Mall & Hovde outer groves (strictly clear of VP03 sightline X[-4,+46], Z[-175,-104]!)
-	for z_i: int in range(-280, -155, 16):
-		candidates.append(Vector2(-75.0, float(z_i)))
-		candidates.append(Vector2(-95.0, float(z_i)))
-		candidates.append(Vector2(88.5, float(z_i)))
-		candidates.append(Vector2(106.0, float(z_i)))
-	for x_i: int in range(-65, 110, 18):
-		candidates.append(Vector2(float(x_i), -230.0))
-		candidates.append(Vector2(float(x_i), -265.0))
-		candidates.append(Vector2(float(x_i), -305.0))
-	# 4. West Campus lawns (between Elliott, Bell Tower, MATH, University St & Lawson)
-	for z_i: int in range(-120, 110, 20):
-		candidates.append(Vector2(-68.0, float(z_i)))
-		candidates.append(Vector2(-95.0, float(z_i)))
-		candidates.append(Vector2(-158.0, float(z_i)))
-	# 5. State St & Stadium Ave greenway borders + East Campus parks (around WALC & PMU approaches)
-	for x_i: int in range(-220, 240, 22):
-		candidates.append(Vector2(float(x_i), 266.0))
-		candidates.append(Vector2(float(x_i), 305.0))
-	for x_i: int in range(-340, 140, 26):
-		candidates.append(Vector2(float(x_i), -362.0))
-	for z_i: int in range(-95, 175, 18):
-		candidates.append(Vector2(158.0, float(z_i)))
-		candidates.append(Vector2(195.0, float(z_i)))
-		candidates.append(Vector2(232.0, float(z_i)))
-	# 6. Outer South / West / North campus woodland framing (inside [-380, +380])
-	for x_i: int in range(-360, 100, 28):
-		candidates.append(Vector2(float(x_i), 374.0))
-	for z_i: int in range(-240, 240, 28):
-		candidates.append(Vector2(-325.0, float(z_i)))
-		candidates.append(Vector2(-355.0, float(z_i)))
+	# 0. 4 Outer Corner Specimen Oaks inside Bell Tower Plaza corners (r = 47.8-54.4m >> 22m combat ring!
+	#    NE oak at (+41.0, -24.5) clears Witt->BellTower +-11m sightline (+12.97m); SE oak at (+41.5, +28.5) clears VP04/VP06!)
+	var corner_oaks: Array[Vector2] = [
+		Vector2(-38.5, -38.5),
+		Vector2(41.0, -24.5),
+		Vector2(-38.5, 38.5),
+		Vector2(41.5, 28.5),
+	]
+	for cp: Vector2 in corner_oaks:
+		if _is_prop_spot_clear(cp, 2.35, true, true, true):
+			var cyaw: float = rng.randf_range(0.0, TAU)
+			var csc: float = rng.randf_range(1.02, 1.18)
+			var csy: float = _sample_surface_y(cp)
+			trees.append(_xf_yaw(Vector3(cp.x, csy, cp.y), cyaw, csc))
+			tree_cols.append(Vector3(cp.x, csy + 1.60, cp.y))
+			vp05_center_count += 1
 
-	for raw_p: Vector2 in candidates:
-		if trees.size() >= 165:
+	# Each candidate entry: [Vector2 pos, float jitter_x, float jitter_z]
+	var candidates: Array = []
+
+	# 1. State Street Boulevard Tree-Lined Avenue (VP02 — 24m cadence synced to 26m streetlamps,
+	#    Z=266.0 N & Z=304.8 S with tight Z jitter +-0.45m matching W1 infill Z<=259 / Z>=310 & walls!)
+	for x_i: int in range(-344, 344, 24):
+		candidates.append([Vector2(float(x_i), 266.0), 1.6, 0.45])
+		candidates.append([Vector2(float(x_i + 12), 304.8), 1.6, 0.45])
+
+	# 2. VP08 BHEE Mid-Ground & Centennial Groves (clearing Witt r=8m, +-11m Bell Tower sightline & EQ_01!)
+	for x_i: int in range(78, 136, 16):
+		for z_i: int in range(-142, -70, 16):
+			candidates.append([Vector2(float(x_i), float(z_i)), 1.8, 1.8])
+	for z_i: int in range(-68, -22, 16):
+		candidates.append([Vector2(84.0, float(z_i)), 1.5, 1.8])
+		candidates.append([Vector2(92.0, float(z_i)), 1.5, 1.8])
+	for z_i: int in range(-96, 185, 16):
+		candidates.append([Vector2(150.0, float(z_i)), 1.8, 1.8])
+		candidates.append([Vector2(178.0, float(z_i)), 1.8, 1.8])
+		candidates.append([Vector2(208.0, float(z_i)), 1.8, 1.8])
+		candidates.append([Vector2(238.0, float(z_i)), 1.8, 1.8])
+
+	# 3. VP03 Engineering Mall East & North-of-Fountain Backdrop (dense canopy frame behind Hovde & Fountain!)
+	for z_i: int in range(-256, -110, 16):
+		candidates.append([Vector2(82.0, float(z_i)), 1.4, 1.8])
+		candidates.append([Vector2(96.0, float(z_i)), 1.8, 1.8])
+		candidates.append([Vector2(112.0, float(z_i)), 1.8, 1.8])
+		candidates.append([Vector2(-68.0, float(z_i)), 1.8, 1.8])
+		candidates.append([Vector2(-86.0, float(z_i)), 1.8, 1.8])
+		candidates.append([Vector2(-104.0, float(z_i)), 1.8, 1.8])
+	for x_i: int in range(-64, 118, 16):
+		candidates.append([Vector2(float(x_i), -208.0), 1.8, 1.4])
+		candidates.append([Vector2(float(x_i), -226.0), 1.8, 1.4])
+		candidates.append([Vector2(float(x_i), -246.0), 1.8, 1.4])
+		candidates.append([Vector2(float(x_i), -306.0), 1.8, 1.6])
+
+	# 4. VP01 Outer Flanks & Selective North-of-Plaza Belt (capped <= 14 total inside VP05 center frustum!)
+	for z_i: int in range(-98, 40, 18):
+		candidates.append([Vector2(-56.0, float(z_i)), 1.6, 1.8])
+		candidates.append([Vector2(-72.0, float(z_i)), 1.8, 1.8])
+		candidates.append([Vector2(52.0, float(z_i)), 1.4, 1.8])
+	for x_n: float in [-46.0, -28.0, 28.0, 46.0]:
+		candidates.append([Vector2(x_n, -56.0), 1.6, 1.6])
+		candidates.append([Vector2(x_n, -76.0), 1.6, 1.6])
+		candidates.append([Vector2(x_n, -96.0), 1.6, 1.6])
+
+	# 5. Memorial Mall Outer Perimeter Walkways (strictly outside MEMORIAL_MALL_BOUNDS [-80,+45]x[+55,+185]!)
+	for z_i: int in range(62, 188, 13):
+		candidates.append([Vector2(-85.0, float(z_i)), 1.2, 1.6])
+		candidates.append([Vector2(50.0, float(z_i)), 1.2, 1.6])
+	for x_i: int in range(-78, 46, 14):
+		candidates.append([Vector2(float(x_i), 191.0), 1.6, 1.0])
+		candidates.append([Vector2(float(x_i), 206.0), 1.6, 1.4])
+
+	# 6. University St, Grant St, Stadium Ave, Diagonal Northwestern Ave & West/South Campus Parkways (18-20m)
+	for z_i: int in range(-316, 260, 18):
+		candidates.append([Vector2(-203.0, float(z_i)), 1.4, 1.8])
+		candidates.append([Vector2(-167.0, float(z_i)), 1.4, 1.8])
+	for z_i: int in range(-236, 368, 18):
+		candidates.append([Vector2(247.0, float(z_i)), 1.4, 1.8])
+		candidates.append([Vector2(283.0, float(z_i)), 1.4, 1.8])
+	for x_i: int in range(-352, 304, 18):
+		candidates.append([Vector2(float(x_i), -358.0), 1.8, 1.2])
+		candidates.append([Vector2(float(x_i), -322.0), 1.8, 1.2])
+	var nw_delta: Vector2 = NW_LINE_B - NW_LINE_A
+	var nw_len: float = nw_delta.length()
+	var nw_t: Vector2 = nw_delta / nw_len
+	var nw_n := Vector2(-nw_t.y, nw_t.x)
+	var nw_s: float = 40.0
+	while nw_s <= nw_len - 30.0:
+		var nwp: Vector2 = NW_LINE_A + nw_t * nw_s
+		candidates.append([nwp + nw_n * 16.5, 1.6, 1.6])
+		candidates.append([nwp - nw_n * 16.5, 1.6, 1.6])
+		nw_s += 20.0
+	for z_i: int in range(-120, 180, 18):
+		candidates.append([Vector2(-98.0, float(z_i)), 1.8, 1.8])
+		candidates.append([Vector2(-134.0, float(z_i)), 1.8, 1.8])
+		candidates.append([Vector2(-156.0, float(z_i)), 1.8, 1.8])
+	for x_i: int in range(-360, 120, 18):
+		candidates.append([Vector2(float(x_i), 372.0), 1.8, 1.4])
+	for z_i: int in range(-280, 260, 20):
+		candidates.append([Vector2(-305.0, float(z_i)), 1.8, 1.8])
+		candidates.append([Vector2(-335.0, float(z_i)), 1.8, 1.8])
+		candidates.append([Vector2(-362.0, float(z_i)), 1.8, 1.8])
+	for z_i: int in range(-180, 200, 20):
+		candidates.append([Vector2(315.0, float(z_i)), 1.8, 1.8])
+		candidates.append([Vector2(352.0, float(z_i)), 1.8, 1.8])
+
+	for cand_var: Variant in candidates:
+		if trees.size() >= 470:
 			break
-		var jitter := Vector2(rng.randf_range(-2.2, 2.2), rng.randf_range(-2.2, 2.2))
-		var p2: Vector2 = raw_p + jitter
-		if not _is_prop_spot_clear(p2, 2.35, true, false):
+		var cand: Array = cand_var as Array
+		var raw_p: Vector2 = cand[0] as Vector2
+		var jx: float = float(cand[1])
+		var jz: float = float(cand[2])
+		var p2: Vector2 = raw_p + Vector2(rng.randf_range(-jx, jx), rng.randf_range(-jz, jz))
+		var in_vp05_center: bool = (absf(p2.x) < 55.0 and p2.y >= -105.0 and p2.y <= 75.0)
+		if in_vp05_center and vp05_center_count >= VP05_CENTER_OAK_CAP:
 			continue
-		if not _far_enough_from_list(p2, lamps, 4.5):
+		if not _is_prop_spot_clear(p2, 2.35, true, false, false):
 			continue
-		if not _far_enough_from_list(p2, trees, 9.5):
+		if not _far_enough_from_list(p2, lamps, 4.0):
+			continue
+		if not _far_enough_from_list(p2, trees, 7.8):
+			continue
+		if not planters.is_empty() and not _far_enough_from_list(p2, planters, 3.4):
+			continue
+		if not seating_walls.is_empty() and not _far_enough_from_list(p2, seating_walls, 3.4):
+			continue
+		if not benches.is_empty() and not _far_enough_from_list(p2, benches, 3.2):
 			continue
 		var yaw: float = rng.randf_range(0.0, TAU)
-		var sc: float = rng.randf_range(0.86, 1.18)
-		trees.append(_xf_yaw(Vector3(p2.x, 0.0, p2.y), yaw, sc))
-		tree_cols.append(Vector3(p2.x, 1.60, p2.y))
+		var sc: float = rng.randf_range(0.84, 1.18)
+		var sy: float = _sample_surface_y(p2)
+		trees.append(_xf_yaw(Vector3(p2.x, sy, p2.y), yaw, sc))
+		tree_cols.append(Vector3(p2.x, sy + 1.60, p2.y))
+		if in_vp05_center:
+			vp05_center_count += 1
 
 
 static func _populate_bike_racks_and_benches(
 	bikes: Array[Transform3D],
 	benches: Array[Transform3D],
 	lamps: Array[Transform3D],
-	trees: Array[Transform3D]
+	trees: Array[Transform3D],
+	planters: Array[Transform3D] = [],
+	seating_walls: Array[Transform3D] = []
 ) -> void:
-	# Bike Racks near WALC, Hovde, BHEE, PMU/Stewart, Lawson, MATH, Elliott, Knoy
+	# Bike Racks w/ parked commuter bikes (29 -> ~56, strictly ZERO inside VP03 foreground X[-10,+50],Z[-165,-104]!)
 	var bike_candidates: Array = [
-		# WALC West & South plaza edge
+		# WALC West, East & South plaza edges
 		[Vector2(66.0, 28.0), PI * 0.5], [Vector2(66.0, 35.0), PI * 0.5],
 		[Vector2(66.0, 74.0), PI * 0.5], [Vector2(66.0, 81.0), PI * 0.5],
 		[Vector2(146.0, 35.0), PI * 0.5], [Vector2(146.0, 72.0), PI * 0.5],
 		[Vector2(92.0, 102.0), 0.0], [Vector2(118.0, 102.0), 0.0],
-		# Hovde South & Engineering Mall East promenade (outside VP03 corridor)
+		# Bell Tower Outer Perimeter Corners (VP01 framing, outside inner plaza!)
+		[Vector2(-47.0, -32.0), PI * 0.5], [Vector2(47.0, -32.0), -PI * 0.5],
+		[Vector2(-47.0, 28.0), PI * 0.5], [Vector2(47.0, 28.0), -PI * 0.5],
+		# Hovde South-West & Engineering Mall East promenade (strictly outside VP03 foreground X[-10,+50]!)
 		[Vector2(-52.0, -106.0), 0.0], [Vector2(-42.0, -106.0), 0.0],
 		[Vector2(80.0, -125.0), -PI * 0.5], [Vector2(80.0, -135.0), -PI * 0.5],
-		# BHEE & Knoy / MSEE edges
-		[Vector2(116.0, -155.0), PI * 0.5], [Vector2(116.0, -165.0), PI * 0.5],
+		[Vector2(80.0, -172.0), -PI * 0.5], [Vector2(80.0, -196.0), -PI * 0.5],
+		# VP08 BHEE & Knoy / MSEE walkway edges (clear of Witt r=8m, HATCH_BHEE, SpinScooter & EQ_01!)
+		[Vector2(118.0, -154.0), PI * 0.5], [Vector2(116.0, -165.0), PI * 0.5],
+		[Vector2(124.0, -128.0), 0.0], [Vector2(110.0, -128.0), 0.0],
+		[Vector2(84.0, -70.0), PI * 0.5], [Vector2(130.0, -96.0), -PI * 0.5],
 		[Vector2(176.0, -118.0), PI * 0.5], [Vector2(176.0, -126.0), PI * 0.5],
 		[Vector2(195.0, -98.0), 0.0], [Vector2(205.0, -98.0), 0.0],
+		# State Street Promenade & Academic Storefront Entries (VP02!)
+		[Vector2(-8.0, 273.5), 0.0], [Vector2(34.0, 296.5), PI],
+		[Vector2(82.0, 273.5), 0.0], [Vector2(134.0, 296.5), PI],
+		[Vector2(192.0, 273.5), 0.0], [Vector2(-62.0, 273.5), 0.0],
+		[Vector2(-108.0, 296.5), PI], [Vector2(288.0, 273.5), 0.0],
 		# PMU & Stewart North & South plazas
 		[Vector2(105.0, 206.0), 0.0], [Vector2(118.0, 206.0), 0.0],
 		[Vector2(148.0, 206.0), 0.0], [Vector2(162.0, 206.0), 0.0],
+		[Vector2(180.0, 206.0), 0.0], [Vector2(215.0, 206.0), 0.0],
 		[Vector2(115.0, 269.0), 0.0], [Vector2(145.0, 269.0), 0.0],
 		[Vector2(215.0, 269.0), 0.0], [Vector2(230.0, 269.0), 0.0],
-		# Lawson CS & Elliott & MATH (West concrete border walkway X=-82.5!) & Armory
-		[Vector2(-202.0, -68.0), PI * 0.5], [Vector2(-202.0, -76.0), PI * 0.5],
-		[Vector2(-255.0, -96.0), 0.0], [Vector2(-240.0, -96.0), 0.0],
-		[Vector2(-98.0, -52.0), PI * 0.5], [Vector2(-98.0, -60.0), PI * 0.5],
-		[Vector2(-82.5, 138.0), PI * 0.5], [Vector2(-82.5, 152.0), PI * 0.5],
-		[Vector2(-202.0, -252.0), 0.0], [Vector2(-216.0, -252.0), 0.0],
+		# Memorial Mall Border Walks, Lawson CS, Elliott, MATH, Grant, Univ & Armory
+		[Vector2(-82.5, 96.0), PI * 0.5], [Vector2(-82.5, 138.0), PI * 0.5],
+		[Vector2(-82.5, 152.0), PI * 0.5], [Vector2(47.5, 98.0), -PI * 0.5],
+		[Vector2(47.5, 156.0), -PI * 0.5], [Vector2(-202.0, -68.0), PI * 0.5],
+		[Vector2(-202.0, -76.0), PI * 0.5], [Vector2(-255.0, -96.0), 0.0],
+		[Vector2(-240.0, -96.0), 0.0], [Vector2(-98.0, -52.0), PI * 0.5],
+		[Vector2(-98.0, -60.0), PI * 0.5], [Vector2(-202.0, -252.0), 0.0],
+		[Vector2(-216.0, -252.0), 0.0], [Vector2(256.0, 82.0), PI * 0.5],
+		[Vector2(256.0, 146.0), PI * 0.5], [Vector2(-175.8, 112.0), -PI * 0.5],
+		[Vector2(-175.8, 168.0), -PI * 0.5], [Vector2(-175.8, -148.0), -PI * 0.5],
+		[Vector2(-194.2, 68.0), PI * 0.5], [Vector2(-194.2, -196.0), PI * 0.5],
+		[Vector2(273.8, 62.0), -PI * 0.5], [Vector2(273.8, 198.0), -PI * 0.5],
+		[Vector2(273.8, -42.0), -PI * 0.5], [Vector2(-68.0, -329.5), PI],
+		[Vector2(28.0, -329.5), PI], [Vector2(96.0, -329.5), PI],
+		[Vector2(-148.0, 346.5), 0.0], [Vector2(-64.0, 346.5), 0.0],
+		[Vector2(22.0, 346.5), 0.0], [Vector2(82.0, 346.5), 0.0],
+		[Vector2(-264.0, -17.0), PI], [Vector2(-312.0, -17.0), PI],
 	]
 	for bc_var: Variant in bike_candidates:
+		if bikes.size() >= 58:
+			break
 		var bc: Array = bc_var as Array
 		var p2: Vector2 = bc[0] as Vector2
 		var yaw: float = float(bc[1])
-		if not _is_prop_spot_clear(p2, 1.45, false, false):
+		# HARD GUARD: Strictly ZERO bike racks inside VP03 foreground (X in [-10,+50], Z in [-165,-104])!
+		if PropDensityPopulatorScript.is_in_vp03_bike_ban(p2):
 			continue
-		if not _far_enough_from_list(p2, lamps, 3.0):
+		if not _is_prop_spot_clear(p2, 1.45, false, true, false):
 			continue
-		if not _far_enough_from_list(p2, trees, 3.5):
+		if not _far_enough_from_list(p2, lamps, 2.4):
 			continue
-		if not _far_enough_from_list(p2, bikes, 4.0):
+		if not _far_enough_from_list(p2, trees, 3.0):
+			continue
+		if not planters.is_empty() and not _far_enough_from_list(p2, planters, 2.4):
+			continue
+		if not seating_walls.is_empty() and not _far_enough_from_list(p2, seating_walls, 2.6):
+			continue
+		if not _far_enough_from_list(p2, bikes, 3.8):
 			continue
 		bikes.append(_xf_yaw(Vector3(p2.x, _sample_surface_y(p2), p2.y), yaw))
 
-	# Campus Benches lining Memorial Mall outer concrete walkways (X=-82.5, X=+47.5, Z=+187.5),
-	# Bell Tower Plaza rim (clear of Hello Walk Z[45,55]), State St promenade, Engineering Mall, WALC & PMU
+	# Campus Benches (53 -> ~100, appending onto hero island benches across State St, Malls, Plaza, WALC, PMU, Grant/Univ)
 	var bench_candidates: Array = []
-	# State St promenade benches (X >= 2m, clear of VP02 foreground cone, grounded on +0.12m sidewalk!)
-	for x_s: int in range(4, 236, 36):
+	for x_s: int in range(-4, 240, 24):
 		bench_candidates.append([Vector2(float(x_s), 273.6), 0.0])
-		bench_candidates.append([Vector2(float(x_s + 18), 296.4), PI])
-	for z_i: int in range(68, 180, 18):
+		bench_candidates.append([Vector2(float(x_s + 12), 296.4), PI])
+	for x_sw: int in range(-156, -54, 28):
+		bench_candidates.append([Vector2(float(x_sw), 273.6), 0.0])
+		bench_candidates.append([Vector2(float(x_sw + 14), 296.4), PI])
+	for z_i: int in range(64, 184, 16):
 		bench_candidates.append([Vector2(-82.5, float(z_i)), PI * 0.5])
 		bench_candidates.append([Vector2(47.5, float(z_i)), -PI * 0.5])
-	for x_i: int in range(-66, 36, 20):
+	for x_i: int in range(-70, 40, 18):
 		bench_candidates.append([Vector2(float(x_i), 187.5), PI])
-	# Bell Tower Plaza outer rim seating (North, West, East — keeping Hello Walk Z[45,55] 100% unobstructed!)
-	for s: float in [-26.0, 26.0]:
+	# Bell Tower Plaza outer rim seating (keeping Hello Walk Z[45,55] unobstructed!)
+	for s: float in [-38.0, -26.0, -16.0, 16.0, 26.0, 38.0]:
 		bench_candidates.append([Vector2(s, -47.0), 0.0])
 		bench_candidates.append([Vector2(-47.0, s), PI * 0.5])
 		bench_candidates.append([Vector2(47.0, s), -PI * 0.5])
-	for s2: float in [-38.0, 38.0]:
-		bench_candidates.append([Vector2(s2, -47.0), 0.0])
-	# Engineering Mall, Centennial Mall, WALC, PMU & Lawson seating (strictly outside VP03 X[-6,+48])
-	for z_i: int in range(-210, -110, 26):
+	# Engineering Mall East/West, Centennial Mall, WALC, PMU, BHEE, Grant & Univ
+	for z_i: int in range(-220, -110, 22):
 		bench_candidates.append([Vector2(82.0, float(z_i)), -PI * 0.5])
 		bench_candidates.append([Vector2(-12.0, float(z_i)), PI * 0.5])
-	for z_i: int in range(-80, 140, 32):
+	for z_i: int in range(-96, 168, 24):
 		bench_candidates.append([Vector2(53.0, float(z_i)), PI * 0.5])
-	bench_candidates.append([Vector2(53.0, 36.0), PI * 0.5])
-	bench_candidates.append([Vector2(53.0, 62.0), PI * 0.5])
-	for x_i: int in range(96, 224, 24):
+		bench_candidates.append([Vector2(76.5, float(z_i + 12)), -PI * 0.5])
+	for x_i: int in range(92, 232, 20):
 		bench_candidates.append([Vector2(float(x_i), 208.5), 0.0])
 		bench_candidates.append([Vector2(float(x_i), 268.0), PI])
+	for z_g: int in range(-80, 230, 38):
+		bench_candidates.append([Vector2(256.2, float(z_g)), PI * 0.5])
+		bench_candidates.append([Vector2(-175.8, float(z_g)), -PI * 0.5])
 
 	for bn_var: Variant in bench_candidates:
 		var bn: Array = bn_var as Array
 		var p2: Vector2 = bn[0] as Vector2
 		var yaw: float = float(bn[1])
-		if benches.size() >= 56:
+		if benches.size() >= 102:
 			break
-		if not _is_prop_spot_clear(p2, 1.25, false, true):
+		if not _is_prop_spot_clear(p2, 1.25, false, true, false):
 			continue
-		if not _far_enough_from_list(p2, lamps, 3.0):
+		if not _far_enough_from_list(p2, lamps, 2.4):
 			continue
-		if not _far_enough_from_list(p2, trees, 3.5):
+		if not _far_enough_from_list(p2, trees, 3.0):
 			continue
-		if not _far_enough_from_list(p2, bikes, 3.5):
+		if not _far_enough_from_list(p2, bikes, 3.0):
 			continue
-		if not _far_enough_from_list(p2, benches, 5.0):
+		if not planters.is_empty() and not _far_enough_from_list(p2, planters, 2.2):
+			continue
+		if not seating_walls.is_empty() and not _far_enough_from_list(p2, seating_walls, 2.4):
+			continue
+		if not _far_enough_from_list(p2, benches, 4.4):
 			continue
 		benches.append(_xf_yaw(Vector3(p2.x, _sample_surface_y(p2), p2.y), yaw))
 
@@ -2173,7 +2556,12 @@ static func _build_compound_colliders(
 	shelter_xforms: Array[Transform3D] = [],
 	railing_xforms: Array[Transform3D] = [],
 	sedan_xforms: Array[Transform3D] = [],
-	signal_xforms: Array[Transform3D] = []
+	signal_xforms: Array[Transform3D] = [],
+	seating_wall_xforms: Array[Transform3D] = [],
+	kiosk_xforms: Array[Transform3D] = [],
+	cabinet_xforms: Array[Transform3D] = [],
+	newsbox_xforms: Array[Transform3D] = [],
+	hydrant_xforms: Array[Transform3D] = []
 ) -> void:
 	# 1. StreetlampColliders (shared CylinderShape3D r=0.22, h=5.30)
 	var b_lamps: StaticBody3D = _new_compound_body(parent, "StreetlampColliders")
@@ -2192,7 +2580,7 @@ static func _build_compound_colliders(
 	for i: int in range(tree_col_pos.size()):
 		_add_shape_to_body(b_trees, sh_tree, Transform3D(Basis.IDENTITY, tree_col_pos[i]), i)
 
-	# 3. FurnitureColliders (shared BoxShape3D for bike racks, benches, planters & bus shelters)
+	# 3. FurnitureColliders (shared BoxShape3D for bikes, benches, planters, shelters, seating walls, kiosks, cabinets & newsboxes)
 	var b_furn: StaticBody3D = _new_compound_body(parent, "FurnitureColliders")
 	var sh_bike := BoxShape3D.new()
 	sh_bike.size = Vector3(2.40, 0.85, 0.70)
@@ -2202,6 +2590,17 @@ static func _build_compound_colliders(
 	sh_planter.size = Vector3(2.60, 0.85, 1.10)
 	var sh_shelter := BoxShape3D.new()
 	sh_shelter.size = Vector3(3.80, 2.50, 1.65)
+	var sh_seat_wall := BoxShape3D.new()
+	sh_seat_wall.size = Vector3(3.20, 0.52, 0.68)
+	var sh_kiosk := BoxShape3D.new()
+	sh_kiosk.size = Vector3(1.36, 2.58, 0.72)
+	var sh_cabinet := BoxShape3D.new()
+	sh_cabinet.size = Vector3(1.12, 1.56, 0.68)
+	var sh_newsbox := BoxShape3D.new()
+	sh_newsbox.size = Vector3(0.58, 1.24, 0.50)
+	var sh_hydrant := CylinderShape3D.new()
+	sh_hydrant.radius = 0.21
+	sh_hydrant.height = 0.84
 	var fi: int = 0
 	for xf: Transform3D in bike_xforms:
 		var rot: Basis = xf.basis.orthonormalized()
@@ -2218,6 +2617,25 @@ static func _build_compound_colliders(
 	for xf: Transform3D in shelter_xforms:
 		var rot: Basis = xf.basis.orthonormalized()
 		_add_shape_to_body(b_furn, sh_shelter, Transform3D(rot, xf.origin + Vector3(0.0, 1.25, 0.0)), fi)
+		fi += 1
+	for xf: Transform3D in seating_wall_xforms:
+		var rot: Basis = xf.basis.orthonormalized()
+		_add_shape_to_body(b_furn, sh_seat_wall, Transform3D(rot, xf.origin + Vector3(0.0, 0.26, 0.0)), fi)
+		fi += 1
+	for xf: Transform3D in kiosk_xforms:
+		var rot: Basis = xf.basis.orthonormalized()
+		_add_shape_to_body(b_furn, sh_kiosk, Transform3D(rot, xf.origin + Vector3(0.0, 1.29, 0.0)), fi)
+		fi += 1
+	for xf: Transform3D in cabinet_xforms:
+		var rot: Basis = xf.basis.orthonormalized()
+		_add_shape_to_body(b_furn, sh_cabinet, Transform3D(rot, xf.origin + Vector3(0.0, 0.78, 0.0)), fi)
+		fi += 1
+	for xf: Transform3D in newsbox_xforms:
+		var rot: Basis = xf.basis.orthonormalized()
+		_add_shape_to_body(b_furn, sh_newsbox, Transform3D(rot, xf.origin + Vector3(0.0, 0.62, 0.0)), fi)
+		fi += 1
+	for xf: Transform3D in hydrant_xforms:
+		_add_shape_to_body(b_furn, sh_hydrant, Transform3D(Basis.IDENTITY, xf.origin + Vector3(0.0, 0.42, 0.0)), fi)
 		fi += 1
 
 	# 4. TrafficGantryColliders (outer side piers +-10.2m + overhead beam Y=6.28..6.90m)
@@ -2429,9 +2847,9 @@ static func _build_streetlamp_atmosphere_mmis(parent: Node3D, lamp_xforms: Array
 		var pool_y: float = maxf(0.036, _resolve_contact_shadow_y(Vector2(lp.x, lp.z)) + 0.004)
 		pool_xforms.append(Transform3D(Basis.IDENTITY, Vector3(lp.x, pool_y, lp.z)))
 
-	_create_grid_4x4_mmi(parent, "StreetlampConesMMI", _get_streetlamp_cone_mesh(), cone_xforms, false, false, 95.0, 14.0)
-	_create_grid_4x4_mmi(parent, "StreetlampHalosMMI", _get_streetlamp_halo_mesh(), halo_xforms, false, false, 210.0, 22.0)
-	_create_grid_4x4_mmi(parent, "StreetlampPoolsMMI", _get_streetlamp_pool_mesh(), pool_xforms, false, false, 145.0, 18.0)
+	_create_grid_4x4_mmi(parent, "StreetlampConesMMI", _get_streetlamp_cone_mesh(), cone_xforms, false, false, 62.0, 10.0)
+	_create_mmi(parent, "StreetlampHalosMMI", _get_streetlamp_halo_mesh(), halo_xforms, false, false, 125.0, 12.0)
+	_create_mmi(parent, "StreetlampPoolsMMI", _get_streetlamp_pool_mesh(), pool_xforms, false, false, 80.0, 10.0)
 
 
 static func _get_contact_ao_material() -> Material:
@@ -2499,7 +2917,13 @@ static func _build_contact_shadows_mmi(
 	lamp_xforms: Array[Transform3D],
 	signal_xforms: Array[Transform3D],
 	signage_xforms: Array[Transform3D],
-	tree_xforms: Array[Transform3D]
+	tree_xforms: Array[Transform3D],
+	seating_wall_xforms: Array[Transform3D] = [],
+	hedge_xforms: Array[Transform3D] = [],
+	kiosk_xforms: Array[Transform3D] = [],
+	hydrant_xforms: Array[Transform3D] = [],
+	cabinet_xforms: Array[Transform3D] = [],
+	newsbox_xforms: Array[Transform3D] = []
 ) -> void:
 	var cs_xforms: Array[Transform3D] = []
 	var cs_customs: Array[Color] = []
@@ -2510,16 +2934,28 @@ static func _build_contact_shadows_mmi(
 		_append_contact_shadow(cs_xforms, cs_customs, Vector2(xf.origin.x, xf.origin.z), _extract_yaw(xf), 2.25, 0.95, 0.68, 0.24, 0.52)
 	for xf: Transform3D in planter_xforms:
 		_append_contact_shadow(cs_xforms, cs_customs, Vector2(xf.origin.x, xf.origin.z), _extract_yaw(xf), 3.00, 1.50, 0.74, 0.12, 0.62)
+	for xf: Transform3D in seating_wall_xforms:
+		_append_contact_shadow(cs_xforms, cs_customs, Vector2(xf.origin.x, xf.origin.z), _extract_yaw(xf), 3.55, 1.05, 0.72, 0.10, 0.60)
+	for xf: Transform3D in hedge_xforms:
+		_append_contact_shadow(cs_xforms, cs_customs, Vector2(xf.origin.x, xf.origin.z), _extract_yaw(xf), 2.45, 1.48, 0.66, 0.45, 0.48)
+	for xf: Transform3D in kiosk_xforms:
+		_append_contact_shadow(cs_xforms, cs_customs, Vector2(xf.origin.x, xf.origin.z), _extract_yaw(xf), 1.80, 1.15, 0.74, 0.15, 0.60)
 	for xf: Transform3D in shelter_xforms:
 		_append_contact_shadow(cs_xforms, cs_customs, Vector2(xf.origin.x, xf.origin.z), _extract_yaw(xf), 4.20, 2.00, 0.74, 0.14, 0.60)
 	for xf: Transform3D in bike_xforms:
-		_append_contact_shadow(cs_xforms, cs_customs, Vector2(xf.origin.x, xf.origin.z), _extract_yaw(xf), 2.70, 1.05, 0.56, 0.20, 0.45)
+		_append_contact_shadow(cs_xforms, cs_customs, Vector2(xf.origin.x, xf.origin.z), _extract_yaw(xf), 2.75, 1.55, 0.58, 0.20, 0.46)
 	for xf: Transform3D in barricade_xforms:
 		_append_contact_shadow(cs_xforms, cs_customs, Vector2(xf.origin.x, xf.origin.z), _extract_yaw(xf), 2.95, 1.15, 0.74, 0.15, 0.60)
 	for xf: Transform3D in bin_xforms:
 		_append_contact_shadow(cs_xforms, cs_customs, Vector2(xf.origin.x, xf.origin.z), _extract_yaw(xf), 1.30, 0.85, 0.62, 0.55, 0.54)
 	for xf: Transform3D in bollard_xforms:
 		_append_contact_shadow(cs_xforms, cs_customs, Vector2(xf.origin.x, xf.origin.z), 0.0, 0.65, 0.65, 0.62, 0.90, 0.54)
+	for xf: Transform3D in hydrant_xforms:
+		_append_contact_shadow(cs_xforms, cs_customs, Vector2(xf.origin.x, xf.origin.z), 0.0, 0.75, 0.75, 0.64, 0.90, 0.54)
+	for xf: Transform3D in cabinet_xforms:
+		_append_contact_shadow(cs_xforms, cs_customs, Vector2(xf.origin.x, xf.origin.z), _extract_yaw(xf), 1.48, 1.02, 0.72, 0.14, 0.58)
+	for xf: Transform3D in newsbox_xforms:
+		_append_contact_shadow(cs_xforms, cs_customs, Vector2(xf.origin.x, xf.origin.z), _extract_yaw(xf), 0.92, 0.82, 0.64, 0.18, 0.54)
 	for xf: Transform3D in lamp_xforms:
 		_append_contact_shadow(cs_xforms, cs_customs, Vector2(xf.origin.x, xf.origin.z), 0.0, 1.05, 1.05, 0.62, 0.90, 0.54)
 	for xf: Transform3D in signal_xforms:
@@ -2549,8 +2985,8 @@ static func _build_contact_shadows_mmi(
 		cs_xforms,
 		false,
 		false,
-		135.0,
-		18.0,
+		78.0,
+		10.0,
 		false,
 		[],
 		true,
@@ -2700,20 +3136,21 @@ static func _build_fallback_bus_map_texture() -> ImageTexture:
 
 
 static func _get_bus_shelter_mesh() -> Mesh:
-	var map_tex: Texture2D = _load_prop_texture_safe("res://assets/textures/props/bus_shelter_map.png")
 	if _is_glb_available(&"prop_bus_shelter"):
 		var gk: StringName = &"prop:bus_shelter:glb"
 		if _mesh_cache.has(gk):
 			return _mesh_cache[gk] as Mesh
 		var gm: Mesh = _extract_glb_single_mesh(&"prop_bus_shelter")
 		if gm != null:
-			if map_tex != null and gm.get_surface_count() > 1:
+			var map_tex_glb: Texture2D = _load_prop_texture_safe("res://assets/textures/props/bus_shelter_map.png")
+			if map_tex_glb != null and gm.get_surface_count() > 1:
 				var s1_mat: Material = gm.surface_get_material(1)
 				if s1_mat is StandardMaterial3D and (s1_mat as StandardMaterial3D).albedo_texture == null:
+					gm = gm.duplicate(false) as Mesh
 					var dup_mat: StandardMaterial3D = (s1_mat as StandardMaterial3D).duplicate() as StandardMaterial3D
-					dup_mat.albedo_texture = map_tex
+					dup_mat.albedo_texture = map_tex_glb
 					dup_mat.emission_enabled = true
-					dup_mat.emission_texture = map_tex
+					dup_mat.emission_texture = map_tex_glb
 					dup_mat.emission = Color(1.0, 1.0, 1.0, 1.0)
 					dup_mat.emission_energy_multiplier = 0.55
 					gm.surface_set_material(1, dup_mat)
@@ -2722,6 +3159,7 @@ static func _get_bus_shelter_mesh() -> Mesh:
 	var key: StringName = &"prop:bus_shelter"
 	if _mesh_cache.has(key):
 		return _mesh_cache[key] as Mesh
+	var map_tex: Texture2D = _load_prop_texture_safe("res://assets/textures/props/bus_shelter_map.png")
 	var st_frame: SurfaceTool = ArchPrimitivesScript.begin_surface()
 	var st_map: SurfaceTool = ArchPrimitivesScript.begin_surface()
 	# Dark steel frame, cantilevered rain roof, internal bench & back frame (3.80 x 2.55 x 1.65m)
@@ -2991,7 +3429,7 @@ static func _get_wet_leaves_mesh() -> ArrayMesh:
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	mat.alpha_scissor_threshold = 0.48
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.roughness = 0.24
+	mat.roughness = 0.54
 	mat.metallic = 0.0
 	mat.metallic_specular = 0.52
 	mat.vertex_color_use_as_albedo = false
@@ -3006,18 +3444,47 @@ static func _get_wet_leaves_mesh() -> ArrayMesh:
 # ==============================================================================
 
 static func _is_curb_bay_clear(p2: Vector2, prop_radius: float) -> bool:
-	# Dedicated validator for curb-pocket parked sedans (skips _is_on_any_road while enforcing
-	# ALL landmarks, callboxes, steam tunnel entries, VP02 foreground cone, and Witt hub!).
+	# Dedicated validator for curb-pocket & parallel-layby parked sedans (skips _is_on_any_road while enforcing
+	# ALL landmarks, dynamic infill buildings/walls, callboxes, steam tunnel entries, vehicle spawns,
+	# dynamic props, VP02 foreground cone, and expanded r=8.0m Witt hub!).
 	if not p2.is_finite() or absf(p2.x) > 380.0 or absf(p2.y) > 380.0:
 		return false
 	if absf(p2.x) < 46.0 and absf(p2.y) < 46.0:
 		return false
 	if p2.x >= -48.0 and p2.x <= -14.0 and p2.y >= 270.0 and p2.y <= 300.0:
 		return false
-	if p2.distance_to(WITT_HUB_EXCLUSION_POS) < (7.0 + prop_radius):
+	if p2.distance_to(WITT_HUB_EXCLUSION_POS) < (8.0 + prop_radius):
+		return false
+	var vehicle_spawns: Array[Vector2] = [
+		Vector2(145.0, -138.0),
+		Vector2(238.0, -96.0),
+		Vector2(-304.0, 289.0),
+		Vector2(160.0, 204.0),
+	]
+	for vs: Vector2 in vehicle_spawns:
+		if p2.distance_to(vs) < (5.5 + prop_radius):
+			return false
+	var dynamic_props: Array[Vector2] = [
+		Vector2(155.0, -142.0),
+		Vector2(71.0, -60.0),
+		Vector2(71.0, 20.0),
+		Vector2(80.0, -145.0),
+		Vector2(-193.0, 240.0),
+		Vector2(242.0, -122.0),
+	]
+	for dp: Vector2 in dynamic_props:
+		if p2.distance_to(dp) < (4.0 + prop_radius):
+			return false
+	if p2.distance_to(Vector2(145.0, -143.0)) < (4.5 + prop_radius):
+		return false
+	if p2.distance_to(Vector2(145.0, -155.0)) < (5.0 + prop_radius):
 		return false
 	for rect: Rect2 in _get_landmark_exclusion_rects():
 		if rect.grow(prop_radius).has_point(p2):
+			return false
+	var infill_pad: float = minf(prop_radius, 1.0)
+	for infill_rect: Rect2 in _get_infill_exclusion_rects():
+		if infill_rect.grow(infill_pad).has_point(p2):
 			return false
 	for cb: Vector3 in SchemasScript.CALLBOX_POSITIONS:
 		if p2.distance_to(Vector2(cb.x, cb.z)) < (5.0 + prop_radius):
@@ -3036,39 +3503,59 @@ static func _populate_parked_sedans(
 	trees: Array[Transform3D],
 	shelters: Array[Transform3D]
 ) -> void:
-	# 6 realistic muted wet-night automotive paint tones (zero neon!)
+	# 7 realistic wet-night automotive sRGB paints converted via .srgb_to_linear() (matches vehicle_clearcoat_rain!)
 	var paint_palette: Array[Color] = [
-		Color(0.08, 0.09, 0.11, 1.0),  # Obsidian black
-		Color(0.10, 0.15, 0.24, 1.0),  # Midnight navy
-		Color(0.18, 0.20, 0.23, 1.0),  # Dark graphite
-		Color(0.28, 0.10, 0.12, 1.0),  # Deep burgundy
-		Color(0.32, 0.34, 0.38, 1.0),  # Gunmetal silver
-		Color(0.13, 0.19, 0.17, 1.0),  # Forest slate
+		Color(0.20, 0.22, 0.25, 1.0).srgb_to_linear(),  # Charcoal
+		Color(0.16, 0.24, 0.40, 1.0).srgb_to_linear(),  # Midnight navy
+		Color(0.62, 0.65, 0.70, 1.0).srgb_to_linear(),  # Metallic silver
+		Color(0.46, 0.14, 0.16, 1.0).srgb_to_linear(),  # Dark burgundy
+		Color(0.84, 0.86, 0.88, 1.0).srgb_to_linear(),  # Pearl off-white
+		Color(0.16, 0.28, 0.24, 1.0).srgb_to_linear(),  # Dark forest slate
+		Color(0.32, 0.38, 0.46, 1.0).srgb_to_linear(),  # Steel blue-gray
 	]
-	# Verified zero-lane-overlap bays (aaa_research_8 §1.3 & §4.3):
-	# State St S curb pocket Z=293.05 ONLY X >= +26 or X <= -76 (+0.46m clear of pulled-over Silver Loop bus!)
+	# Reconciled zero-lane-overlap double-curb bays (28 -> ~84 sedans):
 	var bays: Array = []
-	for sx: float in [26.0, 34.0, 62.0, 70.0, 96.0, 146.0, 182.0, 218.0, -82.0, -118.0]:
+	# 1. State St South curb pocket Z=293.05 starting X=-6 (+0.46m clear of EB pulled-over bus 291.68;
+	#    explicitly skips VP02 foreground X[-48,-14], crosswalks X=+6,+52,+120,+188 & shelters!)
+	for sx: float in [
+		-6.0, 14.0, 24.0, 32.0, 40.0, 62.0, 70.0, 78.0, 94.0, 102.0,
+		132.0, 144.0, 154.0, 172.0, 180.0, 198.0, 222.0, 234.0,
+		292.0, 306.0, 320.0, -68.0, -82.0, -96.0, -118.0, -142.0, -214.0, -236.0
+	]:
 		bays.append([Vector2(sx, 293.05), PI * 0.5, 0.015])
-	# State St N off-sidewalk layby (Z=270.8, north of StateN sidewalk 273.0)
-	for sx: float in [36.0, 44.0, 96.0, 104.0, 168.0, 176.0]:
-		bays.append([Vector2(sx, 270.8), -PI * 0.5, -1.0])
-	# State St S off-sidewalk layby (Z=299.2, south of StateS sidewalk 297.0)
-	for sx: float in [38.0, 84.0, 154.0]:
+	# 2. State St North flush parallel layby Z=271.0 (100% north of Z=273.0 sidewalk & 100% clear of WB traffic Z=278.6!)
+	for sx: float in [
+		-4.0, 14.0, 26.0, 36.0, 44.0, 68.0, 76.0, 94.0, 104.0,
+		138.0, 148.0, 168.0, 178.0, 196.0, 214.0,
+		294.0, 308.0, -66.0, -84.0, -104.0, -138.0, -214.0, -238.0
+	]:
+		bays.append([Vector2(sx, 271.0), -PI * 0.5, -1.0])
+	# 3. State St South apron bays Z=299.2 (south of StateS sidewalk 297.0)
+	for sx: float in [32.0, 46.0, 84.0, 98.0, 152.0, 166.0, 200.0, -74.0, -108.0]:
 		bays.append([Vector2(sx, 299.2), PI * 0.5, -1.0])
-	# Grant St off-sidewalk bays (X=253.2 & X=276.8)
-	for gz: float in [60.0, 110.0, 160.0]:
+	# 4. Grant St off-sidewalk bays (X=253.2 & X=276.8)
+	for gz: float in [-180.0, -152.0, -72.0, -16.0, 18.0, 56.0, 92.0, 138.0, 172.0, 208.0, 236.0]:
 		bays.append([Vector2(253.2, gz), PI, -1.0])
-	for gz: float in [80.0, 140.0]:
+	for gz: float in [-166.0, -64.0, -12.0, 52.0, 88.0, 128.0, 164.0, 204.0, 240.0]:
 		bays.append([Vector2(276.8, gz), 0.0, -1.0])
-	# University St off-sidewalk bays (X=-197.2 & X=-172.8)
-	for uz: float in [55.0, 130.0]:
+	# 5. University St off-sidewalk bays (X=-197.2 & X=-172.8)
+	for uz: float in [-236.0, -196.0, -156.0, -92.0, 24.0, 62.0, 104.0, 156.0, 198.0, 226.0]:
 		bays.append([Vector2(-197.2, uz), PI, -1.0])
-	for uz: float in [75.0, 195.0]:
+	for uz: float in [-220.0, -176.0, -136.0, -86.0, 14.0, 72.0, 126.0, 176.0, 214.0]:
 		bays.append([Vector2(-172.8, uz), 0.0, -1.0])
+	# 6. Stadium Ave, Mitch Daniels Blvd & Third St off-sidewalk bays
+	for sx: float in [-290.0, -246.0, -124.0, -86.0, 16.0, 92.0, 238.0]:
+		bays.append([Vector2(sx, -354.0), -PI * 0.5, -1.0])
+		bays.append([Vector2(sx + 18.0, -326.0), PI * 0.5, -1.0])
+	for sx: float in [-210.0, -148.0, -88.0, -24.0, 36.0, 88.0]:
+		bays.append([Vector2(sx, 343.2), -PI * 0.5, -1.0])
+		bays.append([Vector2(sx + 14.0, 366.8), PI * 0.5, -1.0])
+	for sx: float in [-322.0, -284.0, -238.0]:
+		bays.append([Vector2(sx, -36.5), -PI * 0.5, -1.0])
+		bays.append([Vector2(sx + 12.0, -14.2), PI * 0.5, -1.0])
 
 	for i: int in range(bays.size()):
-		if sedans.size() >= 28:
+		if sedans.size() >= 86:
 			break
 		var entry: Array = bays[i] as Array
 		var p2: Vector2 = entry[0] as Vector2
@@ -3076,13 +3563,13 @@ static func _populate_parked_sedans(
 		var y_override: float = float(entry[2])
 		if not _is_curb_bay_clear(p2, 2.3):
 			continue
-		if not _far_enough_from_list(p2, lamps, 2.4):
+		if not _far_enough_from_list(p2, lamps, 2.2):
 			continue
-		if not _far_enough_from_list(p2, trees, 3.2):
+		if not _far_enough_from_list(p2, trees, 3.0):
 			continue
-		if not _far_enough_from_list(p2, shelters, 4.5):
+		if not _far_enough_from_list(p2, shelters, 4.2):
 			continue
-		if not _far_enough_from_list(p2, sedans, 5.8):
+		if not _far_enough_from_list(p2, sedans, 5.6):
 			continue
 		var sy: float = y_override if y_override >= 0.0 else _sample_surface_y(p2)
 		sedans.append(_xf_yaw(Vector3(p2.x, sy, p2.y), yaw))
@@ -3093,13 +3580,17 @@ static func _populate_traffic_signals(
 	signals: Array[Transform3D],
 	lamps: Array[Transform3D]
 ) -> void:
-	# 14 hooded cantilever traffic signals: State St hero mid-block crossings X=+52 & X=+120 + arterial corners
+	# 22 hooded cantilever traffic signals: State St hero mid-block crossings X=+6, +52, +120, +188 + all arterial corners
 	var spots: Array = [
-		# State St hero mid-block crossings (aligned with crosswalks at X=+52 & X=+120, visible in VP02!)
+		# State St hero mid-block crossings (visible in VP02!)
+		[Vector2(6.0, 274.6), 0.0],
+		[Vector2(6.0, 295.4), PI],
 		[Vector2(52.0, 274.6), 0.0],
 		[Vector2(52.0, 295.4), PI],
 		[Vector2(120.0, 274.6), 0.0],
 		[Vector2(120.0, 295.4), PI],
+		[Vector2(188.0, 274.6), 0.0],
+		[Vector2(188.0, 295.4), PI],
 		# State St x N. University St corners
 		[Vector2(-173.2, 274.4), 0.0],
 		[Vector2(-175.0, 295.6), PI],
@@ -3110,15 +3601,22 @@ static func _populate_traffic_signals(
 		[Vector2(256.0, 295.6), PI],
 		[Vector2(274.0, 274.4), 0.0],
 		[Vector2(274.0, 295.6), PI],
-		# Stadium x Univ & Third x Univ corners
+		# Stadium x Univ, Stadium x NW, Grant x NW & Third x Univ corners
 		[Vector2(-175.0, -330.0), PI],
+		[Vector2(-194.5, -350.0), 0.0],
+		[Vector2(164.0, -330.0), PI],
+		[Vector2(194.0, -350.0), 0.0],
+		[Vector2(255.8, -104.0), PI * 0.5],
+		[Vector2(274.2, -140.0), -PI * 0.5],
 		[Vector2(-175.0, -17.5), -PI * 0.5],
 	]
 	for sv: Variant in spots:
+		if signals.size() >= 22:
+			break
 		var s: Array = sv as Array
 		var p2: Vector2 = s[0] as Vector2
 		var yaw: float = float(s[1])
-		if not _far_enough_from_list(p2, lamps, 1.5):
+		if not _far_enough_from_list(p2, lamps, 1.4):
 			continue
 		if not _far_enough_from_list(p2, signals, 4.0):
 			continue
@@ -3130,24 +3628,37 @@ static func _populate_bus_shelters(
 	lamps: Array[Transform3D],
 	trees: Array[Transform3D]
 ) -> void:
-	# 6 Purdue CityBus transit shelters strictly outside curbs & VP02 foreground cone
+	# 12 Purdue CityBus illuminated transit shelters (6 -> 12, strictly clear of curbs & VP02 foreground!)
 	var spots: Array = [
-		[Vector2(18.0, 296.4), PI],       # Hero VP02 right midground State St S!
-		[Vector2(126.0, 273.3), 0.0],     # State St N PMU
-		[Vector2(-118.0, 273.3), 0.0],    # State St N West
-		[Vector2(210.0, 296.4), PI],      # State St S East
+		[Vector2(18.0, 296.4), PI],         # Hero VP02 right midground State St S
+		[Vector2(126.0, 273.3), 0.0],       # State St N PMU
+		[Vector2(-118.0, 273.3), 0.0],      # State St N West
+		[Vector2(210.0, 296.4), PI],        # State St S East
 		[Vector2(-175.4, 40.0), -PI * 0.5], # Univ St E
 		[Vector2(256.2, 115.0), PI * 0.5],  # Grant St W
+		[Vector2(58.0, 273.3), 0.0],        # State St N Centennial Gateway (VP02!)
+		[Vector2(112.0, 296.4), PI],        # State St S Mid-East (VP02!)
+		[Vector2(273.8, 30.0), -PI * 0.5],  # Grant St E North
+		[Vector2(256.2, -32.0), PI * 0.5],  # Grant St W Mid-North
+		[Vector2(-194.6, -120.0), PI * 0.5],# Univ St W North
+		[Vector2(-40.0, -329.6), PI],       # Stadium Ave S
+		[Vector2(116.0, -329.6), PI],       # Stadium Ave S East backup
+		[Vector2(-194.6, 134.0), PI * 0.5], # Univ St W South backup
+		[Vector2(273.8, 196.0), -PI * 0.5], # Grant St E South backup
 	]
 	for shv: Variant in spots:
+		if shelters.size() >= 12:
+			break
 		var sh: Array = shv as Array
 		var p2: Vector2 = sh[0] as Vector2
 		var yaw: float = float(sh[1])
-		if not _is_prop_spot_clear(p2, 0.90, true, false):
+		if not _is_prop_spot_clear(p2, 0.90, true, false, false):
 			continue
-		if not _far_enough_from_list(p2, lamps, 2.2):
+		if not _far_enough_from_list(p2, lamps, 2.0):
 			continue
-		if not _far_enough_from_list(p2, trees, 3.0):
+		if not _far_enough_from_list(p2, trees, 2.8):
+			continue
+		if not _far_enough_from_list(p2, shelters, 18.0):
 			continue
 		shelters.append(_xf_yaw(Vector3(p2.x, _sample_surface_y(p2), p2.y), yaw))
 
@@ -3162,49 +3673,61 @@ static func _populate_planter_beds(
 	stanchions: Array[Transform3D]
 ) -> void:
 	var candidates: Array = []
-	# 1. Bell Tower Plaza outer rim corners (+-46.5m, clear of cardinal openings & VP01 cam)
+	# 1. Bell Tower Plaza outer rim corners (+-46.6m, clear of cardinal openings & VP01 cam)
 	for s: float in [-42.0, -32.0, -18.0, 18.0, 32.0, 42.0]:
 		candidates.append([Vector2(s, -46.6), 0.0])
 		candidates.append([Vector2(-46.6, s), PI * 0.5])
 		candidates.append([Vector2(46.6, s), -PI * 0.5])
 	for s_south: float in [20.0, 34.0]:
 		candidates.append([Vector2(s_south, 45.8), PI])
-	# 2. State St sidewalks (Z=273.5 & 296.5, X >= -4m step 28m, grounded on +0.12m sidewalk!)
-	for x_i: int in range(-4, 240, 28):
+	# 2. State St sidewalks (tightened 28m -> 18m cadence, both sides!)
+	for x_i: int in range(-4, 244, 18):
 		candidates.append([Vector2(float(x_i), 273.5), 0.0])
-		candidates.append([Vector2(float(x_i + 14), 296.5), PI])
-	# 3. Hovde outer flanks & Engineering Mall outer margins (strictly outside VP03 X[-6,+48]!)
-	for z_i: int in range(-220, -110, 22):
+		candidates.append([Vector2(float(x_i + 9), 296.5), PI])
+	for x_sw: int in range(-158, -56, 22):
+		candidates.append([Vector2(float(x_sw), 273.5), 0.0])
+		candidates.append([Vector2(float(x_sw + 11), 296.5), PI])
+	for x_se: int in range(286, 344, 20):
+		candidates.append([Vector2(float(x_se), 273.5), 0.0])
+		candidates.append([Vector2(float(x_se + 10), 296.5), PI])
+	# 3. Hovde outer flanks & Engineering Mall East margins
+	for z_i: int in range(-224, -110, 18):
 		candidates.append([Vector2(-12.5, float(z_i)), PI * 0.5])
 		candidates.append([Vector2(80.0, float(z_i)), -PI * 0.5])
-	# 4. PMU forecourt, WALC west rim & Memorial Mall border walks
-	for x_i: int in range(98, 226, 26):
+	# 4. PMU forecourt, WALC west rim, Centennial Mall, Memorial Mall border walks, Grant & Univ
+	for x_i: int in range(94, 230, 18):
 		candidates.append([Vector2(float(x_i), 209.5), 0.0])
-	for z_i: int in range(66, 178, 24):
+	for z_i: int in range(62, 182, 18):
 		candidates.append([Vector2(-82.8, float(z_i)), PI * 0.5])
 		candidates.append([Vector2(47.8, float(z_i)), -PI * 0.5])
+	for z_c: int in range(-96, 168, 22):
+		candidates.append([Vector2(54.0, float(z_c)), PI * 0.5])
+		candidates.append([Vector2(76.0, float(z_c + 11)), -PI * 0.5])
+	for z_g: int in range(-80, 230, 32):
+		candidates.append([Vector2(256.2, float(z_g)), PI * 0.5])
+		candidates.append([Vector2(-175.8, float(z_g)), -PI * 0.5])
 
 	for pv: Variant in candidates:
-		if planters.size() >= 52:
+		if planters.size() >= 92:
 			break
 		var pa: Array = pv as Array
 		var p2: Vector2 = pa[0] as Vector2
 		var yaw: float = float(pa[1])
-		if not _is_prop_spot_clear(p2, 1.35, false, true):
+		if not _is_prop_spot_clear(p2, 1.35, false, true, false):
 			continue
-		if not _far_enough_from_list(p2, lamps, 2.6):
+		if not _far_enough_from_list(p2, lamps, 2.2):
 			continue
-		if not _far_enough_from_list(p2, trees, 3.2):
+		if not _far_enough_from_list(p2, trees, 2.8):
 			continue
-		if not _far_enough_from_list(p2, benches, 3.0):
+		if not _far_enough_from_list(p2, benches, 2.6):
 			continue
-		if not _far_enough_from_list(p2, bikes, 3.2):
+		if not _far_enough_from_list(p2, bikes, 2.8):
 			continue
-		if not _far_enough_from_list(p2, shelters, 4.0):
+		if not _far_enough_from_list(p2, shelters, 3.8):
 			continue
-		if not _far_enough_from_list(p2, stanchions, 3.0):
+		if not _far_enough_from_list(p2, stanchions, 2.6):
 			continue
-		if not _far_enough_from_list(p2, planters, 4.8):
+		if not _far_enough_from_list(p2, planters, 4.2):
 			continue
 		planters.append(_xf_yaw(Vector3(p2.x, _sample_surface_y(p2), p2.y), yaw))
 
@@ -3228,32 +3751,54 @@ static func _populate_wrought_railings(
 	for z_i: int in range(62, 182, 12):
 		candidates.append([Vector2(-80.6, float(z_i)), PI * 0.5])
 		candidates.append([Vector2(45.6, float(z_i)), PI * 0.5])
-	for x_i: int in range(-74, 42, 14):
+	for x_i: int in range(-74, 42, 12):
 		candidates.append([Vector2(float(x_i), 185.6), 0.0])
-	# 3. State St sidewalk guards & Hovde outer flank terrace (strictly outside VP03 corridor)
-	for x_i: int in range(-8, 224, 34):
+	# 3. State St sidewalk guards, VP03 East lawn borders, VP08 BHEE terrace curbs & PMU/WALC margins
+	for x_i: int in range(-8, 236, 24):
 		candidates.append([Vector2(float(x_i), 273.1), 0.0])
-		candidates.append([Vector2(float(x_i + 16), 296.9), 0.0])
-	for z_i: int in range(-212, -118, 16):
+		candidates.append([Vector2(float(x_i + 12), 296.9), 0.0])
+	for x_sw: int in range(-152, -56, 26):
+		candidates.append([Vector2(float(x_sw), 273.1), 0.0])
+		candidates.append([Vector2(float(x_sw + 13), 296.9), 0.0])
+	for z_i: int in range(-218, -116, 14):
 		candidates.append([Vector2(-11.4, float(z_i)), PI * 0.5])
+		candidates.append([Vector2(84.4, float(z_i)), PI * 0.5])
+	# VP08 BHEE walkway terrace borders (clear of Witt r=8m, SW/SE walls & EQ_01!)
+	for x_b: float in [94.0, 100.0, 106.0, 112.0, 118.0]:
+		candidates.append([Vector2(x_b, -130.5), 0.0])
+	for z_b: float in [-106.0, -98.0, -90.0, -76.0, -68.0, -56.0]:
+		candidates.append([Vector2(83.5, z_b), PI * 0.5])
+	for x_p: int in range(96, 224, 18):
+		candidates.append([Vector2(float(x_p), 211.8), 0.0])
+	# Additional WALC, Hovde West, Grant, University & Stadium terrace borders (~100 total)
+	for z_w: int in range(22, 92, 12):
+		candidates.append([Vector2(72.6, float(z_w)), PI * 0.5])
+	for z_g: int in range(-60, 240, 22):
+		candidates.append([Vector2(255.8, float(z_g)), PI * 0.5])
+		candidates.append([Vector2(274.2, float(z_g + 11)), PI * 0.5])
+	for z_u: int in range(-220, 240, 26):
+		candidates.append([Vector2(-194.6, float(z_u)), PI * 0.5])
+		candidates.append([Vector2(-175.4, float(z_u + 13)), PI * 0.5])
+	for x_st: int in range(-120, 120, 24):
+		candidates.append([Vector2(float(x_st), -329.2), 0.0])
 
 	for rv: Variant in candidates:
-		if railings.size() >= 68:
+		if railings.size() >= 102:
 			break
 		var ra: Array = rv as Array
 		var p2: Vector2 = ra[0] as Vector2
 		var yaw: float = float(ra[1])
-		if not _is_prop_spot_clear(p2, 0.55, false, true):
+		if not _is_prop_spot_clear(p2, 0.55, false, true, false):
 			continue
 		if not _far_enough_from_list(p2, lamps, 1.8):
 			continue
-		if not _far_enough_from_list(p2, trees, 2.5):
+		if not _far_enough_from_list(p2, trees, 2.4):
 			continue
-		if not _far_enough_from_list(p2, benches, 2.0):
+		if not _far_enough_from_list(p2, benches, 1.9):
 			continue
-		if not _far_enough_from_list(p2, planters, 2.4):
+		if not _far_enough_from_list(p2, planters, 2.2):
 			continue
-		if not _far_enough_from_list(p2, railings, 3.1):
+		if not _far_enough_from_list(p2, railings, 3.0):
 			continue
 		railings.append(_xf_yaw(Vector3(p2.x, _sample_surface_y(p2), p2.y), yaw))
 
@@ -3263,41 +3808,60 @@ static func _populate_trash_bins(
 	lamps: Array[Transform3D],
 	benches: Array[Transform3D],
 	shelters: Array[Transform3D],
-	planters: Array[Transform3D]
+	planters: Array[Transform3D],
+	kiosks: Array[Transform3D] = []
 ) -> void:
 	var candidates: Array = []
-	# Paired cleanly beside bus shelters, State St sidewalk lamps (X >= 0m), plaza rim, PMU/WALC, Centennial Mall
+	# Paired cleanly beside all 12 bus shelters & all campus kiosks
 	for xf: Transform3D in shelters:
 		var side_p: Vector3 = xf.origin + xf.basis.x * 2.55
 		candidates.append([Vector2(side_p.x, side_p.z), _extract_yaw(xf)])
-	for x_i: int in range(0, 236, 30):
+	for kxf: Transform3D in kiosks:
+		var side_k: Vector3 = kxf.origin + kxf.basis.x * 1.45
+		candidates.append([Vector2(side_k.x, side_k.z), _extract_yaw(kxf)])
+	for x_i: int in range(-4, 240, 24):
 		candidates.append([Vector2(float(x_i), 273.5), 0.0])
-		candidates.append([Vector2(float(x_i + 15), 296.5), PI])
+		candidates.append([Vector2(float(x_i + 12), 296.5), PI])
+	for x_sw: int in range(-152, -56, 32):
+		candidates.append([Vector2(float(x_sw), 273.5), 0.0])
+		candidates.append([Vector2(float(x_sw + 16), 296.5), PI])
 	for s: float in [-34.0, -17.0, 17.0, 34.0]:
 		candidates.append([Vector2(s, -46.8), 0.0])
 		candidates.append([Vector2(-46.8, s), PI * 0.5])
 		candidates.append([Vector2(46.8, s), -PI * 0.5])
-	for z_i: int in range(-90, 170, 32):
+	for z_i: int in range(-96, 176, 26):
 		candidates.append([Vector2(54.2, float(z_i)), PI * 0.5])
-		candidates.append([Vector2(74.8, float(z_i + 16)), -PI * 0.5])
-	for x_i: int in range(96, 224, 32):
+		candidates.append([Vector2(74.8, float(z_i + 13)), -PI * 0.5])
+	for x_i: int in range(96, 228, 24):
 		candidates.append([Vector2(float(x_i), 208.0), 0.0])
+	for z_e: int in range(-212, -118, 28):
+		candidates.append([Vector2(79.0, float(z_e)), -PI * 0.5])
+	for b_pt: Vector2 in [
+		Vector2(114.0, -132.0), Vector2(102.0, -108.0), Vector2(126.0, -92.0), Vector2(86.0, -72.0),
+		Vector2(-175.8, -196.0), Vector2(-175.8, -96.0), Vector2(-175.8, 12.0), Vector2(-175.8, 146.0),
+		Vector2(-194.2, -136.0), Vector2(-194.2, 68.0), Vector2(-194.2, 198.0),
+		Vector2(256.2, -168.0), Vector2(256.2, -48.0), Vector2(256.2, 42.0), Vector2(256.2, 178.0),
+		Vector2(273.8, -68.0), Vector2(273.8, 76.0), Vector2(273.8, 212.0),
+		Vector2(-88.0, -329.5), Vector2(12.0, -329.5), Vector2(104.0, -329.5),
+		Vector2(-128.0, 346.5), Vector2(-28.0, 346.5), Vector2(68.0, 346.5),
+	]:
+		candidates.append([b_pt, 0.0])
 
 	for bv: Variant in candidates:
-		if bins.size() >= 48:
+		if bins.size() >= 82:
 			break
 		var ba: Array = bv as Array
 		var p2: Vector2 = ba[0] as Vector2
 		var yaw: float = float(ba[1])
-		if not _is_prop_spot_clear(p2, 0.65, false, true):
+		if not _is_prop_spot_clear(p2, 0.65, false, true, false):
 			continue
-		if not _far_enough_from_list(p2, lamps, 1.8):
+		if not _far_enough_from_list(p2, lamps, 1.6):
 			continue
-		if not _far_enough_from_list(p2, benches, 1.8):
+		if not _far_enough_from_list(p2, benches, 1.6):
 			continue
-		if not _far_enough_from_list(p2, planters, 2.2):
+		if not _far_enough_from_list(p2, planters, 1.9):
 			continue
-		if not _far_enough_from_list(p2, bins, 6.0):
+		if not _far_enough_from_list(p2, bins, 5.2):
 			continue
 		bins.append(_xf_yaw(Vector3(p2.x, _sample_surface_y(p2), p2.y), yaw))
 
@@ -3320,28 +3884,51 @@ static func _populate_bollards(
 	for b_s: float in [16.0, 17.5, 19.0]:
 		candidates.append(Vector2(b_s, 45.6))
 		candidates.append(Vector2(-b_s, 45.6))
-	# State St hero crosswalk corners (X = +6, +52, +120)
-	for cx: float in [3.2, 8.8, 49.2, 54.8, 117.2, 122.8]:
+	# State St crosswalk refuge bollards (X = -8, +6, +52, +120, +188, +248, -168)
+	for cx: float in [-10.8, -5.2, 3.2, 8.8, 49.2, 54.8, 117.2, 122.8, 185.2, 190.8, 245.5, 250.5, -170.5, -165.5]:
 		candidates.append(Vector2(cx, 275.4))
 		candidates.append(Vector2(cx, 294.6))
-	# PMU drop-off apron & WALC plaza entry edges
-	for px: float in [148.0, 150.0, 152.0, 170.0, 172.0, 174.0]:
+	# PMU drop-off apron, WALC plaza entry edges & VP08 BHEE walkway gates
+	for px: float in [144.0, 146.0, 148.0, 150.0, 170.0, 172.0, 174.0, 176.0]:
 		candidates.append(Vector2(px, 268.8))
-	for wz: float in [40.0, 42.0, 68.0, 70.0]:
+	for wz: float in [38.0, 40.0, 42.0, 68.0, 70.0, 72.0]:
 		candidates.append(Vector2(73.2, wz))
+	for b_pt: Vector2 in [
+		Vector2(126.0, -138.0), Vector2(126.0, -136.2), Vector2(126.0, -134.4),
+		Vector2(114.0, -114.0), Vector2(114.0, -112.2), Vector2(114.0, -110.4),
+		Vector2(82.0, -104.0), Vector2(82.0, -102.2), Vector2(82.0, -100.4),
+		Vector2(76.0, -112.0), Vector2(78.0, -112.0),
+		Vector2(54.0, -106.0), Vector2(54.0, -104.2),
+		Vector2(45.8, -36.0), Vector2(-45.8, -36.0),
+		Vector2(45.8, 36.0), Vector2(-45.8, 36.0),
+		# Additional crosswalk/walkway refuge bollards along State St, Centennial, Hovde, Grant, Univ & PMU
+		Vector2(-74.0, 275.4), Vector2(-72.2, 275.4), Vector2(-74.0, 294.6), Vector2(-72.2, 294.6),
+		Vector2(-132.0, 275.4), Vector2(-130.2, 275.4), Vector2(-132.0, 294.6), Vector2(-130.2, 294.6),
+		Vector2(296.0, 275.4), Vector2(297.8, 275.4), Vector2(296.0, 294.6), Vector2(297.8, 294.6),
+		Vector2(57.2, 178.0), Vector2(57.2, 179.8), Vector2(72.8, 178.0), Vector2(72.8, 179.8),
+		Vector2(57.2, -102.0), Vector2(57.2, -100.2), Vector2(72.8, -102.0), Vector2(72.8, -100.2),
+		Vector2(-52.0, -112.0), Vector2(-50.2, -112.0), Vector2(-48.4, -112.0),
+		Vector2(102.0, 209.5), Vector2(103.8, 209.5), Vector2(218.0, 209.5), Vector2(219.8, 209.5),
+		Vector2(257.6, 128.0), Vector2(257.6, 129.8), Vector2(272.4, 128.0), Vector2(272.4, 129.8),
+		Vector2(257.6, 46.0), Vector2(257.6, 47.8), Vector2(272.4, 46.0), Vector2(272.4, 47.8),
+		Vector2(-192.6, 96.0), Vector2(-192.6, 97.8), Vector2(-177.4, 96.0), Vector2(-177.4, 97.8),
+		Vector2(-192.6, -156.0), Vector2(-192.6, -154.2), Vector2(-177.4, -156.0), Vector2(-177.4, -154.2),
+		Vector2(-46.0, -331.4), Vector2(-44.2, -331.4), Vector2(46.0, -331.4), Vector2(47.8, -331.4),
+	]:
+		candidates.append(b_pt)
 
 	for p2: Vector2 in candidates:
-		if bollards.size() >= 56:
+		if bollards.size() >= 92:
 			break
-		if not _is_prop_spot_clear(p2, 0.25, false, true):
+		if not _is_prop_spot_clear(p2, 0.25, false, true, false):
 			continue
-		if not _far_enough_from_list(p2, lamps, 1.4):
+		if not _far_enough_from_list(p2, lamps, 1.3):
 			continue
-		if not _far_enough_from_list(p2, planters, 1.8):
+		if not _far_enough_from_list(p2, planters, 1.6):
 			continue
-		if not _far_enough_from_list(p2, railings, 1.2):
+		if not _far_enough_from_list(p2, railings, 1.1):
 			continue
-		if not _far_enough_from_list(p2, bollards, 1.2):
+		if not _far_enough_from_list(p2, bollards, 1.15):
 			continue
 		bollards.append(_xf_yaw(Vector3(p2.x, _sample_surface_y(p2), p2.y), 0.0))
 
@@ -3371,7 +3958,7 @@ static func _populate_caution_cones(
 	for p2: Vector2 in candidates:
 		if cones.size() >= 28:
 			break
-		if not _is_prop_spot_clear(p2, 0.25, false, false):
+		if not _is_prop_spot_clear(p2, 0.25, false, false, false):
 			continue
 		if not _far_enough_from_list(p2, lamps, 1.0):
 			continue
@@ -3389,7 +3976,7 @@ static func _populate_storm_drain_grates(grates: Array[Transform3D]) -> void:
 		var gy: float = maxf(0.018, _sample_surface_y(Vector2(hp.x, hp.z)) + 0.003)
 		grates.append(_xf_yaw(Vector3(hp.x, gy, hp.z), hero_yaws[hi]))
 
-	# 2. Additional flush curbside storm-drain grates along State St, Plaza rim, Eng Mall, Memorial Mall & Univ/Grant
+	# 2. Additional 40 flush non-steam curbside storm-drain grates (36 -> 48 total, keeping 8 hero steam positions untouched!)
 	var extra_grates: Array = [
 		[Vector2(-24.0, 276.35), 0.0], [Vector2(-10.0, 293.65), 0.0],
 		[Vector2(24.0, 276.35), 0.0], [Vector2(66.0, 293.65), 0.0],
@@ -3397,6 +3984,13 @@ static func _populate_storm_drain_grates(grates: Array[Transform3D]) -> void:
 		[Vector2(174.0, 276.35), 0.0], [Vector2(214.0, 293.65), 0.0],
 		[Vector2(-86.0, 276.35), 0.0], [Vector2(-128.0, 293.65), 0.0],
 		[Vector2(-240.0, 276.35), 0.0], [Vector2(305.0, 293.65), 0.0],
+		# New M_DENSITY State St, BHEE walkway, Centennial, Grant, Univ & Stadium non-steam flush grates
+		[Vector2(0.0, 276.35), 0.0], [Vector2(38.0, 293.65), 0.0],
+		[Vector2(80.0, 276.35), 0.0], [Vector2(106.0, 293.65), 0.0],
+		[Vector2(158.0, 276.35), 0.0], [Vector2(236.0, 276.35), 0.0],
+		[Vector2(288.0, 276.35), 0.0], [Vector2(-56.0, 293.65), 0.0],
+		[Vector2(114.0, -118.0), 0.0], [Vector2(92.0, -90.0), PI * 0.5],
+		[Vector2(69.5, -42.0), PI * 0.5], [Vector2(60.5, 96.0), PI * 0.5],
 		# Bell Tower Plaza outer corners
 		[Vector2(-30.0, -44.7), 0.0], [Vector2(30.0, -44.7), 0.0],
 		[Vector2(-44.7, -18.0), PI * 0.5], [Vector2(44.7, 18.0), PI * 0.5],
@@ -3410,6 +4004,8 @@ static func _populate_storm_drain_grates(grates: Array[Transform3D]) -> void:
 		[Vector2(-80.0, -332.35), 0.0], [Vector2(60.0, -347.65), 0.0],
 	]
 	for gv: Variant in extra_grates:
+		if grates.size() >= 48:
+			break
 		var g: Array = gv as Array
 		var p2: Vector2 = g[0] as Vector2
 		var yaw: float = float(g[1])
@@ -3422,16 +4018,21 @@ static func _populate_storm_drain_grates(grates: Array[Transform3D]) -> void:
 static func _populate_wet_autumn_leaves(
 	leaves: Array[Transform3D],
 	trees: Array[Transform3D],
-	grates: Array[Transform3D]
+	grates: Array[Transform3D],
+	planters: Array[Transform3D] = [],
+	hedges: Array[Transform3D] = []
 ) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 18691104
 	var candidates: Array[Vector2] = []
 
 	# 1. State St curb gutters & sidewalks (X >= -12, clear of VP02 foreground Interceptor)
-	for x_i: int in range(-12, 232, 14):
-		candidates.append(Vector2(float(x_i) + rng.randf_range(-2.0, 2.0), 275.4))
-		candidates.append(Vector2(float(x_i) + rng.randf_range(-2.0, 2.0), 294.6))
+	for x_i: int in range(-12, 240, 10):
+		candidates.append(Vector2(float(x_i) + rng.randf_range(-1.8, 1.8), 275.4))
+		candidates.append(Vector2(float(x_i) + rng.randf_range(-1.8, 1.8), 294.6))
+	for x_sw: int in range(-148, -54, 16):
+		candidates.append(Vector2(float(x_sw), 275.4))
+		candidates.append(Vector2(float(x_sw + 8), 294.6))
 	# 2. Bell Tower Plaza perimeter curbs (strictly outside |X|<44.5 & cardinal gaps)
 	for s: float in [-42.0, -34.0, -24.0, -16.0, 16.0, 24.0, 34.0, 42.0]:
 		candidates.append(Vector2(s, -45.6))
@@ -3439,29 +4040,37 @@ static func _populate_wet_autumn_leaves(
 		candidates.append(Vector2(45.6, s))
 	for s_s: float in [18.0, 28.0, 38.0]:
 		candidates.append(Vector2(s_s, 45.6))
-	# 3. Memorial Mall border walks & Hovde outer flanks (strictly outside VP03 X[-6,+48])
-	for z_i: int in range(62, 184, 14):
+	# 3. Memorial Mall border walks & Engineering Mall East/West gutters
+	for z_i: int in range(62, 184, 12):
 		candidates.append(Vector2(-81.6, float(z_i)))
 		candidates.append(Vector2(46.6, float(z_i)))
-	for z_i: int in range(-220, -116, 16):
+	for z_i: int in range(-220, -114, 14):
 		candidates.append(Vector2(-10.8, float(z_i)))
 		candidates.append(Vector2(78.5, float(z_i)))
-	# 4. Storm-drain edges & tree trunk rings
+	# 4. Storm-drain edges, planter/hedge bases & mature oak trunk rings (~360 total)
 	for g_xf: Transform3D in grates:
 		var gp := Vector2(g_xf.origin.x + rng.randf_range(-1.2, 1.2), g_xf.origin.z + rng.randf_range(-0.9, 0.9))
 		candidates.append(gp)
-	for ti: int in range(mini(70, trees.size())):
+	for p_xf: Transform3D in planters:
+		var po: Vector3 = p_xf.origin
+		var ang_p: float = rng.randf_range(0.0, TAU)
+		candidates.append(Vector2(po.x + cos(ang_p) * 1.65, po.z + sin(ang_p) * 1.65))
+	for h_xf: Transform3D in hedges:
+		var ho: Vector3 = h_xf.origin
+		var ang_h: float = rng.randf_range(0.0, TAU)
+		candidates.append(Vector2(ho.x + cos(ang_h) * 1.35, ho.z + sin(ang_h) * 1.35))
+	for ti: int in range(mini(180, trees.size())):
 		var to: Vector3 = trees[ti].origin
 		var ang: float = rng.randf_range(0.0, TAU)
-		var rad: float = rng.randf_range(1.25, 2.25)
+		var rad: float = rng.randf_range(1.25, 2.35)
 		candidates.append(Vector2(to.x + cos(ang) * rad, to.z + sin(ang) * rad))
 
 	for p2: Vector2 in candidates:
-		if leaves.size() >= 160:
+		if leaves.size() >= 365:
 			break
-		if not _is_prop_spot_clear(p2, 0.25, false, true):
+		if not _is_prop_spot_clear(p2, 0.25, false, true, false):
 			continue
-		if not _far_enough_from_list(p2, leaves, 2.2):
+		if not _far_enough_from_list(p2, leaves, 2.0):
 			continue
 		var sy: float = _sample_surface_y(p2) + 0.012
 		var yaw: float = rng.randf_range(0.0, TAU)

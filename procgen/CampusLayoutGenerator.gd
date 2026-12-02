@@ -24,6 +24,7 @@ const _MaterialLibrary := preload("res://materials/MaterialLibrary.gd")
 const _MathGeo := preload("res://core/MathGeo.gd")
 const _PhysicsLayers := preload("res://core/PhysicsLayers.gd")
 const _Schemas := preload("res://core/Schemas.gd")
+const CampusInfillScript = preload("res://procgen/CampusInfillBuilder.gd")
 
 # ==============================================================================
 # 1. Frozen Constants & Canonical Campus Metadata
@@ -511,6 +512,7 @@ static func clear_cache() -> void:
 	_skyline_meshes.clear()
 	_manhole_mesh = null
 	_fallback_road_markings_mat = null
+	CampusInfillScript.clear_cache()
 
 
 static func get_skyline_aerial_material() -> ShaderMaterial:
@@ -545,6 +547,7 @@ static func build_campus_layout() -> Node3D:
 	root.add_child(_build_distant_skyline_ring())
 	root.add_child(_build_callbox_sockets())
 	root.add_child(build_steam_tunnels())
+	root.add_child(CampusInfillScript.build_campus_infill())
 
 	return root
 
