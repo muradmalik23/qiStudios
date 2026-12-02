@@ -60,6 +60,7 @@ const PATH_AUDIO_LOG: String = "res://entities/interactables/BrightspaceAudioLog
 const PATH_HACKABLE_TERMINAL: String = "res://entities/interactables/HackableTerminal.tscn"
 const PATH_DESTRUCTIBLE_PROP: String = "res://entities/interactables/DestructibleProp.tscn"
 const PATH_MISSION_CORONA: String = "res://entities/interactables/MissionCorona.tscn"
+const PATH_PROFESSOR_WITT_NPC: String = "res://entities/interactables/ProfessorWittNPC.tscn"
 
 const PATH_MISSION_CATALOG: String = "res://missions/MissionCatalog.gd"
 const PATH_HUD: String = "res://ui/HUD.tscn"
@@ -461,6 +462,23 @@ const _MISSION_CORONA_SPECS: Array[Dictionary] = [
 	},
 ]
 
+const _MENTOR_NPC_SPECS: Array[Dictionary] = [
+	{
+		"name": "ProfessorWitt_CampusHub",
+		"npc_id": &"witt_campus_hub",
+		"hub_location": &"bhee_courtyard",
+		"pos": Vector3(141.0, 0.04, -149.2),
+		"yaw_deg": -34.6,
+	},
+	{
+		"name": "ProfessorWitt_TunnelHub",
+		"npc_id": &"witt_tunnel_hub",
+		"hub_location": &"junction_4b",
+		"pos": Vector3(4.5, -12.0, 189.2),
+		"yaw_deg": 47.0,
+	},
+]
+
 # ------------------------------------------------------------------------------
 # Scene Container References
 # ------------------------------------------------------------------------------
@@ -486,6 +504,7 @@ var _terminals_root: Node3D = null
 var _couplers_root: Node = null
 var _dynamic_props_root: Node3D = null
 var _coronas_root: Node3D = null
+var _mentors_root: Node3D = null
 var _ui_root: Node = null
 
 # ------------------------------------------------------------------------------
@@ -522,6 +541,7 @@ var _mission_coronas: Array[Node3D] = []
 var _terminals: Array[Node3D] = []
 var _couplers: Array[Node3D] = []
 var _dynamic_props: Array[Node3D] = []
+var _mentor_npcs: Array[Node3D] = []
 
 var _signal_disconnectors: Array[Callable] = []
 var _registered_with_gpm: bool = false
@@ -613,6 +633,7 @@ func _exit_tree() -> void:
 	_terminals.clear()
 	_couplers.clear()
 	_dynamic_props.clear()
+	_mentor_npcs.clear()
 	_atmosphere_fx_root = null
 	_atmosphere_fx_script = null
 
@@ -670,6 +691,7 @@ func _resolve_scene_containers() -> void:
 
 	_dynamic_props_root = _ensure_node3d(_interactables_root, "DynamicProps")
 	_coronas_root = _ensure_node3d(_interactables_root, "MissionCoronas")
+	_mentors_root = _ensure_node3d(_interactables_root, "MentorNPCs")
 
 	_ui_root = get_node_or_null("UIRoot")
 	if _ui_root == null:
@@ -1185,6 +1207,7 @@ func _mount_interactables() -> void:
 	_mount_terminals_and_discover_fountain_valves()
 	_mount_resonance_couplers_and_dynamic_props()
 	_mount_mission_coronas()
+	_mount_mentor_npcs()
 
 
 func _mount_callboxes() -> void:
@@ -1736,6 +1759,39 @@ func _mount_mission_coronas() -> void:
 	_refresh_mission_coronas()
 
 
+func _mount_mentor_npcs() -> void:
+	if _mentors_root == null or not is_instance_valid(_mentors_root):
+		return
+	if not ResourceLoader.exists(PATH_PROFESSOR_WITT_NPC):
+		return
+	var scene: PackedScene = ResourceLoader.load(PATH_PROFESSOR_WITT_NPC) as PackedScene
+	if scene == null:
+		return
+
+	for spec: Dictionary in _MENTOR_NPC_SPECS:
+		var inst: Node = scene.instantiate()
+		if not (inst is Node3D):
+			if inst != null:
+				inst.free()
+			continue
+		var npc: Node3D = inst as Node3D
+		npc.name = String(spec["name"])
+		npc.position = spec["pos"] as Vector3
+		npc.rotation = Vector3(0.0, deg_to_rad(float(spec["yaw_deg"])), 0.0)
+		if "npc_id" in npc:
+			npc.set("npc_id", spec["npc_id"] as StringName)
+		if "hub_location" in npc:
+			npc.set("hub_location", spec["hub_location"] as StringName)
+		_mentors_root.add_child(npc)
+		if not npc.is_in_group(&"professor_witt_npc"):
+			npc.add_to_group(&"professor_witt_npc")
+		if not npc.is_in_group(&"mentor_npcs"):
+			npc.add_to_group(&"mentor_npcs")
+		if not npc.is_in_group(&"interactable"):
+			npc.add_to_group(&"interactable")
+		_mentor_npcs.append(npc)
+
+
 func _refresh_mission_coronas() -> void:
 	if _mission_coronas.is_empty():
 		return
@@ -2067,6 +2123,10 @@ func get_terminals() -> Array[Node3D]:
 
 func get_couplers() -> Array[Node3D]:
 	return _filter_valid_nodes(_couplers)
+
+
+func get_mentor_npcs() -> Array[Node3D]:
+	return _filter_valid_nodes(_mentor_npcs)
 
 
 func get_enemies_root() -> Node3D:

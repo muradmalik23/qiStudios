@@ -150,14 +150,131 @@ const STEAM_HATCHES: Dictionary = {
 
 const _Y_APRON: float = 0.000
 const _Y_ROADS: float = 0.015
+const _Y_MANHOLE_L1: float = 0.017
+const _Y_CROSSWALK_L1: float = 0.019
 const _Y_MALLS: float = 0.020
 const _Y_NW_AVE: float = 0.022
+const _Y_MANHOLE_NW: float = 0.024
+const _Y_CROSSWALK_NW: float = 0.025
 const _Y_GRASS: float = 0.030
 const _Y_BOX_BOTTOM: float = -0.020
 const _Y_TRIM_TOP: float = 0.080
 const _Y_SIDEWALK_TOP: float = 0.120
 const _Y_CURB_TOP: float = 0.140
 const _Y_WALL_TOP: float = 1.580
+
+# Strictly RefCounted Resource caches (never Nodes); cleared via clear_cache().
+static var _skyline_aerial_mat: ShaderMaterial = null
+static var _skyline_lamp_mat: ShaderMaterial = null
+static var _skyline_meshes: Dictionary = {}
+static var _manhole_mesh: ArrayMesh = null
+static var _fallback_road_markings_mat: Material = null
+
+# Analytical height-exponential aerial-perspective skyline shader (solves 220m Froxel cutoff).
+const _SKYLINE_AERIAL_SHADER_CODE: String = """shader_type spatial;
+render_mode unshaded, cull_back;
+
+uniform vec3 base_silhouette_color : source_color = vec3(0.036, 0.044, 0.062);
+uniform vec3 rim_moon_color : source_color = vec3(0.105, 0.132, 0.175);
+uniform vec3 haze_slate_color : source_color = vec3(0.088, 0.104, 0.132);
+uniform vec3 urban_glow_color : source_color = vec3(0.28, 0.21, 0.15);
+uniform vec3 window_warm_color : source_color = vec3(0.95, 0.72, 0.38);
+uniform float heat_crimson_tint : hint_range(0.0, 1.0) = 0.0;
+uniform float lightning_flash : hint_range(0.0, 2.0) = 0.0;
+
+varying vec3 v_world_pos;
+varying vec3 v_world_n;
+
+float _h12(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
+
+void vertex() {
+	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 raw_n = MODEL_NORMAL_MATRIX * NORMAL;
+	float n_len = length(raw_n);
+	v_world_n = (n_len > 1e-5) ? (raw_n / n_len) : vec3(0.0, 1.0, 0.0);
+}
+
+void fragment() {
+	float nl = length(v_world_n);
+	vec3 wn = (nl > 1e-5) ? (v_world_n / nl) : vec3(0.0, 1.0, 0.0);
+	float dist = length(v_world_pos - CAMERA_POSITION_WORLD);
+
+	// 1. Dark wet-night architectural massing with cool lunar top/rim catch + grounded base shadow
+	float h_grad = smoothstep(0.0, 36.0, v_world_pos.y);
+	float moon_dot = clamp(dot(wn, normalize(vec3(-0.42, 0.61, 0.67))), 0.0, 1.0);
+	vec3 bldg_col = mix(base_silhouette_color * 0.72, base_silhouette_color * 1.15, h_grad);
+	bldg_col += rim_moon_color * (moon_dot * 0.34 + smoothstep(0.65, 0.98, wn.y) * 0.18);
+
+	// 2. Sparse procedural warm 2700K distant window specks (zero extra draw calls!)
+	float is_wall = 1.0 - smoothstep(0.35, 0.70, abs(wn.y));
+	float win_zone = smoothstep(4.5, 6.5, v_world_pos.y) * is_wall;
+	if (win_zone > 0.01) {
+		float horiz_coord = abs(wn.x) > abs(wn.z) ? v_world_pos.z : v_world_pos.x;
+		vec2 cell = vec2(floor(horiz_coord * 0.32), floor(v_world_pos.y * 0.28));
+		vec2 fuv = vec2(fract(horiz_coord * 0.32), fract(v_world_pos.y * 0.28));
+		float pane = smoothstep(0.22, 0.30, fuv.x) * (1.0 - smoothstep(0.70, 0.78, fuv.x))
+		           * smoothstep(0.24, 0.34, fuv.y) * (1.0 - smoothstep(0.66, 0.76, fuv.y));
+		float occ_h = _h12(cell + vec2(13.7, 5.1));
+		float lit = smoothstep(0.84, 0.96, occ_h);
+		float warm_var = _h12(cell * 1.7 + vec2(3.1, 9.4));
+		vec3 w_tint = mix(window_warm_color, vec3(0.76, 0.84, 0.92), smoothstep(0.86, 0.98, warm_var) * 0.45);
+		float win_atten = exp(-max(dist - 360.0, 0.0) * 0.0022);
+		bldg_col += w_tint * pane * lit * win_zone * win_atten * 0.42;
+	}
+
+	// 3. Height-exponential blue-slate aerial perspective (matches storm_sky horizon mist seamlessly!)
+	float safe_heat = clamp(heat_crimson_tint, 0.0, 1.0);
+	float safe_flash = clamp(lightning_flash, 0.0, 2.0);
+	float h_exp = exp(-max(v_world_pos.y, 0.0) * 0.028);
+	float fog_t = clamp(1.0 - exp(-max(dist - 170.0, 0.0) * 0.0023 * (0.52 + 0.48 * h_exp)), 0.0, 0.86);
+
+	vec3 horizon_col = haze_slate_color + urban_glow_color * (0.28 * h_exp);
+	horizon_col += vec3(0.58, 0.070, 0.095) * safe_heat * (0.32 + 0.16 * h_exp);
+	horizon_col += vec3(0.68, 0.80, 1.00) * safe_flash * 0.24;
+
+	ALBEDO = clamp(mix(bldg_col, horizon_col, fog_t), vec3(0.0), vec3(8.0));
+}
+"""
+
+# Soft warm 2700K distant West Lafayette streetlight speck billboard shader (0 depth_texture).
+const _SKYLINE_LAMP_SHADER_CODE: String = """shader_type spatial;
+render_mode blend_add, depth_draw_never, cull_disabled, unshaded;
+
+uniform vec3 lamp_color : source_color = vec3(1.00, 0.72, 0.36);
+uniform float lamp_energy : hint_range(0.1, 2.0) = 0.70;
+uniform float peak_alpha : hint_range(0.05, 0.60) = 0.35;
+
+varying vec3 v_world_origin;
+
+void vertex() {
+	vec3 wp = MODEL_MATRIX[3].xyz;
+	v_world_origin = wp;
+	float sx = max(length(MODEL_MATRIX[0].xyz), 1e-4);
+	float sy = max(length(MODEL_MATRIX[1].xyz), 1e-4);
+	vec4 vp = VIEW_MATRIX * vec4(wp, 1.0);
+	MODELVIEW_MATRIX = mat4(
+		vec4(sx, 0.0, 0.0, 0.0),
+		vec4(0.0, sy, 0.0, 0.0),
+		vec4(0.0, 0.0, 1.0, 0.0),
+		vp
+	);
+}
+
+void fragment() {
+	vec2 p = (UV - vec2(0.5)) * 2.0;
+	float r = length(p);
+	float glow = exp(-(r * r) * 6.5) * (1.0 - smoothstep(0.52, 0.98, r));
+	float dist = length(v_world_origin - CAMERA_POSITION_WORLD);
+	float atten = exp(-max(dist - 360.0, 0.0) * 0.0020);
+	float near_fade = smoothstep(140.0, 240.0, dist);
+	ALBEDO = max(lamp_color, vec3(0.0)) * clamp(lamp_energy, 0.0, 2.0);
+	ALPHA = clamp(glow * atten * near_fade * peak_alpha, 0.0, peak_alpha);
+}
+"""
 
 const _TUNNEL_CORRIDOR_WIDTH: float = 3.6
 const _TUNNEL_WALL_HEIGHT: float = 2.0
@@ -388,6 +505,32 @@ const _TUNNEL_CORRIDORS: Array[Dictionary] = [
 # 3. Public Static API (SCOPE.md + E2E Compatible)
 # ==============================================================================
 
+static func clear_cache() -> void:
+	_skyline_aerial_mat = null
+	_skyline_lamp_mat = null
+	_skyline_meshes.clear()
+	_manhole_mesh = null
+	_fallback_road_markings_mat = null
+
+
+static func get_skyline_aerial_material() -> ShaderMaterial:
+	if _skyline_aerial_mat != null:
+		return _skyline_aerial_mat
+	var sh := Shader.new()
+	sh.code = _SKYLINE_AERIAL_SHADER_CODE
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	mat.set_shader_parameter(&"base_silhouette_color", Color(0.036, 0.044, 0.062, 1.0))
+	mat.set_shader_parameter(&"rim_moon_color", Color(0.105, 0.132, 0.175, 1.0))
+	mat.set_shader_parameter(&"haze_slate_color", Color(0.088, 0.104, 0.132, 1.0))
+	mat.set_shader_parameter(&"urban_glow_color", Color(0.28, 0.21, 0.15, 1.0))
+	mat.set_shader_parameter(&"window_warm_color", Color(0.95, 0.72, 0.38, 1.0))
+	mat.set_shader_parameter(&"heat_crimson_tint", 0.0)
+	mat.set_shader_parameter(&"lightning_flash", 0.0)
+	_skyline_aerial_mat = mat
+	return _skyline_aerial_mat
+
+
 static func build_campus_layout() -> Node3D:
 	var root := Node3D.new()
 	root.name = "CampusLayout"
@@ -399,6 +542,7 @@ static func build_campus_layout() -> Node3D:
 	root.add_child(_build_memorial_mall())
 	_build_sidewalks_and_curbs(root)
 	root.add_child(_build_perimeter_boundaries())
+	root.add_child(_build_distant_skyline_ring())
 	root.add_child(_build_callbox_sockets())
 	root.add_child(build_steam_tunnels())
 
@@ -881,6 +1025,12 @@ static func _build_roads() -> Node3D:
 	)
 	_ArchPrimitives.create_mesh_instance("Road_NorthwesternAve", nw_mesh, Vector3.ZERO, roads_root)
 
+	# 9. Weathered Pedestrian Crosswalks & Stop Bars (single batched MeshInstance3D strictly inside [-390, +390])
+	roads_root.add_child(_build_crosswalks())
+
+	# 10. Cast-Iron Utility Manhole Covers (4x4 spatial grid MultiMeshInstance3D, zero "hatch" names)
+	roads_root.add_child(_build_road_manholes())
+
 	return roads_root
 
 
@@ -1305,11 +1455,13 @@ static func _build_perimeter_boundaries() -> Node3D:
 
 	var chev_mesh: ArrayMesh = _ArchPrimitives.commit_surface(
 		st_chev,
-		_MaterialLibrary.get_emissive_accent(Color(1.0, 0.68, 0.14, 1.0), 3.2),
+		_MaterialLibrary.get_emissive_accent(Color(0.58, 0.42, 0.16, 1.0), 0.45),
 		null,
 		false
 	)
-	_ArchPrimitives.create_mesh_instance("PerimeterChevron_Mesh", chev_mesh, Vector3.ZERO, perim_root)
+	var chev_mi: MeshInstance3D = _ArchPrimitives.create_mesh_instance("PerimeterChevron_Mesh", chev_mesh, Vector3.ZERO, perim_root)
+	chev_mi.visibility_range_end = 95.0
+	chev_mi.visibility_range_end_margin = 15.0
 
 	# 4 WORLD_STATIC (0x01 / 0x00) containment walls flush with +-399.20m concrete barrier inner faces (corners overlapped to +-401.0m, Y in [0, 8m])
 	_ArchPrimitives.create_static_box_collider("PerimeterBoundary_East", Vector3(400.1, 4.0, 0.0), Vector3(1.8, 8.0, 802.0), perim_root)
@@ -2080,3 +2232,609 @@ static func _add_box_ex(
 		_add_quad_oriented(st, t_np, Vector2(0.0, 0.0), vcolor_top, t_pp, Vector2(wx, 0.0), vcolor_top, t_pn, Vector2(wx, wz), vcolor_top, t_nn, Vector2(0.0, wz), vcolor_top, ny_pos)
 	if (omit_mask & _OMIT_NEG_Y) == 0:
 		_add_quad_oriented(st, b_nn, Vector2(0.0, 0.0), vcolor_bottom, b_pn, Vector2(wx, 0.0), vcolor_bottom, b_pp, Vector2(wx, wz), vcolor_bottom, b_np, Vector2(0.0, wz), vcolor_bottom, -ny_pos)
+
+
+# ==============================================================================
+# 13. AAA Distant 360 Skyline Ring (MultiMesh-Only), Crosswalks & Manholes
+# ==============================================================================
+
+static func _script_has_method(script_res: Script, method_name: StringName) -> bool:
+	if script_res == null:
+		return false
+	var target: String = String(method_name)
+	for info: Dictionary in script_res.get_script_method_list():
+		if str(info.get("name", "")) == target:
+			return true
+	return false
+
+
+static func _get_road_markings_material() -> Material:
+	var lib_script: Script = _MaterialLibrary
+	if _script_has_method(lib_script, &"get_road_markings_decal"):
+		var mat_var: Variant = lib_script.call(&"get_road_markings_decal")
+		if mat_var is Material:
+			return mat_var as Material
+	if _fallback_road_markings_mat != null:
+		return _fallback_road_markings_mat
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.76, 0.74, 0.69, 1.0)
+	mat.roughness = 0.38
+	mat.metallic = 0.0
+	mat.metallic_specular = 0.36
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = false
+	_fallback_road_markings_mat = mat
+	return mat
+
+
+static func _compute_wheel_rut_wear(u_road: float, lanes: float) -> float:
+	var u: float = clampf(u_road, 0.0, 1.0)
+	var lane_u: float = fposmod(u * maxf(lanes, 1.0), 1.0)
+	var tire_d: float = minf(absf(lane_u - 0.28), absf(lane_u - 0.72))
+	if tire_d < 0.14:
+		return lerpf(0.55, 0.95, clampf(tire_d / 0.14, 0.0, 1.0))
+	return 0.95
+
+
+static func _emit_oriented_stripe_quad(
+	st: SurfaceTool,
+	center: Vector3,
+	dir_len: Vector3,
+	dir_wid: Vector3,
+	length_m: float,
+	width_m: float,
+	wear_r: float
+) -> void:
+	var hl: Vector3 = dir_len * (length_m * 0.5)
+	var hw: Vector3 = dir_wid * (width_m * 0.5)
+	var c := Color(clampf(wear_r, 0.25, 1.0), 0.18, 0.0, 1.0)
+	var p0: Vector3 = center - hl - hw
+	var p1: Vector3 = center + hl - hw
+	var p2: Vector3 = center + hl + hw
+	var p3: Vector3 = center - hl + hw
+	_add_quad_oriented(
+		st,
+		p0, Vector2(0.0, 0.0), c,
+		p1, Vector2(1.0, 0.0), c,
+		p2, Vector2(1.0, 1.0), c,
+		p3, Vector2(0.0, 1.0), c,
+		Vector3.UP
+	)
+
+
+static func _emit_crosswalk_leg(
+	st: SurfaceTool,
+	center: Vector3,
+	travel_dir: Vector3,
+	across_dir: Vector3,
+	road_width: float,
+	lanes: float,
+	stop_neg_travel: bool,
+	stop_pos_travel: bool
+) -> void:
+	# Continental zebra bars: 0.60m wide across road x 3.20m long along travel, 1.20m pitch, 0.90m curb inset.
+	var half_w: float = road_width * 0.5
+	var usable_half: float = half_w - 0.90
+	if usable_half <= 0.40:
+		return
+	var bar_w: float = 0.60
+	var bar_len: float = 3.20
+	var pitch: float = 1.20
+	var span: float = usable_half * 2.0
+	var bar_count: int = maxi(2, int(floor((span - bar_w) / pitch)) + 1)
+	var actual_span: float = float(bar_count - 1) * pitch
+	var start_off: float = -actual_span * 0.5
+
+	for bi: int in range(bar_count):
+		var lat: float = start_off + float(bi) * pitch
+		var u_road: float = (lat + half_w) / road_width
+		var wear_r: float = _compute_wheel_rut_wear(u_road, lanes)
+		var b_center: Vector3 = center + across_dir * lat
+		_emit_oriented_stripe_quad(st, b_center, travel_dir, across_dir, bar_len, bar_w, wear_r)
+
+	# Upstream stop bars (0.50m thick, 1.60m clear upstream of crosswalk -> offset 3.45m from crosswalk center),
+	# strictly on right-hand approaching half-roadway stopping 0.35m clear of centerline.
+	var stop_w: float = 0.50
+	var stop_offset: float = bar_len * 0.5 + 1.60 + stop_w * 0.5
+	var sub_segs: int = 6
+	if stop_neg_travel:
+		# Traffic traveling +travel_dir approaches from -travel_dir on the RIGHT side (+across_dir).
+		var r0: float = 0.35
+		var r1: float = usable_half
+		var seg_step: float = (r1 - r0) / float(sub_segs)
+		for si: int in range(sub_segs):
+			var la: float = r0 + float(si) * seg_step
+			var lb: float = la + seg_step
+			var lmid: float = (la + lb) * 0.5
+			var u_s: float = (lmid + half_w) / road_width
+			var wear_s: float = _compute_wheel_rut_wear(u_s, lanes)
+			var sc: Vector3 = center - travel_dir * stop_offset + across_dir * lmid
+			_emit_oriented_stripe_quad(st, sc, travel_dir, across_dir, stop_w, seg_step, wear_s)
+	if stop_pos_travel:
+		# Traffic traveling -travel_dir approaches from +travel_dir on the LEFT side (-across_dir).
+		var l0: float = -usable_half
+		var l1: float = -0.35
+		var seg_step2: float = (l1 - l0) / float(sub_segs)
+		for si: int in range(sub_segs):
+			var la: float = l0 + float(si) * seg_step2
+			var lb: float = la + seg_step2
+			var lmid: float = (la + lb) * 0.5
+			var u_s: float = (lmid + half_w) / road_width
+			var wear_s: float = _compute_wheel_rut_wear(u_s, lanes)
+			var sc: Vector3 = center + travel_dir * stop_offset + across_dir * lmid
+			_emit_oriented_stripe_quad(st, sc, travel_dir, across_dir, stop_w, seg_step2, wear_s)
+
+
+static func _build_crosswalks() -> MeshInstance3D:
+	var st: SurfaceTool = _ArchPrimitives.begin_surface()
+	# Right-hand drive conventions:
+	#   E-W road: travel = +X (Vector3.RIGHT), across (right of +X) = +Z (Vector3.BACK)
+	#   N-S road: travel = +Z (Vector3.BACK),  across (right of +Z) = -X (Vector3.LEFT)
+	var ew_travel := Vector3.RIGHT
+	var ew_across := Vector3.BACK
+	var ns_travel := Vector3.BACK
+	var ns_across := Vector3.LEFT
+
+	# 1. State St (Z=285, W=18, 4-lane) x N. University St (X=-185, W=14, 3-lane)
+	_emit_crosswalk_leg(st, Vector3(-194.2, _Y_CROSSWALK_L1, 285.0), ew_travel, ew_across, 18.0, 4.0, true, false)
+	_emit_crosswalk_leg(st, Vector3(-175.8, _Y_CROSSWALK_L1, 285.0), ew_travel, ew_across, 18.0, 4.0, false, true)
+	_emit_crosswalk_leg(st, Vector3(-185.0, _Y_CROSSWALK_L1, 273.8), ns_travel, ns_across, 14.0, 3.0, true, false)
+
+	# 2. State St (Z=285, W=18, 4-lane) x N. Grant St (X=+265, W=13, 2-lane)
+	_emit_crosswalk_leg(st, Vector3(256.3, _Y_CROSSWALK_L1, 285.0), ew_travel, ew_across, 18.0, 4.0, true, false)
+	_emit_crosswalk_leg(st, Vector3(273.7, _Y_CROSSWALK_L1, 285.0), ew_travel, ew_across, 18.0, 4.0, false, true)
+	_emit_crosswalk_leg(st, Vector3(265.0, _Y_CROSSWALK_L1, 273.8), ns_travel, ns_across, 13.0, 2.0, true, false)
+	_emit_crosswalk_leg(st, Vector3(265.0, _Y_CROSSWALK_L1, 296.2), ns_travel, ns_across, 13.0, 2.0, false, true)
+
+	# 3. State St Hero Mid-Block Crossings (X = +6.0, +52.0, +120.0; aligned w/ traffic signals & VP02!)
+	_emit_crosswalk_leg(st, Vector3(6.0, _Y_CROSSWALK_L1, 285.0), ew_travel, ew_across, 18.0, 4.0, true, true)
+	_emit_crosswalk_leg(st, Vector3(52.0, _Y_CROSSWALK_L1, 285.0), ew_travel, ew_across, 18.0, 4.0, true, true)
+	_emit_crosswalk_leg(st, Vector3(120.0, _Y_CROSSWALK_L1, 285.0), ew_travel, ew_across, 18.0, 4.0, true, true)
+
+	# 4. Stadium Ave (Z=-340, W=16, 4-lane) x N. University St (X=-185, W=14, 3-lane)
+	_emit_crosswalk_leg(st, Vector3(-194.2, _Y_CROSSWALK_L1, -340.0), ew_travel, ew_across, 16.0, 4.0, true, false)
+	_emit_crosswalk_leg(st, Vector3(-175.8, _Y_CROSSWALK_L1, -340.0), ew_travel, ew_across, 16.0, 4.0, false, true)
+	_emit_crosswalk_leg(st, Vector3(-185.0, _Y_CROSSWALK_L1, -329.8), ns_travel, ns_across, 14.0, 3.0, false, true)
+
+	# 5. Third St (Z=-25, W=11, 2-lane) x N. University St (X=-185, W=14, 3-lane)
+	_emit_crosswalk_leg(st, Vector3(-194.2, _Y_CROSSWALK_L1, -25.0), ew_travel, ew_across, 11.0, 2.0, true, false)
+	_emit_crosswalk_leg(st, Vector3(-185.0, _Y_CROSSWALK_L1, -32.7), ns_travel, ns_across, 14.0, 3.0, true, false)
+	_emit_crosswalk_leg(st, Vector3(-185.0, _Y_CROSSWALK_L1, -17.3), ns_travel, ns_across, 14.0, 3.0, false, true)
+
+	# 6. Stadium Ave x Northwestern Ave (179.61, -340) & Grant St x Northwestern Ave (265, -122.25)
+	_emit_crosswalk_leg(st, Vector3(162.0, _Y_CROSSWALK_L1, -340.0), ew_travel, ew_across, 16.0, 4.0, true, false)
+	_emit_crosswalk_leg(st, Vector3(197.0, _Y_CROSSWALK_L1, -340.0), ew_travel, ew_across, 16.0, 4.0, false, true)
+	_emit_crosswalk_leg(st, Vector3(265.0, _Y_CROSSWALK_L1, -176.0), ns_travel, ns_across, 13.0, 2.0, true, false)
+	_emit_crosswalk_leg(st, Vector3(265.0, _Y_CROSSWALK_L1, -68.0), ns_travel, ns_across, 13.0, 2.0, false, true)
+
+	var nw_p0 := Vector3(160.0, _Y_CROSSWALK_NW, -390.0)
+	var nw_p1 := Vector3(360.0, _Y_CROSSWALK_NW, 120.0)
+	var nw_fwd: Vector3 = (nw_p1 - nw_p0).normalized()
+	var nw_right: Vector3 = nw_fwd.cross(Vector3.UP).normalized()
+	_emit_crosswalk_leg(st, nw_p0 + nw_fwd * 37.0, nw_fwd, nw_right, 16.0, 4.0, true, false)
+	_emit_crosswalk_leg(st, nw_p0 + nw_fwd * 71.0, nw_fwd, nw_right, 16.0, 4.0, false, true)
+	_emit_crosswalk_leg(st, nw_p0 + nw_fwd * 245.0, nw_fwd, nw_right, 16.0, 4.0, true, false)
+	_emit_crosswalk_leg(st, nw_p0 + nw_fwd * 330.0, nw_fwd, nw_right, 16.0, 4.0, false, true)
+
+	var cw_mesh: ArrayMesh = _ArchPrimitives.commit_surface(st, _get_road_markings_material(), null, false)
+	var mi := MeshInstance3D.new()
+	mi.name = "Road_Crosswalks"
+	mi.mesh = cw_mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	return mi
+
+
+static func _get_manhole_cover_mesh() -> ArrayMesh:
+	if _manhole_mesh != null:
+		return _manhole_mesh
+
+	var st: SurfaceTool = _ArchPrimitives.begin_surface()
+	var c_rim: Color = _ArchPrimitives.encode_vcolor(0.72, 0.25, 0.0, 0.30)
+	var c_top: Color = _ArchPrimitives.encode_vcolor(0.92, 0.14, 0.0, 0.30)
+	var segs: int = 12
+	var r_outer: float = 0.41
+	var r_inner: float = 0.34
+	var y_base: float = 0.0
+	var y_rim: float = 0.008
+	var y_crown: float = 0.012
+	var center_top := Vector3(0.0, y_crown, 0.0)
+
+	for i: int in range(segs):
+		var a0: float = TAU * float(i) / float(segs)
+		var a1: float = TAU * float((i + 1) % segs) / float(segs)
+		var c0: float = cos(a0)
+		var s0: float = sin(a0)
+		var c1: float = cos(a1)
+		var s1: float = sin(a1)
+
+		var o0_b := Vector3(c0 * r_outer, y_base, s0 * r_outer)
+		var o1_b := Vector3(c1 * r_outer, y_base, s1 * r_outer)
+		var o0_t := Vector3(c0 * r_outer, y_rim, s0 * r_outer)
+		var o1_t := Vector3(c1 * r_outer, y_rim, s1 * r_outer)
+		var i0_t := Vector3(c0 * r_inner, y_rim + 0.002, s0 * r_inner)
+		var i1_t := Vector3(c1 * r_inner, y_rim + 0.002, s1 * r_inner)
+
+		var side_n := Vector3((c0 + c1) * 0.5, 0.15, (s0 + s1) * 0.5).normalized()
+		_add_quad_oriented(
+			st,
+			o0_b, Vector2(float(i) / float(segs), 0.0), c_rim,
+			o1_b, Vector2(float(i + 1) / float(segs), 0.0), c_rim,
+			o1_t, Vector2(float(i + 1) / float(segs), 0.15), c_top,
+			o0_t, Vector2(float(i) / float(segs), 0.15), c_top,
+			side_n
+		)
+		_add_quad_oriented(
+			st,
+			o0_t, Vector2(c0 * 0.5 + 0.5, s0 * 0.5 + 0.5), c_rim,
+			o1_t, Vector2(c1 * 0.5 + 0.5, s1 * 0.5 + 0.5), c_rim,
+			i1_t, Vector2(c1 * 0.4 + 0.5, s1 * 0.4 + 0.5), c_top,
+			i0_t, Vector2(c0 * 0.4 + 0.5, s0 * 0.4 + 0.5), c_top,
+			Vector3.UP
+		)
+		_add_tri_oriented(
+			st,
+			center_top, Vector2(0.5, 0.5), c_top,
+			i0_t, Vector2(c0 * 0.4 + 0.5, s0 * 0.4 + 0.5), c_rim,
+			i1_t, Vector2(c1 * 0.4 + 0.5, s1 * 0.4 + 0.5), c_rim,
+			Vector3.UP
+		)
+
+	var iron_mat := StandardMaterial3D.new()
+	iron_mat.albedo_color = Color(0.11, 0.12, 0.135, 1.0)
+	iron_mat.metallic = 0.74
+	iron_mat.roughness = 0.28
+	iron_mat.metallic_specular = 0.55
+	iron_mat.vertex_color_use_as_albedo = false
+
+	_manhole_mesh = _ArchPrimitives.commit_surface(st, iron_mat, null, false)
+	return _manhole_mesh
+
+
+static func _build_road_manholes() -> Node3D:
+	var group := Node3D.new()
+	group.name = "RoadManholeCoversMMI"
+
+	var positions: Array[Vector3] = [
+		# VP02 Hero foreground & midground State St covers (offset cleanly off centerlines)
+		Vector3(-33.5, _Y_MANHOLE_L1, 288.2),
+		Vector3(-14.0, _Y_MANHOLE_L1, 281.2),
+		Vector3(22.0, _Y_MANHOLE_L1, 288.6),
+		# Additional State St covers along EB/WB quarter-lanes
+		Vector3(-325.0, _Y_MANHOLE_L1, 281.4),
+		Vector3(-255.0, _Y_MANHOLE_L1, 288.5),
+		Vector3(-140.0, _Y_MANHOLE_L1, 281.5),
+		Vector3(-84.0, _Y_MANHOLE_L1, 288.4),
+		Vector3(64.0, _Y_MANHOLE_L1, 281.4),
+		Vector3(106.0, _Y_MANHOLE_L1, 288.6),
+		Vector3(154.0, _Y_MANHOLE_L1, 281.4),
+		Vector3(204.0, _Y_MANHOLE_L1, 288.5),
+		Vector3(312.0, _Y_MANHOLE_L1, 281.5),
+		Vector3(362.0, _Y_MANHOLE_L1, 288.4),
+		# Stadium Ave covers
+		Vector3(-310.0, _Y_MANHOLE_L1, -336.5),
+		Vector3(-235.0, _Y_MANHOLE_L1, -343.5),
+		Vector3(-125.0, _Y_MANHOLE_L1, -336.5),
+		Vector3(-50.0, _Y_MANHOLE_L1, -343.5),
+		Vector3(35.0, _Y_MANHOLE_L1, -336.5),
+		Vector3(115.0, _Y_MANHOLE_L1, -343.5),
+		Vector3(240.0, _Y_MANHOLE_L1, -336.5),
+		Vector3(305.0, _Y_MANHOLE_L1, -343.5),
+		# N. University St covers
+		Vector3(-188.2, _Y_MANHOLE_L1, -270.0),
+		Vector3(-181.8, _Y_MANHOLE_L1, -190.0),
+		Vector3(-188.2, _Y_MANHOLE_L1, -110.0),
+		Vector3(-181.8, _Y_MANHOLE_L1, 30.0),
+		Vector3(-188.2, _Y_MANHOLE_L1, 110.0),
+		Vector3(-181.8, _Y_MANHOLE_L1, 195.0),
+		Vector3(-188.2, _Y_MANHOLE_L1, 250.0),
+		# N. Grant St covers
+		Vector3(262.0, _Y_MANHOLE_L1, -215.0),
+		Vector3(268.0, _Y_MANHOLE_L1, -35.0),
+		Vector3(262.0, _Y_MANHOLE_L1, 45.0),
+		Vector3(268.0, _Y_MANHOLE_L1, 125.0),
+		Vector3(262.0, _Y_MANHOLE_L1, 210.0),
+		Vector3(268.0, _Y_MANHOLE_L1, 335.0),
+		# Mitch Daniels Blvd & Third St covers
+		Vector3(-320.0, _Y_MANHOLE_L1, 357.8),
+		Vector3(-220.0, _Y_MANHOLE_L1, 352.2),
+		Vector3(-120.0, _Y_MANHOLE_L1, 357.8),
+		Vector3(-15.0, _Y_MANHOLE_L1, 352.2),
+		Vector3(75.0, _Y_MANHOLE_L1, 357.8),
+		Vector3(-325.0, _Y_MANHOLE_L1, -22.5),
+		Vector3(-255.0, _Y_MANHOLE_L1, -27.5),
+	]
+
+	# Diagonal Northwestern Ave covers (5 covers along quarter-lanes at Y = _Y_MANHOLE_NW)
+	var nw_p0 := Vector3(160.0, _Y_MANHOLE_NW, -390.0)
+	var nw_p1 := Vector3(360.0, _Y_MANHOLE_NW, 120.0)
+	var nw_fwd: Vector3 = (nw_p1 - nw_p0).normalized()
+	var nw_right: Vector3 = nw_fwd.cross(Vector3.UP).normalized()
+	var nw_s_list: Array[float] = [105.0, 175.0, 225.0, 365.0, 455.0]
+	for ni: int in range(nw_s_list.size()):
+		var side_sign: float = 1.0 if (ni % 2 == 0) else -1.0
+		positions.append(nw_p0 + nw_fwd * nw_s_list[ni] + nw_right * (side_sign * 3.4))
+
+	# Partition into 4x4 spatial cells across [-400, +400]
+	var cells: Array[Array] = []
+	cells.resize(16)
+	for ci: int in range(16):
+		cells[ci] = []
+	for p: Vector3 in positions:
+		var cx: int = clampi(int(floor((p.x + CAMPUS_HALF_EXTENT) / 200.0)), 0, 3)
+		var cz: int = clampi(int(floor((p.z + CAMPUS_HALF_EXTENT) / 200.0)), 0, 3)
+		(cells[cz * 4 + cx] as Array).append(p)
+
+	var mh_mesh: ArrayMesh = _get_manhole_cover_mesh()
+	for cz: int in range(4):
+		for cx: int in range(4):
+			var bucket: Array = cells[cz * 4 + cx] as Array
+			if bucket.is_empty():
+				continue
+			var mmi := MultiMeshInstance3D.new()
+			mmi.name = "RoadManholeCoversMMI_c%d_%d" % [cx, cz]
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			mmi.visibility_range_end = 115.0
+			mmi.visibility_range_end_margin = 14.0
+			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = mh_mesh
+			mm.instance_count = bucket.size()
+			for i: int in range(bucket.size()):
+				var pos: Vector3 = bucket[i] as Vector3
+				var yaw: float = float((cx * 7 + cz * 13 + i * 5) % 12) * (TAU / 12.0)
+				mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, yaw), pos))
+			mmi.multimesh = mm
+			group.add_child(mmi)
+
+	return group
+
+
+static func _get_skyline_lamp_material() -> ShaderMaterial:
+	if _skyline_lamp_mat != null:
+		return _skyline_lamp_mat
+	var sh := Shader.new()
+	sh.code = _SKYLINE_LAMP_SHADER_CODE
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	mat.set_shader_parameter(&"lamp_color", Color(1.00, 0.72, 0.36, 1.0))
+	mat.set_shader_parameter(&"lamp_energy", 0.70)
+	mat.set_shader_parameter(&"peak_alpha", 0.35)
+	_skyline_lamp_mat = mat
+	return _skyline_lamp_mat
+
+
+static func _get_skyline_block_mesh() -> ArrayMesh:
+	var key: StringName = &"skyline_stepped_block"
+	if _skyline_meshes.has(key):
+		return _skyline_meshes[key] as ArrayMesh
+	# Stepped collegiate skyline archetype: main rectangular mass (Y in [0.0, 0.84]) +
+	# setback upper mechanical/parapet crown (Y in [0.84, 1.00]) + minor side stair penthouse.
+	# Bottom faces omitted -> 15 quads = 30 tris (within 24-36 tri target!).
+	var st: SurfaceTool = _ArchPrimitives.begin_surface()
+	var c_bot := Color(0.70, 0.25, 0.0, 0.0)
+	var c_top := Color(0.95, 0.08, 0.0, 0.0)
+	_add_box_ex(st, Vector3(0.0, 0.42, 0.0), Vector3(1.00, 0.84, 1.00), c_bot, c_top, 1.0, Basis.IDENTITY, _OMIT_NEG_Y)
+	_add_box_ex(st, Vector3(0.0, 0.92, 0.0), Vector3(0.68, 0.16, 0.68), c_bot, c_top, 1.0, Basis.IDENTITY, _OMIT_NEG_Y)
+	_add_box_ex(st, Vector3(0.18, 0.95, -0.14), Vector3(0.24, 0.10, 0.24), c_bot, c_top, 1.0, Basis.IDENTITY, _OMIT_NEG_Y)
+	var mesh: ArrayMesh = _ArchPrimitives.commit_surface(st, get_skyline_aerial_material(), null, false)
+	_skyline_meshes[key] = mesh
+	return mesh
+
+
+static func _get_skyline_skirt_mesh() -> ArrayMesh:
+	var key: StringName = &"skyline_horizon_skirt"
+	if _skyline_meshes.has(key):
+		return _skyline_meshes[key] as ArrayMesh
+	var st: SurfaceTool = _ArchPrimitives.begin_surface()
+	var c_bot := Color(0.60, 0.30, 0.0, 0.0)
+	var c_top := Color(0.82, 0.18, 0.0, 0.0)
+	_add_box_ex(st, Vector3(0.0, 0.50, 0.0), Vector3(1.0, 1.0, 1.0), c_bot, c_top, 1.0, Basis.IDENTITY, _OMIT_NEG_Y)
+	var mesh: ArrayMesh = _ArchPrimitives.commit_surface(st, get_skyline_aerial_material(), null, false)
+	_skyline_meshes[key] = mesh
+	return mesh
+
+
+static func _get_skyline_lamp_mesh() -> QuadMesh:
+	var key: StringName = &"skyline_lamp_quad"
+	if _skyline_meshes.has(key):
+		return _skyline_meshes[key] as QuadMesh
+	var q := QuadMesh.new()
+	q.size = Vector2(0.85, 0.85)
+	q.material = _get_skyline_lamp_material()
+	_skyline_meshes[key] = q
+	return q
+
+
+static func _compass_sector_index(x: float, z: float) -> int:
+	# Partition 360 deg into 8 sectors: 0=E, 1=SE, 2=S, 3=SW, 4=W, 5=NW, 6=N, 7=NE
+	var ang: float = atan2(z, x)
+	var norm: float = fposmod(ang + PI * 0.125, TAU)
+	return clampi(int(floor(norm / (TAU / 8.0))), 0, 7)
+
+
+static func _build_distant_skyline_ring() -> Node3D:
+	# CRITICAL T1_F05_01 / T2_F05_01 LOCK:
+	# Every distant skyline visual beyond +-440m MUST be MultiMeshInstance3D (ZERO MeshInstance3D!),
+	# cast_shadow = OFF, gi_mode = DISABLED, and zero colliders.
+	var skyline_root := Node3D.new()
+	skyline_root.name = "DistantSkylineRing"
+
+	const SECTOR_NAMES: Array[String] = ["E", "SE", "S", "SW", "W", "NW", "N", "NE"]
+	var block_buckets: Array[Array] = []
+	var skirt_buckets: Array[Array] = []
+	var lamp_buckets: Array[Array] = []
+	for _s: int in range(8):
+		block_buckets.append([])
+		skirt_buckets.append([])
+		lamp_buckets.append([])
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 18690510
+
+	# 1. Inner Mid-Distant Ring (Tier 1: |x| or |z| in [438m, 512m], ~108 academic halls & Chauncey Village)
+	#    4 perimeter sides stepped cleanly with organic lateral & depth stagger.
+	var tier1_step: float = 34.0
+	for side: int in range(4):
+		var along: float = -460.0
+		while along <= 460.0:
+			var jitter_a: float = rng.randf_range(-5.5, 5.5)
+			var band_d: float = rng.randf_range(442.0, 506.0)
+			var wx: float = 0.0
+			var wz: float = 0.0
+			var yaw: float = rng.randf_range(-0.14, 0.14)
+			match side:
+				0: # North (-Z)
+					wx = along + jitter_a
+					wz = -band_d
+				1: # South (+Z)
+					wx = along + jitter_a
+					wz = band_d
+				2: # East (+X, Chauncey / State St extension)
+					wx = band_d
+					wz = along + jitter_a
+					yaw += PI * 0.5
+				_: # West (-X)
+					wx = -band_d
+					wz = along + jitter_a
+					yaw += PI * 0.5
+
+			var bw: float = rng.randf_range(20.0, 38.0)
+			var bd: float = rng.randf_range(16.0, 28.0)
+			var bh: float = rng.randf_range(14.0, 32.0)
+			if side == 2 and wz > 120.0:
+				# Chauncey Village mid-rises visible on VP02 right horizon
+				bh = rng.randf_range(20.0, 34.0)
+			var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(bw, bh, bd)), Vector3(wx, -0.5, wz))
+			(block_buckets[_compass_sector_index(wx, wz)] as Array).append(xf)
+			along += tier1_step
+
+	# 2. Outer Far Skyline Ring (Tier 2: |x| or |z| in [526m, 620m], ~104 taller West Lafayette / Lafayette silhouettes)
+	#    Max diagonal from VP02 (-42, 285) to Z=-620 is ~906m (< 1200m camera far plane!).
+	var tier2_step: float = 44.0
+	for side: int in range(4):
+		var along: float = -560.0
+		while along <= 560.0:
+			var jitter_a: float = rng.randf_range(-7.0, 7.0)
+			var band_d: float = rng.randf_range(532.0, 616.0)
+			var wx: float = 0.0
+			var wz: float = 0.0
+			var yaw: float = rng.randf_range(-0.18, 0.18)
+			match side:
+				0: # North (-Z, fills VP01/VP03/VP05/VP07 north gaps)
+					wx = along + jitter_a
+					wz = -band_d
+				1: # South (+Z)
+					wx = along + jitter_a
+					wz = band_d
+				2: # East (+X, fills VP02 wide right horizon x=52..100%)
+					wx = band_d
+					wz = along + jitter_a
+					yaw += PI * 0.5
+				_: # West (-X)
+					wx = -band_d
+					wz = along + jitter_a
+					yaw += PI * 0.5
+
+			var bw: float = rng.randf_range(22.0, 44.0)
+			var bd: float = rng.randf_range(18.0, 32.0)
+			var bh: float = rng.randf_range(22.0, 44.0)
+			if (side == 2 and wz > 40.0) or (side == 1 and wx > 120.0):
+				# Taller Chauncey / Wabash high-rises framing East/SE
+				bh = rng.randf_range(28.0, 48.0)
+			var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(bw, bh, bd)), Vector3(wx, -0.5, wz))
+			(block_buckets[_compass_sector_index(wx, wz)] as Array).append(xf)
+			along += tier2_step
+
+	# 3. 8-Sector Dark Wet Horizon Skirt (422-438m, Y = -2.5..+4.7m — deeply anchored with wide overlap sealing 360 deg!)
+	var skirt_seg_len: float = 44.0
+	for side: int in range(4):
+		var along: float = -418.0
+		while along <= 418.0:
+			var s_depth: float = 12.0
+			var s_height: float = rng.randf_range(6.6, 7.4)
+			var wx: float = 0.0
+			var wz: float = 0.0
+			var yaw: float = 0.0
+			match side:
+				0:
+					wx = along
+					wz = -430.0
+				1:
+					wx = along
+					wz = 430.0
+				2:
+					wx = 430.0
+					wz = along
+					yaw = PI * 0.5
+				_:
+					wx = -430.0
+					wz = along
+					yaw = PI * 0.5
+			var s_xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(skirt_seg_len + 6.0, s_height, s_depth)), Vector3(wx, -2.5, wz))
+			(skirt_buckets[_compass_sector_index(wx, wz)] as Array).append(s_xf)
+			along += skirt_seg_len
+
+	# 4. 8-Sector Distant Amber Horizon Streetlight Specks (~144 inst at R = 428..540m, Y = 5.5..7.2m)
+	var lamp_step: float = 24.0
+	for side: int in range(4):
+		var along: float = -420.0
+		while along <= 420.0:
+			var band_d: float = rng.randf_range(430.0, 536.0)
+			var ly: float = rng.randf_range(5.5, 7.2)
+			var wx: float = 0.0
+			var wz: float = 0.0
+			match side:
+				0:
+					wx = along + rng.randf_range(-4.0, 4.0)
+					wz = -band_d
+				1:
+					wx = along + rng.randf_range(-4.0, 4.0)
+					wz = band_d
+				2:
+					wx = band_d
+					wz = along + rng.randf_range(-4.0, 4.0)
+				_:
+					wx = -band_d
+					wz = along + rng.randf_range(-4.0, 4.0)
+			var l_xf := Transform3D(Basis.IDENTITY, Vector3(wx, ly, wz))
+			(lamp_buckets[_compass_sector_index(wx, wz)] as Array).append(l_xf)
+			along += lamp_step
+
+	var block_mesh: ArrayMesh = _get_skyline_block_mesh()
+	var skirt_mesh: ArrayMesh = _get_skyline_skirt_mesh()
+	var lamp_mesh: QuadMesh = _get_skyline_lamp_mesh()
+
+	for si: int in range(8):
+		var sname: String = SECTOR_NAMES[si]
+		_emit_skyline_sector_mmi(skyline_root, "SkylineBlocks_%s" % sname, block_mesh, block_buckets[si] as Array)
+		_emit_skyline_sector_mmi(skyline_root, "SkylineSkirt_%s" % sname, skirt_mesh, skirt_buckets[si] as Array)
+		_emit_skyline_sector_mmi(skyline_root, "SkylineLamps_%s" % sname, lamp_mesh, lamp_buckets[si] as Array)
+
+	return skyline_root
+
+
+static func _emit_skyline_sector_mmi(
+	parent: Node3D,
+	node_name: String,
+	mesh: Mesh,
+	xforms: Array
+) -> void:
+	if xforms.is_empty() or mesh == null:
+		return
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = node_name
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = xforms.size()
+	for i: int in range(xforms.size()):
+		mm.set_instance_transform(i, xforms[i] as Transform3D)
+	mmi.multimesh = mm
+	parent.add_child(mmi)

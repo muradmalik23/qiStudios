@@ -544,6 +544,7 @@ static func _get_material(key: StringName) -> StandardMaterial3D:
 		return _mat_cache[key] as StandardMaterial3D
 
 	var mat := StandardMaterial3D.new()
+	mat.resource_name = String(key)
 	mat.vertex_color_use_as_albedo = false
 	mat.cull_mode = BaseMaterial3D.CULL_BACK
 
@@ -563,12 +564,12 @@ static func _get_material(key: StringName) -> StandardMaterial3D:
 			mat.clearcoat = 0.45
 			mat.clearcoat_roughness = 0.15
 		&"polished_brass":
-			mat.albedo_color = Color(0.847, 0.659, 0.259)
-			mat.metallic = 0.92
-			mat.roughness = 0.28
+			mat.albedo_color = Color(0.820, 0.635, 0.255)
+			mat.metallic = 0.90
+			mat.roughness = 0.30
 			mat.clearcoat_enabled = true
-			mat.clearcoat = 0.16
-			mat.clearcoat_roughness = 0.28
+			mat.clearcoat = 0.28
+			mat.clearcoat_roughness = 0.26
 		&"gunmetal_steel":
 			mat.albedo_color = Color(0.270, 0.292, 0.328)
 			mat.metallic = 0.80
@@ -577,6 +578,10 @@ static func _get_material(key: StringName) -> StandardMaterial3D:
 			mat.albedo_color = Color(0.145, 0.152, 0.165)
 			mat.metallic = 0.0
 			mat.roughness = 0.82
+		&"stitched_leather":
+			mat.albedo_color = Color(0.095, 0.090, 0.085)
+			mat.metallic = 0.04
+			mat.roughness = 0.70
 		&"pupd_white":
 			mat.albedo_color = Color(0.910, 0.925, 0.937)
 			mat.metallic = 0.22
@@ -1820,14 +1825,14 @@ static func _build_steering_wheel(
 
 	var mesh := _get_or_build(spec_id, &"SteeringWheelMesh", func() -> ArrayMesh:
 		var m := ArrayMesh.new()
-		# Rim torus (local Z points toward driver)
+		# Rim torus (local Z points toward driver) — dark stitched cockpit leather
 		var st_rim := SurfaceTool.new()
 		st_rim.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var c_r := MathGeoScript.pack_vertex_color(0.88, 0.15, 0.08, 0.35)
-		_add_torus_cw(st_rim, Vector3.ZERO, Vector3.BACK, major_r, 0.019, 20, 8, c_r)
+		_add_torus_cw(st_rim, Vector3.ZERO, Vector3.BACK, major_r, 0.019, 24, 10, c_r)
 		# Steering column shaft extending forward away from driver (-Z local)
 		_add_cylinder_cw(st_rim, Vector3(0.0, 0.0, -0.24), Vector3(0.0, 0.0, 0.01), 0.028, 0.032, 10, true, true, c_r)
-		_commit_surface(st_rim, m, _get_material(&"rubber_tire"))
+		_commit_surface(st_rim, m, _get_material(&"stitched_leather"))
 
 		# Spokes & center hub
 		var st_sp := SurfaceTool.new()

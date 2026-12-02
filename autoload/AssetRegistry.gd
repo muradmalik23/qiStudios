@@ -28,11 +28,44 @@ const WEAPON_ASSET_IDS: Dictionary = {
 	"zucrow_carbine": true,
 	"cyberdeck_boilerbreaker": true,
 }
+const CANONICAL_GLB_OVERRIDES: Dictionary = {
+	&"npc_professor_witt": "res://assets/models/npc_professor_witt.glb",
+}
+const FOLIAGE_ASSET_IDS: Dictionary = {
+	"prop_purdue_tree": true,
+	"prop_oak_tree_lush": true,
+	"prop_planter_bed": true,
+}
+const PBR_DETAIL_EXCLUDED_MATERIALS: Dictionary = {
+	"Mat_cockpit_glass": true,
+	"Mat_tinted_canopy": true,
+	"Mat_lantern_glass": true,
+	"Mat_cryo_frost": true,
+	"Mat_oled_display": true,
+	"Mat_holo_screen": true,
+	"HoloScreen": true,
+	"Mat_railgun_reticle_gold": true,
+	"Mat_railgun_cap_gold": true,
+	"Mat_masc_teeth_ivory": true,
+	"Mat_masc_hair_dark": true,
+	"Mat_foliage_outer": true,
+	"Mat_foliage_inner": true,
+	"Mat_foliage_autumn_gold": true,
+}
+const PBR_DETAIL_DIR: String = "res://assets/textures/pbr_detail"
+const FOLIAGE_TEX_DIR: String = "res://assets/textures/foliage"
+const SHADER_FOLIAGE_CANOPY_PATH: String = "res://shaders/foliage_canopy.gdshader"
+const MATERIAL_LIBRARY_PATH: String = "res://materials/MaterialLibrary.gd"
 
 var _mesh_cache: Dictionary = {}  # StringName -> Mesh (primary <asset_id> and <asset_id>::<rel_path>)
 var _glb_mesh_keys: Dictionary = {}  # StringName -> bool (tracks .glb-extracted entries in _mesh_cache)
 var _visual_cache: Dictionary = {}  # StringName -> Dictionary (PackedScene/blueprint template entry)
 var _glb_scene_cache: Dictionary = {}  # String (res://assets/models/...glb) -> PackedScene
+var _pbr_tex_cache: Dictionary = {}  # String -> Texture2D (or null if pre-import/absent)
+var _foliage_tex_cache: Dictionary = {}  # String -> Texture2D (or null if pre-import/absent)
+var _foliage_shader_mat_tree: ShaderMaterial = null
+var _foliage_shader_mat_shrub: ShaderMaterial = null
+var _material_library_script: Script = null
 
 var _cache_hits: int = 0
 var _cache_misses: int = 0
@@ -105,6 +138,11 @@ func _glb_file_available(path: String) -> bool:
 func resolve_glb_path(asset_id: StringName) -> String:
 	if not is_valid_asset_id(asset_id):
 		return ""
+	if CANONICAL_GLB_OVERRIDES.has(asset_id):
+		var override_path: String = String(CANONICAL_GLB_OVERRIDES[asset_id])
+		if _glb_file_available(override_path):
+			return override_path
+		return override_path
 	var id_str: String = String(asset_id)
 	var primary: String = "%s/%s.glb" % [MODELS_ROOT_DIR, id_str]
 	if _glb_file_available(primary):
@@ -325,6 +363,8 @@ func unregister_mesh(asset_id: StringName) -> void:
 	_erase_mesh_subkeys(String(asset_id))
 	_visual_cache.erase(asset_id)
 	if is_valid_asset_id(asset_id):
+		if CANONICAL_GLB_OVERRIDES.has(asset_id):
+			_glb_scene_cache.erase(String(CANONICAL_GLB_OVERRIDES[asset_id]))
 		var id_str: String = String(asset_id)
 		_glb_scene_cache.erase("%s/%s.glb" % [MODELS_ROOT_DIR, id_str])
 		for subdir: String in MODEL_SUBDIRS:
@@ -348,6 +388,11 @@ func clear_cache() -> void:
 	_glb_mesh_keys.clear()
 	_visual_cache.clear()
 	_glb_scene_cache.clear()
+	_pbr_tex_cache.clear()
+	_foliage_tex_cache.clear()
+	_foliage_shader_mat_tree = null
+	_foliage_shader_mat_shrub = null
+	_material_library_script = null
 	_cache_hits = 0
 	_cache_misses = 0
 	_glb_hits = 0
@@ -591,6 +636,10 @@ func _calibrate_glb_materials(asset_id: StringName, root: Node3D) -> void:
 	if root == null:
 		return
 	var id_str: String = String(asset_id)
+	# Locked sub_orch_witt_npc guard — NEVER mutate photo-textured NPC materials.
+	if id_str.begins_with("npc_"):
+		return
+	var is_foliage: bool = FOLIAGE_ASSET_IDS.has(id_str)
 	var is_weapon: bool = WEAPON_ASSET_IDS.has(id_str)
 	var is_vehicle: bool = id_str.begins_with("veh_")
 	var is_coupler: bool = (asset_id == &"hero_resonance_coupler")
@@ -598,6 +647,8 @@ func _calibrate_glb_materials(asset_id: StringName, root: Node3D) -> void:
 	var is_enemy_boss: bool = (id_str.begins_with("boss_") or id_str.begins_with("enemy_"))
 	_calibrate_glb_materials_recursive(
 		root,
+		id_str,
+		is_foliage,
 		is_weapon,
 		is_vehicle,
 		is_coupler,
@@ -608,6 +659,8 @@ func _calibrate_glb_materials(asset_id: StringName, root: Node3D) -> void:
 
 func _calibrate_glb_materials_recursive(
 	node: Node,
+	id_str: String,
+	is_foliage: bool,
 	is_weapon: bool,
 	is_vehicle: bool,
 	is_coupler: bool,
@@ -616,9 +669,11 @@ func _calibrate_glb_materials_recursive(
 ) -> void:
 	if node is MeshInstance3D:
 		var mi: MeshInstance3D = node as MeshInstance3D
+		var mesh_node_name: String = String(mi.name)
 		if mi.material_override is StandardMaterial3D:
 			_calibrate_single_glb_material(
 				mi.material_override as StandardMaterial3D,
+				id_str,
 				is_weapon,
 				is_vehicle,
 				is_coupler,
@@ -628,10 +683,16 @@ func _calibrate_glb_materials_recursive(
 		if mi.mesh != null:
 			var surf_count: int = mi.mesh.get_surface_count()
 			for s: int in range(surf_count):
+				if is_foliage and _calibrate_foliage_surface(mi, s, id_str):
+					continue
+				if is_vehicle and mesh_node_name == "SteeringWheelMesh":
+					if _upgrade_steering_wheel_leather_surface(mi, s):
+						continue
 				var ov_mat: Material = mi.get_surface_override_material(s)
 				if ov_mat is StandardMaterial3D:
 					_calibrate_single_glb_material(
 						ov_mat as StandardMaterial3D,
+						id_str,
 						is_weapon,
 						is_vehicle,
 						is_coupler,
@@ -642,6 +703,7 @@ func _calibrate_glb_materials_recursive(
 				if surf_mat is StandardMaterial3D:
 					_calibrate_single_glb_material(
 						surf_mat as StandardMaterial3D,
+						id_str,
 						is_weapon,
 						is_vehicle,
 						is_coupler,
@@ -651,6 +713,8 @@ func _calibrate_glb_materials_recursive(
 	for child: Node in node.get_children():
 		_calibrate_glb_materials_recursive(
 			child,
+			id_str,
+			is_foliage,
 			is_weapon,
 			is_vehicle,
 			is_coupler,
@@ -659,8 +723,288 @@ func _calibrate_glb_materials_recursive(
 		)
 
 
+func _get_material_library_script() -> Script:
+	if _material_library_script != null:
+		return _material_library_script
+	if ResourceLoader.exists(MATERIAL_LIBRARY_PATH):
+		var res: Resource = ResourceLoader.load(MATERIAL_LIBRARY_PATH)
+		if res is Script:
+			_material_library_script = res as Script
+	return _material_library_script
+
+
+func _load_texture_safe(path: String, cache: Dictionary) -> Texture2D:
+	if cache.has(path):
+		return cache[path] as Texture2D
+	var tex: Texture2D = null
+	if ResourceLoader.exists(path) and (OS.has_feature("standalone") or FileAccess.file_exists(path + ".import")):
+		var loaded: Resource = ResourceLoader.load(path)
+		if loaded is Texture2D:
+			tex = loaded as Texture2D
+	cache[path] = tex
+	return tex
+
+
+func _get_or_create_foliage_canopy_material(is_shrub: bool) -> ShaderMaterial:
+	if is_shrub and _foliage_shader_mat_shrub != null:
+		return _foliage_shader_mat_shrub
+	if not is_shrub and _foliage_shader_mat_tree != null:
+		return _foliage_shader_mat_tree
+
+	var ml: Script = _get_material_library_script()
+	if ml != null and ml.has_method(&"get_foliage_canopy"):
+		var mat_var: Variant = ml.call(&"get_foliage_canopy", is_shrub)
+		if mat_var is ShaderMaterial:
+			var fmat: ShaderMaterial = mat_var as ShaderMaterial
+			fmat.set_meta(&"m_aaa_foliage_bound", true)
+			if is_shrub:
+				_foliage_shader_mat_shrub = fmat
+			else:
+				_foliage_shader_mat_tree = fmat
+			return fmat
+
+	if not ResourceLoader.exists(SHADER_FOLIAGE_CANOPY_PATH):
+		return null
+	var leaf_alb: Texture2D = _load_texture_safe(FOLIAGE_TEX_DIR + "/oak_leaf_atlas_albedo.png", _foliage_tex_cache)
+	if leaf_alb == null:
+		return null
+	var sh_res: Resource = ResourceLoader.load(SHADER_FOLIAGE_CANOPY_PATH)
+	if not (sh_res is Shader):
+		return null
+	var fallback_mat := ShaderMaterial.new()
+	fallback_mat.shader = sh_res as Shader
+	fallback_mat.set_shader_parameter(&"leaf_albedo_tex", leaf_alb)
+	var leaf_norm: Texture2D = _load_texture_safe(FOLIAGE_TEX_DIR + "/oak_leaf_atlas_normal.png", _foliage_tex_cache)
+	if leaf_norm != null:
+		fallback_mat.set_shader_parameter(&"leaf_normal_tex", leaf_norm)
+	var leaf_rough: Texture2D = _load_texture_safe(FOLIAGE_TEX_DIR + "/oak_leaf_atlas_roughness.png", _foliage_tex_cache)
+	if leaf_rough != null:
+		fallback_mat.set_shader_parameter(&"leaf_roughness_tex", leaf_rough)
+	if is_shrub:
+		fallback_mat.set_shader_parameter(&"wind_strength", 0.010)
+		fallback_mat.set_shader_parameter(&"sway_height_start", 0.50)
+		fallback_mat.set_shader_parameter(&"sway_height_end", 1.25)
+		fallback_mat.set_shader_parameter(&"alpha_scissor", 0.44)
+	fallback_mat.set_meta(&"m_aaa_foliage_bound", true)
+	if is_shrub:
+		_foliage_shader_mat_shrub = fallback_mat
+	else:
+		_foliage_shader_mat_tree = fallback_mat
+	return fallback_mat
+
+
+func _calibrate_foliage_surface(mi: MeshInstance3D, surface_idx: int, id_str: String) -> bool:
+	var surf_mat: Material = mi.mesh.surface_get_material(surface_idx)
+	if surf_mat is ShaderMaterial and surf_mat.has_meta(&"m_aaa_foliage_bound"):
+		return true
+	if not (surf_mat is StandardMaterial3D):
+		return false
+	var sm: StandardMaterial3D = surf_mat as StandardMaterial3D
+	if sm.resource_name.begins_with("Mat_witt_") or sm.albedo_texture != null:
+		sm.set_meta(&"m_lighting_calibrated", true)
+		return true
+
+	var rname: String = sm.resource_name
+	if rname == "Mat_foliage_outer":
+		var foliage_mat: ShaderMaterial = _get_or_create_foliage_canopy_material(id_str == "prop_planter_bed")
+		if foliage_mat != null:
+			# Bind directly on Mesh surface (NOT surface_override) so get_mesh() & MultiMesh retain it after glb_inst.free().
+			mi.mesh.surface_set_material(surface_idx, foliage_mat)
+			return true
+		return false
+
+	if rname == "Mat_foliage_inner":
+		if not sm.has_meta(&"m_lighting_calibrated"):
+			sm.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+			sm.cull_mode = BaseMaterial3D.CULL_BACK
+			sm.albedo_color = Color(0.085, 0.145, 0.095, 1.0)
+			sm.roughness = 0.82
+			sm.metallic_specular = 0.25
+			sm.vertex_color_use_as_albedo = true
+			sm.vertex_color_is_srgb = false
+			var inner_norm: Texture2D = _load_texture_safe(
+				FOLIAGE_TEX_DIR + "/oak_leaf_atlas_normal.png",
+				_foliage_tex_cache
+			)
+			if inner_norm != null:
+				sm.uv1_triplanar = true
+				sm.uv1_world_triplanar = false
+				sm.uv1_triplanar_sharpness = 4.0
+				sm.uv1_scale = Vector3(1.8, 1.8, 1.8)
+				sm.normal_enabled = true
+				sm.normal_texture = inner_norm
+				sm.normal_scale = 0.55
+			sm.set_meta(&"m_lighting_calibrated", true)
+		return true
+
+	if rname == "Mat_bark_wood":
+		if not sm.has_meta(&"m_lighting_calibrated"):
+			var bark_alb: Texture2D = _load_texture_safe(FOLIAGE_TEX_DIR + "/oak_bark_albedo.png", _foliage_tex_cache)
+			var bark_norm: Texture2D = _load_texture_safe(FOLIAGE_TEX_DIR + "/oak_bark_normal.png", _foliage_tex_cache)
+			var bark_rough: Texture2D = _load_texture_safe(FOLIAGE_TEX_DIR + "/oak_bark_roughness.png", _foliage_tex_cache)
+			if bark_alb != null or bark_norm != null or bark_rough != null:
+				sm.uv1_triplanar = true
+				sm.uv1_world_triplanar = false
+				sm.uv1_triplanar_sharpness = 4.0
+				sm.uv1_scale = Vector3(1.6, 1.6, 1.6)
+				if bark_alb != null:
+					sm.albedo_texture = bark_alb
+					sm.albedo_color = Color(0.95, 0.92, 0.88, 1.0)
+				if bark_norm != null:
+					sm.normal_enabled = true
+					sm.normal_texture = bark_norm
+					sm.normal_scale = 0.85
+				if bark_rough != null:
+					sm.roughness_texture = bark_rough
+					sm.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+					sm.roughness = 0.92
+			sm.set_meta(&"m_lighting_calibrated", true)
+		return true
+
+	return false
+
+
+func _upgrade_steering_wheel_leather_surface(mi: MeshInstance3D, surface_idx: int) -> bool:
+	var surf_mat: Material = mi.mesh.surface_get_material(surface_idx)
+	if not (surf_mat is StandardMaterial3D):
+		return false
+	var sm: StandardMaterial3D = surf_mat as StandardMaterial3D
+	if sm.has_meta(&"m_aaa_steering_leather"):
+		return true
+	if sm.resource_name != "Mat_rubber_tire":
+		return false
+	if sm.albedo_texture != null and not sm.has_meta(&"m_lighting_calibrated"):
+		return false
+	var leather_mat := StandardMaterial3D.new()
+	leather_mat.resource_name = "Mat_stitched_leather"
+	leather_mat.albedo_color = Color(0.090, 0.085, 0.080, sm.albedo_color.a)
+	leather_mat.metallic = 0.04
+	leather_mat.roughness = 0.68
+	leather_mat.cull_mode = sm.cull_mode
+	leather_mat.vertex_color_use_as_albedo = sm.vertex_color_use_as_albedo
+	leather_mat.vertex_color_is_srgb = sm.vertex_color_is_srgb
+	_bind_triplanar_pbr_family(
+		leather_mat,
+		PBR_DETAIL_DIR,
+		"stitched_leather",
+		_pbr_tex_cache,
+		6.0,
+		0.75,
+		0.90,
+		true
+	)
+	leather_mat.set_meta(&"m_lighting_calibrated", true)
+	leather_mat.set_meta(&"m_aaa_steering_leather", true)
+	mi.mesh.surface_set_material(surface_idx, leather_mat)
+	return true
+
+
+func _bind_triplanar_pbr_family(
+	mat: StandardMaterial3D,
+	tex_dir: String,
+	family: String,
+	cache: Dictionary,
+	uv_scale: float,
+	normal_scale: float,
+	tex_mean_rough: float,
+	apply_albedo: bool = true
+) -> void:
+	var alb_tex: Texture2D = _load_texture_safe("%s/%s_albedo.png" % [tex_dir, family], cache) if apply_albedo else null
+	var norm_tex: Texture2D = _load_texture_safe("%s/%s_normal.png" % [tex_dir, family], cache)
+	var rough_tex: Texture2D = _load_texture_safe("%s/%s_roughness.png" % [tex_dir, family], cache)
+	if alb_tex == null and norm_tex == null and rough_tex == null:
+		return
+	var calibrated_rough: float = mat.roughness
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = false
+	mat.uv1_triplanar_sharpness = 4.0
+	mat.uv1_scale = Vector3(uv_scale, uv_scale, uv_scale)
+	if apply_albedo and alb_tex != null:
+		mat.albedo_texture = alb_tex
+	if norm_tex != null:
+		mat.normal_enabled = true
+		mat.normal_texture = norm_tex
+		mat.normal_scale = normal_scale
+	if rough_tex != null:
+		mat.roughness_texture = rough_tex
+		mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+		mat.roughness = clampf(calibrated_rough / maxf(tex_mean_rough, 0.25), 0.06, 1.0)
+
+
+func _apply_pbr_detail_maps(
+	mat: StandardMaterial3D,
+	is_weapon: bool,
+	is_vehicle: bool,
+	is_enemy_boss: bool
+) -> void:
+	if mat == null or mat.albedo_texture != null:
+		return
+	if mat.emission_enabled or mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+		return
+	if mat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+		return
+	var mat_name: String = mat.resource_name
+	if (
+		PBR_DETAIL_EXCLUDED_MATERIALS.has(mat_name)
+		or mat_name.begins_with("Mat_emissive_")
+		or mat_name.begins_with("Mat_siren_")
+		or mat_name.begins_with("Mat_tail_")
+		or mat_name.begins_with("Mat_headlight_")
+		or mat_name.begins_with("Mat_boost_")
+		or mat_name.begins_with("Mat_reactor_")
+		or mat_name.begins_with("Mat_witt_")
+	):
+		return
+
+	match mat_name:
+		"Mat_gunmetal", "Mat_rail_copper_steel", "Mat_matte_armor", "Mat_cast_iron", "Mat_scorched_iron", "Mat_obsidian_carbon":
+			var uv_g: float = 7.5 if is_weapon else (3.2 if is_vehicle else 2.4)
+			var ns_g: float = 0.55 if is_weapon else (0.45 if is_vehicle else (0.52 if is_enemy_boss else 0.50))
+			_bind_triplanar_pbr_family(mat, PBR_DETAIL_DIR, "brushed_gunmetal", _pbr_tex_cache, uv_g, ns_g, 0.86, true)
+		"Mat_spin_orange", "Mat_pupd_white", "Mat_cryo_tank_cyan", "Mat_pcb_teal", "Mat_turf_green":
+			var uv_c: float = 7.5 if is_weapon else (2.6 if is_enemy_boss else 2.4)
+			var ns_c: float = 0.36 if is_weapon else (0.34 if is_enemy_boss else 0.28)
+			_bind_triplanar_pbr_family(mat, PBR_DETAIL_DIR, "brushed_gunmetal", _pbr_tex_cache, uv_c, ns_c, 0.86, true)
+		"Mat_masc_resin_skin":
+			# Subtle battle-scuffed fiberglass satin grain without darkening Pete's iconic resin skin tone.
+			_bind_triplanar_pbr_family(mat, PBR_DETAIL_DIR, "brushed_gunmetal", _pbr_tex_cache, 4.0, 0.14, 0.86, false)
+		"Mat_polished_brass", "Mat_brass_ornate":
+			# Sleek machined brushed antique brass — linear fine brushed grain, zero Voronoi cellular scales.
+			var uv_pb: float = 10.0 if is_weapon else (8.0 if is_vehicle else 6.0)
+			var ns_pb: float = 0.20 if is_weapon else (0.22 if is_vehicle else 0.20)
+			_bind_triplanar_pbr_family(mat, PBR_DETAIL_DIR, "brushed_gunmetal", _pbr_tex_cache, uv_pb, ns_pb, 0.86, true)
+		"Mat_bronze_aged", "Mat_copper_coil", "Mat_weathered_copper":
+			var uv_b: float = 14.0 if is_weapon else (13.0 if is_vehicle else 6.5)
+			var ns_b: float = 0.18 if is_weapon else (0.17 if is_vehicle else 0.20)
+			_bind_triplanar_pbr_family(mat, PBR_DETAIL_DIR, "hammered_brass", _pbr_tex_cache, uv_b, ns_b, 0.88, true)
+		"Mat_stitched_leather":
+			var uv_l: float = 6.0 if is_vehicle else 5.5
+			var ns_l: float = 0.75 if is_vehicle else 0.70
+			_bind_triplanar_pbr_family(mat, PBR_DETAIL_DIR, "stitched_leather", _pbr_tex_cache, uv_l, ns_l, 0.90, true)
+		"Mat_kapton_amber":
+			_bind_triplanar_pbr_family(mat, PBR_DETAIL_DIR, "stitched_leather", _pbr_tex_cache, 9.0, 0.32, 0.90, true)
+		"Mat_old_gold", "Mat_brushed_titanium", "Mat_steel_chrome", "Mat_hardhat_gold", "Mat_hydraulic_yellow":
+			var uv_t: float = 6.5 if is_weapon else (1.7 if is_enemy_boss else 2.2)
+			var ns_t: float = 0.42 if is_weapon else (0.65 if is_enemy_boss else 0.45)
+			_bind_triplanar_pbr_family(mat, PBR_DETAIL_DIR, "battle_titanium", _pbr_tex_cache, uv_t, ns_t, 0.85, true)
+		"Mat_rubber_tire":
+			var uv_r: float = 12.0 if is_weapon else 3.2
+			var ns_r: float = 0.78 if is_weapon else 0.55
+			_bind_triplanar_pbr_family(mat, PBR_DETAIL_DIR, "matte_rubber", _pbr_tex_cache, uv_r, ns_r, 0.92, true)
+		"Mat_bark_wood":
+			_bind_triplanar_pbr_family(mat, FOLIAGE_TEX_DIR, "oak_bark", _foliage_tex_cache, 1.8, 0.80, 0.76, true)
+		_:
+			if (
+				mat_name == "Mat_concrete"
+				or mat_name.begins_with("Mat_limestone")
+				or mat_name.begins_with("Mat_campus_brick")
+			):
+				_bind_triplanar_pbr_family(mat, PBR_DETAIL_DIR, "matte_rubber", _pbr_tex_cache, 1.6, 0.24, 0.92, false)
+
+
 func _calibrate_single_glb_material(
 	mat: StandardMaterial3D,
+	id_str: String,
 	is_weapon: bool,
 	is_vehicle: bool,
 	is_coupler: bool,
@@ -669,14 +1013,22 @@ func _calibrate_single_glb_material(
 ) -> void:
 	if mat == null or mat.has_meta(&"m_lighting_calibrated"):
 		return
+	# Locked sub_orch_witt_npc guard — NEVER overwrite photo-projected or pre-textured materials.
+	if mat.resource_name.begins_with("Mat_witt_") or mat.albedo_texture != null:
+		mat.set_meta(&"m_lighting_calibrated", true)
+		return
 
 	var mat_name: String = mat.resource_name
 	var emissive_handled: bool = true
 
 	match mat_name:
 		"Mat_emissive_headlight":
-			mat.emission_energy_multiplier = 2.60
-			mat.emission = Color(1.00, 0.93, 0.78, 1.0)
+			if id_str == "veh_pupd_interceptor" or id_str == "veh_spin_scooter":
+				mat.emission_energy_multiplier = 2.65
+				mat.emission = Color(0.92, 0.96, 1.00, 1.0)
+			else:
+				mat.emission_energy_multiplier = 2.60
+				mat.emission = Color(1.00, 0.89, 0.68, 1.0)
 		"Mat_emissive_gold_bright":
 			if is_lamp:
 				mat.emission_energy_multiplier = 2.20
@@ -798,15 +1150,23 @@ func _calibrate_single_glb_material(
 			mat.albedo_color = Color(0.145, 0.152, 0.165, alpha)
 			mat.metallic = 0.0
 			mat.roughness = 0.82
-		"Mat_polished_brass":
-			mat.roughness = maxf(mat.roughness, 0.30)
-			mat.clearcoat = minf(mat.clearcoat, 0.16)
-			mat.clearcoat_roughness = maxf(mat.clearcoat_roughness, 0.28)
+		"Mat_stitched_leather":
+			mat.albedo_color = Color(0.090, 0.085, 0.080, alpha)
+			mat.metallic = minf(mat.metallic, 0.04)
+			mat.roughness = clampf(mat.roughness, 0.64, 0.74)
+		"Mat_polished_brass", "Mat_brass_ornate":
+			# Hand-burnished antique Purdue Old Gold bronze-brass (no lacquer clearcoat dual-lobe overdraw in VP05)
+			mat.albedo_color = Color(0.62, 0.53, 0.37, alpha)
+			mat.metallic = minf(mat.metallic, 0.86)
+			mat.roughness = clampf(maxf(mat.roughness, 0.32), 0.32, 0.44)
+			mat.clearcoat_enabled = false
+			mat.clearcoat = 0.0
 
 	if is_lamp and mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 		mat.albedo_color.a = 1.0
 
+	_apply_pbr_detail_maps(mat, is_weapon, is_vehicle, is_enemy_boss)
 	mat.set_meta(&"m_lighting_calibrated", true)
 
 
@@ -1114,11 +1474,26 @@ func _wrap_mesh_in_node3d(root_name: StringName, mesh: Mesh) -> Node3D:
 	return wrapper
 
 
+func _script_has_static_method(script_res: Script, method_name: StringName) -> bool:
+	if script_res == null:
+		return false
+	var target: String = String(method_name)
+	for info: Dictionary in script_res.get_script_method_list():
+		if str(info.get("name", "")) == target:
+			return true
+	return false
+
+
 func _exit_tree() -> void:
 	_mesh_cache.clear()
 	_glb_mesh_keys.clear()
 	_visual_cache.clear()
 	_glb_scene_cache.clear()
+	_pbr_tex_cache.clear()
+	_foliage_tex_cache.clear()
+	_foliage_shader_mat_tree = null
+	_foliage_shader_mat_shrub = null
+	_material_library_script = null
 	for cache_spec: Array in [
 		["res://materials/MaterialLibrary.gd", &"clear_cache"],
 		["res://procgen/PropBuilder.gd", &"clear_cache"],
@@ -1127,12 +1502,15 @@ func _exit_tree() -> void:
 		["res://procgen/WalcBuilder.gd", &"clear_mesh_cache"],
 		["res://procgen/RobotMeshBuilder.gd", &"clear_mesh_cache"],
 		["res://procgen/VehicleMeshBuilder.gd", &"clear_cache"],
+		["res://procgen/CampusLayoutGenerator.gd", &"clear_cache"],
 	]:
 		var spath: String = str(cache_spec[0])
 		var mname: StringName = cache_spec[1] as StringName
 		if ResourceLoader.has_cached(spath):
 			var sres: Resource = ResourceLoader.load(spath)
-			if sres != null and sres.has_method(mname):
+			if sres is Script and _script_has_static_method(sres as Script, mname):
+				(sres as Script).call(mname)
+			elif sres != null and sres.has_method(mname):
 				sres.call(mname)
 
 

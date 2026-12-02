@@ -14,6 +14,7 @@ var _preset: String = "RTX_ULTRA"
 var _output_dir_arg: String = "qa_captures"
 var _abs_output_dir: String = ""
 var _poc_mode: bool = false
+var _witt_showcase: bool = false
 var _wait_frames: int = 48
 var _wait_frames_explicit: bool = false
 var _force_subviewport: bool = false
@@ -72,15 +73,17 @@ func _run_harness() -> void:
 	_preset = str(cli["preset"])
 	_output_dir_arg = str(cli["output_dir"])
 	_poc_mode = bool(cli["poc_mode"])
+	_witt_showcase = bool(cli.get("witt_showcase", false)) or OS.get_cmdline_args().has("--witt-showcase")
 	_force_subviewport = bool(cli["use_subviewport"])
 	_wait_frames_explicit = bool(cli["wait_frames_explicit"])
+	var mode_label: String = "poc" if _poc_mode else ("witt_showcase" if _witt_showcase else "showcase")
 
 	if _wait_frames_explicit:
 		var req_wf: int = int(cli["wait_frames"])
 		var min_wf: int = 10 if _poc_mode else 45
 		if req_wf < min_wf:
 			print("[VCH][WARN] --wait-frames %d < minimum %d for mode '%s'; clamping to %d" % [
-				req_wf, min_wf, "poc" if _poc_mode else "showcase", min_wf,
+				req_wf, min_wf, mode_label, min_wf,
 			])
 			_wait_frames = min_wf
 		else:
@@ -138,7 +141,7 @@ func _run_harness() -> void:
 	Engine.max_fps = 0
 
 	print("[VCH] Starting VisualCaptureHarness (mode=%s, preset=%s, wait_frames=%d, adapter='%s', driver=%s, method=%s)" % [
-		"poc" if _poc_mode else "showcase", _preset, _wait_frames, adapter, drv_name, method_name,
+		mode_label, _preset, _wait_frames, adapter, drv_name, method_name,
 	])
 
 	# 5. Load & instantiate MainWorld.tscn dynamically
@@ -198,9 +201,14 @@ func _run_harness() -> void:
 		return
 
 	# 9. Execute viewpoint sequence
-	var vp_specs: Array[Dictionary] = _get_poc_viewpoints() if _poc_mode else _get_showcase_viewpoints()
+	var vp_specs: Array[Dictionary] = (
+		_get_poc_viewpoints()
+		if _poc_mode
+		else (_get_witt_showcase_viewpoints() if _witt_showcase else _get_showcase_viewpoints())
+	)
 	var vp_reports: Array[Dictionary] = []
 	var all_captures_valid: bool = true
+	var zero_magenta_pass: bool = true
 	var fps_sum: float = 0.0
 	var frame_ms_sum: float = 0.0
 	var min_vp_fps: float = 999999.0
@@ -210,6 +218,8 @@ func _run_harness() -> void:
 		vp_reports.append(vp_res)
 		if not bool(vp_res.get("valid", false)):
 			all_captures_valid = false
+		if float(vp_res.get("magenta_ratio", 0.0)) > 0.0:
+			zero_magenta_pass = false
 		var s_fps: float = float(vp_res.get("steady_state_fps", 0.0))
 		var a_ms: float = float(vp_res.get("avg_frame_ms", 0.0))
 		fps_sum += s_fps
@@ -231,16 +241,30 @@ func _run_harness() -> void:
 	var overall_pass: bool = false
 	if _poc_mode:
 		overall_pass = all_captures_valid
+	elif _witt_showcase:
+		if _preset == "RTX_ULTRA":
+			overall_pass = all_captures_valid and steady_fps_pass and peak_vram_pass and zero_magenta_pass and is_rtx_3070_ti
+		else:
+			overall_pass = all_captures_valid and steady_fps_pass and peak_vram_pass and zero_magenta_pass
 	elif _preset == "RTX_ULTRA":
 		overall_pass = all_captures_valid and steady_fps_pass and peak_vram_pass and is_rtx_3070_ti
 	else:
 		overall_pass = all_captures_valid and steady_fps_pass and peak_vram_pass
 
-	# 10. Write telemetry_3070ti.json
+	# 10. Write telemetry JSON (telemetry_witt_npc.json for --witt-showcase; telemetry_3070ti.json otherwise)
+	var checks_dict: Dictionary = {
+		"steady_state_fps_pass": steady_fps_pass,
+		"peak_vram_pass": peak_vram_pass,
+		"is_rtx_3070_ti": is_rtx_3070_ti,
+		"all_captures_valid": all_captures_valid,
+	}
+	if _witt_showcase:
+		checks_dict["zero_magenta_pass"] = zero_magenta_pass
+
 	var telemetry: Dictionary = {
 		"schema_version": "1.0",
 		"timestamp_utc": Time.get_datetime_string_from_system(true) + "Z",
-		"mode": "poc" if _poc_mode else "showcase",
+		"mode": mode_label,
 		"gpu_adapter": adapter,
 		"gpu_vendor": vendor,
 		"gpu_api_version": api_ver,
@@ -259,17 +283,13 @@ func _run_harness() -> void:
 			"min_fps": MIN_FPS_THRESHOLD,
 			"max_vram_mb": MAX_VRAM_MB_THRESHOLD,
 		},
-		"checks": {
-			"steady_state_fps_pass": steady_fps_pass,
-			"peak_vram_pass": peak_vram_pass,
-			"is_rtx_3070_ti": is_rtx_3070_ti,
-			"all_captures_valid": all_captures_valid,
-		},
+		"checks": checks_dict,
 		"pass": overall_pass,
 		"viewpoints": vp_reports,
 	}
 
-	var tel_path: String = _abs_output_dir.path_join("telemetry_3070ti.json")
+	var tel_filename: String = "telemetry_witt_npc.json" if _witt_showcase else "telemetry_3070ti.json"
+	var tel_path: String = _abs_output_dir.path_join(tel_filename)
 	var f: FileAccess = FileAccess.open(tel_path, FileAccess.WRITE)
 	if f == null:
 		print("[VCH][ERROR] Failed writing telemetry JSON to %s" % tel_path)
@@ -280,7 +300,7 @@ func _run_harness() -> void:
 		print("[VCH][TELEMETRY] %s" % tel_path)
 
 	print("[VCH][SUMMARY] mode=%s preset=%s fps=%.2f min_fps=%.2f peak_vram_mb=%.2f valid=%s pass=%s" % [
-		"poc" if _poc_mode else "showcase",
+		mode_label,
 		_preset,
 		overall_steady_fps,
 		min_vp_fps,
@@ -760,6 +780,16 @@ func _get_poc_viewpoints() -> Array[Dictionary]:
 	]
 
 
+func _get_witt_showcase_viewpoints() -> Array[Dictionary]:
+	return [
+		{
+			"id": "08_professor_witt_in_world_npc",
+			"filename": "08_professor_witt_in_world_npc.png",
+			"stage": &"vp08_witt_npc",
+		},
+	]
+
+
 # =============================================================================
 # Capture Pipeline: Stage -> Converge -> Benchmark -> Readback -> Sanity -> Save
 # =============================================================================
@@ -790,6 +820,8 @@ func _capture_viewpoint(spec: Dictionary) -> Dictionary:
 			pin_visor_emp = true
 		&"vp07_pete_omega":
 			await _stage_vp07_pete_omega(errs)
+		&"vp08_witt_npc":
+			await _stage_vp08_witt_npc(errs)
 		&"poc03_vehicle_or_street":
 			if ResourceLoader.exists("res://entities/vehicles/BoilermakerSpecial.tscn"):
 				await _stage_vp05_cockpit(errs)
@@ -872,6 +904,8 @@ func _capture_viewpoint(spec: Dictionary) -> Dictionary:
 			if s_errs is Array:
 				for se: Variant in (s_errs as Array):
 					errs.append(str(se))
+		if stage_id == &"vp08_witt_npc" and float(sanity["magenta_ratio"]) > 0.0:
+			errs.append("Viewpoint 08: Non-zero magenta/missing-shader pixels (magenta_ratio=%.4f != 0.0)" % float(sanity["magenta_ratio"]))
 		var save_err: int = img.save_png(abs_png)
 		if save_err != OK:
 			errs.append("Failed to save PNG '%s' (err=%d)" % [abs_png, save_err])
@@ -1229,6 +1263,189 @@ func _stage_vp07_pete_omega(errs: Array[String]) -> void:
 	# Heroic low-angle closeup (~9.2m standoff) filling ~40% of frame height in front of the Bell Tower
 	_position_calibration_cam(Vector3(2.5, 1.85, 30.8), Vector3(0.0, 2.8, 21.5), 58.0)
 	_set_active_camera(_calibration_cam)
+
+
+func _find_surface_witt_npc() -> Node3D:
+	var tree: SceneTree = get_tree()
+	if tree != null:
+		for n: Node in tree.get_nodes_in_group(&"professor_witt_npc"):
+			if is_instance_valid(n) and n is Node3D:
+				var n3d: Node3D = n as Node3D
+				if n3d.global_position.y > -2.0:
+					if not is_instance_valid(_main_world) or _main_world.is_ancestor_of(n3d):
+						return n3d
+		for n: Node in tree.get_nodes_in_group(&"professor_witt_npc"):
+			if is_instance_valid(n) and n is Node3D and (n as Node3D).global_position.y > -2.0:
+				return n as Node3D
+	var by_name: Node = _find_node_by_tokens(_main_world, ["ProfessorWitt_CampusHub", "ProfessorWittNPC"])
+	if is_instance_valid(by_name) and by_name is Node3D and (by_name as Node3D).global_position.y > -2.0:
+		return by_name as Node3D
+	return null
+
+
+func _refresh_minimap_for_witt() -> void:
+	var mm: Node = _find_node_by_tokens(_main_world, ["MinimapSubViewport"])
+	if mm == null and get_tree() != null:
+		mm = _find_node_by_tokens(get_tree().root, ["MinimapSubViewport"])
+	if mm == null or not is_instance_valid(mm):
+		return
+	if mm.has_method(&"_update_player_pose"):
+		mm.call(&"_update_player_pose")
+	if mm.has_method(&"_sync_camera_pose"):
+		mm.call(&"_sync_camera_pose")
+	if mm.has_method(&"_refresh_live_entity_markers"):
+		mm.call(&"_refresh_live_entity_markers")
+	if mm is SubViewport:
+		(mm as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
+	if "_mini_overlay" in mm:
+		var overlay_var: Variant = mm.get("_mini_overlay")
+		if is_instance_valid(overlay_var) and overlay_var is CanvasItem:
+			(overlay_var as CanvasItem).queue_redraw()
+
+
+func _stage_vp08_witt_npc(errs: Array[String]) -> void:
+	_reset_visor_emp_uniforms()
+	_set_global_shader_param(&"global_rain_wetness", 0.78)
+	_set_global_shader_param(&"global_corruption_pulse", 0.15)
+	_set_global_shader_param(&"global_emp_wave", Vector4(0.0, 0.0, 0.0, -1.0))
+	_emit_eb(&"hack_mode_toggled", [false])
+	_set_hud_visible(true)
+
+	# 1. Locate surface ProfessorWitt_CampusHub (fallback locked BHEE courtyard hub coords)
+	var witt_npc: Node3D = _find_surface_witt_npc()
+	var witt_pos: Vector3 = witt_npc.global_position if witt_npc != null else Vector3(141.0, 0.04, -149.2)
+	if witt_npc == null:
+		print("[VCH][WARN] Viewpoint 08: Surface ProfessorWittNPC not found; using fallback coord (141.0, 0.04, -149.2)")
+		errs.append("Viewpoint 08: Surface ProfessorWittNPC not found in scene tree")
+
+	# 2. Ground Maya at exact locked showcase pose (2.46m face-to-face inside 3.50m InteractRay)
+	var maya_pos := Vector3(142.45, 0.04, -151.18)
+	var aim_target := Vector3(140.75, 1.48, -149.2)
+	var eye_pos: Vector3 = maya_pos + Vector3(0.0, 1.68, 0.0)
+	var to_aim: Vector3 = aim_target - eye_pos
+	var horiz_dist: float = maxf(Vector2(to_aim.x, to_aim.z).length(), 1e-4)
+	var target_yaw: float = atan2(-to_aim.x, -to_aim.z)
+	var target_pitch: float = atan2(to_aim.y, horiz_dist)
+
+	var player: Node = null
+	if get_tree() != null:
+		var grp_p: Node = get_tree().get_first_node_in_group(&"player")
+		if is_instance_valid(grp_p) and (not is_instance_valid(_main_world) or _main_world.is_ancestor_of(grp_p)):
+			player = grp_p
+	if player == null:
+		player = _find_node_by_tokens(_main_world, ["Player", "PlayerController"])
+	if player == null and ResourceLoader.exists("res://entities/player/Player.tscn"):
+		player = _stage_scene("res://entities/player/Player.tscn", maya_pos)
+
+	var fp_cam: Camera3D = null
+	if player is Node3D:
+		var p3d: Node3D = player as Node3D
+		if player.has_method(&"_teleport_jolt_kinematic"):
+			player.call(&"_teleport_jolt_kinematic", maya_pos, target_yaw)
+		else:
+			p3d.global_position = maya_pos
+			p3d.rotation.y = target_yaw
+		if player is CharacterBody3D:
+			(player as CharacterBody3D).velocity = Vector3.ZERO
+		if player.has_method(&"get_fp_camera"):
+			var cam_var: Variant = player.call(&"get_fp_camera")
+			if is_instance_valid(cam_var) and cam_var is Camera3D:
+				fp_cam = cam_var as Camera3D
+		if fp_cam == null:
+			fp_cam = _find_first_camera(player)
+		if fp_cam != null:
+			if fp_cam.has_method(&"set_mouse_captured"):
+				fp_cam.call(&"set_mouse_captured", false)
+			if fp_cam.has_method(&"snap_head_height"):
+				fp_cam.call(&"snap_head_height", 1.68)
+			if fp_cam.has_method(&"set_look_angles"):
+				fp_cam.call(&"set_look_angles", target_yaw, target_pitch)
+			else:
+				fp_cam.look_at(aim_target, Vector3.UP)
+			p3d.force_update_transform()
+			fp_cam.force_update_transform()
+
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+
+	if fp_cam != null:
+		_set_active_camera(fp_cam)
+	else:
+		errs.append("Viewpoint 08: Player FirstPersonCamera3D not found")
+		_position_calibration_cam(eye_pos, aim_target, 74.0)
+		_set_active_camera(_calibration_cam)
+
+	# 3. Orient ProfessorWitt_CampusHub directly facing Maya (-Z forward)
+	if witt_npc != null:
+		var face_target := Vector3(maya_pos.x, witt_pos.y, maya_pos.z)
+		if witt_pos.distance_squared_to(face_target) > 1e-4:
+			witt_npc.look_at(face_target, Vector3.UP)
+			witt_npc.force_update_transform()
+
+	# 4. Keep Panopticon sweep off BHEE courtyard and populate calm HUD state
+	var pano_vp08: Node = _find_node_by_tokens(_main_world, ["PanopticonEyeController"])
+	if pano_vp08 != null:
+		if "lock_progress" in pano_vp08:
+			pano_vp08.set("lock_progress", 0.0)
+		if pano_vp08.has_method(&"set_sweep_angle_deg"):
+			pano_vp08.call(&"set_sweep_angle_deg", 220.0)
+
+	_emit_eb(&"player_health_changed", [92.0, 100.0, 65.0])
+	_emit_eb(&"cyber_ram_changed", [10.0, 12.0])
+	_emit_eb(&"panopticon_lock_changed", [false, 0.0])
+	_set_staged_heat_score(0.0)
+	_emit_eb(&"mission_started", [&"M01_dead_week_wakeup", "DEAD WEEK WAKEUP", "Consult Prof. Witt at BHEE Courtyard Hub"])
+	_emit_eb(&"mission_objective_updated", [&"M01_dead_week_wakeup", 0, "Consult Prof. Witt at BHEE Courtyard Hub", witt_pos])
+
+	# 5. Step 3 physics ticks so Jolt syncs InteractArea & [E] Talk to Prof. Witt (Support) activates organically
+	await _step_physics(3)
+	if is_instance_valid(player) and player.has_method(&"_update_interact_hover"):
+		player.call(&"_update_interact_hover")
+
+	# 6. Deliver in-person advisor briefing (pinned >= 15.0s across convergence + benchmark frames)
+	var advisor: Node = get_node_or_null("/root/ProfessorWittAdvisor")
+	var advice_delivered: bool = false
+	if advisor != null and advisor.has_method(&"deliver_in_person_advice"):
+		var res_var: Variant = advisor.call(&"deliver_in_person_advice", {
+			"hub_location": &"bhee_courtyard",
+			"care_package_granted": true,
+			"duration_override": 18.0,
+		})
+		if res_var is Dictionary and bool((res_var as Dictionary).get("ok", false)):
+			advice_delivered = true
+	if not advice_delivered:
+		_emit_eb(&"advisor_message", [
+			&"professor_witt",
+			&"encouraging",
+			"Field care package loaded — patch up and stay sharp. Keep out of the Bell Tower sweep and use Blue-Light Callboxes to clear your Academic Probation heat.",
+			&"witt_m01_wakeup",
+			18.0,
+		])
+
+	# 7. Refresh MinimapSubViewport so cyan/gold [W] mentor icon renders right beside Maya
+	_refresh_minimap_for_witt()
+	await _step_frames(3)
+	_refresh_minimap_for_witt()
+
+	# 8. Verify AdvisorPanel portrait TextureRect has a non-null Texture2D
+	var adv_panel: Node = _find_node_by_tokens(_main_world, ["AdvisorPanel", "advisor_panel"])
+	if adv_panel == null and get_tree() != null:
+		adv_panel = _find_node_by_tokens(get_tree().root, ["AdvisorPanel", "advisor_panel"])
+	if adv_panel != null:
+		if adv_panel is CanvasItem:
+			(adv_panel as CanvasItem).visible = true
+		var has_portrait_tex: bool = false
+		var stack: Array[Node] = [adv_panel]
+		while not stack.is_empty():
+			var cur: Node = stack.pop_back()
+			if cur is TextureRect and (cur as TextureRect).texture != null:
+				has_portrait_tex = true
+				break
+			for c: Node in cur.get_children():
+				stack.append(c)
+		if not has_portrait_tex:
+			errs.append("Viewpoint 08: AdvisorPanel TextureRect.texture is null")
+	else:
+		errs.append("Viewpoint 08: AdvisorPanel not found in scene tree")
 
 
 # =============================================================================
@@ -1683,6 +1900,7 @@ func _parse_cli_args(args: PackedStringArray) -> Dictionary:
 	var preset: String = "RTX_ULTRA"
 	var out_dir: String = "qa_captures"
 	var poc: bool = false
+	var witt_showcase: bool = false
 	var wf: int = 48
 	var wf_explicit: bool = false
 	var use_subvp: bool = false
@@ -1708,6 +1926,9 @@ func _parse_cli_args(args: PackedStringArray) -> Dictionary:
 			i += 1
 		elif raw == "--poc-mode":
 			poc = true
+			i += 1
+		elif raw == "--witt-showcase":
+			witt_showcase = true
 			i += 1
 		elif raw == "--use-subviewport":
 			use_subvp = true
@@ -1738,6 +1959,7 @@ func _parse_cli_args(args: PackedStringArray) -> Dictionary:
 		"preset": preset,
 		"output_dir": out_dir,
 		"poc_mode": poc,
+		"witt_showcase": witt_showcase,
 		"wait_frames": wf,
 		"wait_frames_explicit": wf_explicit,
 		"use_subviewport": use_subvp,
@@ -1790,8 +2012,53 @@ func _cleanup() -> void:
 		_cd_auto_spawn_overridden = false
 
 
+func _script_has_static_method(script_res: Script, method_name: StringName) -> bool:
+	if script_res == null:
+		return false
+	var target: String = String(method_name)
+	for info: Dictionary in script_res.get_script_method_list():
+		if str(info.get("name", "")) == target:
+			return true
+	return false
+
+
+func _release_static_gpu_caches() -> void:
+	var reg: Node = get_node_or_null("/root/AssetRegistry")
+	if reg != null and reg.has_method(&"clear_cache"):
+		reg.call(&"clear_cache")
+	var gpm: Node = get_node_or_null("/root/GraphicsPresetManager")
+	if gpm != null:
+		if gpm.has_method(&"unregister_world_environment"):
+			gpm.call(&"unregister_world_environment")
+		if "_filmic_lut_3d" in gpm:
+			gpm.set("_filmic_lut_3d", null)
+	for cache_spec: Array in [
+		["res://materials/MaterialLibrary.gd", &"clear_cache"],
+		["res://procgen/PropBuilder.gd", &"clear_cache"],
+		["res://procgen/CampusLayoutGenerator.gd", &"clear_cache"],
+		["res://procgen/LandmarkBuilders.gd", &"clear_cache"],
+		["res://procgen/HovdeHallBuilder.gd", &"clear_mesh_cache"],
+		["res://procgen/WalcBuilder.gd", &"clear_mesh_cache"],
+		["res://procgen/RobotMeshBuilder.gd", &"clear_mesh_cache"],
+		["res://procgen/VehicleMeshBuilder.gd", &"clear_cache"],
+	]:
+		var spath: String = str(cache_spec[0])
+		var mname: StringName = cache_spec[1] as StringName
+		if ResourceLoader.has_cached(spath):
+			var sres: Resource = ResourceLoader.load(spath)
+			if sres is Script and _script_has_static_method(sres as Script, mname):
+				(sres as Script).call(mname)
+
+
 func _exit_harness(code: int) -> void:
 	_cleanup()
+	if is_instance_valid(_main_world):
+		if _main_world.get_parent() != null:
+			_main_world.get_parent().remove_child(_main_world)
+		_main_world.queue_free()
+		_main_world = null
+	await _step_frames(1)
+	_release_static_gpu_caches()
 	await _step_frames(1)
 	if get_tree() != null:
 		get_tree().quit(code)

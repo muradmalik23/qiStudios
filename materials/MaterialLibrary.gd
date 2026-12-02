@@ -19,6 +19,24 @@ const SHADER_VOLUMETRIC_BEAM: String = "res://shaders/volumetric_beam.gdshader"
 const SHADER_TACTICAL_VISOR_POSTFX: String = "res://shaders/tactical_visor_postfx.gdshader"
 const SHADER_STORM_SKY: String = "res://shaders/storm_sky.gdshader"
 
+# Standalone AAA visual shaders (strictly OUTSIDE get_shader_paths() & _get_shader_validation_specs()!)
+const SHADER_INTERIOR_WINDOW: String = "res://shaders/interior_window.gdshader"
+const SHADER_WET_CONCRETE_PAVER: String = "res://shaders/wet_concrete_paver.gdshader"
+const SHADER_WET_CAMPUS_TURF: String = "res://shaders/wet_campus_turf.gdshader"
+const SHADER_ROAD_MARKINGS_DECAL: String = "res://shaders/road_markings_decal.gdshader"
+const SHADER_CONTACT_AO_SHADOW: String = "res://shaders/contact_ao_shadow.gdshader"
+const SHADER_FOLIAGE_CANOPY: String = "res://shaders/foliage_canopy.gdshader"
+const SHADER_VEHICLE_CLEARCOAT_RAIN: String = "res://shaders/vehicle_clearcoat_rain.gdshader"
+const SHADER_COCKPIT_WINDSHIELD_RAIN: String = "res://shaders/cockpit_windshield_rain.gdshader"
+const SHADER_PEDESTRIAN_WET_FABRIC: String = "res://shaders/pedestrian_wet_fabric.gdshader"
+const SHADER_PEDESTRIAN_SKIN_WRAP: String = "res://shaders/pedestrian_skin_wrap.gdshader"
+
+# Optional imported texture atlases (always guarded for pre-import headless safety)
+const TEX_CAMPUS_INTERIOR_ATLAS: String = "res://assets/textures/pbr_detail/campus_interior_atlas.png"
+const TEX_OAK_LEAF_ALBEDO: String = "res://assets/textures/foliage/oak_leaf_atlas_albedo.png"
+const TEX_OAK_LEAF_NORMAL: String = "res://assets/textures/foliage/oak_leaf_atlas_normal.png"
+const TEX_OAK_LEAF_ROUGHNESS: String = "res://assets/textures/foliage/oak_leaf_atlas_roughness.png"
+
 # Static caches store strictly Resource / RefCounted objects (never Nodes).
 static var _shader_cache: Dictionary = {}
 static var _material_cache: Dictionary = {}
@@ -380,12 +398,12 @@ static func get_purdue_brick(variant: StringName = &"default") -> ShaderMaterial
 				&"brick_color_a": Color(0.620, 0.210, 0.148, 1.0),
 				&"brick_color_b": Color(0.460, 0.142, 0.100, 1.0),
 				&"clinker_color": Color(0.215, 0.100, 0.082, 1.0),
-				&"mortar_color": Color(0.605, 0.578, 0.530, 1.0),
+				&"mortar_color": Color(0.545, 0.518, 0.472, 1.0),
 				&"brick_size": Vector2(0.220, 0.070),
 				&"mortar_thickness": 0.011,
 				&"bevel_width": 0.009,
 				&"normal_strength": 1.95,
-				&"soot_intensity": 0.32,
+				&"soot_intensity": 0.44,
 			}
 		"dark":
 			params = {
@@ -404,7 +422,7 @@ static func get_purdue_brick(variant: StringName = &"default") -> ShaderMaterial
 				&"brick_color_a": Color(0.545, 0.180, 0.133, 1.0),
 				&"brick_color_b": Color(0.412, 0.125, 0.094, 1.0),
 				&"clinker_color": Color(0.195, 0.095, 0.082, 1.0),
-				&"mortar_color": Color(0.680, 0.655, 0.605, 1.0),
+				&"mortar_color": Color(0.595, 0.570, 0.522, 1.0),
 				&"brick_size": Vector2(0.215, 0.068),
 				&"mortar_thickness": 0.011,
 				&"bevel_width": 0.008,
@@ -784,11 +802,25 @@ static func get_dark_metal() -> StandardMaterial3D:
 	if cached != null:
 		return cached
 
+	var tex_set: Dictionary = _get_or_build_dark_metal_textures()
 	var mat: StandardMaterial3D = _new_standard_material()
-	mat.albedo_color = Color(0.17, 0.185, 0.21, 1.0)
+	mat.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
+	mat.albedo_texture = tex_set["albedo"] as Texture2D
 	mat.metallic = 0.86
-	mat.roughness = 0.32
+	mat.roughness = 1.0
+	mat.roughness_texture = tex_set["roughness"] as Texture2D
+	mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	mat.normal_enabled = true
+	mat.normal_texture = tex_set["normal"] as Texture2D
+	mat.normal_scale = 0.34
 	mat.metallic_specular = 0.55
+	mat.clearcoat_enabled = true
+	mat.clearcoat = 0.18
+	mat.clearcoat_roughness = 0.24
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3(1.2, 1.2, 1.2)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_material_cache[cache_key] = mat
 	return mat
 
@@ -799,14 +831,25 @@ static func get_bronze_gold_metal() -> StandardMaterial3D:
 	if cached != null:
 		return cached
 
+	var tex_set: Dictionary = _get_or_build_bronze_gold_textures()
 	var mat: StandardMaterial3D = _new_standard_material()
-	mat.albedo_color = Color(0.808, 0.722, 0.533, 1.0)
+	mat.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
+	mat.albedo_texture = tex_set["albedo"] as Texture2D
 	mat.metallic = 0.90
-	mat.roughness = 0.24
+	mat.roughness = 1.0
+	mat.roughness_texture = tex_set["roughness"] as Texture2D
+	mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	mat.normal_enabled = true
+	mat.normal_texture = tex_set["normal"] as Texture2D
+	mat.normal_scale = 0.32
 	mat.metallic_specular = 0.60
 	mat.clearcoat_enabled = true
-	mat.clearcoat = 0.25
-	mat.clearcoat_roughness = 0.20
+	mat.clearcoat = 0.28
+	mat.clearcoat_roughness = 0.18
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3(1.5, 1.5, 1.5)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_material_cache[cache_key] = mat
 	return mat
 
@@ -840,11 +883,46 @@ static func get_glass_atrium(emissive_interior: bool = true) -> StandardMaterial
 	return mat
 
 
-static func get_window_lit(warm_gold: bool = true) -> StandardMaterial3D:
-	var cache_key: StringName = &"std:window_lit:1" if warm_gold else &"std:window_lit:0"
-	var cached: StandardMaterial3D = _get_cached_standard_material(cache_key)
+static func _get_campus_interior_atlas() -> Texture2D:
+	return _load_optional_texture(&"tex:campus_interior_atlas", TEX_CAMPUS_INTERIOR_ATLAS)
+
+
+static func get_window_lit(warm_gold: bool = true) -> Material:
+	var cache_key: StringName = &"interior_window:warm" if warm_gold else &"interior_window:cool"
+	var cached: Material = _get_cached_material(cache_key)
 	if cached != null:
 		return cached
+
+	if ResourceLoader.exists(SHADER_INTERIOR_WINDOW):
+		var shader: Shader = _load_shader(SHADER_INTERIOR_WINDOW)
+		if shader != null:
+			var atlas_tex: Texture2D = _get_campus_interior_atlas()
+			var smat: ShaderMaterial = ShaderMaterial.new()
+			smat.shader = shader
+			if atlas_tex != null:
+				smat.set_shader_parameter(&"room_atlas", atlas_tex)
+			smat.set_shader_parameter(&"use_atlas", atlas_tex != null)
+			smat.set_shader_parameter(&"use_world_grid", false)
+			smat.set_shader_parameter(&"room_size_m", Vector3(3.95, 3.55, 3.25))
+			smat.set_shader_parameter(&"room_offset_m", Vector2(0.55, 0.16))
+			smat.set_shader_parameter(&"sub_mullion_strength", 0.0)
+			smat.set_shader_parameter(&"glass_roughness", 0.065)
+			smat.set_shader_parameter(&"glass_reflection_boost", 0.72)
+			smat.set_shader_parameter(&"rain_streak_strength", 0.65)
+			if warm_gold:
+				smat.set_shader_parameter(&"lit_probability", 0.44)
+				smat.set_shader_parameter(&"dim_probability", 0.16)
+				smat.set_shader_parameter(&"cool_lab_bias", 0.12)
+				smat.set_shader_parameter(&"emission_scale", 0.88)
+				smat.set_shader_parameter(&"blinds_probability", 0.44)
+			else:
+				smat.set_shader_parameter(&"lit_probability", 0.38)
+				smat.set_shader_parameter(&"dim_probability", 0.14)
+				smat.set_shader_parameter(&"cool_lab_bias", 0.78)
+				smat.set_shader_parameter(&"emission_scale", 0.80)
+				smat.set_shader_parameter(&"blinds_probability", 0.35)
+			_material_cache[cache_key] = smat
+			return smat
 
 	var mat: StandardMaterial3D = _new_standard_material()
 	mat.metallic = 0.08
@@ -864,54 +942,466 @@ static func get_window_lit(warm_gold: bool = true) -> StandardMaterial3D:
 	return mat
 
 
-static func get_sidewalk_concrete() -> StandardMaterial3D:
-	var cache_key: StringName = &"std:sidewalk_concrete"
-	var cached: StandardMaterial3D = _get_cached_standard_material(cache_key)
+static func get_window_dark() -> Material:
+	var cache_key: StringName = &"interior_window:dark"
+	var cached: Material = _get_cached_material(cache_key)
 	if cached != null:
 		return cached
 
-	var tex_set: Dictionary = _get_or_build_wet_concrete_textures()
+	if ResourceLoader.exists(SHADER_INTERIOR_WINDOW):
+		var shader: Shader = _load_shader(SHADER_INTERIOR_WINDOW)
+		if shader != null:
+			var atlas_tex: Texture2D = _get_campus_interior_atlas()
+			var smat: ShaderMaterial = ShaderMaterial.new()
+			smat.shader = shader
+			if atlas_tex != null:
+				smat.set_shader_parameter(&"room_atlas", atlas_tex)
+			smat.set_shader_parameter(&"use_atlas", atlas_tex != null)
+			smat.set_shader_parameter(&"use_world_grid", false)
+			smat.set_shader_parameter(&"room_size_m", Vector3(3.60, 3.60, 3.00))
+			smat.set_shader_parameter(&"room_offset_m", Vector2(0.42, 0.14))
+			smat.set_shader_parameter(&"lit_probability", 0.06)
+			smat.set_shader_parameter(&"dim_probability", 0.10)
+			smat.set_shader_parameter(&"cool_lab_bias", 0.0)
+			smat.set_shader_parameter(&"emission_scale", 0.55)
+			smat.set_shader_parameter(&"blinds_probability", 0.0)
+			smat.set_shader_parameter(&"sub_mullion_strength", 0.82)
+			smat.set_shader_parameter(&"sub_mullion_grid", Vector2(2.0, 4.0))
+			smat.set_shader_parameter(&"glass_roughness", 0.055)
+			smat.set_shader_parameter(&"glass_reflection_boost", 0.88)
+			smat.set_shader_parameter(&"rain_streak_strength", 0.65)
+			_material_cache[cache_key] = smat
+			return smat
+
+	var fallback: StandardMaterial3D = _new_standard_material()
+	fallback.albedo_color = Color(0.035, 0.042, 0.055, 1.0)
+	fallback.metallic = 0.12
+	fallback.roughness = 0.08
+	fallback.metallic_specular = 0.65
+	_material_cache[cache_key] = fallback
+	return fallback
+
+
+static func get_window_skyline() -> Material:
+	var cache_key: StringName = &"interior_window:skyline"
+	var cached: Material = _get_cached_material(cache_key)
+	if cached != null:
+		return cached
+
+	if ResourceLoader.exists(SHADER_INTERIOR_WINDOW):
+		var shader: Shader = _load_shader(SHADER_INTERIOR_WINDOW)
+		if shader != null:
+			var atlas_tex: Texture2D = _get_campus_interior_atlas()
+			var smat: ShaderMaterial = ShaderMaterial.new()
+			smat.shader = shader
+			if atlas_tex != null:
+				smat.set_shader_parameter(&"room_atlas", atlas_tex)
+			smat.set_shader_parameter(&"use_atlas", atlas_tex != null)
+			smat.set_shader_parameter(&"use_world_grid", true)
+			smat.set_shader_parameter(&"room_size_m", Vector3(4.0, 3.8, 3.4))
+			smat.set_shader_parameter(&"room_offset_m", Vector2(0.0, 0.0))
+			smat.set_shader_parameter(&"lit_probability", 0.30)
+			smat.set_shader_parameter(&"dim_probability", 0.15)
+			smat.set_shader_parameter(&"cool_lab_bias", 0.14)
+			smat.set_shader_parameter(&"emission_scale", 0.72)
+			smat.set_shader_parameter(&"blinds_probability", 0.25)
+			smat.set_shader_parameter(&"sub_mullion_strength", 0.78)
+			smat.set_shader_parameter(&"sub_mullion_grid", Vector2(1.0, 1.0))
+			smat.set_shader_parameter(&"glass_roughness", 0.08)
+			smat.set_shader_parameter(&"glass_reflection_boost", 0.65)
+			smat.set_shader_parameter(&"rain_streak_strength", 0.0)
+			_material_cache[cache_key] = smat
+			return smat
+
+	var fallback: StandardMaterial3D = _new_standard_material()
+	fallback.albedo_color = Color(0.06, 0.075, 0.10, 1.0)
+	fallback.roughness = 0.24
+	_material_cache[cache_key] = fallback
+	return fallback
+
+
+static func get_sidewalk_concrete() -> Material:
+	var cache_key: StringName = &"wet_concrete_paver:default"
+	var cached: Material = _get_cached_material(cache_key)
+	if cached != null:
+		return cached
+
+	if ResourceLoader.exists(SHADER_WET_CONCRETE_PAVER):
+		var shader: Shader = _load_shader(SHADER_WET_CONCRETE_PAVER)
+		if shader != null:
+			var smat: ShaderMaterial = ShaderMaterial.new()
+			smat.shader = shader
+			smat.set_shader_parameter(&"noise_lut", _get_or_build_shared_noise_lut())
+			smat.set_shader_parameter(&"concrete_light", Color(0.325, 0.332, 0.348, 1.0))
+			smat.set_shader_parameter(&"concrete_dark", Color(0.225, 0.232, 0.246, 1.0))
+			smat.set_shader_parameter(&"tar_crack_color", Color(0.055, 0.058, 0.064, 1.0))
+			smat.set_shader_parameter(&"grime_color", Color(0.072, 0.076, 0.068, 1.0))
+			smat.set_shader_parameter(&"slab_size", 1.80)
+			smat.set_shader_parameter(&"normal_strength", 1.25)
+			_material_cache[cache_key] = smat
+			return smat
+
 	var mat: StandardMaterial3D = _new_standard_material()
-	mat.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
-	mat.albedo_texture = tex_set["albedo"] as Texture2D
+	mat.albedo_color = Color(0.24, 0.245, 0.258, 1.0)
 	mat.metallic = 0.0
-	mat.roughness = 1.0
-	mat.roughness_texture = tex_set["roughness"] as Texture2D
-	mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-	mat.normal_enabled = true
-	mat.normal_texture = tex_set["normal"] as Texture2D
-	mat.normal_scale = 0.55
-	mat.metallic_specular = 0.58
-	mat.uv1_triplanar = true
-	mat.uv1_world_triplanar = true
-	mat.uv1_scale = Vector3(0.25, 0.25, 0.25)
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mat.roughness = 0.56
+	mat.metallic_specular = 0.52
 	_material_cache[cache_key] = mat
 	return mat
 
 
-static func get_grass_turf() -> StandardMaterial3D:
-	var cache_key: StringName = &"std:grass_turf"
-	var cached: StandardMaterial3D = _get_cached_standard_material(cache_key)
+static func get_grass_turf() -> Material:
+	var cache_key: StringName = &"wet_campus_turf:default"
+	var cached: Material = _get_cached_material(cache_key)
 	if cached != null:
 		return cached
 
-	var tex_set: Dictionary = _get_or_build_damp_grass_textures()
+	if ResourceLoader.exists(SHADER_WET_CAMPUS_TURF):
+		var shader: Shader = _load_shader(SHADER_WET_CAMPUS_TURF)
+		if shader != null:
+			var smat: ShaderMaterial = ShaderMaterial.new()
+			smat.shader = shader
+			smat.set_shader_parameter(&"noise_lut", _get_or_build_shared_noise_lut())
+			smat.set_shader_parameter(&"turf_base", Color(0.092, 0.158, 0.084, 1.0))
+			smat.set_shader_parameter(&"turf_lush", Color(0.136, 0.224, 0.108, 1.0))
+			smat.set_shader_parameter(&"mud_color", Color(0.076, 0.062, 0.048, 1.0))
+			smat.set_shader_parameter(&"normal_strength", 1.05)
+			_material_cache[cache_key] = smat
+			return smat
+
 	var mat: StandardMaterial3D = _new_standard_material()
-	mat.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
-	mat.albedo_texture = tex_set["albedo"] as Texture2D
+	mat.albedo_color = Color(0.11, 0.18, 0.10, 1.0)
 	mat.metallic = 0.0
-	mat.roughness = 1.0
-	mat.roughness_texture = tex_set["roughness"] as Texture2D
-	mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-	mat.normal_enabled = true
-	mat.normal_texture = tex_set["normal"] as Texture2D
-	mat.normal_scale = 0.42
-	mat.metallic_specular = 0.36
-	mat.uv1_triplanar = true
-	mat.uv1_world_triplanar = true
-	mat.uv1_scale = Vector3(0.125, 0.125, 0.125)
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mat.roughness = 0.72
+	mat.metallic_specular = 0.32
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_road_markings_decal() -> ShaderMaterial:
+	var cache_key: StringName = &"road_markings_decal:default"
+	var cached: ShaderMaterial = _get_cached_shader_material(cache_key)
+	if cached != null:
+		return cached
+
+	if not ResourceLoader.exists(SHADER_ROAD_MARKINGS_DECAL):
+		return null
+	var params: Dictionary = {
+		&"paint_color": Color(0.84, 0.85, 0.86, 1.0),
+		&"puddle_coverage": 0.58,
+	}
+	var mat: ShaderMaterial = _build_shader_material(SHADER_ROAD_MARKINGS_DECAL, params)
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_contact_ao_shadow() -> ShaderMaterial:
+	var cache_key: StringName = &"contact_ao_shadow:default"
+	var cached: ShaderMaterial = _get_cached_shader_material(cache_key)
+	if cached != null:
+		return cached
+
+	if not ResourceLoader.exists(SHADER_CONTACT_AO_SHADOW):
+		return null
+	var params: Dictionary = {
+		&"default_ao": Vector4(0.86, 0.14, 0.68, 0.0),
+	}
+	var mat: ShaderMaterial = _build_shader_material(SHADER_CONTACT_AO_SHADOW, params)
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_foliage_canopy(is_shrub: bool = false) -> ShaderMaterial:
+	var cache_key: StringName = &"foliage_canopy:shrub" if is_shrub else &"foliage_canopy:tree"
+	var cached: ShaderMaterial = _get_cached_shader_material(cache_key)
+	if cached != null:
+		return cached
+
+	if not ResourceLoader.exists(SHADER_FOLIAGE_CANOPY):
+		return null
+	var shader: Shader = _load_shader(SHADER_FOLIAGE_CANOPY)
+	if shader == null:
+		return null
+
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	mat.shader = shader
+
+	var leaf_alb: Texture2D = _load_optional_texture(&"tex:oak_leaf_atlas_albedo", TEX_OAK_LEAF_ALBEDO)
+	var leaf_nrm: Texture2D = _load_optional_texture(&"tex:oak_leaf_atlas_normal", TEX_OAK_LEAF_NORMAL)
+	var leaf_rgh: Texture2D = _load_optional_texture(&"tex:oak_leaf_atlas_roughness", TEX_OAK_LEAF_ROUGHNESS)
+	if leaf_alb != null:
+		mat.set_shader_parameter(&"leaf_albedo_tex", leaf_alb)
+	if leaf_nrm != null:
+		mat.set_shader_parameter(&"leaf_normal_tex", leaf_nrm)
+	if leaf_rgh != null:
+		mat.set_shader_parameter(&"leaf_roughness_tex", leaf_rgh)
+
+	mat.set_shader_parameter(&"tint_color", Color(0.92, 0.96, 0.90, 1.0))
+	mat.set_shader_parameter(&"backlight_tint", Color(0.42, 0.50, 0.24, 1.0))
+	mat.set_shader_parameter(&"dry_roughness_scale", 1.08)
+	mat.set_shader_parameter(&"wet_roughness_min", 0.50)
+	mat.set_shader_parameter(&"wet_darken", 0.80)
+	mat.set_shader_parameter(&"wind_speed", 1.45)
+	if is_shrub:
+		mat.set_shader_parameter(&"alpha_scissor", 0.44)
+		mat.set_shader_parameter(&"alpha_aa_edge", 0.22)
+		mat.set_shader_parameter(&"mip_alpha_boost", 0.20)
+		mat.set_shader_parameter(&"normal_depth", 0.40)
+		mat.set_shader_parameter(&"backlight_strength", 0.52)
+		mat.set_shader_parameter(&"wind_strength", 0.010)
+		mat.set_shader_parameter(&"sway_height_start", 0.50)
+		mat.set_shader_parameter(&"sway_height_end", 1.25)
+	else:
+		mat.set_shader_parameter(&"alpha_scissor", 0.46)
+		mat.set_shader_parameter(&"alpha_aa_edge", 0.24)
+		mat.set_shader_parameter(&"mip_alpha_boost", 0.24)
+		mat.set_shader_parameter(&"normal_depth", 0.38)
+		mat.set_shader_parameter(&"backlight_strength", 0.68)
+		mat.set_shader_parameter(&"wind_strength", 0.026)
+		mat.set_shader_parameter(&"sway_height_start", 2.60)
+		mat.set_shader_parameter(&"sway_height_end", 7.80)
+
+	mat.set_meta(&"m_aaa_foliage_bound", true)
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_vehicle_clearcoat_rain(
+	paint_key: StringName,
+	rocker_min_y: float = 0.20,
+	rocker_max_y: float = 0.62,
+	grime_strength: float = 0.58,
+	unique_instance: bool = false
+) -> ShaderMaterial:
+	if not ResourceLoader.exists(SHADER_VEHICLE_CLEARCOAT_RAIN):
+		return null
+
+	var norm_key: String = String(paint_key).strip_edges().to_lower()
+	var safe_rmin: float = clampf(rocker_min_y if is_finite(rocker_min_y) else 0.20, -1.0, 2.0)
+	var safe_rmax: float = clampf(rocker_max_y if is_finite(rocker_max_y) else 0.62, safe_rmin + 0.05, 3.0)
+	var safe_grime: float = clampf(grime_strength if is_finite(grime_strength) else 0.58, 0.0, 1.0)
+
+	var q_min: int = int(roundf(safe_rmin * 100.0))
+	var q_max: int = int(roundf(safe_rmax * 100.0))
+	var q_grime: int = int(roundf(safe_grime * 100.0))
+	var cache_key: StringName = StringName("vehicle_clearcoat:%s:%d:%d:%d" % [norm_key, q_min, q_max, q_grime])
+	if not unique_instance:
+		var cached: ShaderMaterial = _get_cached_shader_material(cache_key)
+		if cached != null:
+			return cached
+
+	var base_alb := Color(0.036, 0.042, 0.054, 1.0)
+	var flake_col := Color(0.38, 0.46, 0.58, 1.0)
+	var metal_v: float = 0.62
+	var rough_v: float = 0.24
+	var coat_v: float = 0.94
+	var coat_r: float = 0.045
+	var flake_v: float = 0.38
+	var use_inst_tint: bool = false
+
+	match norm_key:
+		"mat_pupd_white", "pupd_white", "body_white":
+			base_alb = Color(0.76, 0.79, 0.83, 1.0)
+			flake_col = Color(0.86, 0.90, 0.96, 1.0)
+			metal_v = 0.14
+			rough_v = 0.20
+			coat_v = 0.96
+			coat_r = 0.042
+			flake_v = 0.22
+		"mat_turf_green", "turf_green":
+			base_alb = Color(0.048, 0.145, 0.072, 1.0)
+			flake_col = Color(0.24, 0.58, 0.32, 1.0)
+			metal_v = 0.38
+			rough_v = 0.25
+			coat_v = 0.90
+			coat_r = 0.055
+			flake_v = 0.32
+		"mat_spin_orange", "spin_orange":
+			base_alb = Color(0.78, 0.22, 0.045, 1.0)
+			flake_col = Color(1.00, 0.58, 0.24, 1.0)
+			metal_v = 0.32
+			rough_v = 0.22
+			coat_v = 0.92
+			coat_r = 0.050
+			flake_v = 0.34
+		"mat_cryo_tank_cyan", "cryo_tank_cyan":
+			base_alb = Color(0.065, 0.28, 0.42, 1.0)
+			flake_col = Color(0.45, 0.80, 0.95, 1.0)
+			metal_v = 0.48
+			rough_v = 0.24
+			coat_v = 0.88
+			coat_r = 0.060
+			flake_v = 0.28
+		"prop_parked_sedan", "parked_sedan":
+			base_alb = Color(0.85, 0.85, 0.85, 1.0)
+			flake_col = Color(0.55, 0.62, 0.72, 1.0)
+			metal_v = 0.56
+			rough_v = 0.24
+			coat_v = 0.92
+			coat_r = 0.050
+			flake_v = 0.30
+			use_inst_tint = true
+		"body_gold":
+			base_alb = Color(0.46, 0.36, 0.18, 1.0)
+			flake_col = Color(0.86, 0.74, 0.42, 1.0)
+			metal_v = 0.68
+			rough_v = 0.22
+			coat_v = 0.92
+			coat_r = 0.048
+			flake_v = 0.36
+		"body_slate":
+			base_alb = Color(0.11, 0.14, 0.19, 1.0)
+			flake_col = Color(0.42, 0.50, 0.62, 1.0)
+			metal_v = 0.56
+			rough_v = 0.24
+			coat_v = 0.92
+			coat_r = 0.048
+			flake_v = 0.32
+		"body_silver":
+			base_alb = Color(0.44, 0.48, 0.54, 1.0)
+			flake_col = Color(0.82, 0.86, 0.92, 1.0)
+			metal_v = 0.72
+			rough_v = 0.20
+			coat_v = 0.94
+			coat_r = 0.044
+			flake_v = 0.38
+		_:
+			# Mat_obsidian_carbon / body_obsidian / default midnight metallic lacquer
+			base_alb = Color(0.036, 0.042, 0.054, 1.0)
+			flake_col = Color(0.38, 0.46, 0.58, 1.0)
+			metal_v = 0.62
+			rough_v = 0.24
+			coat_v = 0.94
+			coat_r = 0.045
+			flake_v = 0.38
+
+	var params: Dictionary = {
+		&"base_albedo": base_alb,
+		&"flake_tint": flake_col,
+		&"base_metallic": metal_v,
+		&"base_roughness": rough_v,
+		&"clearcoat_strength": coat_v,
+		&"clearcoat_rough": coat_r,
+		&"flake_strength": flake_v,
+		&"rain_bead_strength": 1.0,
+		&"rocker_y_min": float(q_min) / 100.0,
+		&"rocker_y_max": float(q_max) / 100.0,
+		&"rocker_grime_strength": float(q_grime) / 100.0,
+		&"cockpit_ssr_damp": 0.0,
+		&"use_instance_color_tint": use_inst_tint,
+	}
+	var mat: ShaderMaterial = _build_shader_material(SHADER_VEHICLE_CLEARCOAT_RAIN, params)
+	if not unique_instance:
+		_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_cockpit_windshield_rain(
+	vehicle_spec_id: StringName,
+	is_tinted_side: bool = false
+) -> ShaderMaterial:
+	if not ResourceLoader.exists(SHADER_COCKPIT_WINDSHIELD_RAIN):
+		return null
+
+	var spec_norm: String = String(vehicle_spec_id).strip_edges().to_lower()
+	var cabin_center := Vector3(0.0, 1.88, -0.55)
+	var driver_sight := Vector2(0.48, 2.22)
+	var glass_tint := Color(0.06, 0.09, 0.13, 0.085)
+
+	if spec_norm.contains("boilermaker") or spec_norm.contains("special"):
+		cabin_center = Vector3(0.0, 2.05, -0.55)
+		driver_sight = Vector2(0.48, 2.22)
+		glass_tint = Color(0.06, 0.09, 0.13, 0.085)
+	elif spec_norm.contains("interceptor") or spec_norm.contains("pupd"):
+		cabin_center = Vector3(0.0, 0.88, -0.22)
+		driver_sight = Vector2(0.40, 1.14)
+		glass_tint = Color(0.05, 0.08, 0.12, 0.095)
+	elif spec_norm.contains("gator") or spec_norm.contains("starship"):
+		cabin_center = Vector3(0.0, 1.12, -0.10)
+		driver_sight = Vector2(0.34, 1.24)
+		glass_tint = Color(0.06, 0.09, 0.13, 0.085)
+
+	# Always return a per-vehicle unique ShaderMaterial so vehicle_speed_mps updates cleanly per vehicle.
+	var params: Dictionary = {
+		&"glass_tint": glass_tint,
+		&"exterior_glass_color": Color(0.024, 0.032, 0.044, 1.0),
+		&"warm_glint_color": Color(1.00, 0.78, 0.46, 1.0),
+		&"cool_glint_color": Color(0.76, 0.88, 1.00, 1.0),
+		&"cabin_center_local": cabin_center,
+		&"driver_sight_xy": driver_sight,
+		&"rain_density": 1.0,
+		&"trail_speed": 0.42,
+		&"glint_intensity": 1.15,
+		&"vehicle_speed_mps": 0.0,
+		&"is_tinted_side_glass": 1.0 if is_tinted_side else 0.0,
+	}
+	return _build_shader_material(SHADER_COCKPIT_WINDSHIELD_RAIN, params)
+
+
+static func get_pedestrian_wet_fabric(
+	is_umbrella: bool = false,
+	is_dark_gear: bool = false
+) -> ShaderMaterial:
+	var cache_key: StringName = StringName(
+		"pedestrian_wet_fabric:%d:%d" % [1 if is_umbrella else 0, 1 if is_dark_gear else 0]
+	)
+	var cached: ShaderMaterial = _get_cached_shader_material(cache_key)
+	if cached != null:
+		return cached
+
+	if not ResourceLoader.exists(SHADER_PEDESTRIAN_WET_FABRIC):
+		return null
+
+	var params: Dictionary = {}
+	if is_dark_gear:
+		params = {
+			&"base_tint": Color(0.11, 0.125, 0.15, 1.0),
+			&"use_vertex_color": false,
+			&"base_roughness": 0.84,
+			&"wet_roughness": 0.58,
+			&"clearcoat_strength": 0.14,
+			&"fabric_grain_scale": 175.0,
+		}
+	elif is_umbrella:
+		params = {
+			&"base_tint": Color(1.0, 1.0, 1.0, 1.0),
+			&"use_vertex_color": true,
+			&"base_roughness": 0.68,
+			&"wet_roughness": 0.48,
+			&"clearcoat_strength": 0.20,
+			&"fabric_grain_scale": 190.0,
+		}
+	else:
+		params = {
+			&"base_tint": Color(1.0, 1.0, 1.0, 1.0),
+			&"use_vertex_color": true,
+			&"base_roughness": 0.82,
+			&"wet_roughness": 0.58,
+			&"clearcoat_strength": 0.16,
+			&"fabric_grain_scale": 165.0,
+		}
+
+	var mat: ShaderMaterial = _build_shader_material(SHADER_PEDESTRIAN_WET_FABRIC, params)
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_pedestrian_skin_wrap() -> ShaderMaterial:
+	var cache_key: StringName = &"pedestrian_skin_wrap:default"
+	var cached: ShaderMaterial = _get_cached_shader_material(cache_key)
+	if cached != null:
+		return cached
+
+	if not ResourceLoader.exists(SHADER_PEDESTRIAN_SKIN_WRAP):
+		return null
+	var params: Dictionary = {
+		&"skin_albedo": Color(0.64, 0.46, 0.37, 1.0),
+		&"sss_scatter_color": Color(0.48, 0.14, 0.07, 1.0),
+		&"wrap_amount": 0.42,
+		&"sss_band_strength": 0.32,
+		&"skin_roughness": 0.62,
+	}
+	var mat: ShaderMaterial = _build_shader_material(SHADER_PEDESTRIAN_SKIN_WRAP, params)
 	_material_cache[cache_key] = mat
 	return mat
 
@@ -924,16 +1414,20 @@ static func _proc_hash2i(ix: int, iy: int, seed_val: int) -> float:
 
 
 static func _tile_value_noise(u: float, v: float, period: int, seed_val: int) -> float:
-	var fx: float = u * float(period)
-	var fy: float = v * float(period)
-	var x0: int = int(floor(fx)) % period
-	var y0: int = int(floor(fy)) % period
+	return _tile_value_noise_xy(u, v, period, period, seed_val)
+
+
+static func _tile_value_noise_xy(u: float, v: float, period_x: int, period_y: int, seed_val: int) -> float:
+	var fx: float = u * float(period_x)
+	var fy: float = v * float(period_y)
+	var x0: int = int(floor(fx)) % period_x
+	var y0: int = int(floor(fy)) % period_y
 	if x0 < 0:
-		x0 += period
+		x0 += period_x
 	if y0 < 0:
-		y0 += period
-	var x1: int = (x0 + 1) % period
-	var y1: int = (y0 + 1) % period
+		y0 += period_y
+	var x1: int = (x0 + 1) % period_x
+	var y1: int = (y0 + 1) % period_y
 	var tx: float = fx - floor(fx)
 	var ty: float = fy - floor(fy)
 	tx = tx * tx * (3.0 - 2.0 * tx)
@@ -945,8 +1439,60 @@ static func _tile_value_noise(u: float, v: float, period: int, seed_val: int) ->
 	return lerpf(lerpf(v00, v10, tx), lerpf(v01, v11, tx), ty)
 
 
-static func _get_or_build_wet_concrete_textures() -> Dictionary:
-	var tkey: StringName = &"tex:wet_concrete_paver"
+static func _get_or_build_shared_noise_lut() -> Texture2D:
+	var tkey: StringName = &"tex:shared_weather_noise_lut"
+	if _texture_cache.has(tkey):
+		return _texture_cache[tkey] as Texture2D
+
+	const SIZE: int = 256
+	var inv_s: float = 1.0 / float(SIZE)
+	var bytes := PackedByteArray()
+	bytes.resize(SIZE * SIZE * 4)
+
+	for py: int in range(SIZE):
+		var v: float = float(py) * inv_s
+		for px: int in range(SIZE):
+			var u: float = float(px) * inv_s
+			var ch_r: float = _tile_value_noise(u, v, 4, 37) * 0.65 + _tile_value_noise(u, v, 8, 73) * 0.35
+			var ch_g: float = _tile_value_noise(u, v, 6, 53) * 0.58 + _tile_value_noise(u, v, 12, 97) * 0.42
+			var ch_b: float = _tile_value_noise(u, v, 8, 131) * 0.60 + _tile_value_noise(u, v, 16, 193) * 0.40
+			var ch_a: float = _tile_value_noise(u, v, 32, 211) * 0.55 + _tile_value_noise(u, v, 64, 277) * 0.45
+
+			var off: int = (py * SIZE + px) * 4
+			bytes[off] = clampi(int(round(ch_r * 255.0)), 0, 255)
+			bytes[off + 1] = clampi(int(round(ch_g * 255.0)), 0, 255)
+			bytes[off + 2] = clampi(int(round(ch_b * 255.0)), 0, 255)
+			bytes[off + 3] = clampi(int(round(ch_a * 255.0)), 0, 255)
+
+	var img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGBA8, bytes)
+	img.generate_mipmaps()
+	var tex: ImageTexture = ImageTexture.create_from_image(img)
+	_texture_cache[tkey] = tex
+	return tex
+
+
+static func _build_normal_bytes_from_heights(heights: PackedFloat32Array, size: int, strength: float) -> PackedByteArray:
+	var norm_bytes := PackedByteArray()
+	norm_bytes.resize(size * size * 3)
+	for py: int in range(size):
+		var ym: int = (py - 1 + size) % size
+		var yp: int = (py + 1) % size
+		for px: int in range(size):
+			var xm: int = (px - 1 + size) % size
+			var xp: int = (px + 1) % size
+			var dhx: float = (heights[py * size + xp] - heights[py * size + xm]) * strength
+			var dhy: float = (heights[yp * size + px] - heights[ym * size + px]) * strength
+			# OpenGL +Y up normal convention (Godot 4 standard)
+			var nvec: Vector3 = Vector3(-dhx, dhy, 1.0).normalized()
+			var off: int = (py * size + px) * 3
+			norm_bytes[off] = clampi(int(round((nvec.x * 0.5 + 0.5) * 255.0)), 0, 255)
+			norm_bytes[off + 1] = clampi(int(round((nvec.y * 0.5 + 0.5) * 255.0)), 0, 255)
+			norm_bytes[off + 2] = clampi(int(round((nvec.z * 0.5 + 0.5) * 255.0)), 0, 255)
+	return norm_bytes
+
+
+static func _get_or_build_dark_metal_textures() -> Dictionary:
+	var tkey: StringName = &"tex:pbr_dark_metal_256"
 	if _texture_cache.has(tkey):
 		return _texture_cache[tkey] as Dictionary
 
@@ -957,85 +1503,37 @@ static func _get_or_build_wet_concrete_textures() -> Dictionary:
 	var alb_bytes := PackedByteArray()
 	alb_bytes.resize(SIZE * SIZE * 3)
 	var rough_bytes := PackedByteArray()
-	rough_bytes.resize(SIZE * SIZE * 3)
-	var norm_bytes := PackedByteArray()
-	norm_bytes.resize(SIZE * SIZE * 3)
+	rough_bytes.resize(SIZE * SIZE)
 
 	for py: int in range(SIZE):
 		var v: float = float(py) * inv_s
-		var row_tile: int = int(floor(v * 2.0))
-		var row_f: float = fposmod(v * 2.0, 1.0)
-		var sub_row_f: float = fposmod(v * 4.0, 1.0)
-		var edge_y_maj: float = minf(row_f, 1.0 - row_f)
-		var edge_y_min: float = minf(sub_row_f, 1.0 - sub_row_f)
 		for px: int in range(SIZE):
 			var u: float = float(px) * inv_s
-			var stagger_u: float = fposmod(u + (0.25 if (row_tile % 2) == 1 else 0.0), 1.0)
-			var col_tile: int = int(floor(stagger_u * 2.0))
-			var col_f: float = fposmod(stagger_u * 2.0, 1.0)
-			var sub_col_f: float = fposmod(stagger_u * 4.0, 1.0)
-			var edge_x_maj: float = minf(col_f, 1.0 - col_f)
-			var edge_x_min: float = minf(sub_col_f, 1.0 - sub_col_f)
+			var brush_a: float = _tile_value_noise_xy(u, v, 8, 64, 307)
+			var brush_b: float = _tile_value_noise_xy(u, v, 16, 128, 353)
+			var brush: float = brush_a * 0.62 + brush_b * 0.38
+			var oxid: float = _tile_value_noise(u, v, 4, 401) * 0.60 + _tile_value_noise(u, v, 10, 449) * 0.40
+			var pit: float = _tile_value_noise(u, v, 32, 503)
 
-			# Control joints between 2m architectural concrete slabs + subtle 1m score grooves
-			var maj_d: float = minf(edge_x_maj, edge_y_maj)
-			var min_d: float = minf(edge_x_min, edge_y_min)
-			var maj_groove: float = 1.0 - smoothstep(0.010, 0.024, maj_d)
-			var min_groove: float = (1.0 - smoothstep(0.008, 0.020, min_d)) * 0.45
-			var joint: float = clampf(maxf(maj_groove, min_groove), 0.0, 1.0)
+			var base_lum: float = clampf(0.165 + (brush - 0.5) * 0.048 - (oxid - 0.5) * 0.042 + (pit - 0.5) * 0.018, 0.13, 0.21)
+			var r_col: float = clampf(base_lum * (0.94 + oxid * 0.06), 0.11, 0.22)
+			var g_col: float = clampf(base_lum * 1.00, 0.12, 0.23)
+			var b_col: float = clampf(base_lum * (1.12 - oxid * 0.07), 0.13, 0.25)
 
-			# Subtle per-slab tonal variation + fine brushed mineral grain + wet rain-sheen patches
-			var slab_var: float = (_proc_hash2i(col_tile, row_tile, 19) - 0.5) * 0.09
-			var macro_n: float = _tile_value_noise(u, v, 4, 37) * 0.65 + _tile_value_noise(u, v, 8, 73) * 0.35
-			var fine_n: float = _tile_value_noise(u, v, 24, 131) * 0.55 + _tile_value_noise(u, v, 48, 211) * 0.45
-			var wet_field: float = _tile_value_noise(u, v, 2, 53) * 0.55 + _tile_value_noise(u, v, 6, 97) * 0.45
-			var wet_patch: float = smoothstep(0.46, 0.72, wet_field) * (1.0 - joint * 0.65)
-
-			# Wet-night concrete albedo (darkened damp Midwest concrete so night luma stays ~0.13-0.17)
-			var base_v: float = 0.235 + slab_var * 0.55 + (macro_n - 0.5) * 0.075 + (fine_n - 0.5) * 0.048
-			base_v *= lerpf(1.0, 0.70, wet_patch)
-			base_v *= lerpf(1.0, 0.56, joint)
-			var r_col: float = clampf(base_v * 0.98, 0.06, 0.42)
-			var g_col: float = clampf(base_v * 1.00, 0.06, 0.42)
-			var b_col: float = clampf(base_v * 1.04, 0.06, 0.44)
-
-			# Damp concrete roughness (~0.42-0.52) contrasting against smooth wet rain patches (~0.17-0.24)
-			var rough_v: float = 0.47 + (fine_n - 0.5) * 0.12 - (macro_n - 0.5) * 0.06
-			rough_v = lerpf(rough_v, 0.18, wet_patch)
-			rough_v = lerpf(rough_v, 0.68, joint)
-			rough_v = clampf(rough_v, 0.14, 0.78)
+			var rough_v: float = clampf(0.32 + (oxid - 0.5) * 0.18 - (brush - 0.5) * 0.12 + (pit - 0.5) * 0.06, 0.22, 0.46)
 
 			var idx: int = py * SIZE + px
-			heights[idx] = (1.0 - joint * 0.78) + (fine_n - 0.5) * 0.16 * (1.0 - wet_patch * 0.75)
+			heights[idx] = brush * 0.65 + pit * 0.25 - oxid * 0.15
+			var off3: int = idx * 3
+			alb_bytes[off3] = clampi(int(round(r_col * 255.0)), 0, 255)
+			alb_bytes[off3 + 1] = clampi(int(round(g_col * 255.0)), 0, 255)
+			alb_bytes[off3 + 2] = clampi(int(round(b_col * 255.0)), 0, 255)
+			rough_bytes[idx] = clampi(int(round(rough_v * 255.0)), 0, 255)
 
-			var off: int = idx * 3
-			alb_bytes[off] = clampi(int(round(r_col * 255.0)), 0, 255)
-			alb_bytes[off + 1] = clampi(int(round(g_col * 255.0)), 0, 255)
-			alb_bytes[off + 2] = clampi(int(round(b_col * 255.0)), 0, 255)
-
-			var r_u8: int = clampi(int(round(rough_v * 255.0)), 0, 255)
-			rough_bytes[off] = r_u8
-			rough_bytes[off + 1] = r_u8
-			rough_bytes[off + 2] = r_u8
-
-	# Analytical seamless finite-difference normal map from heightfield
-	for py: int in range(SIZE):
-		var ym: int = (py - 1 + SIZE) % SIZE
-		var yp: int = (py + 1) % SIZE
-		for px: int in range(SIZE):
-			var xm: int = (px - 1 + SIZE) % SIZE
-			var xp: int = (px + 1) % SIZE
-			var dhx: float = (heights[py * SIZE + xp] - heights[py * SIZE + xm]) * 2.2
-			var dhy: float = (heights[yp * SIZE + px] - heights[ym * SIZE + px]) * 2.2
-			var nvec: Vector3 = Vector3(-dhx, -dhy, 1.0).normalized()
-			var off: int = (py * SIZE + px) * 3
-			norm_bytes[off] = clampi(int(round((nvec.x * 0.5 + 0.5) * 255.0)), 0, 255)
-			norm_bytes[off + 1] = clampi(int(round((nvec.y * 0.5 + 0.5) * 255.0)), 0, 255)
-			norm_bytes[off + 2] = clampi(int(round((nvec.z * 0.5 + 0.5) * 255.0)), 0, 255)
-
+	var norm_bytes: PackedByteArray = _build_normal_bytes_from_heights(heights, SIZE, 1.9)
 	var alb_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, alb_bytes)
 	alb_img.generate_mipmaps()
-	var rough_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, rough_bytes)
+	var rough_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_R8, rough_bytes)
 	rough_img.generate_mipmaps()
 	var norm_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, norm_bytes)
 	norm_img.generate_mipmaps()
@@ -1049,68 +1547,106 @@ static func _get_or_build_wet_concrete_textures() -> Dictionary:
 	return result
 
 
-static func _get_or_build_damp_grass_textures() -> Dictionary:
-	var tkey: StringName = &"tex:damp_grass_turf"
+static func _get_or_build_bronze_gold_textures() -> Dictionary:
+	var tkey: StringName = &"tex:pbr_bronze_gold_256"
 	if _texture_cache.has(tkey):
 		return _texture_cache[tkey] as Dictionary
 
-	const SIZE: int = 128
+	const SIZE: int = 256
 	var inv_s: float = 1.0 / float(SIZE)
 	var heights := PackedFloat32Array()
 	heights.resize(SIZE * SIZE)
 	var alb_bytes := PackedByteArray()
 	alb_bytes.resize(SIZE * SIZE * 3)
 	var rough_bytes := PackedByteArray()
-	rough_bytes.resize(SIZE * SIZE * 3)
-	var norm_bytes := PackedByteArray()
-	norm_bytes.resize(SIZE * SIZE * 3)
+	rough_bytes.resize(SIZE * SIZE)
 
 	for py: int in range(SIZE):
 		var v: float = float(py) * inv_s
 		for px: int in range(SIZE):
 			var u: float = float(px) * inv_s
-			var stripe: float = 0.5 + 0.5 * sin(u * TAU * 2.0)
-			var clump: float = _tile_value_noise(u, v, 6, 41) * 0.60 + _tile_value_noise(u, v, 14, 83) * 0.40
-			var blades: float = _tile_value_noise(u, v, 32, 149) * 0.65 + _tile_value_noise(u, v, 64, 223) * 0.35
-			var damp_n: float = _tile_value_noise(u, v, 4, 173)
+			var brush: float = _tile_value_noise_xy(u, v, 10, 72, 557) * 0.60 + _tile_value_noise_xy(u, v, 24, 96, 601) * 0.40
+			var hammer: float = _tile_value_noise(u, v, 12, 643) * 0.55 + _tile_value_noise(u, v, 24, 683) * 0.45
+			var patina_n: float = _tile_value_noise(u, v, 5, 727) * 0.62 + _tile_value_noise(u, v, 11, 769) * 0.38
+			var patina: float = smoothstep(0.56, 0.84, patina_n)
 
-			var shade: float = 0.72 + 0.14 * stripe + (clump - 0.5) * 0.34 + (blades - 0.5) * 0.22
-			var r_col: float = clampf(0.115 * shade, 0.04, 0.24)
-			var g_col: float = clampf(0.185 * shade, 0.06, 0.32)
-			var b_col: float = clampf(0.105 * shade, 0.04, 0.20)
+			# Aged Purdue Old Gold (#CEB888) burnished grain blended toward dark umber/verdigris crevice patina
+			var shade: float = 0.90 + (brush - 0.5) * 0.18 + (hammer - 0.5) * 0.10
+			var r_col: float = lerpf(0.808 * shade, 0.31, patina * 0.62)
+			var g_col: float = lerpf(0.722 * shade, 0.34, patina * 0.54)
+			var b_col: float = lerpf(0.533 * shade, 0.28, patina * 0.48)
 
-			var rough_v: float = clampf(0.76 - damp_n * 0.22 + (blades - 0.5) * 0.14, 0.48, 0.90)
+			var rough_v: float = clampf(0.22 + patina * 0.14 - (brush - 0.5) * 0.10 + (hammer - 0.5) * 0.05, 0.16, 0.38)
 
 			var idx: int = py * SIZE + px
-			heights[idx] = clump * 0.45 + blades * 0.55
+			heights[idx] = brush * 0.52 + hammer * 0.38 - patina * 0.20
+			var off3: int = idx * 3
+			alb_bytes[off3] = clampi(int(round(clampf(r_col, 0.10, 0.95) * 255.0)), 0, 255)
+			alb_bytes[off3 + 1] = clampi(int(round(clampf(g_col, 0.10, 0.90) * 255.0)), 0, 255)
+			alb_bytes[off3 + 2] = clampi(int(round(clampf(b_col, 0.08, 0.78) * 255.0)), 0, 255)
+			rough_bytes[idx] = clampi(int(round(rough_v * 255.0)), 0, 255)
 
-			var off: int = idx * 3
-			alb_bytes[off] = clampi(int(round(r_col * 255.0)), 0, 255)
-			alb_bytes[off + 1] = clampi(int(round(g_col * 255.0)), 0, 255)
-			alb_bytes[off + 2] = clampi(int(round(b_col * 255.0)), 0, 255)
-
-			var r_u8: int = clampi(int(round(rough_v * 255.0)), 0, 255)
-			rough_bytes[off] = r_u8
-			rough_bytes[off + 1] = r_u8
-			rough_bytes[off + 2] = r_u8
-
-	for py: int in range(SIZE):
-		var ym: int = (py - 1 + SIZE) % SIZE
-		var yp: int = (py + 1) % SIZE
-		for px: int in range(SIZE):
-			var xm: int = (px - 1 + SIZE) % SIZE
-			var xp: int = (px + 1) % SIZE
-			var dhx: float = (heights[py * SIZE + xp] - heights[py * SIZE + xm]) * 1.8
-			var dhy: float = (heights[yp * SIZE + px] - heights[ym * SIZE + px]) * 1.8
-			var nvec: Vector3 = Vector3(-dhx, -dhy, 1.0).normalized()
-			var off: int = (py * SIZE + px) * 3
-			norm_bytes[off] = clampi(int(round((nvec.x * 0.5 + 0.5) * 255.0)), 0, 255)
-			norm_bytes[off + 1] = clampi(int(round((nvec.y * 0.5 + 0.5) * 255.0)), 0, 255)
-			norm_bytes[off + 2] = clampi(int(round((nvec.z * 0.5 + 0.5) * 255.0)), 0, 255)
-
+	var norm_bytes: PackedByteArray = _build_normal_bytes_from_heights(heights, SIZE, 1.8)
 	var alb_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, alb_bytes)
 	alb_img.generate_mipmaps()
-	var rough_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, rough_bytes)
+	var rough_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_R8, rough_bytes)
+	rough_img.generate_mipmaps()
+	var norm_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, norm_bytes)
+	norm_img.generate_mipmaps()
+
+	var result: Dictionary = {
+		"albedo": ImageTexture.create_from_image(alb_img),
+		"roughness": ImageTexture.create_from_image(rough_img),
+		"normal": ImageTexture.create_from_image(norm_img),
+	}
+	_texture_cache[tkey] = result
+	return result
+
+
+static func _get_or_build_bark_wood_textures() -> Dictionary:
+	var tkey: StringName = &"tex:pbr_bark_wood_256"
+	if _texture_cache.has(tkey):
+		return _texture_cache[tkey] as Dictionary
+
+	const SIZE: int = 256
+	var inv_s: float = 1.0 / float(SIZE)
+	var heights := PackedFloat32Array()
+	heights.resize(SIZE * SIZE)
+	var alb_bytes := PackedByteArray()
+	alb_bytes.resize(SIZE * SIZE * 3)
+	var rough_bytes := PackedByteArray()
+	rough_bytes.resize(SIZE * SIZE)
+
+	for py: int in range(SIZE):
+		var v: float = float(py) * inv_s
+		for px: int in range(SIZE):
+			var u: float = float(px) * inv_s
+			var warp: float = (_tile_value_noise_xy(u, v, 6, 4, 811) - 0.5) * 0.08
+			var u_w: float = fposmod(u + warp, 1.0)
+			var fissure_a: float = _tile_value_noise_xy(u_w, v, 24, 6, 853)
+			var fissure_b: float = _tile_value_noise_xy(u_w, v, 48, 12, 887)
+			var ridge_a: float = 1.0 - absf(fissure_a * 2.0 - 1.0)
+			var ridge_b: float = 1.0 - absf(fissure_b * 2.0 - 1.0)
+			var plate: float = clampf(ridge_a * 0.62 + ridge_b * 0.38, 0.0, 1.0)
+			var damp_moss: float = smoothstep(0.62, 0.88, _tile_value_noise(u, v, 8, 937)) * (1.0 - plate)
+
+			var r_col: float = lerpf(0.115, 0.285, plate) * (1.0 - damp_moss * 0.35)
+			var g_col: float = lerpf(0.092, 0.228, plate) * (1.0 + damp_moss * 0.14)
+			var b_col: float = lerpf(0.072, 0.180, plate) * (1.0 - damp_moss * 0.28)
+			var rough_v: float = clampf(lerpf(0.88, 0.58, plate) - damp_moss * 0.06, 0.56, 0.88)
+
+			var idx: int = py * SIZE + px
+			heights[idx] = plate * 0.82 + fissure_b * 0.18
+			var off3: int = idx * 3
+			alb_bytes[off3] = clampi(int(round(clampf(r_col, 0.05, 0.40) * 255.0)), 0, 255)
+			alb_bytes[off3 + 1] = clampi(int(round(clampf(g_col, 0.04, 0.34) * 255.0)), 0, 255)
+			alb_bytes[off3 + 2] = clampi(int(round(clampf(b_col, 0.03, 0.28) * 255.0)), 0, 255)
+			rough_bytes[idx] = clampi(int(round(rough_v * 255.0)), 0, 255)
+
+	var norm_bytes: PackedByteArray = _build_normal_bytes_from_heights(heights, SIZE, 2.8)
+	var alb_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, alb_bytes)
+	alb_img.generate_mipmaps()
+	var rough_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_R8, rough_bytes)
 	rough_img.generate_mipmaps()
 	var norm_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, norm_bytes)
 	norm_img.generate_mipmaps()
@@ -1146,11 +1682,22 @@ static func get_bark_wood() -> StandardMaterial3D:
 	if cached != null:
 		return cached
 
+	var tex_set: Dictionary = _get_or_build_bark_wood_textures()
 	var mat: StandardMaterial3D = _new_standard_material()
-	mat.albedo_color = Color(0.26, 0.21, 0.17, 1.0)
+	mat.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
+	mat.albedo_texture = tex_set["albedo"] as Texture2D
 	mat.metallic = 0.0
-	mat.roughness = 0.74
+	mat.roughness = 1.0
+	mat.roughness_texture = tex_set["roughness"] as Texture2D
+	mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	mat.normal_enabled = true
+	mat.normal_texture = tex_set["normal"] as Texture2D
+	mat.normal_scale = 0.65
 	mat.metallic_specular = 0.25
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3(1.0, 0.5, 1.0)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_material_cache[cache_key] = mat
 	return mat
 
@@ -1318,14 +1865,34 @@ static func get_material(material_id: Variant) -> Material:
 			return get_glass_atrium(true)
 		"glass_atrium_dark", "std:glass_atrium:0":
 			return get_glass_atrium(false)
-		"window_lit", "window_lit_warm", "std:window_lit", "std:window_lit:1":
+		"window_lit", "window_lit_warm", "interior_window", "std:window_lit", "std:window_lit:1":
 			return get_window_lit(true)
 		"window_lit_cool", "std:window_lit:0":
 			return get_window_lit(false)
-		"sidewalk_concrete", "concrete", "std:sidewalk_concrete":
+		"window_dark", "interior_window:dark":
+			return get_window_dark()
+		"window_skyline", "interior_window:skyline":
+			return get_window_skyline()
+		"sidewalk_concrete", "concrete", "wet_concrete_paver", "std:sidewalk_concrete":
 			return get_sidewalk_concrete()
-		"grass_turf", "grass", "std:grass_turf":
+		"grass_turf", "grass", "wet_campus_turf", "std:grass_turf":
 			return get_grass_turf()
+		"road_markings_decal", "road_markings":
+			return get_road_markings_decal()
+		"contact_ao_shadow", "contact_ao":
+			return get_contact_ao_shadow()
+		"foliage_canopy", "foliage_canopy:tree":
+			return get_foliage_canopy(false)
+		"foliage_canopy_shrub", "foliage_canopy:shrub":
+			return get_foliage_canopy(true)
+		"pedestrian_wet_fabric", "pedestrian_raincoat":
+			return get_pedestrian_wet_fabric(false, false)
+		"pedestrian_umbrella":
+			return get_pedestrian_wet_fabric(true, false)
+		"pedestrian_dark_gear":
+			return get_pedestrian_wet_fabric(false, true)
+		"pedestrian_skin_wrap", "pedestrian_skin":
+			return get_pedestrian_skin_wrap()
 		"foliage", "std:foliage":
 			return get_foliage()
 		"bark_wood", "bark", "std:bark_wood":
@@ -1372,6 +1939,14 @@ static func _build_shader_material(shader_path: String, params: Dictionary) -> S
 	return mat
 
 
+static func _get_cached_material(cache_key: StringName) -> Material:
+	if _material_cache.has(cache_key):
+		var val: Variant = _material_cache[cache_key]
+		if val is Material:
+			return val as Material
+	return null
+
+
 static func _get_cached_shader_material(cache_key: StringName) -> ShaderMaterial:
 	if _material_cache.has(cache_key):
 		var val: Variant = _material_cache[cache_key]
@@ -1386,6 +1961,22 @@ static func _get_cached_standard_material(cache_key: StringName) -> StandardMate
 		if val is StandardMaterial3D:
 			return val as StandardMaterial3D
 	return null
+
+
+static func _load_optional_texture(cache_key: StringName, res_path: String) -> Texture2D:
+	if _texture_cache.has(cache_key):
+		var cached_val: Variant = _texture_cache[cache_key]
+		return cached_val as Texture2D if cached_val is Texture2D else null
+	var tex: Texture2D = null
+	var can_load: bool = ResourceLoader.exists(res_path) and (
+		OS.has_feature("standalone") or FileAccess.file_exists(res_path + ".import")
+	)
+	if can_load:
+		var res: Resource = ResourceLoader.load(res_path)
+		if res is Texture2D:
+			tex = res as Texture2D
+	_texture_cache[cache_key] = tex
+	return tex
 
 
 static func _new_standard_material() -> StandardMaterial3D:

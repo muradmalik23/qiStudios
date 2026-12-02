@@ -10,6 +10,8 @@ extends RefCounted
 ## NAMING GUARD: Zero nodes contain "pylon", "regulator", or "coupler".
 ## MEMORY GUARD: All Shader/Material/Mesh resources are RefCounted; zero orphan nodes.
 
+const PropBuilderScript = preload("res://procgen/PropBuilder.gd")
+
 const PRESET_RTX_ULTRA: int = 0
 const PRESET_HIGH: int = 1
 const PRESET_LAPTOP: int = 2
@@ -19,10 +21,27 @@ const SUBTERRANEAN_RAIN_CUTOFF_Y: float = -5.0
 
 const RAIN_STREAK_BASE_AMOUNT: int = 960
 const PUDDLE_SPLASH_BASE_AMOUNT: int = 240
-const CRYO_BILLOW_BASE_AMOUNT: int = 136
-const CRYO_JET_BASE_AMOUNT: int = 92
-const CRYO_DRIFT_BASE_AMOUNT: int = 84
+const CRYO_BILLOW_BASE_AMOUNT: int = 96
+const CRYO_JET_BASE_AMOUNT: int = 64
+const CRYO_DRIFT_BASE_AMOUNT: int = 56
 const STEAM_GRATE_BASE_AMOUNT: int = 44
+const CURB_STEAM_BASE_AMOUNT: int = 18
+const GROUND_MIST_PER_ZONE: int = 10
+
+# Locked M_WITT_NPC surface hub exclusion (no steam plumes obstructing Prof. Witt or Bell Tower vista in VP08)
+const WITT_HUB_STEAM_EXCLUSION_POS: Vector2 = Vector2(141.0, -149.2)
+const WITT_HUB_STEAM_EXCLUSION_RADIUS_M: float = 18.0
+
+const _CURB_DRAIN_STEAM_NAMES: Array[String] = [
+	"DrainSteam_StateStNW",
+	"DrainSteam_StateStSE",
+	"DrainSteam_StateStEast",
+	"DrainSteam_PlazaWest",
+	"DrainSteam_PlazaEast",
+	"DrainSteam_EngMallWest",
+	"DrainSteam_HelloWalkW",
+	"DrainSteam_CentennialEast",
+]
 
 const _STEAM_HATCH_POSITIONS: Dictionary = {
 	&"HATCH_BHEE": Vector3(135.0, 0.0, -145.0),
@@ -345,6 +364,208 @@ void fog() {
 }
 """
 
+const _CURB_STEAM_SHADER_CODE: String = """shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
+
+uniform vec3 core_color : source_color = vec3(0.40, 0.45, 0.54);
+uniform vec3 rim_color : source_color = vec3(0.98, 0.78, 0.48);
+uniform float steam_opacity : hint_range(0.01, 0.6) = 0.24;
+
+varying float v_seed;
+varying float v_world_y;
+
+float _h12(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
+
+float _vn2(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(
+		mix(_h12(i), _h12(i + vec2(1.0, 0.0)), u.x),
+		mix(_h12(i + vec2(0.0, 1.0)), _h12(i + vec2(1.0, 1.0)), u.x),
+		u.y
+	);
+}
+
+void vertex() {
+	vec3 wp = MODEL_MATRIX[3].xyz;
+	float sx = max(length(MODEL_MATRIX[0].xyz), 1e-4);
+	float sy = max(length(MODEL_MATRIX[1].xyz), 1e-4);
+	float ang = INSTANCE_CUSTOM.x;
+	float ca = cos(ang);
+	float sa = sin(ang);
+	vec4 vp = VIEW_MATRIX * vec4(wp, 1.0);
+	MODELVIEW_MATRIX = mat4(
+		vec4(ca * sx, sa * sx, 0.0, 0.0),
+		vec4(-sa * sy, ca * sy, 0.0, 0.0),
+		vec4(0.0, 0.0, 1.0, 0.0),
+		vp
+	);
+	v_seed = fract(sin(dot(wp.xz + vec2(ang * 3.1, INSTANCE_CUSTOM.z * 7.3), vec2(12.9898, 78.233))) * 43758.5453) * 19.0;
+	v_world_y = wp.y + VERTEX.y * sy;
+}
+
+void fragment() {
+	vec2 c = (UV - vec2(0.5)) * 2.0;
+	float r = length(c);
+	float radial = 1.0 - smoothstep(0.10, 0.94, r);
+	float n = _vn2(c * 2.0 + vec2(v_seed, -TIME * 0.36 + v_seed * 0.5));
+	float wisp = smoothstep(0.24, 0.86, n * 0.78 + radial * 0.42);
+	float frag_d = max(-VERTEX.z, 0.0);
+	float cam_fade = smoothstep(1.2, 3.2, frag_d) * (1.0 - smoothstep(65.0, 84.0, frag_d));
+	float ground_fade = smoothstep(0.02, 0.42, v_world_y);
+	float rim_t = clamp((1.0 - UV.y) * 0.55 + (1.0 - radial) * 0.45, 0.0, 1.0);
+	ALBEDO = mix(max(core_color, vec3(0.0)), max(rim_color, vec3(0.0)), rim_t);
+	ALPHA = clamp(radial * radial * wisp * cam_fade * ground_fade * steam_opacity * COLOR.a, 0.0, 0.28);
+}
+"""
+
+const _GROUND_MIST_SHADER_CODE: String = """shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
+
+global uniform float global_rain_wetness;
+uniform vec3 mist_color : source_color = vec3(0.28, 0.35, 0.44);
+uniform float max_opacity : hint_range(0.01, 0.20) = 0.095;
+
+varying vec3 v_world_pos;
+
+float _h12(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
+
+float _vn2(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(
+		mix(_h12(i), _h12(i + vec2(1.0, 0.0)), u.x),
+		mix(_h12(i + vec2(0.0, 1.0)), _h12(i + vec2(1.0, 1.0)), u.x),
+		u.y
+	);
+}
+
+void vertex() {
+	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec2 p = (UV - vec2(0.5)) * 2.0;
+	float r = length(p);
+	float edge_env = (1.0 - smoothstep(0.18, 0.96, r))
+		* smoothstep(0.0, 0.22, UV.y)
+		* (1.0 - smoothstep(0.75, 1.0, UV.y));
+	float nl = length(NORMAL);
+	vec3 n_d = nl > 1e-5 ? (NORMAL / nl) : vec3(0.0, 1.0, 0.0);
+	float vl = length(VIEW);
+	vec3 v_d = vl > 1e-5 ? (VIEW / vl) : vec3(0.0, 0.0, 1.0);
+	float angle_fade = smoothstep(0.14, 0.58, abs(dot(n_d, v_d)));
+	float ground_fade = smoothstep(0.04, 0.32, v_world_pos.y);
+	float frag_d = max(-VERTEX.z, 0.0);
+	float cam_fade = smoothstep(3.2, 8.0, frag_d) * (1.0 - smoothstep(82.0, 108.0, frag_d));
+	vec2 flow = v_world_pos.xz * 0.16 + vec2(TIME * 0.14, TIME * 0.08);
+	float fbm = 0.65 * _vn2(flow) + 0.35 * _vn2(flow * 2.15 + vec2(7.3, -4.1));
+	float wisp = smoothstep(0.28, 0.85, fbm);
+	float wet = mix(0.32, 1.0, clamp(global_rain_wetness, 0.0, 1.0));
+	ALBEDO = max(mist_color, vec3(0.0));
+	ALPHA = clamp(edge_env * angle_fade * ground_fade * cam_fade * wisp * wet * max_opacity, 0.0, 0.11);
+}
+"""
+
+const _PORTICO_MIE_CONE_SHADER_CODE: String = """shader_type spatial;
+render_mode blend_add, depth_draw_never, cull_back, unshaded;
+
+global uniform float global_rain_wetness;
+uniform vec3 cone_color : source_color = vec3(1.00, 0.76, 0.44);
+uniform float cone_energy : hint_range(0.1, 1.5) = 0.46;
+uniform float peak_alpha : hint_range(0.01, 0.14) = 0.10;
+
+varying vec3 v_world_pos;
+varying vec3 v_apex_world;
+
+void vertex() {
+	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_apex_world = (MODEL_MATRIX * vec4(0.0, 5.20, 0.0, 1.0)).xyz;
+}
+
+void fragment() {
+	float nl = length(NORMAL);
+	vec3 n_dir = nl > 1e-5 ? (NORMAL / nl) : vec3(0.0, 0.0, 1.0);
+	float vl = length(VIEW);
+	vec3 v_dir = vl > 1e-5 ? (VIEW / vl) : vec3(0.0, 0.0, 1.0);
+	float ndotv = clamp(abs(dot(n_dir, v_dir)), 0.0, 1.0);
+	float rad_mask = smoothstep(0.18, 0.96, ndotv);
+	float edge = rad_mask > 1e-5 ? pow(max(rad_mask, 1e-5), 2.5) : 0.0;
+
+	float t = clamp(UV.y, 0.0, 1.0);
+	float inv_t = clamp(1.0 - t, 0.0, 1.0);
+	float apex_fade = smoothstep(0.0, 0.14, t);
+	float floor_fade = smoothstep(0.0, 0.24, inv_t);
+	float axial = (inv_t > 1e-5 ? pow(max(inv_t, 1e-5), 2.2) : 0.0) * apex_fade * floor_fade;
+
+	vec3 ray_l_raw = v_world_pos - v_apex_world;
+	float rl = length(ray_l_raw);
+	vec3 ray_l = rl > 1e-5 ? (ray_l_raw / rl) : vec3(0.0, -1.0, 0.0);
+	vec3 to_cam_raw = CAMERA_POSITION_WORLD - v_world_pos;
+	float cl = length(to_cam_raw);
+	vec3 to_cam = cl > 1e-5 ? (to_cam_raw / cl) : vec3(0.0, 0.0, 1.0);
+	float cos_th = clamp(dot(ray_l, to_cam), -1.0, 1.0);
+	const float g = 0.52;
+	float hg_denom = max(1.0 + g * g - 2.0 * g * cos_th, 0.08);
+	float hg = (1.0 - g * g) / (hg_denom * sqrt(hg_denom));
+	float mie_mod = clamp(0.74 + 0.16 * hg, 0.74, 1.24);
+
+	float shimmer = 0.92 + 0.08 * sin(v_world_pos.y * 2.2 + TIME * 5.2 + v_world_pos.x * 0.8);
+	float frag_d = max(-VERTEX.z, 0.0);
+	float cam_fade = smoothstep(2.2, 5.4, frag_d) * (1.0 - smoothstep(130.0, 172.0, frag_d));
+	float rain_mod = mix(0.45, 1.00, clamp(global_rain_wetness, 0.0, 1.0));
+
+	ALBEDO = max(cone_color, vec3(0.0)) * clamp(cone_energy, 0.0, 1.2);
+	ALPHA = clamp(edge * axial * mie_mod * shimmer * cam_fade * rain_mod * 0.24, 0.0, min(peak_alpha, 0.10));
+}
+"""
+
+const _PORTICO_AURA_SHADER_CODE: String = """shader_type spatial;
+render_mode blend_add, depth_draw_never, cull_disabled, unshaded;
+
+global uniform float global_rain_wetness;
+uniform vec3 aura_color : source_color = vec3(1.00, 0.77, 0.45);
+uniform float aura_energy : hint_range(0.1, 1.2) = 0.44;
+uniform float peak_alpha : hint_range(0.01, 0.14) = 0.10;
+
+void vertex() {
+	vec3 wp = MODEL_MATRIX[3].xyz;
+	float sx = max(length(MODEL_MATRIX[0].xyz), 1e-4);
+	float sy = max(length(MODEL_MATRIX[1].xyz), 1e-4);
+	vec4 vp = VIEW_MATRIX * vec4(wp, 1.0);
+	MODELVIEW_MATRIX = mat4(
+		vec4(sx, 0.0, 0.0, 0.0),
+		vec4(0.0, sy, 0.0, 0.0),
+		vec4(0.0, 0.0, 1.0, 0.0),
+		vp
+	);
+}
+
+void fragment() {
+	vec2 c = (UV - vec2(0.5)) * 2.0;
+	float r = length(c);
+	float r2 = r * r;
+	float core = exp(-r2 * 12.0) * 0.34;
+	float halo = exp(-r2 * 3.0) * 0.16;
+	float edge = 1.0 - smoothstep(0.55, 0.98, r);
+	float frag_d = max(-VERTEX.z, 0.0);
+	float cam_fade = smoothstep(2.0, 4.8, frag_d) * (1.0 - smoothstep(130.0, 172.0, frag_d));
+	float rain_mod = mix(0.48, 1.00, clamp(global_rain_wetness, 0.0, 1.0));
+	ALBEDO = max(aura_color, vec3(0.0)) * clamp(aura_energy, 0.0, 1.0);
+	ALPHA = clamp((core + halo) * edge * cam_fade * rain_mod, 0.0, min(peak_alpha, 0.10));
+}
+"""
+
 
 static func get_steam_hatch_positions() -> Dictionary:
 	return _STEAM_HATCH_POSITIONS.duplicate(true)
@@ -367,6 +588,14 @@ static func build_atmosphere_fx(
 	splash_shader.code = _SPLASH_RIPPLE_SHADER_CODE
 	var vapor_shader := Shader.new()
 	vapor_shader.code = _SOFT_VAPOR_PUFF_SHADER_CODE
+	var curb_steam_shader := Shader.new()
+	curb_steam_shader.code = _CURB_STEAM_SHADER_CODE
+	var ground_mist_shader := Shader.new()
+	ground_mist_shader.code = _GROUND_MIST_SHADER_CODE
+	var portico_cone_shader := Shader.new()
+	portico_cone_shader.code = _PORTICO_MIE_CONE_SHADER_CODE
+	var portico_aura_shader := Shader.new()
+	portico_aura_shader.code = _PORTICO_AURA_SHADER_CODE
 
 	# 1. Noir Lighting Rig (optional HeroMoonLight + CityWarmHorizonRim + curated Accent Pools)
 	var lighting_rig: Node3D = _build_lighting_rig(include_directional_lights)
@@ -376,13 +605,25 @@ static func build_atmosphere_fx(
 	var rain_rig: Node3D = _build_rain_rig(rain_shader, splash_shader)
 	root.add_child(rain_rig)
 
-	# 3. Engineering Fountain -196C LN2 Cryo Atmosphere (3 layered GPU plumes)
+	# 3. Engineering Fountain -196C LN2 Cryo Atmosphere (3 layered GPU plumes, 216 particles)
 	var fountain_fx: Node3D = _build_fountain_cryo_fx(vapor_shader)
 	root.add_child(fountain_fx)
 
-	# 4. Steam Tunnel Grate Plumes (5 surface hatches + 1 subterranean HATCH_ANVIL at Y=-12m)
+	# 4. Steam Tunnel Grate Plumes (5 surface grates + 1 subterranean tunnel grate at Y=-12m)
 	var steam_fx: Node3D = _build_steam_tunnel_grate_fx(vapor_shader)
 	root.add_child(steam_fx)
+
+	# 5. Curbside Storm-Drain Steam Wisps (8 zero-depth_texture curb grates synced with PropBuilder)
+	var curb_steam_fx: Node3D = _build_storm_drain_steam_fx(curb_steam_shader)
+	root.add_child(curb_steam_fx)
+
+	# 6. Low-Lying Ground Mist Ribbons (3 spatially culled zones x 10 = 30 zero-depth_texture sheets)
+	var ground_mist_fx: Node3D = _build_ground_mist_wisps_fx(ground_mist_shader)
+	root.add_child(ground_mist_fx)
+
+	# 7. Architectural Portico & Bell Tower Gothic Vault Mie Halos (15 batched specs, ALPHA <= 0.10)
+	var portico_halos_fx: Node3D = _build_portico_mist_halos(portico_cone_shader, portico_aura_shader)
+	root.add_child(portico_halos_fx)
 
 	apply_graphics_preset(root, preset)
 
@@ -532,6 +773,24 @@ static func apply_graphics_preset(atmo_root: Node, preset: int) -> void:
 				var gp: GPUParticles3D = child as GPUParticles3D
 				gp.amount_ratio = vapor_ratio
 				gp.emitting = vapor_ratio > 0.01
+
+	# Scale StormDrainSteamFX curbside steam wisps
+	var curb_steam_fx: Node3D = atmo_root.get_node_or_null("StormDrainSteamFX") as Node3D
+	if curb_steam_fx != null and is_instance_valid(curb_steam_fx):
+		for child: Node in curb_steam_fx.get_children():
+			if child is GPUParticles3D:
+				var gp: GPUParticles3D = child as GPUParticles3D
+				gp.amount_ratio = vapor_ratio
+				gp.emitting = vapor_ratio > 0.01
+
+	# Hide GroundMistWispsFX & PorticoMistHalos on LAPTOP preset to preserve low-end frame budget
+	var ground_mist_fx: Node3D = atmo_root.get_node_or_null("GroundMistWispsFX") as Node3D
+	if ground_mist_fx != null and is_instance_valid(ground_mist_fx):
+		ground_mist_fx.visible = (p != PRESET_LAPTOP)
+
+	var portico_halos_fx: Node3D = atmo_root.get_node_or_null("PorticoMistHalos") as Node3D
+	if portico_halos_fx != null and is_instance_valid(portico_halos_fx):
+		portico_halos_fx.visible = (p != PRESET_LAPTOP)
 
 	# Scale LightingRig directional shadows & volumetric light energies
 	var lighting_rig: Node3D = atmo_root.get_node_or_null("LightingRig") as Node3D
@@ -767,7 +1026,7 @@ static func _build_fountain_cryo_fx(vapor_shader: Shader) -> Node3D:
 	fx.name = "FountainCryoFX"
 	fx.position = FOUNTAIN_CENTER
 
-	# 1. CryoBillowPlumes (136 Ultra, preprocess=3.0s, r=2..16m, Y=0.4..5.5m)
+	# 1. CryoBillowPlumes (96 Ultra — reclaimed from 136, preprocess=3.0s, r=2..16m, Y=0.4..5.5m)
 	var billow := GPUParticles3D.new()
 	billow.name = "CryoBillowPlumes"
 	billow.position = Vector3(0.0, 0.85, 0.0)
@@ -805,12 +1064,12 @@ static func _build_fountain_cryo_fx(vapor_shader: Shader) -> Node3D:
 	billow.process_material = billow_proc
 
 	var billow_quad := QuadMesh.new()
-	billow_quad.size = Vector2(3.6, 3.6)
+	billow_quad.size = Vector2(3.3, 3.3)
 	billow_quad.material = _make_vapor_material(
 		vapor_shader,
 		Color(0.14, 0.42, 0.58, 1.0),
 		Color(0.70, 0.95, 1.00, 1.0),
-		0.40,
+		0.45,
 		1.08,
 		1.25,
 		0.28
@@ -818,7 +1077,7 @@ static func _build_fountain_cryo_fx(vapor_shader: Shader) -> Node3D:
 	billow.draw_pass_1 = billow_quad
 	fx.add_child(billow)
 
-	# 2. CryoJetVapor (92 Ultra, preprocess=2.0s, central 10m geyser mist Y=2.8..11.5m)
+	# 2. CryoJetVapor (64 Ultra — reclaimed from 92, preprocess=2.0s, central 10m geyser mist Y=2.8..11.5m)
 	var jet := GPUParticles3D.new()
 	jet.name = "CryoJetVapor"
 	jet.position = Vector3(0.0, 2.85, 0.0)
@@ -858,7 +1117,7 @@ static func _build_fountain_cryo_fx(vapor_shader: Shader) -> Node3D:
 		vapor_shader,
 		Color(0.26, 0.62, 0.78, 1.0),
 		Color(0.84, 0.98, 1.00, 1.0),
-		0.46,
+		0.50,
 		1.20,
 		0.90,
 		0.45
@@ -866,7 +1125,7 @@ static func _build_fountain_cryo_fx(vapor_shader: Shader) -> Node3D:
 	jet.draw_pass_1 = jet_quad
 	fx.add_child(jet)
 
-	# 3. GroundCryoDrift (84 Ultra, preprocess=2.5s, low terrace tendrils Y=0.25..1.6m, r=11..23m)
+	# 3. GroundCryoDrift (56 Ultra — reclaimed from 84, preprocess=2.5s, low terrace tendrils Y=0.25..1.6m, r=11..23m)
 	var drift := GPUParticles3D.new()
 	drift.name = "GroundCryoDrift"
 	drift.position = Vector3(0.0, 0.62, 0.0)
@@ -911,7 +1170,7 @@ static func _build_fountain_cryo_fx(vapor_shader: Shader) -> Node3D:
 		vapor_shader,
 		Color(0.16, 0.38, 0.52, 1.0),
 		Color(0.60, 0.88, 0.98, 1.0),
-		0.28,
+		0.32,
 		1.00,
 		1.35,
 		0.22
@@ -928,10 +1187,10 @@ static func _build_steam_tunnel_grate_fx(vapor_shader: Shader) -> Node3D:
 
 	var surface_mat: ShaderMaterial = _make_vapor_material(
 		vapor_shader,
-		Color(0.44, 0.48, 0.56, 1.0),
-		Color(1.00, 0.84, 0.56, 1.0),
-		0.36,
-		1.12,
+		Color(0.42, 0.48, 0.56, 1.0),
+		Color(0.76, 0.80, 0.86, 1.0),
+		0.32,
+		1.06,
 		0.95,
 		0.34
 	)
@@ -958,6 +1217,11 @@ static func _build_steam_tunnel_grate_fx(vapor_shader: Shader) -> Node3D:
 		var hatch_id: StringName = key_var as StringName
 		var pos: Vector3 = _STEAM_HATCH_POSITIONS[hatch_id]
 		var is_subterranean: bool = pos.y < SUBTERRANEAN_RAIN_CUTOFF_Y
+		if (
+			not is_subterranean
+			and Vector2(pos.x, pos.z).distance_to(WITT_HUB_STEAM_EXCLUSION_POS) < WITT_HUB_STEAM_EXCLUSION_RADIUS_M
+		):
+			continue
 
 		var plume := GPUParticles3D.new()
 		plume.name = ("SteamTunnelPlume_" if is_subterranean else "SteamGratePlume_") + String(hatch_id)
@@ -996,6 +1260,343 @@ static func _build_steam_tunnel_grate_fx(vapor_shader: Shader) -> Node3D:
 		fx.add_child(plume)
 
 	return fx
+
+
+static func _build_storm_drain_steam_fx(curb_steam_shader: Shader) -> Node3D:
+	var fx := Node3D.new()
+	fx.name = "StormDrainSteamFX"
+
+	var positions: Array[Vector3] = PropBuilderScript.get_storm_drain_steam_positions()
+	if positions.is_empty():
+		return fx
+
+	var steam_mat := ShaderMaterial.new()
+	steam_mat.shader = curb_steam_shader
+	steam_mat.set_shader_parameter(&"core_color", Color(0.40, 0.45, 0.54, 1.0))
+	steam_mat.set_shader_parameter(&"rim_color", Color(0.98, 0.78, 0.48, 1.0))
+	steam_mat.set_shader_parameter(&"steam_opacity", 0.24)
+
+	var steam_quad := QuadMesh.new()
+	steam_quad.size = Vector2(1.30, 1.30)
+	steam_quad.material = steam_mat
+
+	var grow_curve: CurveTexture = _make_grow_curve(0.30, 0.80, 1.0)
+	var alpha_ramp: GradientTexture1D = _make_alpha_ramp(0.0, 0.88, 0.54, 0.0, 0.18, 0.66)
+
+	for i: int in range(positions.size()):
+		var pos: Vector3 = positions[i]
+		if not pos.is_finite():
+			continue
+		if Vector2(pos.x, pos.z).distance_to(WITT_HUB_STEAM_EXCLUSION_POS) < WITT_HUB_STEAM_EXCLUSION_RADIUS_M:
+			continue
+		var emitter := GPUParticles3D.new()
+		emitter.name = (
+			_CURB_DRAIN_STEAM_NAMES[i]
+			if i < _CURB_DRAIN_STEAM_NAMES.size()
+			else ("DrainSteam_%02d" % i)
+		)
+		emitter.position = Vector3(pos.x, maxf(pos.y, 0.04), pos.z)
+		emitter.amount = CURB_STEAM_BASE_AMOUNT
+		emitter.lifetime = 3.4
+		emitter.preprocess = 2.0
+		emitter.fixed_fps = 30
+		emitter.local_coords = true
+		emitter.emitting = true
+		emitter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		emitter.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		emitter.visibility_aabb = AABB(Vector3(-3.0, -0.2, -3.0), Vector3(6.0, 5.5, 6.0))
+		emitter.visibility_range_end = 85.0
+		emitter.visibility_range_end_margin = 10.0
+
+		var proc := ParticleProcessMaterial.new()
+		proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		proc.emission_box_extents = Vector3(0.42, 0.04, 0.24)
+		proc.direction = Vector3(0.10, 1.0, 0.06)
+		proc.spread = 24.0
+		proc.initial_velocity_min = 0.70
+		proc.initial_velocity_max = 1.25
+		proc.damping_min = 0.22
+		proc.damping_max = 0.42
+		proc.gravity = Vector3(0.24, 0.06, 0.14)
+		proc.angle_min = -180.0
+		proc.angle_max = 180.0
+		proc.angular_velocity_min = -16.0
+		proc.angular_velocity_max = 16.0
+		proc.scale_min = 0.75
+		proc.scale_max = 1.35
+		proc.scale_curve = grow_curve
+		proc.color_ramp = alpha_ramp
+		emitter.process_material = proc
+		emitter.draw_pass_1 = steam_quad
+		fx.add_child(emitter)
+
+	return fx
+
+
+static func _build_ground_mist_wisps_fx(ground_mist_shader: Shader) -> Node3D:
+	var fx := Node3D.new()
+	fx.name = "GroundMistWispsFX"
+
+	var mist_mat := ShaderMaterial.new()
+	mist_mat.shader = ground_mist_shader
+	mist_mat.set_shader_parameter(&"mist_color", Color(0.28, 0.35, 0.44, 1.0))
+	mist_mat.set_shader_parameter(&"max_opacity", 0.095)
+
+	var mist_quad := QuadMesh.new()
+	mist_quad.size = Vector2(10.5, 2.2)
+	mist_quad.material = mist_mat
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 0x18695715
+
+	# Zone 1: Central Plaza (10 sheets, clear of tower pier core r <= 10.8m & VP07 camera;
+	# named GroundMist_CentralPlaza so T2_F06 landmark reverse-DFS never collides with Landmarks/BellTower!)
+	var plaza_xforms: Array[Transform3D] = []
+	var attempts: int = 0
+	while plaza_xforms.size() < GROUND_MIST_PER_ZONE and attempts < 256:
+		attempts += 1
+		var px: float = rng.randf_range(-38.0, 38.0)
+		var pz: float = rng.randf_range(-38.0, 38.0)
+		var p2 := Vector2(px, pz)
+		if p2.length() < 10.8:
+			continue
+		if p2.distance_to(Vector2(2.5, 30.8)) < 5.0:
+			continue
+		plaza_xforms.append(_make_mist_wisp_xform(px, pz, rng))
+	_create_mist_zone_mmi(fx, "GroundMist_CentralPlaza", mist_quad, plaza_xforms)
+
+	# Zone 2: State Street Wet Corridor (14 sheets, clear of VP02 camera & EV foreground)
+	var state_xforms: Array[Transform3D] = []
+	attempts = 0
+	while state_xforms.size() < GROUND_MIST_PER_ZONE and attempts < 256:
+		attempts += 1
+		var sx: float = rng.randf_range(-30.0, 160.0)
+		var sz: float = rng.randf_range(274.5, 295.5)
+		var s2 := Vector2(sx, sz)
+		if s2.distance_to(Vector2(-42.0, 285.0)) < 6.0 or s2.distance_to(Vector2(-27.5, 282.8)) < 4.5:
+			continue
+		state_xforms.append(_make_mist_wisp_xform(sx, sz, rng))
+	_create_mist_zone_mmi(fx, "GroundMist_StateStreet", mist_quad, state_xforms)
+
+	# Zone 3: Engineering Mall (14 sheets, strictly outside Fountain basin r <= 20.5m & VP03 camera)
+	var eng_xforms: Array[Transform3D] = []
+	attempts = 0
+	while eng_xforms.size() < GROUND_MIST_PER_ZONE and attempts < 256:
+		attempts += 1
+		var ex: float = rng.randf_range(-4.0, 72.0)
+		var ez: float = rng.randf_range(-225.0, -118.0)
+		var e2 := Vector2(ex, ez)
+		if e2.distance_to(Vector2(35.0, -175.0)) < 20.5:
+			continue
+		if e2.distance_to(Vector2(22.0, -114.0)) < 5.5:
+			continue
+		eng_xforms.append(_make_mist_wisp_xform(ex, ez, rng))
+	_create_mist_zone_mmi(fx, "GroundMist_EngMall", mist_quad, eng_xforms)
+
+	return fx
+
+
+static func _make_mist_wisp_xform(x: float, z: float, rng: RandomNumberGenerator) -> Transform3D:
+	var y: float = rng.randf_range(0.72, 1.05)
+	var yaw: float = rng.randf_range(0.0, TAU)
+	var pitch: float = deg_to_rad(rng.randf_range(22.0, 34.0))
+	var sx: float = rng.randf_range(0.86, 1.24)
+	var sy: float = rng.randf_range(0.86, 1.14)
+	var b: Basis = (Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)).scaled(Vector3(sx, sy, 1.0))
+	return Transform3D(b, Vector3(x, y, z))
+
+
+static func _create_mist_zone_mmi(
+	parent: Node3D,
+	zone_name: String,
+	mesh: Mesh,
+	xforms: Array[Transform3D]
+) -> void:
+	if xforms.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = xforms.size()
+	for i: int in range(xforms.size()):
+		mm.set_instance_transform(i, xforms[i])
+
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = zone_name
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	mmi.visibility_range_end = 110.0
+	mmi.visibility_range_end_margin = 14.0
+	parent.add_child(mmi)
+
+
+static func _build_portico_mist_halos(cone_shader: Shader, aura_shader: Shader) -> Node3D:
+	var fx := Node3D.new()
+	fx.name = "PorticoMistHalos"
+
+	# 15 curated architectural portico & Bell Tower gothic vault specs (ALPHA <= 0.10, zero SE-arch clipping!)
+	# Each entry: [world_base_pos: Vector3, scale: Vector3]
+	var specs: Array = [
+		# Bell Tower Gothic Vault center + 4 delicate cardinal arch threshold shafts (VP01/VP05/VP07)
+		[Vector3(0.0, 0.25, 0.0), Vector3(1.12, 1.02, 1.12)],
+		[Vector3(0.0, 0.35, -3.6), Vector3(0.75, 0.88, 0.75)],
+		[Vector3(0.0, 0.35, 3.6), Vector3(0.75, 0.88, 0.75)],
+		[Vector3(-3.6, 0.35, 0.0), Vector3(0.75, 0.88, 0.75)],
+		[Vector3(3.6, 0.35, 0.0), Vector3(0.75, 0.88, 0.75)],
+		# Hovde Hall South Ionic portico (3 bays) + East wing entry framing VP03 left edge
+		[Vector3(-25.0, 0.20, -117.6), Vector3(1.10, 1.35, 1.10)],
+		[Vector3(-30.5, 0.20, -117.6), Vector3(1.05, 1.32, 1.05)],
+		[Vector3(-19.5, 0.20, -117.6), Vector3(1.05, 1.32, 1.05)],
+		[Vector3(7.8, 0.20, -135.0), Vector3(0.95, 1.25, 0.95)],
+		# WALC West Corinthian portico (3 bays)
+		[Vector3(79.5, 0.20, 55.0), Vector3(1.20, 1.68, 1.20)],
+		[Vector3(79.5, 0.20, 45.0), Vector3(1.15, 1.62, 1.15)],
+		[Vector3(79.5, 0.20, 65.0), Vector3(1.15, 1.62, 1.15)],
+		# PMU / Stewart South Tudor-Gothic portals
+		[Vector3(206.0, 0.20, 261.5), Vector3(1.15, 1.46, 1.15)],
+		[Vector3(115.5, 0.20, 255.6), Vector3(1.12, 1.44, 1.12)],
+		# Knoy / BIDC Motor Pool entry
+		[Vector3(250.0, 0.20, -140.0), Vector3(1.05, 1.28, 1.05)],
+	]
+
+	var cone_mat := ShaderMaterial.new()
+	cone_mat.shader = cone_shader
+	cone_mat.set_shader_parameter(&"cone_color", Color(1.00, 0.76, 0.44, 1.0))
+	cone_mat.set_shader_parameter(&"cone_energy", 0.46)
+	cone_mat.set_shader_parameter(&"peak_alpha", 0.10)
+
+	var cone_mesh: ArrayMesh = _build_portico_frustum_mesh(cone_mat)
+
+	var aura_mat := ShaderMaterial.new()
+	aura_mat.shader = aura_shader
+	aura_mat.set_shader_parameter(&"aura_color", Color(1.00, 0.77, 0.45, 1.0))
+	aura_mat.set_shader_parameter(&"aura_energy", 0.44)
+	aura_mat.set_shader_parameter(&"peak_alpha", 0.10)
+
+	var aura_quad := QuadMesh.new()
+	aura_quad.size = Vector2(2.6, 2.6)
+	aura_quad.material = aura_mat
+
+	var mm_cones := MultiMesh.new()
+	mm_cones.transform_format = MultiMesh.TRANSFORM_3D
+	mm_cones.mesh = cone_mesh
+	mm_cones.instance_count = specs.size()
+
+	var mm_auras := MultiMesh.new()
+	mm_auras.transform_format = MultiMesh.TRANSFORM_3D
+	mm_auras.mesh = aura_quad
+	mm_auras.instance_count = specs.size()
+
+	for i: int in range(specs.size()):
+		var entry: Array = specs[i] as Array
+		var base_pos: Vector3 = entry[0] as Vector3
+		var sc: Vector3 = entry[1] as Vector3
+		mm_cones.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(sc), base_pos))
+		var aura_pos: Vector3 = base_pos + Vector3(0.0, 5.10 * sc.y, 0.0)
+		var aura_sc: float = clampf(sc.x * 1.05, 0.75, 1.35)
+		mm_auras.set_instance_transform(
+			i,
+			Transform3D(Basis.IDENTITY.scaled(Vector3(aura_sc, aura_sc, 1.0)), aura_pos)
+		)
+
+	var cones_mmi := MultiMeshInstance3D.new()
+	cones_mmi.name = "PorticoConesMMI"
+	cones_mmi.multimesh = mm_cones
+	cones_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cones_mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	cones_mmi.visibility_range_end = 175.0
+	cones_mmi.visibility_range_end_margin = 20.0
+	fx.add_child(cones_mmi)
+
+	var auras_mmi := MultiMeshInstance3D.new()
+	auras_mmi.name = "PorticoAurasMMI"
+	auras_mmi.multimesh = mm_auras
+	auras_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	auras_mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	auras_mmi.visibility_range_end = 175.0
+	auras_mmi.visibility_range_end_margin = 20.0
+	fx.add_child(auras_mmi)
+
+	return fx
+
+
+static func _build_portico_frustum_mesh(mat: Material) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segs: int = 12
+	var y_top: float = 5.20
+	var y_bot: float = 0.08
+	var r_top: float = 0.48
+	var r_bot: float = 2.15
+	var slope_y: float = (r_bot - r_top) / maxf(y_top - y_bot, 0.1)
+
+	for i: int in range(segs):
+		var a0: float = TAU * float(i) / float(segs)
+		var a1: float = TAU * float((i + 1) % segs) / float(segs)
+		var c0: float = cos(a0)
+		var s0: float = sin(a0)
+		var c1: float = cos(a1)
+		var s1: float = sin(a1)
+		var u0: float = float(i) / float(segs)
+		var u1: float = float(i + 1) / float(segs)
+
+		var t0 := Vector3(c0 * r_top, y_top, s0 * r_top)
+		var t1 := Vector3(c1 * r_top, y_top, s1 * r_top)
+		var b0 := Vector3(c0 * r_bot, y_bot, s0 * r_bot)
+		var b1 := Vector3(c1 * r_bot, y_bot, s1 * r_bot)
+		var n0 := Vector3(c0, slope_y, s0).normalized()
+		var n1 := Vector3(c1, slope_y, s1).normalized()
+		var n_mid: Vector3 = (n0 + n1).normalized()
+
+		# Self-verifying Godot 4 CW outward winding: (v2 - v0).cross(v1 - v0) aligns with n_mid
+		var tri_n: Vector3 = (b1 - t0).cross(t1 - t0)
+		if tri_n.dot(n_mid) >= 0.0:
+			st.set_normal(n0)
+			st.set_uv(Vector2(u0, 0.0))
+			st.add_vertex(t0)
+			st.set_normal(n1)
+			st.set_uv(Vector2(u1, 0.0))
+			st.add_vertex(t1)
+			st.set_normal(n1)
+			st.set_uv(Vector2(u1, 1.0))
+			st.add_vertex(b1)
+
+			st.set_normal(n0)
+			st.set_uv(Vector2(u0, 0.0))
+			st.add_vertex(t0)
+			st.set_normal(n1)
+			st.set_uv(Vector2(u1, 1.0))
+			st.add_vertex(b1)
+			st.set_normal(n0)
+			st.set_uv(Vector2(u0, 1.0))
+			st.add_vertex(b0)
+		else:
+			st.set_normal(n0)
+			st.set_uv(Vector2(u0, 0.0))
+			st.add_vertex(t0)
+			st.set_normal(n1)
+			st.set_uv(Vector2(u1, 1.0))
+			st.add_vertex(b1)
+			st.set_normal(n1)
+			st.set_uv(Vector2(u1, 0.0))
+			st.add_vertex(t1)
+
+			st.set_normal(n0)
+			st.set_uv(Vector2(u0, 0.0))
+			st.add_vertex(t0)
+			st.set_normal(n0)
+			st.set_uv(Vector2(u0, 1.0))
+			st.add_vertex(b0)
+			st.set_normal(n1)
+			st.set_uv(Vector2(u1, 1.0))
+			st.add_vertex(b1)
+
+	st.set_material(mat)
+	var mesh: ArrayMesh = st.commit()
+	if mesh.get_surface_count() > 0:
+		mesh.surface_set_material(0, mat)
+	return mesh
 
 
 static func _make_vapor_material(

@@ -102,10 +102,10 @@ void sky() {
 	float city_band_broad = exp(-up * 4.0);
 	vec3 city_glow = safe_city * safe_city_int * urban_az * (city_band_tight * 0.26 + city_band_broad * 0.10);
 
-	// Academic Probation 4*/5* Panopticon crimson-amber sky escalation
-	vec3 heat_crimson = vec3(0.78, 0.10, 0.14);
+	// Academic Probation 4*/5* Panopticon crimson-amber sky escalation (brooding Midwest storm restraint)
+	vec3 heat_crimson = vec3(0.58, 0.070, 0.095);
 	float heat_pulse = 0.92 + 0.08 * sin(TIME * 2.1);
-	vec3 heat_glow = heat_crimson * safe_heat * heat_pulse * (exp(-up * 3.6) * 0.56 + 0.10);
+	vec3 heat_glow = heat_crimson * safe_heat * heat_pulse * (exp(-up * 4.4) * 0.44 + 0.06);
 
 	// Moon angular proximity & subtle atmospheric Mie scatter
 	float moon_dot = clamp(dot(dir, m_dir), 0.0, 1.0);
@@ -119,7 +119,7 @@ void sky() {
 		if (elev >= 0.0) {
 			float ibl_grad = pow(max(up, 1e-5), 0.55);
 			ibl_col = mix(vec3(0.12, 0.145, 0.195), vec3(0.075, 0.098, 0.145), ibl_grad) * 1.12;
-			ibl_col += city_glow * 0.22 + safe_moon * (0.18 * moon_halo_wide) + heat_glow * 0.55;
+			ibl_col += city_glow * 0.22 + safe_moon * (0.18 * moon_halo_wide) + heat_glow * 0.40;
 			ibl_col += vec3(0.68, 0.78, 1.00) * safe_flash * (0.26 + 0.20 * (1.0 - up));
 		} else {
 			vec3 ibl_ground_horizon = vec3(0.095, 0.110, 0.140) + city_glow * 0.18 + heat_glow * 0.30;
@@ -222,7 +222,7 @@ void sky() {
 		// Subtle warm-gray urban underglow STRICTLY on the lowest horizon cloud bellies
 		float low_belly = pow(max(1.0 - up, 1e-5), 4.2) * (0.35 + 0.65 * core_darkness) * urban_az;
 		vec3 urban_cloud_bounce = safe_city * safe_city_int * low_belly * 0.14;
-		vec3 heat_cloud_bounce = heat_crimson * safe_heat * heat_pulse * (0.24 + 0.32 * (1.0 - up));
+		vec3 heat_cloud_bounce = heat_crimson * safe_heat * heat_pulse * (0.16 + 0.24 * (1.0 - up)) * (0.45 + 0.55 * core_darkness);
 		thunder_col += urban_cloud_bounce + heat_cloud_bounce;
 
 		// Subtle distant intra-cloud sheet-lightning pocket (gated so zero noise runs between flashes!)
@@ -247,6 +247,31 @@ void sky() {
 
 		// Reactive lightning sky scatter outside cloud banks
 		sky_col += lightning_col * safe_flash * (0.18 + 0.22 * exp(-up * 2.4));
+
+		// Layer 3b: Infinite far-horizon West Lafayette / Wabash ridge silhouette + faint town glow
+		// Strictly gated to low horizon band (elev < 0.085 rad) -> zero ALU overhead on upper sky.
+		if (elev < 0.085) {
+			float az = atan(az_dir.y, az_dir.x);
+			float u_far = az * 14.3239;
+			float b_id = floor(u_far);
+			float b_f = fract(u_far);
+			float h_bldg = 0.012 + 0.040 * _hash12(vec2(b_id, 7.3)) * step(0.18, _hash12(vec2(b_id, 19.1)));
+			float h_crown = 0.008 + 0.026 * _hash12(vec2(floor(u_far * 2.0), 31.7));
+			float skyline_h = max(h_bldg, h_crown * smoothstep(0.15, 0.30, b_f) * (1.0 - smoothstep(0.70, 0.85, b_f)));
+			float ridge_mask = 1.0 - smoothstep(max(skyline_h - 0.004, 0.001), skyline_h + 0.004, elev);
+
+			vec3 far_sil = (safe_horizon * 0.42 + heat_glow * 0.32) * (0.78 + 0.22 * smoothstep(0.0, 0.055, elev));
+			float dot_cell = floor(az * 76.0);
+			float dot_f = fract(az * 76.0);
+			float dot_occ = smoothstep(0.72, 0.96, _hash12(vec2(dot_cell, 43.9)));
+			float dot_dy = (elev - 0.009) * 140.0;
+			float dot_dx = (dot_f - 0.5) * 7.5;
+			float dot_y = exp(-(dot_dy * dot_dy));
+			float dot_x = exp(-(dot_dx * dot_dx));
+			far_sil += safe_city * safe_city_int * dot_occ * dot_x * dot_y * 0.85;
+
+			sky_col = mix(sky_col, far_sil, ridge_mask * 0.72);
+		}
 
 		// Seamless moody wet-slate horizon mist blend
 		vec3 horizon_mist = safe_horizon * 0.80 + city_glow * 0.35 + heat_glow * 0.80;

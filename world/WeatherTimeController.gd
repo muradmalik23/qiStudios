@@ -10,6 +10,7 @@ const SchemasScript = preload("res://core/Schemas.gd")
 
 const GLOBAL_RAIN_WETNESS_PARAM: StringName = &"global_rain_wetness"
 const GLOBAL_RAIN_WETNESS_NAME: String = "global_rain_wetness"
+const _CAMPUS_LAYOUT_SCRIPT_PATH: String = "res://procgen/CampusLayoutGenerator.gd"
 
 const DEFAULT_TIME_OF_DAY_HOURS: float = 22.5
 const DEFAULT_RAIN_WETNESS: float = 0.65
@@ -236,6 +237,8 @@ var _direct_env: Environment = null
 var _dir_light_ref: WeakRef = null
 var _follow_target_ref: WeakRef = null
 var _external_atmo_ref: WeakRef = null
+var _campus_layout_script: Script = null
+var _campus_layout_has_skyline_getter: int = -1
 
 var _rain_streaks: GPUParticles3D = null
 var _rain_splashes: GPUParticles3D = null
@@ -336,6 +339,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	_disconnect_event_bus_signals()
 	_external_atmo_ref = null
+	_campus_layout_script = null
 
 
 func _process(delta: float) -> void:
@@ -817,7 +821,7 @@ func _apply_environment_atmosphere() -> void:
 		env.volumetric_fog_anisotropy = clampf(_current_anisotropy, 0.50, 0.78)
 		env.volumetric_fog_albedo = fog_albedo
 		env.volumetric_fog_emission = fog_emission
-		env.volumetric_fog_emission_energy = maxf(0.0, _current_fog_emission_energy + flash * 0.35 + heat_blend * 0.12)
+		env.volumetric_fog_emission_energy = maxf(0.0, _current_fog_emission_energy + flash * 0.35 + heat_blend * 0.08)
 
 	# Always maintain analytical fog values for LAPTOP preset and fallback readers.
 	env.fog_density = clamped_anal_fog
@@ -875,6 +879,37 @@ func _apply_environment_atmosphere() -> void:
 			_set_sky_shader_float_if_changed(sky_smat, &"cloud_coverage", target_cov)
 			_set_sky_shader_float_if_changed(sky_smat, &"cloud_speed", target_speed)
 			_set_sky_shader_float_if_changed(sky_smat, &"sky_energy", target_energy)
+
+	# Sync distant 360-deg aerial-perspective skyline material (when present) without new globals
+	var skyline_mat: ShaderMaterial = _get_skyline_aerial_material()
+	if skyline_mat != null:
+		var sky_flash: float = clampf(flash * 1.25, 0.0, 2.0)
+		var sky_heat: float = clampf(heat_blend / 0.45, 0.0, 1.0)
+		_set_sky_shader_float_if_changed(skyline_mat, &"lightning_flash", sky_flash)
+		_set_sky_shader_float_if_changed(skyline_mat, &"heat_crimson_tint", sky_heat)
+
+
+func _get_skyline_aerial_material() -> ShaderMaterial:
+	if _campus_layout_has_skyline_getter == 0:
+		return null
+	if _campus_layout_script == null:
+		if not ResourceLoader.exists(_CAMPUS_LAYOUT_SCRIPT_PATH):
+			_campus_layout_has_skyline_getter = 0
+			return null
+		_campus_layout_script = ResourceLoader.load(_CAMPUS_LAYOUT_SCRIPT_PATH) as Script
+		if _campus_layout_script == null:
+			_campus_layout_has_skyline_getter = 0
+			return null
+	if _campus_layout_has_skyline_getter < 0:
+		_campus_layout_has_skyline_getter = 0
+		for method_info: Dictionary in _campus_layout_script.get_script_method_list():
+			if str(method_info.get("name", "")) == "get_skyline_aerial_material":
+				_campus_layout_has_skyline_getter = 1
+				break
+	if _campus_layout_has_skyline_getter != 1:
+		return null
+	var mat_var: Variant = _campus_layout_script.call(&"get_skyline_aerial_material")
+	return mat_var as ShaderMaterial if mat_var is ShaderMaterial else null
 
 
 func _set_sky_shader_float_if_changed(
@@ -1298,8 +1333,8 @@ func _sync_initial_heat_state() -> void:
 func _apply_heat_stars_target(stars: int) -> void:
 	_heat_stars = clampi(stars, 0, 5)
 	if _heat_stars >= 5:
-		_target_heat_tint_blend = 0.45
-		_heat_tint_color = Color(0.96, 0.16, 0.14, 1.0)
+		_target_heat_tint_blend = 0.37
+		_heat_tint_color = Color(0.78, 0.12, 0.11, 1.0)
 	elif _heat_stars >= 4:
 		_target_heat_tint_blend = 0.28
 		_heat_tint_color = Color(0.95, 0.44, 0.14, 1.0)

@@ -47,6 +47,29 @@ const NO_SHADOW_MESH_TOKENS: Array[String] = [
 	"handlebar",
 	"siren",
 ]
+const MATERIAL_LIBRARY_PATH: String = "res://materials/MaterialLibrary.gd"
+const SHADER_VOLUMETRIC_BEAM_PATH: String = "res://shaders/volumetric_beam.gdshader"
+const INTERIOR_OR_NON_PAINT_TOKENS: Array[String] = [
+	"cockpit",
+	"steer",
+	"oled",
+	"headlight",
+	"taillight",
+	"boost",
+	"pitbumper",
+	"damagesmoke",
+	"wheel",
+	"tire",
+	"bumper",
+	"cowcatcher",
+]
+const EXTERIOR_PAINT_MAT_NAMES: Dictionary = {
+	"Mat_obsidian_carbon": true,
+	"Mat_pupd_white": true,
+	"Mat_turf_green": true,
+	"Mat_spin_orange": true,
+	"Mat_cryo_tank_cyan": true,
+}
 
 @export var vehicle_spec_id: StringName = SchemasScript.VEH_TURBO_GATOR
 @export var is_locked: bool = false
@@ -148,6 +171,11 @@ var _base_linear_damp: float = 0.015
 var _cockpit_ssr_overrides_applied: bool = false
 var _cockpit_ssr_applied_targets: Array[Dictionary] = []
 var _cockpit_ssr_mat_cache: Dictionary = {}
+var _windshield_rain_mats: Array[ShaderMaterial] = []
+var _cab_clearcoat_mats: Array[ShaderMaterial] = []
+var _headlight_cones_mmi: MultiMeshInstance3D = null
+var _underbody_shadow_mmi: MultiMeshInstance3D = null
+var _underbody_shadow_z_offset: float = 0.0
 
 
 # ==============================================================================
@@ -350,11 +378,71 @@ func _prepare_visual_instance(root: Node3D) -> void:
 	# 3. Augment optional cockpit/siren/damage-smoke interactive nodes if absent on .glb.
 	VehicleMeshBuilderScript.augment_glb_interactive_nodes(root, vehicle_spec_id)
 
-	# 4. Dynamic GI, interior/trim shadow pruning, and unshaded single-sided glass overrides.
-	_optimize_visual_meshes(root)
+	# 4. Dynamic GI, shadow pruning, windshield rain, exterior clearcoat, and LIDAR glass.
+	_windshield_rain_mats.clear()
+	_cab_clearcoat_mats.clear()
+	_cockpit_ssr_overrides_applied = false
+	_cockpit_ssr_applied_targets.clear()
+	var mat_lib: Script = _load_material_library()
+	var shader_cfg: Dictionary = _get_vehicle_shader_config()
+	_optimize_visual_meshes(root, mat_lib, shader_cfg)
 
 
-func _optimize_visual_meshes(node: Node) -> void:
+func _load_material_library() -> Script:
+	if ResourceLoader.exists(MATERIAL_LIBRARY_PATH):
+		var res: Resource = ResourceLoader.load(MATERIAL_LIBRARY_PATH)
+		if res is Script:
+			return res as Script
+	return null
+
+
+func _get_vehicle_shader_config() -> Dictionary:
+	match vehicle_spec_id:
+		SchemasScript.VEH_BOILERMAKER_SPECIAL:
+			return {
+				"is_cabbed": true,
+				"cabin_center": Vector3(0.0, 2.05, -0.55),
+				"driver_sight": Vector2(0.48, 2.22),
+				"glass_tint": Color(0.06, 0.09, 0.13, 0.085),
+				"rocker_min_y": 0.76,
+				"rocker_max_y": 1.18,
+				"grime_strength": 0.48,
+			}
+		SchemasScript.VEH_PUPD_INTERCEPTOR:
+			return {
+				"is_cabbed": true,
+				"cabin_center": Vector3(0.0, 0.88, -0.22),
+				"driver_sight": Vector2(0.40, 1.14),
+				"glass_tint": Color(0.05, 0.08, 0.12, 0.095),
+				"rocker_min_y": 0.21,
+				"rocker_max_y": 0.58,
+				"grime_strength": 0.62,
+			}
+		SchemasScript.VEH_TURBO_GATOR:
+			return {
+				"is_cabbed": true,
+				"cabin_center": Vector3(0.0, 1.12, -0.10),
+				"driver_sight": Vector2(0.34, 1.24),
+				"glass_tint": Color(0.06, 0.09, 0.13, 0.085),
+				"rocker_min_y": 0.42,
+				"rocker_max_y": 0.78,
+				"grime_strength": 0.68,
+			}
+		_:
+			return {
+				"is_cabbed": false,
+				"cabin_center": Vector3.ZERO,
+				"driver_sight": Vector2.ZERO,
+				"glass_tint": Color(0.06, 0.09, 0.13, 0.12),
+				"rocker_min_y": 0.18,
+				"rocker_max_y": 0.38,
+				"grime_strength": 0.52,
+			}
+
+
+func _optimize_visual_meshes(node: Node, mat_lib: Script = null, shader_cfg: Dictionary = {}) -> void:
+	if shader_cfg.is_empty():
+		shader_cfg = _get_vehicle_shader_config()
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
 		mi.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
@@ -368,35 +456,111 @@ func _optimize_visual_meshes(node: Node) -> void:
 		if disable_shadow:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
+		var is_siren_node: bool = lower_name.contains("siren")
+		var is_excluded_paint_node: bool = false
+		for ptok: String in INTERIOR_OR_NON_PAINT_TOKENS:
+			if lower_name.contains(ptok):
+				is_excluded_paint_node = true
+				break
+
 		if mi.mesh != null and mi.material_override == null:
 			var surf_count: int = mi.mesh.get_surface_count()
 			var glass_surf_count: int = 0
+			var is_cabbed: bool = bool(shader_cfg.get("is_cabbed", false))
+			var has_windshield_factory: bool = (mat_lib != null and mat_lib.has_method(&"get_cockpit_windshield_rain"))
+			var has_clearcoat_factory: bool = (mat_lib != null and mat_lib.has_method(&"get_vehicle_clearcoat_rain"))
+			var rocker_min_y: float = float(shader_cfg.get("rocker_min_y", 0.20))
+			var rocker_max_y: float = float(shader_cfg.get("rocker_max_y", 0.62))
+			var grime_strength: float = float(shader_cfg.get("grime_strength", 0.58))
+
 			for s: int in range(surf_count):
 				var mat: Material = mi.get_active_material(s)
 				if mat is BaseMaterial3D:
 					var bmat := mat as BaseMaterial3D
+					var mat_name: String = bmat.resource_name
 					if bmat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and bmat.albedo_color.a < 0.75:
-						var dup := bmat.duplicate() as BaseMaterial3D
-						if dup != null:
-							dup.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-							dup.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-							dup.albedo_color = Color(
-								bmat.albedo_color.r * 0.12,
-								bmat.albedo_color.g * 0.15,
-								bmat.albedo_color.b * 0.20,
-								minf(bmat.albedo_color.a, 0.12)
-							)
-							dup.disable_fog = true
-							dup.disable_ambient_light = true
-							dup.disable_receive_shadows = true
-							dup.cull_mode = BaseMaterial3D.CULL_BACK
-							mi.set_surface_override_material(s, dup)
+						if is_siren_node:
+							# Glossy dark reflective LIDAR optic puck on SirenHousing (never windshield rain!).
+							var lidar_mat := StandardMaterial3D.new()
+							lidar_mat.albedo_color = Color(0.03, 0.04, 0.06, 0.82)
+							lidar_mat.metallic = 0.15
+							lidar_mat.roughness = 0.06
+							lidar_mat.clearcoat_enabled = true
+							lidar_mat.clearcoat = 1.0
+							lidar_mat.clearcoat_roughness = 0.04
+							lidar_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+							lidar_mat.cull_mode = BaseMaterial3D.CULL_BACK
+							mi.set_surface_override_material(s, lidar_mat)
 							glass_surf_count += 1
+						else:
+							var is_cab_glass: bool = (
+								is_cabbed
+								and (
+									mat_name == "Mat_cockpit_glass"
+									or mat_name == "Mat_tinted_canopy"
+									or mat_name == "windshield_glass"
+								)
+							)
+							var rain_bound: bool = false
+							if is_cab_glass and has_windshield_factory:
+								var is_tinted_side: bool = (mat_name == "Mat_tinted_canopy")
+								var rain_var: Variant = mat_lib.call(&"get_cockpit_windshield_rain", vehicle_spec_id, is_tinted_side)
+								if rain_var is ShaderMaterial:
+									var rain_mat := rain_var as ShaderMaterial
+									rain_mat.set_shader_parameter(&"cabin_center_local", shader_cfg["cabin_center"])
+									rain_mat.set_shader_parameter(&"driver_sight_xy", shader_cfg["driver_sight"])
+									rain_mat.set_shader_parameter(&"glass_tint", shader_cfg["glass_tint"])
+									rain_mat.set_shader_parameter(&"is_tinted_side_glass", 1.0 if is_tinted_side else 0.0)
+									mi.set_surface_override_material(s, rain_mat)
+									_windshield_rain_mats.append(rain_mat)
+									glass_surf_count += 1
+									rain_bound = true
+							if not rain_bound:
+								var dup := bmat.duplicate() as BaseMaterial3D
+								if dup != null:
+									dup.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+									dup.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+									dup.albedo_color = Color(
+										bmat.albedo_color.r * 0.12,
+										bmat.albedo_color.g * 0.15,
+										bmat.albedo_color.b * 0.20,
+										minf(bmat.albedo_color.a, 0.12)
+									)
+									dup.disable_fog = true
+									dup.disable_ambient_light = true
+									dup.disable_receive_shadows = true
+									dup.cull_mode = BaseMaterial3D.CULL_BACK
+									mi.set_surface_override_material(s, dup)
+									glass_surf_count += 1
+					elif (
+						not is_excluded_paint_node
+						and has_clearcoat_factory
+						and bmat.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED
+						and not bmat.emission_enabled
+						and EXTERIOR_PAINT_MAT_NAMES.has(mat_name)
+					):
+						var needs_ssr_damp: bool = (
+							vehicle_spec_id == SchemasScript.VEH_BOILERMAKER_SPECIAL
+							and lower_name.contains("locomotivecab")
+						)
+						var coat_var: Variant = mat_lib.call(
+							&"get_vehicle_clearcoat_rain",
+							StringName(mat_name),
+							rocker_min_y,
+							rocker_max_y,
+							grime_strength,
+							needs_ssr_damp
+						)
+						if coat_var is ShaderMaterial:
+							var coat_mat := coat_var as ShaderMaterial
+							mi.set_surface_override_material(s, coat_mat)
+							if needs_ssr_damp:
+								_cab_clearcoat_mats.append(coat_mat)
 			if glass_surf_count > 0 and glass_surf_count == surf_count:
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	for child: Node in node.get_children():
-		_optimize_visual_meshes(child)
+		_optimize_visual_meshes(child, mat_lib, shader_cfg)
 
 
 func _find_socket(socket_name: StringName) -> Marker3D:
@@ -468,6 +632,177 @@ func _configure_cameras_and_lights() -> void:
 		_headlight_r.light_energy = _base_headlight_energy_r
 
 	_configure_cabin_fill_light()
+	_configure_headlight_cones()
+	_configure_underbody_contact_shadow()
+
+
+func _configure_headlight_cones() -> void:
+	# Strictly skip HoverMicro (VEH_SPIN_SCOOTER) to preserve t1_combat_vehicles.gd:2721 AABB lock.
+	if vehicle_spec_id == SchemasScript.VEH_SPIN_SCOOTER:
+		return
+	if _headlight_l == null or _headlight_r == null:
+		return
+	var existing: Node = get_node_or_null("HeadlightConesMMI")
+	if existing != null:
+		remove_child(existing)
+		existing.queue_free()
+	_headlight_cones_mmi = null
+
+	if not ResourceLoader.exists(SHADER_VOLUMETRIC_BEAM_PATH):
+		return
+	var beam_shader: Shader = ResourceLoader.load(SHADER_VOLUMETRIC_BEAM_PATH) as Shader
+	if beam_shader == null:
+		return
+
+	var cone_len: float = 12.0
+	var r_apex: float = 0.14
+	var r_far: float = 1.85
+	var beam_color := Color(1.00, 0.83, 0.54, 0.38)
+	var beam_energy: float = 1.60
+	var edge_softness: float = 2.8
+	var near_camera_fade: float = 3.4
+	var soft_depth_fade: float = 1.3
+	if vehicle_spec_id == SchemasScript.VEH_PUPD_INTERCEPTOR:
+		cone_len = 10.5
+		r_apex = 0.11
+		r_far = 1.45
+		beam_color = Color(0.84, 0.91, 1.00, 0.42)
+		beam_energy = 1.65
+		edge_softness = 2.6
+		near_camera_fade = 3.2
+		soft_depth_fade = 1.2
+
+	var beam_mat := ShaderMaterial.new()
+	beam_mat.shader = beam_shader
+	beam_mat.set_shader_parameter(&"beam_color", beam_color)
+	beam_mat.set_shader_parameter(&"beam_energy", beam_energy)
+	beam_mat.set_shader_parameter(&"edge_softness", edge_softness)
+	beam_mat.set_shader_parameter(&"near_camera_fade", near_camera_fade)
+	beam_mat.set_shader_parameter(&"soft_depth_fade", soft_depth_fade)
+
+	var cone_mesh: ArrayMesh = _build_headlight_cone_mesh(cone_len, r_apex, r_far, beam_mat)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.instance_count = 2
+	mm.mesh = cone_mesh
+	mm.set_instance_transform(0, _headlight_l.transform)
+	mm.set_instance_transform(1, _headlight_r.transform)
+
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "HeadlightConesMMI"
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	mmi.visibility_range_end = 75.0
+	mmi.visibility_range_end_margin = 10.0
+	mmi.visible = (not _is_destroyed) and (_optic_blind_timer <= 0.0)
+	add_child(mmi)
+	_headlight_cones_mmi = mmi
+
+
+func _build_headlight_cone_mesh(cone_len: float, r_apex: float, r_far: float, mat: ShaderMaterial) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segs: int = 10
+	var z_near: float = -0.25
+	var z_far: float = -maxf(cone_len, 1.0)
+	var span: float = maxf(absf(z_far - z_near), 0.25)
+	var slope: float = (r_far - r_apex) / span
+
+	for i: int in range(segs):
+		var u0: float = float(i) / float(segs)
+		var u1: float = float(i + 1) / float(segs)
+		var a0: float = u0 * TAU
+		var a1: float = u1 * TAU
+		var rad0 := Vector3(cos(a0), sin(a0), 0.0)
+		var rad1 := Vector3(cos(a1), sin(a1), 0.0)
+		var n0: Vector3 = (rad0 + Vector3(0.0, 0.0, slope)).normalized()
+		var n1: Vector3 = (rad1 + Vector3(0.0, 0.0, slope)).normalized()
+		var p0 := Vector3(rad0.x * r_apex, rad0.y * r_apex, z_near)
+		var p1 := Vector3(rad1.x * r_apex, rad1.y * r_apex, z_near)
+		var q0 := Vector3(rad0.x * r_far, rad0.y * r_far, z_far)
+		var q1 := Vector3(rad1.x * r_far, rad1.y * r_far, z_far)
+
+		# CW outward winding for Godot 4 cull_back: (v2 - v0).cross(v1 - v0) points outward.
+		st.set_normal(n0)
+		st.set_uv(Vector2(u0, 0.0))
+		st.add_vertex(p0)
+		st.set_normal(n1)
+		st.set_uv(Vector2(u1, 0.0))
+		st.add_vertex(p1)
+		st.set_normal(n1)
+		st.set_uv(Vector2(u1, 1.0))
+		st.add_vertex(q1)
+
+		st.set_normal(n0)
+		st.set_uv(Vector2(u0, 0.0))
+		st.add_vertex(p0)
+		st.set_normal(n1)
+		st.set_uv(Vector2(u1, 1.0))
+		st.add_vertex(q1)
+		st.set_normal(n0)
+		st.set_uv(Vector2(u0, 1.0))
+		st.add_vertex(q0)
+
+	var mesh: ArrayMesh = st.commit()
+	if mesh != null and mesh.get_surface_count() > 0 and mat != null:
+		mesh.surface_set_material(0, mat)
+	return mesh
+
+
+func _configure_underbody_contact_shadow() -> void:
+	# Strictly skip HoverMicro (VEH_SPIN_SCOOTER) to preserve t1_combat_vehicles.gd:2721 AABB lock.
+	if vehicle_spec_id == SchemasScript.VEH_SPIN_SCOOTER:
+		return
+	var existing: Node = get_node_or_null("UnderbodyContactShadowMMI")
+	if existing != null:
+		remove_child(existing)
+		existing.queue_free()
+	_underbody_shadow_mmi = null
+
+	var mat_lib: Script = _load_material_library()
+	if mat_lib == null or not mat_lib.has_method(&"get_contact_ao_shadow"):
+		return
+	var shadow_var: Variant = mat_lib.call(&"get_contact_ao_shadow")
+	if not (shadow_var is ShaderMaterial):
+		return
+	var shadow_mat := shadow_var as ShaderMaterial
+
+	var quad_size := Vector2(2.05, 3.65)
+	_underbody_shadow_z_offset = 0.0
+	match vehicle_spec_id:
+		SchemasScript.VEH_PUPD_INTERCEPTOR:
+			quad_size = Vector2(2.30, 5.05)
+			_underbody_shadow_z_offset = 0.04
+		SchemasScript.VEH_BOILERMAKER_SPECIAL:
+			quad_size = Vector2(2.80, 7.60)
+			_underbody_shadow_z_offset = 0.25
+		SchemasScript.VEH_TURBO_GATOR:
+			quad_size = Vector2(2.05, 3.65)
+			_underbody_shadow_z_offset = 0.0
+
+	var quad := PlaneMesh.new()
+	quad.size = quad_size
+	quad.material = shadow_mat
+
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.instance_count = 1
+	mm.mesh = quad
+	var init_y: float = maxf(_get_min_wheel_bottom_local_y() + 0.08, 0.02)
+	mm.set_instance_transform(0, Transform3D(Basis.IDENTITY, Vector3(0.0, init_y, _underbody_shadow_z_offset)))
+	mm.set_instance_custom_data(0, Color(0.86, 0.14, 0.68, 0.0))
+
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "UnderbodyContactShadowMMI"
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	mmi.visibility_range_end = 135.0
+	mmi.visibility_range_end_margin = 15.0
+	add_child(mmi)
+	_underbody_shadow_mmi = mmi
 
 
 func _configure_cabin_fill_light() -> void:
@@ -1086,8 +1421,32 @@ func _process(delta: float) -> void:
 		_headlight_l.light_energy = _base_headlight_energy_l * light_scale
 	if _headlight_r != null:
 		_headlight_r.light_energy = _base_headlight_energy_r * light_scale
+	if _headlight_cones_mmi != null and is_instance_valid(_headlight_cones_mmi):
+		_headlight_cones_mmi.visible = (not _is_destroyed) and (_optic_blind_timer <= 0.0)
 	if _cabin_fill_light != null:
 		_cabin_fill_light.light_energy = 0.0 if _is_destroyed else _base_cabin_fill_energy
+
+	# Speed-responsive windshield raindrop aerodynamic shear
+	for wmat: ShaderMaterial in _windshield_rain_mats:
+		if is_instance_valid(wmat):
+			wmat.set_shader_parameter(&"vehicle_speed_mps", speed_mps)
+
+	# Keep underbody contact shadow snapped 1.2 cm above live wheel contact plane
+	if _underbody_shadow_mmi != null and is_instance_valid(_underbody_shadow_mmi) and _underbody_shadow_mmi.multimesh != null:
+		var contact_y_sum: float = 0.0
+		var contact_n: int = 0
+		for w: VehicleWheel3D in _wheels:
+			if w.is_in_contact():
+				var cp: Vector3 = w.get_contact_point()
+				if cp.is_finite():
+					contact_y_sum += to_local(cp).y
+					contact_n += 1
+		if contact_n > 0:
+			var local_ground_y: float = clampf((contact_y_sum / float(contact_n)) + 0.012, -0.20, 0.28)
+			_underbody_shadow_mmi.multimesh.set_instance_transform(
+				0,
+				Transform3D(Basis.IDENTITY, Vector3(0.0, local_ground_y, _underbody_shadow_z_offset))
+			)
 
 
 func _refresh_visual_feedback() -> void:
@@ -1448,10 +1807,18 @@ func _set_cockpit_interior_ssr_hygiene(enable: bool) -> void:
 					if mi.get_surface_override_material(surf) == expected_mat:
 						mi.set_surface_override_material(surf, null)
 		_cockpit_ssr_applied_targets.clear()
+		for cmat: ShaderMaterial in _cab_clearcoat_mats:
+			if is_instance_valid(cmat):
+				cmat.set_shader_parameter(&"cockpit_ssr_damp", 0.0)
 		_cockpit_ssr_overrides_applied = false
 		return
 
+	for cmat: ShaderMaterial in _cab_clearcoat_mats:
+		if is_instance_valid(cmat):
+			cmat.set_shader_parameter(&"cockpit_ssr_damp", 1.0)
+
 	if _visual_root == null or not is_instance_valid(_visual_root):
+		_cockpit_ssr_overrides_applied = true
 		return
 
 	var stack: Array[Node] = [_visual_root]
@@ -1464,17 +1831,26 @@ func _set_cockpit_interior_ssr_hygiene(enable: bool) -> void:
 			if mi.mesh != null and mi.material_override == null:
 				var surf_count: int = mi.mesh.get_surface_count()
 				for s: int in range(surf_count):
-					# Preserve existing surface overrides (e.g. unshaded Mat_cockpit_glass on surface 4).
+					# Preserve existing surface overrides (e.g. windshield rain / clearcoat shaders).
 					if mi.get_surface_override_material(s) != null:
 						continue
 					var base_mat: Material = mi.mesh.surface_get_material(s)
 					if base_mat is StandardMaterial3D:
 						var sm: StandardMaterial3D = base_mat as StandardMaterial3D
-						if sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and sm.roughness < 0.72:
+						var needs_matte: bool = (
+							sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED
+							and not sm.emission_enabled
+							and (sm.roughness < 0.72 or (sm.roughness_texture != null and sm.roughness < 0.90))
+						)
+						if needs_matte:
 							var matte: StandardMaterial3D = _cockpit_ssr_mat_cache.get(sm, null) as StandardMaterial3D
 							if matte == null:
 								matte = sm.duplicate(false) as StandardMaterial3D
-								matte.roughness = 0.72
+								matte.roughness = 0.90 if matte.roughness_texture != null else 0.72
+								matte.metallic = minf(matte.metallic, 0.35)
+								if matte.clearcoat_enabled:
+									matte.clearcoat = minf(matte.clearcoat, 0.16)
+									matte.clearcoat_roughness = maxf(matte.clearcoat_roughness, 0.38)
 								_cockpit_ssr_mat_cache[sm] = matte
 							mi.set_surface_override_material(s, matte)
 							_cockpit_ssr_applied_targets.append({
@@ -1708,6 +2084,8 @@ func _handle_vehicle_destroyed() -> void:
 
 	if _cabin_fill_light != null:
 		_cabin_fill_light.light_energy = 0.0
+	if _headlight_cones_mmi != null and is_instance_valid(_headlight_cones_mmi):
+		_headlight_cones_mmi.visible = false
 	_refresh_visual_feedback()
 	_play_world_sfx(&"sfx_vehicle_disabled", global_position)
 
@@ -1787,6 +2165,8 @@ func repair_full() -> void:
 	_clear_per_wheel_brakes()
 	if _cabin_fill_light != null:
 		_cabin_fill_light.light_energy = _base_cabin_fill_energy
+	if _headlight_cones_mmi != null and is_instance_valid(_headlight_cones_mmi):
+		_headlight_cones_mmi.visible = true
 	_refresh_visual_feedback()
 
 

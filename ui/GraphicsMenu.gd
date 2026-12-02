@@ -7,6 +7,7 @@ extends Control
 const SchemasScript = preload("res://core/Schemas.gd")
 
 const INPUT_BOOTSTRAP_PATH: String = "res://core/InputBootstrap.gd"
+const UI_THEME_FACTORY_PATH: String = "res://ui/UIThemeFactory.gd"
 
 const PRESET_RTX_ULTRA: StringName = &"RTX_ULTRA"
 const PRESET_HIGH: StringName = &"HIGH"
@@ -21,20 +22,24 @@ const BYTES_PER_MIB: float = 1048576.0
 const VRAM_BUDGET_MB: float = 2800.0
 const TARGET_FPS_ULTRA: float = 110.0
 
-# Purdue Boilermaker Gold & Obsidian Cyberpunk Noir Palette
-const COL_OBSIDIAN_BG: Color = Color(0.04, 0.05, 0.07, 0.94)
-const COL_CARD_BG: Color = Color(0.07, 0.09, 0.13, 0.95)
-const COL_CARD_ACTIVE_BG: Color = Color(0.14, 0.12, 0.07, 0.98)
-const COL_CARD_HOVER_BG: Color = Color(0.11, 0.13, 0.18, 0.98)
-const COL_SCRIM: Color = Color(0.02, 0.03, 0.05, 0.76)
-const COL_GOLD_BRIGHT: Color = Color(0.88, 0.71, 0.30, 1.0)
-const COL_GOLD_OLD: Color = Color(0.81, 0.73, 0.57, 1.0)
-const COL_GOLD_DIM: Color = Color(0.36, 0.31, 0.21, 0.90)
-const COL_CYAN: Color = Color(0.13, 0.83, 0.93, 1.0)
-const COL_CRIMSON: Color = Color(0.88, 0.11, 0.28, 1.0)
-const COL_OK_GREEN: Color = Color(0.24, 0.86, 0.52, 1.0)
-const COL_TEXT_PRIMARY: Color = Color(0.95, 0.96, 0.98, 1.0)
-const COL_TEXT_MUTED: Color = Color(0.68, 0.73, 0.80, 1.0)
+# Unified AAA Design System Palette (SCOPE.md — Purdue Old Gold & Dark Glass)
+const COL_GLASS_TOP: Color = Color(0.039, 0.063, 0.094, 0.86)
+const COL_GLASS_BOT: Color = Color(0.020, 0.031, 0.051, 0.92)
+const COL_SURFACE_WELL: Color = Color(0.051, 0.078, 0.122, 0.92)
+const COL_OBSIDIAN_BG: Color = COL_GLASS_BOT
+const COL_CARD_BG: Color = COL_SURFACE_WELL
+const COL_CARD_ACTIVE_BG: Color = Color(0.118, 0.098, 0.059, 0.96)
+const COL_CARD_HOVER_BG: Color = Color(0.086, 0.118, 0.165, 0.96)
+const COL_SCRIM: Color = Color(0.016, 0.024, 0.040, 0.80)
+const COL_GOLD_PURDUE: Color = Color(0.847, 0.710, 0.416, 1.00)
+const COL_GOLD_BRIGHT: Color = Color(0.941, 0.769, 0.318, 1.00)
+const COL_GOLD_OLD: Color = COL_GOLD_PURDUE
+const COL_GOLD_DIM: Color = Color(0.420, 0.353, 0.212, 0.88)
+const COL_CYAN: Color = Color(0.306, 0.886, 1.000, 1.00)
+const COL_CRIMSON: Color = Color(1.000, 0.231, 0.306, 1.00)
+const COL_OK_GREEN: Color = Color(0.235, 0.878, 0.608, 1.00)
+const COL_TEXT_PRIMARY: Color = Color(0.957, 0.949, 0.925, 1.00)
+const COL_TEXT_MUTED: Color = Color(0.561, 0.608, 0.682, 1.00)
 
 signal preset_selected(preset_name: StringName)
 signal menu_opened()
@@ -49,6 +54,7 @@ var _peak_vram_mb: float = 0.0
 var _telemetry_timer: float = 0.0
 var _prev_mouse_mode: Input.MouseMode = Input.MOUSE_MODE_VISIBLE
 var _ui_built: bool = false
+var _tf: GDScript = null
 
 # UI node references
 var _scrim_rect: ColorRect = null
@@ -357,10 +363,22 @@ func _build_ui() -> void:
 		inner_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		inner_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		inner_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		var emb_sb: StyleBoxFlat = _make_stylebox(COL_CARD_BG, COL_GOLD_DIM, 1, 6, 14)
-		emb_sb.content_margin_top = 12.0
-		emb_sb.content_margin_bottom = 12.0
-		inner_panel.add_theme_stylebox_override("panel", emb_sb)
+		_apply_glass_panel(inner_panel, COL_GOLD_PURDUE, {
+			"chamfer_tl": 12.0,
+			"chamfer_tr": 4.0,
+			"chamfer_bl": 4.0,
+			"chamfer_br": 12.0,
+			"border_color": Color(COL_GOLD_PURDUE.r, COL_GOLD_PURDUE.g, COL_GOLD_PURDUE.b, 0.72),
+			"bg_top_color": COL_GLASS_TOP,
+			"bg_bottom_color": COL_GLASS_BOT,
+			"bracket_length": 12.0,
+			"top_accent_width": 0.28,
+			"glow_intensity": 0.18,
+			"pad_left": 16.0,
+			"pad_right": 16.0,
+			"pad_top": 14.0,
+			"pad_bottom": 14.0,
+		})
 		add_child(inner_panel)
 
 		root_vbox = VBoxContainer.new()
@@ -385,8 +403,23 @@ func _build_ui() -> void:
 
 		var card := PanelContainer.new()
 		card.name = "GraphicsCard"
-		card.custom_minimum_size = Vector2(740.0, 560.0)
-		card.add_theme_stylebox_override("panel", _make_stylebox(COL_OBSIDIAN_BG, COL_GOLD_BRIGHT, 2, 6, 22))
+		card.custom_minimum_size = Vector2(780.0, 580.0)
+		_apply_glass_panel(card, COL_GOLD_BRIGHT, {
+			"chamfer_tl": 16.0,
+			"chamfer_tr": 6.0,
+			"chamfer_bl": 6.0,
+			"chamfer_br": 16.0,
+			"border_color": Color(COL_GOLD_PURDUE.r, COL_GOLD_PURDUE.g, COL_GOLD_PURDUE.b, 0.85),
+			"bg_top_color": COL_GLASS_TOP,
+			"bg_bottom_color": COL_GLASS_BOT,
+			"bracket_length": 18.0,
+			"top_accent_width": 0.34,
+			"glow_intensity": 0.26,
+			"pad_left": 26.0,
+			"pad_right": 26.0,
+			"pad_top": 22.0,
+			"pad_bottom": 22.0,
+		})
 		center.add_child(card)
 
 		root_vbox = VBoxContainer.new()
@@ -405,32 +438,54 @@ func _build_ui() -> void:
 	title_lbl.name = "TitleLabel"
 	title_lbl.text = "GRAPHICS PRESETS & GPU TELEMETRY [F2]"
 	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_lbl.add_theme_font_size_override("font_size", 20 if not embedded_mode else 16)
-	title_lbl.add_theme_color_override("font_color", COL_GOLD_BRIGHT)
+	_style_label(title_lbl, &"display_bold", 22 if not embedded_mode else 16, COL_GOLD_BRIGHT, true)
 	header_row.add_child(title_lbl)
+
+	var badge_pill := PanelContainer.new()
+	badge_pill.name = "RendererBadgePill"
+	badge_pill.add_theme_stylebox_override(
+		&"panel",
+		_make_chamfered_stylebox(
+			Color(0.039, 0.086, 0.125, 0.90),
+			Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.72),
+			1,
+			2,
+			4,
+			10.0,
+			4.0
+		)
+	)
+	header_row.add_child(badge_pill)
 
 	var badge_lbl := Label.new()
 	badge_lbl.name = "RendererBadge"
 	badge_lbl.text = "VULKAN 1.3 FORWARD+"
-	badge_lbl.add_theme_font_size_override("font_size", 12)
-	badge_lbl.add_theme_color_override("font_color", COL_CYAN)
-	header_row.add_child(badge_lbl)
+	_style_label(badge_lbl, &"micro", 11, COL_CYAN, true)
+	badge_pill.add_child(badge_lbl)
 
-	var divider := ColorRect.new()
-	divider.custom_minimum_size = Vector2(0.0, 2.0)
-	divider.color = COL_GOLD_DIM
-	root_vbox.add_child(divider)
+	root_vbox.add_child(_make_accent_divider("GraphicsHeaderDivider", COL_GOLD_BRIGHT, COL_CYAN))
 
 	# Telemetry readout box
 	var tele_panel := PanelContainer.new()
 	tele_panel.name = "TelemetryPanel"
-	tele_panel.add_theme_stylebox_override("panel", _make_stylebox(COL_CARD_BG, COL_GOLD_DIM, 1, 4, 8 if embedded_mode else 10))
+	tele_panel.add_theme_stylebox_override(
+		&"panel",
+		_make_chamfered_stylebox(
+			COL_SURFACE_WELL,
+			Color(COL_GOLD_PURDUE.r, COL_GOLD_PURDUE.g, COL_GOLD_PURDUE.b, 0.52),
+			1,
+			3,
+			6,
+			12.0 if embedded_mode else 16.0,
+			8.0 if embedded_mode else 12.0
+		)
+	)
 	root_vbox.add_child(tele_panel)
 
 	var tele_grid := GridContainer.new()
 	tele_grid.name = "TelemetryGrid"
 	tele_grid.columns = 2
-	tele_grid.add_theme_constant_override("h_separation", 16)
+	tele_grid.add_theme_constant_override("h_separation", 18)
 	tele_grid.add_theme_constant_override("v_separation", 4 if embedded_mode else 6)
 	tele_panel.add_child(tele_grid)
 
@@ -444,8 +499,7 @@ func _build_ui() -> void:
 	# Preset buttons section
 	var presets_title := Label.new()
 	presets_title.text = "RUNTIME QUALITY PROFILES (INSTANT SWITCH)"
-	presets_title.add_theme_font_size_override("font_size", 12 if embedded_mode else 13)
-	presets_title.add_theme_color_override("font_color", COL_GOLD_OLD)
+	_style_label(presets_title, &"micro", 11, COL_GOLD_PURDUE, false)
 	root_vbox.add_child(presets_title)
 
 	var preset_specs: Array[Dictionary] = [
@@ -483,7 +537,6 @@ func _build_ui() -> void:
 		btn.clip_text = embedded_mode
 		btn.custom_minimum_size = Vector2(0.0, 44.0)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.add_theme_font_size_override("font_size", 14 if not embedded_mode else 12)
 		btn.pressed.connect(_on_preset_button_pressed.bind(pid))
 		preset_box.add_child(btn)
 		_preset_buttons[pid] = btn
@@ -491,14 +544,24 @@ func _build_ui() -> void:
 	# Feature summary readout
 	var summary_panel := PanelContainer.new()
 	summary_panel.name = "FeatureSummaryPanel"
-	summary_panel.add_theme_stylebox_override("panel", _make_stylebox(Color(0.05, 0.06, 0.09, 0.90), COL_GOLD_DIM, 1, 4, 8 if embedded_mode else 10))
+	summary_panel.add_theme_stylebox_override(
+		&"panel",
+		_make_chamfered_stylebox(
+			Color(0.039, 0.059, 0.090, 0.92),
+			Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.44),
+			1,
+			3,
+			6,
+			12.0 if embedded_mode else 14.0,
+			8.0 if embedded_mode else 10.0
+		)
+	)
 	root_vbox.add_child(summary_panel)
 
 	_summary_label = Label.new()
 	_summary_label.name = "FeatureSummaryLabel"
 	_summary_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_summary_label.add_theme_font_size_override("font_size", 11 if embedded_mode else 12)
-	_summary_label.add_theme_color_override("font_color", COL_TEXT_MUTED)
+	_style_label(_summary_label, &"body_medium", 11 if embedded_mode else 12, COL_TEXT_PRIMARY.lerp(COL_TEXT_MUTED, 0.28), false)
 	summary_panel.add_child(_summary_label)
 
 	# Status feedback line
@@ -506,8 +569,7 @@ func _build_ui() -> void:
 	_status_label.name = "StatusLabel"
 	_status_label.text = "Select a preset for immediate runtime Forward+ pipeline reconfiguration."
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status_label.add_theme_font_size_override("font_size", 11 if embedded_mode else 12)
-	_status_label.add_theme_color_override("font_color", COL_GOLD_OLD)
+	_style_label(_status_label, &"body_medium", 11 if embedded_mode else 12, COL_GOLD_PURDUE, false)
 	root_vbox.add_child(_status_label)
 
 	# Action row
@@ -519,9 +581,9 @@ func _build_ui() -> void:
 	_auto_detect_btn = Button.new()
 	_auto_detect_btn.name = "AutoDetectButton"
 	_auto_detect_btn.text = "AUTO-DETECT RECOMMENDED"
-	_auto_detect_btn.custom_minimum_size = Vector2(220.0, 34.0 if embedded_mode else 38.0)
+	_auto_detect_btn.custom_minimum_size = Vector2(220.0, 36.0 if embedded_mode else 40.0)
 	_auto_detect_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_style_button(_auto_detect_btn, false, COL_CYAN)
+	_style_button(_auto_detect_btn, false, COL_CYAN, 13 if embedded_mode else 14)
 	_auto_detect_btn.pressed.connect(_on_auto_detect_pressed)
 	action_row.add_child(_auto_detect_btn)
 
@@ -529,8 +591,8 @@ func _build_ui() -> void:
 		_close_btn = Button.new()
 		_close_btn.name = "CloseButton"
 		_close_btn.text = "CLOSE [ESC / F2]"
-		_close_btn.custom_minimum_size = Vector2(180.0, 38.0)
-		_style_button(_close_btn, false, COL_GOLD_OLD)
+		_close_btn.custom_minimum_size = Vector2(180.0, 40.0)
+		_style_button(_close_btn, false, COL_GOLD_PURDUE, 14)
 		_close_btn.pressed.connect(close_menu)
 		action_row.add_child(_close_btn)
 
@@ -538,15 +600,13 @@ func _build_ui() -> void:
 func _add_telemetry_row(grid: GridContainer, key_text: String, initial_val: String) -> Label:
 	var key_lbl := Label.new()
 	key_lbl.text = key_text
-	key_lbl.add_theme_font_size_override("font_size", 12)
-	key_lbl.add_theme_color_override("font_color", COL_TEXT_MUTED)
+	_style_label(key_lbl, &"micro", 11, COL_TEXT_MUTED, false)
 	grid.add_child(key_lbl)
 
 	var val_lbl := Label.new()
 	val_lbl.text = initial_val
 	val_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	val_lbl.add_theme_font_size_override("font_size", 13)
-	val_lbl.add_theme_color_override("font_color", COL_TEXT_PRIMARY)
+	_style_label(val_lbl, &"mono_bold", 12 if embedded_mode else 13, COL_TEXT_PRIMARY, true)
 	grid.add_child(val_lbl)
 	return val_lbl
 
@@ -555,12 +615,13 @@ func _refresh_preset_selection_ui() -> void:
 	if not _ui_built:
 		return
 	var active_name: StringName = _get_active_preset_name()
+	var btn_font_px: int = 12 if embedded_mode else 14
 	for pid: StringName in PRESET_ORDER:
 		if not _preset_buttons.has(pid):
 			continue
 		var btn: Button = _preset_buttons[pid] as Button
 		var is_active: bool = (pid == active_name)
-		_style_button(btn, is_active, COL_GOLD_BRIGHT)
+		_style_button(btn, is_active, COL_GOLD_BRIGHT, btn_font_px)
 
 	if _summary_label != null:
 		_summary_label.text = _format_preset_summary(active_name)
@@ -766,27 +827,119 @@ func _play_ui_sfx(patch_id: StringName) -> void:
 		synth.call(&"play_sfx", patch_id, -6.0, 1.0)
 
 
-func _style_button(btn: Button, is_active: bool, accent: Color) -> void:
+func _make_accent_divider(node_name: String, primary: Color, secondary: Color) -> HBoxContainer:
+	var bar := HBoxContainer.new()
+	bar.name = node_name
+	bar.add_theme_constant_override("separation", 4)
+	bar.custom_minimum_size = Vector2(0.0, 2.0)
+
+	var main_rail := ColorRect.new()
+	main_rail.custom_minimum_size = Vector2(0.0, 2.0)
+	main_rail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	main_rail.color = primary
+	bar.add_child(main_rail)
+
+	var tip := ColorRect.new()
+	tip.custom_minimum_size = Vector2(40.0, 2.0)
+	tip.color = secondary
+	bar.add_child(tip)
+	return bar
+
+
+func _get_theme_factory() -> GDScript:
+	if _tf == null and ResourceLoader.exists(UI_THEME_FACTORY_PATH):
+		_tf = ResourceLoader.load(UI_THEME_FACTORY_PATH) as GDScript
+	return _tf
+
+
+func _apply_glass_panel(panel: Control, accent: Color, opts: Dictionary = {}) -> void:
+	if panel == null:
+		return
+	var tf: GDScript = _get_theme_factory()
+	if tf != null and tf.has_method(&"apply_glass_panel"):
+		tf.call(&"apply_glass_panel", panel, accent, opts)
+		return
+	var pad_l: float = float(opts.get("pad_left", opts.get("pad_h", 18.0)))
+	var pad_r: float = float(opts.get("pad_right", opts.get("pad_h", 18.0)))
+	var pad_t: float = float(opts.get("pad_top", opts.get("pad_v", 16.0)))
+	var pad_b: float = float(opts.get("pad_bottom", opts.get("pad_v", 16.0)))
+	var border_col: Color = opts.get("border_color", accent) as Color if opts.get("border_color", null) is Color else accent
+	var bg_col: Color = opts.get("bg_bottom_color", COL_GLASS_BOT) as Color if opts.get("bg_bottom_color", null) is Color else COL_GLASS_BOT
+	var chamfer_px: int = int(opts.get("chamfer_tl", 10.0))
+	var sb: StyleBoxFlat = _make_chamfered_stylebox(bg_col, border_col, 1, 3, chamfer_px, pad_l, pad_t)
+	sb.content_margin_left = pad_l
+	sb.content_margin_right = pad_r
+	sb.content_margin_top = pad_t
+	sb.content_margin_bottom = pad_b
+	panel.add_theme_stylebox_override(&"panel", sb)
+
+
+func _style_label(lbl: Control, role: StringName, font_px: int, color: Color, shadow: bool = true) -> void:
+	if lbl == null:
+		return
+	var tf: GDScript = _get_theme_factory()
+	if tf != null and tf.has_method(&"style_label"):
+		tf.call(&"style_label", lbl, role, font_px, color, shadow)
+		return
+	lbl.add_theme_font_size_override(&"font_size", font_px)
+	lbl.add_theme_color_override(&"font_color", color)
+	if shadow:
+		lbl.add_theme_color_override(&"font_shadow_color", Color(0.0, 0.0, 0.0, 0.78))
+		lbl.add_theme_constant_override(&"shadow_offset_x", 1)
+		lbl.add_theme_constant_override(&"shadow_offset_y", 2)
+		lbl.add_theme_constant_override(&"shadow_outline_size", 3)
+
+
+func _style_button(btn: Button, is_active: bool, accent: Color, font_px: int = 14) -> void:
+	if btn == null:
+		return
+	var tf: GDScript = _get_theme_factory()
+	if tf != null and tf.has_method(&"style_button"):
+		tf.call(&"style_button", btn, accent, is_active, false, font_px)
+		return
 	var bg: Color = COL_CARD_ACTIVE_BG if is_active else COL_CARD_BG
-	var border: Color = accent if is_active else COL_GOLD_DIM
-	var bw: int = 2 if is_active else 1
-	btn.add_theme_stylebox_override("normal", _make_stylebox(bg, border, bw, 4, 10))
-	btn.add_theme_stylebox_override("hover", _make_stylebox(COL_CARD_HOVER_BG, accent, 2, 4, 10))
-	btn.add_theme_stylebox_override("pressed", _make_stylebox(COL_CARD_ACTIVE_BG, accent, 2, 4, 10))
-	btn.add_theme_stylebox_override("focus", _make_stylebox(bg, accent, 2, 4, 10))
-	btn.add_theme_color_override("font_color", COL_GOLD_BRIGHT if is_active else COL_TEXT_PRIMARY)
-	btn.add_theme_color_override("font_hover_color", COL_GOLD_BRIGHT)
-	btn.add_theme_color_override("font_pressed_color", COL_GOLD_BRIGHT)
+	var border: Color = accent if is_active else Color(accent.r, accent.g, accent.b, 0.55)
+	var left_w: int = 4 if is_active else 3
+	btn.add_theme_stylebox_override(&"normal", _make_chamfered_stylebox(bg, border, 1, left_w, 6, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"hover", _make_chamfered_stylebox(COL_CARD_HOVER_BG, accent, 1, 4, 6, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"pressed", _make_chamfered_stylebox(COL_CARD_ACTIVE_BG, accent, 2, 4, 6, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"focus", _make_chamfered_stylebox(COL_CARD_HOVER_BG, accent, 2, 4, 6, 14.0, 8.0))
+	btn.add_theme_font_size_override(&"font_size", font_px)
+	btn.add_theme_color_override(&"font_color", COL_GOLD_BRIGHT if is_active else COL_TEXT_PRIMARY)
+	btn.add_theme_color_override(&"font_hover_color", COL_GOLD_BRIGHT)
+	btn.add_theme_color_override(&"font_pressed_color", COL_GOLD_BRIGHT)
+	btn.add_theme_color_override(&"font_focus_color", COL_GOLD_BRIGHT)
 
 
-func _make_stylebox(bg: Color, border: Color, border_w: int, radius: int, pad: int) -> StyleBoxFlat:
+func _make_chamfered_stylebox(
+	bg: Color,
+	border: Color,
+	border_w: int = 1,
+	left_w: int = 2,
+	chamfer_px: int = 6,
+	pad_h: float = 10.0,
+	pad_v: float = 8.0
+) -> StyleBoxFlat:
+	var tf: GDScript = _get_theme_factory()
+	if tf != null and tf.has_method(&"make_chamfered_stylebox"):
+		var res: Variant = tf.call(&"make_chamfered_stylebox", bg, border, border_w, left_w, chamfer_px, pad_h, pad_v)
+		if res is StyleBoxFlat:
+			return res as StyleBoxFlat
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
-	sb.set_border_width_all(border_w)
-	sb.set_corner_radius_all(radius)
-	sb.content_margin_left = float(pad)
-	sb.content_margin_right = float(pad)
-	sb.content_margin_top = float(pad)
-	sb.content_margin_bottom = float(pad)
+	sb.border_width_left = maxi(border_w, left_w)
+	sb.border_width_top = border_w
+	sb.border_width_right = border_w
+	sb.border_width_bottom = border_w
+	sb.corner_detail = 1
+	sb.set_corner_radius_all(chamfer_px)
+	sb.content_margin_left = pad_h
+	sb.content_margin_right = pad_h
+	sb.content_margin_top = pad_v
+	sb.content_margin_bottom = pad_v
 	return sb
+
+
+func _make_stylebox(bg: Color, border: Color, border_w: int, radius: int, pad: int) -> StyleBoxFlat:
+	return _make_chamfered_stylebox(bg, border, border_w, maxi(border_w, 3), radius, float(pad), float(pad))

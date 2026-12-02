@@ -14,20 +14,20 @@ float luma(vec3 c) {
 	return dot(c, vec3(0.2126, 0.7152, 0.0722));
 }
 
-// Always-on cinematic cyberpunk-noir visor finish (zero extra texture taps)
-// Gentle optical corner vignette (<= 7.5% max corner darkening) + cool-steel/warm-gold micro-split-tone (~7%)
+// Subtle visor optical finish harmonized with always-on 33^3 3D LUT + FilmicLensOverlay (zero double-vignette)
+// Gentle optical corner vignette (<= 2.5% additive darkening) + subtle micro-split-tone (2.5%)
 vec3 apply_noir_visor_grade(vec3 col, float radial_r2) {
 	vec3 safe_col = max(col, vec3(0.0));
 	float lum = luma(safe_col);
 	float shadow_w = 1.0 - smoothstep(0.04, 0.36, lum);
 	float hi_w = smoothstep(0.42, 1.10, lum);
 
-	vec3 graded = mix(safe_col, safe_col * vec3(0.94, 0.99, 1.08), shadow_w * 0.075);
-	graded = mix(graded, graded * vec3(1.06, 1.02, 0.94), hi_w * 0.065);
-	graded = mix(graded, graded * (0.97 + 0.08 * smoothstep(0.08, 0.85, lum)), 0.07);
+	vec3 graded = mix(safe_col, safe_col * vec3(0.94, 0.99, 1.08), shadow_w * 0.025);
+	graded = mix(graded, graded * vec3(1.06, 1.02, 0.94), hi_w * 0.025);
+	graded = mix(graded, graded * (0.97 + 0.08 * smoothstep(0.08, 0.85, lum)), 0.03);
 
 	float vig_t = smoothstep(0.28, 1.08, radial_r2);
-	float vig = 1.0 - vig_t * 0.075;
+	float vig = 1.0 - vig_t * 0.025;
 	return max(graded * vig, vec3(0.0));
 }
 

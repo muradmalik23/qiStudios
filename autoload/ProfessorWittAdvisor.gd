@@ -95,6 +95,177 @@ const _GENERAL_CONSULT_ROTATION: Array[Dictionary] = [
 	{"cue_id": CUE_HEAT_HIGH, "expression": EXPR_CONCERNED},
 ]
 
+const IN_PERSON_LOW_HP_RATIO_THRESHOLD: float = 0.45
+const IN_PERSON_HIGH_HEAT_STAR_THRESHOLD: int = 3
+const IN_PERSON_CARE_PREFIX: String = "[CARE PACKAGE: +40 HP, +35 ARMOR, +6 RAM, AMMO & +1 EMP] "
+
+const _IN_PERSON_LOW_HP_POOL: Array[Dictionary] = [
+	{
+		"clip_id": CUE_LOW_HP,
+		"expression": EXPR_CONCERNED,
+		"text": "Your vitals are dangerously low, Maya. Slide behind Indiana limestone cover, break line of sight, and stabilize before re-engaging patrols.",
+	},
+	{
+		"clip_id": CUE_LOW_HP,
+		"expression": EXPR_CONCERNED,
+		"text": "Catch your breath here first. Drop into the Steam Tunnels or loop back to Knoy Garage whenever AURELIUS wears down your armor.",
+	},
+]
+
+const _IN_PERSON_HIGH_HEAT_POOL: Array[Dictionary] = [
+	{
+		"clip_id": CUE_HEAT_HIGH,
+		"expression": EXPR_CONCERNED,
+		"text": "Academic Probation is locked onto you. Duck down a Steam Tunnel hatch for 2.5x faster heat decay, or hack a Blue-Light Callbox to wipe three stars.",
+	},
+	{
+		"clip_id": CUE_HEAT_HIGH,
+		"expression": EXPR_CONCERNED,
+		"text": "Do not outrun drones down open State Street. Cut into Engineering Fountain's -196C cryo-fog or hit a Blue-Light Callbox right away.",
+	},
+]
+
+const _IN_PERSON_MISSION_POOLS: Dictionary = {
+	SchemasScript.MISSION_M01: [
+		{
+			"clip_id": CUE_M01_WAKEUP,
+			"expression": EXPR_CALM,
+			"text": "Your ghost ID keeps passive scanners off you outside BHEE. Hack a Blue-Light Callbox if patrol heat spikes, then push east to Torque's Knoy bay.",
+		},
+		{
+			"clip_id": CUE_LANDMARK_TIP,
+			"expression": EXPR_PROFILE_LEFT,
+			"text": "The BHEE Steam Tunnel hatch just southwest of us links straight beneath campus, and shattering the Bell Tower's four ceramic couplers stuns its eye.",
+		},
+		{
+			"clip_id": CUE_M01_COMPLETE,
+			"expression": EXPR_ENCOURAGING,
+			"text": "Take a breath and check your BoilerBreaker RAM before heading out. Use limestone cover and remember the Spin-X scooter outside the courtyard.",
+		},
+	],
+	SchemasScript.MISSION_M02: [
+		{
+			"clip_id": CUE_M02_SPIRE,
+			"expression": EXPR_SKEPTICAL,
+			"text": "Do not let Sable's 99.9 FM drama rush your driving. Tap [V] for chase view around State Street roadblocks and keep an eye on the Stewart Spire.",
+		},
+		{
+			"clip_id": CUE_LANDMARK_TIP,
+			"expression": EXPR_PROFILE_RIGHT,
+			"text": "If PUPD interceptors box you in near PMU, drop into HATCH_STEW to break optical pursuit through the minus-twelve-meter Steam Tunnels.",
+		},
+	],
+	SchemasScript.MISSION_M03: [
+		{
+			"clip_id": CUE_M03_WALC_STEALTH,
+			"expression": EXPR_PROFILE_LEFT,
+			"text": "Patience wins inside WALC Rotunda. Silence the ceiling acoustic relays with BoilerBreaker first, and keep the basement tunnel hatch ready for exfil.",
+		},
+		{
+			"clip_id": CUE_M03_VANCE_REVEAL,
+			"expression": EXPR_CONCERNED,
+			"text": "Whatever you uncover in Elena's files inside WALC, keep a clear head. Stay off open atrium lines and use Junction 4B as your quiet fallback.",
+		},
+		{
+			"clip_id": CUE_LANDMARK_TIP,
+			"expression": EXPR_CALM,
+			"text": "Optic-Blind buys clean crossing windows past WALC sentries, and the underground Steam Tunnel corridor connects directly back to Junction 4B.",
+		},
+	],
+	SchemasScript.MISSION_M04: [
+		{
+			"clip_id": CUE_M04_FOUNTAIN_PETE,
+			"expression": EXPR_CONCERNED,
+			"text": "Standard rounds bounce off PETE-OMEGA's hull. Vent the Engineering Fountain's -196C LN2 valves to turn him brittle for 3x Lorentz Railgun shatter damage.",
+		},
+		{
+			"clip_id": CUE_LANDMARK_TIP,
+			"expression": EXPR_PROFILE_RIGHT,
+			"text": "Use the Engineering Fountain's cryo-fog to break turret locks, then target PETE-OMEGA's exposed reactor seams and shoulder weakpoints.",
+		},
+	],
+	SchemasScript.MISSION_M05: [
+		{
+			"clip_id": CUE_M05_LAWSON_SIEGE,
+			"expression": EXPR_PROFILE_RIGHT,
+			"text": "During the Lawson siege, stun LOCOMOTIVE-VII's roof sensor with an EMP grenade or CAN-Bus Hijack before pressing [F] to commandeer the cab.",
+		},
+		{
+			"clip_id": CUE_HEAT_HIGH,
+			"expression": EXPR_CONCERNED,
+			"text": "Clear Lawson's perimeter transformers quickly so reinforcement drones cannot pin you down, and watch for the tunnel hatch east of the plaza.",
+		},
+	],
+	SchemasScript.MISSION_M06: [
+		{
+			"clip_id": CUE_M06_FINAL_CHOICE,
+			"expression": EXPR_CALM,
+			"text": "Under the Bell Tower, shatter all four ceramic resonance couplers at the plaza corners first to collapse the Panopticon shield.",
+		},
+		{
+			"clip_id": CUE_M04_FOUNTAIN_PETE,
+			"expression": EXPR_CONCERNED,
+			"text": "Against PETE-OMEGA in the final arena, freeze him with Cryo-Scatter for 3x brittle shatter damage and hammer his glowing core weakpoints.",
+		},
+		{
+			"clip_id": CUE_LANDMARK_TIP,
+			"expression": EXPR_SKEPTICAL,
+			"text": "Do not cut under the Bell Tower arch before disabling the couplers, and think carefully before choosing between Hard Reset and Root Access.",
+		},
+	],
+}
+
+const _IN_PERSON_TUNNEL_POOL: Array[Dictionary] = [
+	{
+		"clip_id": CUE_M03_WALC_STEALTH,
+		"expression": EXPR_PROFILE_LEFT,
+		"text": "Junction 4B sits twelve meters beneath AURELIUS's RF grid. Duck down here whenever heat spikes—your probation clears 2.5x faster underground.",
+	},
+	{
+		"clip_id": CUE_LANDMARK_TIP,
+		"expression": EXPR_CALM,
+		"text": "The Steam Tunnel spokes link BHEE, Stewart, Knoy, WALC, and Lawson safely off the street. Use them to flank the Bell Tower couplers unnoticed.",
+	},
+	{
+		"clip_id": CUE_M01_COMPLETE,
+		"expression": EXPR_ENCOURAGING,
+		"text": "Good to see you making use of Junction 4B, Maya. Resupply here between runs, and remember the Engineering Fountain's -196C LN2 yields 3x shatter damage.",
+	},
+	{
+		"clip_id": CUE_FREEROAM_WELCOME,
+		"expression": EXPR_ENCOURAGING,
+		"text": "Whenever you surface from the tunnels, check for Brightspace audio logs and Blue-Light Rootkit Relays—every grit upgrade pays dividends.",
+	},
+]
+
+const _IN_PERSON_FREEROAM_POOL: Array[Dictionary] = [
+	{
+		"clip_id": CUE_FREEROAM_WELCOME,
+		"expression": EXPR_ENCOURAGING,
+		"text": "West Lafayette is open to explore, Maya. Track down Brightspace audio logs, test Torque's Knoy upgrades in the Grand Prix, or run Rootkit Relays.",
+	},
+	{
+		"clip_id": CUE_LANDMARK_TIP,
+		"expression": EXPR_CALM,
+		"text": "Keep campus infrastructure working for you: shoot the Bell Tower's four ceramic couplers to stun its eye, and trigger Fountain LN2 valves for 3x shatter.",
+	},
+	{
+		"clip_id": CUE_M01_COMPLETE,
+		"expression": EXPR_ENCOURAGING,
+		"text": "Real Purdue grit is taking care of the people around you. Swing by whenever you need a field care package, or tap [K] anywhere on campus.",
+	},
+	{
+		"clip_id": CUE_M03_WALC_STEALTH,
+		"expression": EXPR_PROFILE_LEFT,
+		"text": "If a Swarm Bounty or RCAC Cryo-Drop heats up too fast, slip through the nearest Steam Tunnel hatch back to Junction 4B to reset pursuit.",
+	},
+	{
+		"clip_id": CUE_GRASS_VIOLATION,
+		"expression": EXPR_SKEPTICAL,
+		"text": "One practical reminder before you sprint across Memorial Mall: AURELIUS still escalates patrols the second your boots touch the Kentucky bluegrass.",
+	},
+]
+
 var _cue_catalog: Dictionary = {}  # StringName -> SchemasScript.AdvisorCueSpec
 var _portrait_paths: Dictionary = {}  # StringName -> String
 var _cue_audio_paths: Dictionary = {}  # StringName -> String
@@ -120,6 +291,7 @@ var _freeroam_dedup_remaining_sec: float = 0.0
 var _dequeue_delay_sec: float = 0.0
 var _consult_rotation_index: int = 0
 var _last_consult_cue_id: StringName = &""
+var _in_person_advice_index: int = 0
 
 var _voice_player: AudioStreamPlayer = null
 var _audio_delegated_to_synth: bool = false
@@ -404,6 +576,72 @@ func consult_advisor(force: bool = false) -> void:
 	_activate_cue(spec, false, true, expr_override, false)
 
 
+func deliver_in_person_advice(context: Dictionary = {}) -> Dictionary:
+	_ensure_catalog()
+	var selected: Dictionary = _select_in_person_advice_entry(context)
+	_in_person_advice_index += 1
+
+	var clip_id: StringName = SchemasScript.safe_string_name(
+		selected.get("clip_id", CUE_LANDMARK_TIP),
+		CUE_LANDMARK_TIP
+	)
+	if not SchemasScript.ALL_WITT_CUE_IDS.has(clip_id):
+		clip_id = CUE_LANDMARK_TIP
+
+	var expr: StringName = SchemasScript.safe_string_name(
+		selected.get("expression", EXPR_CALM),
+		EXPR_CALM
+	)
+	if not SchemasScript.ALL_WITT_EXPRESSIONS.has(expr):
+		expr = get_expression_for_cue(clip_id)
+	if not SchemasScript.ALL_WITT_EXPRESSIONS.has(expr):
+		expr = EXPR_CALM
+
+	var base_text: String = SchemasScript.safe_str(selected.get("text", ""), "").strip_edges()
+	var spec: SchemasScript.AdvisorCueSpec = get_cue_spec(clip_id)
+	if base_text.is_empty():
+		base_text = spec.line_text if spec != null else "Stay sharp out there, Maya."
+
+	var care_granted: bool = SchemasScript.safe_bool(context.get("care_package_granted", false), false)
+	var cd_remaining_sec: int = maxi(0, SchemasScript.safe_int(context.get("cooldown_remaining_sec", 0), 0))
+	var show_cd_hint: bool = SchemasScript.safe_bool(context.get("show_cooldown_hint", true), true)
+
+	var line_text: String = base_text
+	if care_granted:
+		line_text = IN_PERSON_CARE_PREFIX + base_text
+	elif cd_remaining_sec > 0 and show_cd_hint:
+		line_text = "%s (Resupply ready in %ds.)" % [base_text, cd_remaining_sec]
+
+	var dur: float = spec.duration_sec if spec != null else 8.0
+	dur = clampf(dur, 5.0, 16.0)
+	if context.has("duration_override"):
+		var override_dur: float = SchemasScript.safe_float(context.get("duration_override", -1.0), -1.0)
+		if override_dur > 0.0:
+			dur = clampf(override_dur, 0.5, 60.0)
+
+	# Guarantee at most 1 active Voice_Advisor stream and NEVER mutate story one_shots or cooldowns.
+	_stop_voice_audio_for_replacement()
+	_active_cue_id = clip_id
+	_active_priority = spec.priority if spec != null else 5
+	_active_remaining_sec = dur
+	_active_from_consult = true
+	_dequeue_delay_sec = 0.0
+
+	_play_voice_for_clip(clip_id)
+
+	var bus: EventBusScript = _event_bus()
+	if bus != null:
+		bus.advisor_message.emit(ADVISOR_ID, expr, line_text, clip_id, dur)
+
+	return {
+		"ok": true,
+		"clip_id": clip_id,
+		"expression": expr,
+		"text": line_text,
+		"duration_sec": dur,
+	}
+
+
 func dismiss_current_cue() -> void:
 	if _active_cue_id == &"":
 		_stop_voice_audio()
@@ -445,6 +683,7 @@ func reset_session_state() -> void:
 	_dequeue_delay_sec = 0.0
 	_consult_rotation_index = 0
 	_last_consult_cue_id = &""
+	_in_person_advice_index = 0
 
 	var gs: GameStateScript = _game_state()
 	_was_freeroam = (gs != null and gs.is_freeroam)
@@ -938,6 +1177,57 @@ func _select_consult_cue() -> Dictionary:
 	var entry: Dictionary = _GENERAL_CONSULT_ROTATION[_consult_rotation_index % _GENERAL_CONSULT_ROTATION.size()]
 	_consult_rotation_index += 1
 	return entry
+
+
+func _resolve_active_mission_id(gs: GameStateScript) -> StringName:
+	if gs != null:
+		if gs.is_freeroam:
+			return &""
+		if gs.current_mission_id != &"":
+			return gs.current_mission_id
+	if is_inside_tree():
+		var mm: Node = get_node_or_null("/root/MissionManager")
+		if mm != null:
+			if mm.has_method(&"get_active_mission_id"):
+				var raw_active: Variant = mm.call(&"get_active_mission_id")
+				if raw_active is StringName and (raw_active as StringName) != &"":
+					return raw_active as StringName
+			elif mm.has_method(&"get_current_mission_id"):
+				var raw_cur: Variant = mm.call(&"get_current_mission_id")
+				if raw_cur is StringName and (raw_cur as StringName) != &"":
+					return raw_cur as StringName
+	return &""
+
+
+func _select_in_person_advice_entry(context: Dictionary) -> Dictionary:
+	var gs: GameStateScript = _game_state()
+	var hub_loc: StringName = SchemasScript.safe_string_name(
+		context.get("hub_location", &"bhee_courtyard"),
+		&"bhee_courtyard"
+	)
+
+	if gs != null:
+		# 1. Urgent Low HP (< 45%)
+		if is_finite(gs.hp) and is_finite(gs.max_hp) and gs.max_hp > 0.0 and gs.hp > 0.0:
+			if (gs.hp / gs.max_hp) < IN_PERSON_LOW_HP_RATIO_THRESHOLD:
+				return _IN_PERSON_LOW_HP_POOL[_in_person_advice_index % _IN_PERSON_LOW_HP_POOL.size()]
+
+		# 2. High Heat (>= 3 stars)
+		if gs.heat_stars >= IN_PERSON_HIGH_HEAT_STAR_THRESHOLD:
+			return _IN_PERSON_HIGH_HEAT_POOL[_in_person_advice_index % _IN_PERSON_HIGH_HEAT_POOL.size()]
+
+	# 3. Active campaign mission M01-M06 tactical pool
+	var active_mission: StringName = _resolve_active_mission_id(gs)
+	if active_mission != &"" and _IN_PERSON_MISSION_POOLS.has(active_mission):
+		var mission_pool: Array = _IN_PERSON_MISSION_POOLS[active_mission] as Array
+		if not mission_pool.is_empty():
+			return mission_pool[_in_person_advice_index % mission_pool.size()] as Dictionary
+
+	# 4. Underground Junction 4B hub or Free-Roam encouraging rotation
+	if hub_loc == &"junction_4b":
+		return _IN_PERSON_TUNNEL_POOL[_in_person_advice_index % _IN_PERSON_TUNNEL_POOL.size()]
+
+	return _IN_PERSON_FREEROAM_POOL[_in_person_advice_index % _IN_PERSON_FREEROAM_POOL.size()]
 
 
 # ==============================================================================

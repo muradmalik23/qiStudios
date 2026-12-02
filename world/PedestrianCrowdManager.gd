@@ -1,13 +1,13 @@
 class_name PedestrianCrowdManager
 extends Node3D
-## GPU-Instanced Purdue Student Crowd Manager (Milestone M4A-2).
-## Renders a bounded pool of sculpted procedural Purdue students via a single
-## 5-surface MultiMeshInstance3D (5 draw calls total for 80 students) with
-## zero-allocation Packed*Array SoA simulation buffers.
-## Students stroll along verified non-grass campus plazas, malls, and raised
-## sidewalks during calm states, sprint radially outward on gunshots, EMPs,
-## or 2-star+ Academic Probation Heat, and shift ~30% into curfew-detained
-## kneeling postures at 4-5 stars.
+## GPU-Instanced Purdue Student Crowd Manager (Milestone M_AAA_FINISH).
+## Renders a bounded pool of sculpted hooded raincoat, umbrella, and jacket
+## Purdue students via 3 always-populated variant MultiMeshInstance3Ds plus a
+## shared ground-locked contact-shadow MultiMeshInstance3D (Child 0 is ALWAYS
+## StudentCrowdRaincoatMMI with >= 36 moving agents for E2E compatibility).
+## Uses zero-allocation Packed*Array SoA simulation buffers, wet-fabric &
+## analytical wrap-SSS skin shaders (never subsurf_scatter_enabled), upright
+## stride kinematics, 54m Boss-Arena evacuation, and an 8m Professor Witt guard.
 
 # ==============================================================================
 # 1. Constants & Agent State Enum
@@ -31,17 +31,48 @@ const FLEE_SPEED_MAX: float = 6.4
 const FOUNTAIN_CENTER := Vector2(35.0, -175.0)
 const FOUNTAIN_EXCLUSION_R: float = 24.8
 const BELL_TOWER_EXCLUSION_R: float = 12.0
+const BOSS_ARENA_EVAC_R: float = 54.0
+const BOSS_ARENA_EVAC_TARGET_R: float = 58.0
+const WITT_HUB_CENTER := Vector2(141.0, -149.2)
+const WITT_HUB_EXCLUSION_R: float = 8.0
 const RECENT_SHOT_WINDOW_SEC: float = 8.0
 
-# Purdue campus hoodie / jacket tint palette (multiplied with Surface 0 vertex AO).
-const PURDUE_JACKET_COLORS: Array[Color] = [
-	Color(0.81, 0.72, 0.57, 1.0),  # Old Gold (#CFB991)
-	Color(0.15, 0.17, 0.22, 1.0),  # Obsidian (#1E222B)
-	Color(0.27, 0.30, 0.36, 1.0),  # Charcoal (#3B414D)
-	Color(0.20, 0.34, 0.45, 1.0),  # Slate Blue (#2C4D66)
-	Color(0.50, 0.19, 0.17, 1.0),  # Brick Maroon (#782924)
-	Color(0.84, 0.81, 0.75, 1.0),  # Cream (#DBD4C5)
+const MATERIAL_LIBRARY_PATH: String = "res://materials/MaterialLibrary.gd"
+const VARIANT_RAINCOAT_ASSET_ID: StringName = &"npc_pedestrian_raincoat"
+const VARIANT_UMBRELLA_ASSET_ID: StringName = &"npc_pedestrian_umbrella"
+const VARIANT_JACKET_ASSET_ID: StringName = &"npc_pedestrian_jacket_backpack"
+const SHADOW_QUAD_SIZE := Vector2(0.95, 0.95)
+const SHADOW_CUSTOM_DATA := Color(0.66, 1.0, 0.58, 0.0)
+const SHADOW_GROUND_LIFT_Y: float = 0.008
+
+# Realistic Midwest wet-night dark outerwear palettes (sRGB; converted via srgb_to_linear() for MultiMesh buffer).
+const RAINCOAT_COLORS: Array[Color] = [
+	Color(0.13, 0.14, 0.17, 1.0),  # Charcoal
+	Color(0.11, 0.16, 0.24, 1.0),  # Dark Navy
+	Color(0.14, 0.19, 0.14, 1.0),  # Muted Olive
+	Color(0.24, 0.08, 0.09, 1.0),  # Deep Oxblood Burgundy
+	Color(0.35, 0.27, 0.15, 1.0),  # Dark Weathered Ochre
+	Color(0.24, 0.22, 0.20, 1.0),  # Slate Taupe
+	Color(0.14, 0.16, 0.23, 1.0),  # Midnight Indigo
+	Color(0.20, 0.22, 0.25, 1.0),  # Wet Slate
 ]
+const UMBRELLA_COLORS: Array[Color] = [
+	Color(0.10, 0.11, 0.13, 1.0),  # Matte Black
+	Color(0.12, 0.17, 0.26, 1.0),  # Deep Navy
+	Color(0.36, 0.29, 0.17, 1.0),  # Weathered Old Gold
+	Color(0.25, 0.09, 0.10, 1.0),  # Deep Oxblood
+	Color(0.22, 0.24, 0.28, 1.0),  # Wet Slate
+	Color(0.15, 0.20, 0.16, 1.0),  # Forest Olive
+]
+const JACKET_COLORS: Array[Color] = [
+	Color(0.15, 0.17, 0.20, 1.0),  # Charcoal
+	Color(0.12, 0.18, 0.27, 1.0),  # Collegiate Navy
+	Color(0.36, 0.28, 0.16, 1.0),  # Dark Weathered Ochre
+	Color(0.16, 0.21, 0.15, 1.0),  # Dark Olive
+	Color(0.26, 0.25, 0.24, 1.0),  # Slate Taupe
+	Color(0.24, 0.09, 0.09, 1.0),  # Deep Oxblood Burgundy
+]
+const PURDUE_JACKET_COLORS: Array[Color] = RAINCOAT_COLORS
 
 # 12 synchronized landmark exclusion rects matching PropBuilder.gd.
 const LANDMARK_EXCLUSIONS: Array[Rect2] = [
@@ -74,8 +105,15 @@ var crowd_state: StringName = &"calm"
 # ==============================================================================
 # 3. SoA Simulation Buffers & Scene Nodes
 # ==============================================================================
-var _mmi: MultiMeshInstance3D = null
+var _mmi: MultiMeshInstance3D = null  # Alias of Child 0 (_mmi_raincoat)
+var _mmi_raincoat: MultiMeshInstance3D = null
+var _mmi_umbrella: MultiMeshInstance3D = null
+var _mmi_jacket: MultiMeshInstance3D = null
+var _mmi_shadow: MultiMeshInstance3D = null
 var _crowd_count: int = DEFAULT_CROWD_COUNT
+var _count_raincoat: int = 36
+var _count_umbrella: int = 24
+var _count_jacket: int = 20
 var _zones: Array[Dictionary] = []
 
 var _positions := PackedVector3Array()
@@ -92,11 +130,15 @@ var _zone_ids := PackedInt32Array()
 var _seed_angles := PackedFloat32Array()
 var _ground_ys := PackedFloat32Array()
 var _jacket_colors := PackedColorArray()
-var _mm_buffer := PackedFloat32Array()
+var _mm_buf_raincoat := PackedFloat32Array()
+var _mm_buf_umbrella := PackedFloat32Array()
+var _mm_buf_jacket := PackedFloat32Array()
+var _mm_buf_shadow := PackedFloat32Array()
 
 var _sim_clock_sec: float = 0.0
 var _panic_timer: float = 0.0
 var _current_heat_stars: int = 0
+var _boss_arena_evac_active: bool = false
 var _last_threat_origin: Vector3 = Vector3.ZERO
 var _last_shot_time_sec: float = -100.0
 var _initialized: bool = false
@@ -119,6 +161,8 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_disconnect_event_bus()
+	_cached_student_mesh = null
+	_math_geo_script = null
 
 
 func _process(delta: float) -> void:
@@ -151,6 +195,8 @@ func _connect_event_bus() -> void:
 		bus.connect(&"emp_detonated", _on_emp_detonated)
 	if bus.has_signal(&"heat_level_changed") and not bus.is_connected(&"heat_level_changed", _on_heat_level_changed):
 		bus.connect(&"heat_level_changed", _on_heat_level_changed)
+	if bus.has_signal(&"boss_health_changed") and not bus.is_connected(&"boss_health_changed", _on_boss_health_changed):
+		bus.connect(&"boss_health_changed", _on_boss_health_changed)
 	var gs: Node = get_node_or_null("/root/GameState")
 	if gs != null and "heat_stars" in gs:
 		var init_stars: int = int(gs.get("heat_stars"))
@@ -174,12 +220,34 @@ func _disconnect_event_bus() -> void:
 			bus.disconnect(&"emp_detonated", _on_emp_detonated)
 		if bus.has_signal(&"heat_level_changed") and bus.is_connected(&"heat_level_changed", _on_heat_level_changed):
 			bus.disconnect(&"heat_level_changed", _on_heat_level_changed)
+		if bus.has_signal(&"boss_health_changed") and bus.is_connected(&"boss_health_changed", _on_boss_health_changed):
+			bus.disconnect(&"boss_health_changed", _on_boss_health_changed)
 	_signals_connected = false
 
 
 # ==============================================================================
 # 5. Public API
 # ==============================================================================
+
+func _compute_variant_counts(n: int) -> void:
+	if n <= 0:
+		_count_raincoat = 0
+		_count_umbrella = 0
+		_count_jacket = 0
+		return
+	if n == DEFAULT_CROWD_COUNT:
+		_count_raincoat = 36
+		_count_umbrella = 24
+		_count_jacket = 20
+		return
+	_count_umbrella = int(floor(float(n) * 0.30))
+	_count_jacket = int(floor(float(n) * 0.25))
+	_count_raincoat = n - _count_umbrella - _count_jacket
+	if _count_raincoat <= 0:
+		_count_raincoat = n
+		_count_umbrella = 0
+		_count_jacket = 0
+
 
 func spawn_crowds() -> void:
 	if not _initialized:
@@ -188,22 +256,33 @@ func spawn_crowds() -> void:
 	_ensure_multimesh_node()
 	var n: int = clampi(_crowd_count, 0, HARD_MAX_CROWD)
 	_crowd_count = n
+	_compute_variant_counts(n)
 	_resize_soa(n)
 
 	panic_active = false
 	flee_active = false
 	crowd_state = &"calm"
 	_panic_timer = 0.0
+	_boss_arena_evac_active = false
 
-	var mm: MultiMesh = _mmi.multimesh
-	mm.instance_count = n
+	if _mmi_raincoat != null and _mmi_raincoat.multimesh != null:
+		_mmi_raincoat.multimesh.instance_count = _count_raincoat
+	if _mmi_umbrella != null and _mmi_umbrella.multimesh != null:
+		_mmi_umbrella.multimesh.instance_count = _count_umbrella
+	if _mmi_jacket != null and _mmi_jacket.multimesh != null:
+		_mmi_jacket.multimesh.instance_count = _count_jacket
+	if _mmi_shadow != null and _mmi_shadow.multimesh != null:
+		_mmi_shadow.multimesh.instance_count = n
 	if n == 0:
 		return
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 18692026
+	var is_headless: bool = (DisplayServer.get_name() == "headless")
 
 	var zone_assignments: PackedInt32Array = _build_zone_assignments(n)
+	var u_start: int = _count_raincoat
+	var j_start: int = _count_raincoat + _count_umbrella
 	for i: int in range(n):
 		var z_id: int = zone_assignments[i]
 		_zone_ids[i] = z_id
@@ -222,15 +301,28 @@ func spawn_crowds() -> void:
 		_walk_speeds[i] = walk_spd
 		_flee_speeds[i] = flee_spd
 		_phases[i] = rng.randf_range(0.0, TAU)
-		_heights[i] = rng.randf_range(0.94, 1.07)
+		_heights[i] = rng.randf_range(0.95, 1.06)
 		_state_timers[i] = 0.0
 		_states[i] = AgentState.WALK
 		_seed_angles[i] = fposmod(float(i) * 2.3999632 + 0.31, TAU)
 		_ground_ys[i] = spawn_pt.y
 
-		var jacket_col: Color = PURDUE_JACKET_COLORS[i % PURDUE_JACKET_COLORS.size()]
-		_jacket_colors[i] = jacket_col
-		mm.set_instance_color(i, jacket_col)
+		var tint_col: Color
+		if i < u_start:
+			tint_col = RAINCOAT_COLORS[i % RAINCOAT_COLORS.size()]
+			if is_headless and _mmi_raincoat != null and _mmi_raincoat.multimesh != null:
+				_mmi_raincoat.multimesh.set_instance_color(i, tint_col.srgb_to_linear())
+		elif i < j_start:
+			var ui: int = i - u_start
+			tint_col = UMBRELLA_COLORS[ui % UMBRELLA_COLORS.size()]
+			if is_headless and _mmi_umbrella != null and _mmi_umbrella.multimesh != null:
+				_mmi_umbrella.multimesh.set_instance_color(ui, tint_col.srgb_to_linear())
+		else:
+			var ji: int = i - j_start
+			tint_col = JACKET_COLORS[ji % JACKET_COLORS.size()]
+			if is_headless and _mmi_jacket != null and _mmi_jacket.multimesh != null:
+				_mmi_jacket.multimesh.set_instance_color(ji, tint_col.srgb_to_linear())
+		_jacket_colors[i] = tint_col.srgb_to_linear()
 
 	_update_multimesh_transforms()
 
@@ -307,6 +399,11 @@ func trigger_panic(origin: Vector3, radius: float = 40.0) -> void:
 	flee_active = true
 	crowd_state = &"panic_detained" if _current_heat_stars >= 4 else &"fleeing"
 
+	var evac_active: bool = (_current_heat_stars >= 4 or _boss_arena_evac_active)
+	var evac_r_sq: float = BOSS_ARENA_EVAC_R * BOSS_ARENA_EVAC_R
+	if evac_active:
+		_evacuate_boss_arena_agents()
+
 	var r_sq: float = radius * radius
 	var campus_wide: bool = radius >= 600.0
 	for i: int in range(_crowd_count):
@@ -315,7 +412,8 @@ func trigger_panic(origin: Vector3, radius: float = 40.0) -> void:
 		var dz: float = pos.z - origin.z
 		var dist_sq: float = dx * dx + dz * dz
 		if campus_wide or dist_sq <= r_sq:
-			if _current_heat_stars >= 4 and (i % 10) < 3:
+			var inside_arena: bool = (pos.x * pos.x + pos.z * pos.z) < evac_r_sq
+			if _current_heat_stars >= 4 and (i % 10) < 3 and not inside_arena:
 				_states[i] = AgentState.DETAINED
 				_velocities[i] = Vector3.ZERO
 				_state_timers[i] = 16.0
@@ -334,6 +432,7 @@ func calm_crowds() -> void:
 	flee_active = false
 	crowd_state = &"calm"
 	_panic_timer = 0.0
+	_boss_arena_evac_active = false
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4201 + int(_sim_clock_sec * 10.0)
 	for i: int in range(_crowd_count):
@@ -371,6 +470,9 @@ func step_simulation(delta: float) -> void:
 		if _panic_timer <= 0.0:
 			calm_crowds()
 			return
+
+	if _boss_arena_evac_active or _current_heat_stars >= 4:
+		_evacuate_boss_arena_agents()
 
 	var any_fleeing: bool = false
 	var any_detained: bool = false
@@ -517,10 +619,20 @@ func _on_heat_level_changed(stars: int, heat_score: float) -> void:
 			_velocities[i] = fdir * _flee_speeds[i]
 			_yaws[i] = atan2(-fdir.x, -fdir.z)
 	else:
-		# 4-5 Star Curfew Lockdown: ~30% detained kneeling, ~70% sprinting outward.
+		# 4-5 Star Curfew Lockdown: evacuate Bell Tower boss arena (r < 54m) first;
+		# ~30% detained strictly outside r >= 54m, ~70% + evacuees sprinting outward.
 		crowd_state = &"panic_detained"
 		_panic_timer = 20.0
+		var evac_r_sq: float = BOSS_ARENA_EVAC_R * BOSS_ARENA_EVAC_R
+		var was_inside := PackedByteArray()
+		was_inside.resize(_crowd_count)
 		for i: int in range(_crowd_count):
+			var p: Vector3 = _positions[i]
+			was_inside[i] = 1 if (p.x * p.x + p.z * p.z) < evac_r_sq else 0
+		_evacuate_boss_arena_agents()
+		for i: int in range(_crowd_count):
+			if was_inside[i] == 1:
+				continue
 			if (i % 10) < 3:
 				_states[i] = AgentState.DETAINED
 				_velocities[i] = Vector3.ZERO
@@ -533,15 +645,65 @@ func _on_heat_level_changed(stars: int, heat_score: float) -> void:
 	_update_multimesh_transforms()
 
 
+func _on_boss_health_changed(
+	_boss_name: String,
+	hp: float,
+	_max_hp: float,
+	_shield: float,
+	_max_shield: float,
+	_phase: int
+) -> void:
+	if is_finite(hp) and hp > 0.0:
+		_boss_arena_evac_active = true
+		_evacuate_boss_arena_agents()
+		_update_multimesh_transforms()
+	else:
+		_boss_arena_evac_active = false
+
+
+func _evacuate_boss_arena_agents() -> void:
+	var evac_r_sq: float = BOSS_ARENA_EVAC_R * BOSS_ARENA_EVAC_R
+	for i: int in range(_crowd_count):
+		var pos: Vector3 = _positions[i]
+		var dist_sq: float = pos.x * pos.x + pos.z * pos.z
+		if dist_sq >= evac_r_sq:
+			continue
+		var base_ang: float = atan2(pos.z, pos.x) if dist_sq > 1e-4 else _seed_angles[i]
+		var placed: Vector3 = Vector3(cos(base_ang) * BOSS_ARENA_EVAC_TARGET_R, 0.020, sin(base_ang) * BOSS_ARENA_EVAC_TARGET_R)
+		var found_clear: bool = false
+		for ang_off: float in [0.0, 0.25, -0.25, 0.55, -0.55, 0.90, -0.90, 1.35, -1.35, PI]:
+			var a: float = base_ang + ang_off
+			var cand := Vector3(
+				clampf(cos(a) * BOSS_ARENA_EVAC_TARGET_R, -CAMPUS_CLAMP_XZ, CAMPUS_CLAMP_XZ),
+				0.020,
+				clampf(sin(a) * BOSS_ARENA_EVAC_TARGET_R, -CAMPUS_CLAMP_XZ, CAMPUS_CLAMP_XZ)
+			)
+			if not _is_point_blocked(cand, true):
+				placed = cand
+				found_clear = true
+				break
+		if not found_clear:
+			placed = Vector3(65.0, 0.020, 20.0 + float(i % 10) * 3.0)
+		var gy: float = _resolve_ground_y(placed, 0.020, true)
+		placed.y = gy
+		_ground_ys[i] = gy
+		_positions[i] = placed
+		var out_dir: Vector3 = _compute_safe_flee_dir(i, placed, Vector3.ZERO)
+		_states[i] = AgentState.FLEE
+		_velocities[i] = out_dir * _flee_speeds[i]
+		_yaws[i] = atan2(-out_dir.x, -out_dir.z)
+		_state_timers[i] = 16.0
+
+
 # ==============================================================================
 # 7. Walkable Zones, Obstacle Avoidance & Kinematics Helpers
 # ==============================================================================
 
 func _build_walkable_zones() -> void:
-	# Strictly off roads, off buildings, off Fountain (r >= 25m), off Bell Tower (r >= 15m),
-	# and strictly outside Memorial Mall grass [-80, 45] x [55, 185].
+	# Strictly off roads, off buildings, off Fountain (r >= 25m), off Bell Tower (r >= 39m),
+	# off Witt alcove (r >= 8m), and strictly outside Memorial Mall grass [-80, 45] x [55, 185].
 	_zones = [
-		{"name": &"bell_tower_ring", "type": "ring", "cx": 0.0, "cz": 0.0, "r_min": 18.0, "r_max": 38.0, "y": 0.025, "weight": 8},
+		{"name": &"bell_tower_ring", "type": "ring", "cx": 0.0, "cz": 0.0, "r_min": 39.0, "r_max": 46.5, "y": 0.025, "weight": 6},
 		{"name": &"hello_walk", "type": "rect", "x0": -72.0, "x1": 54.0, "z0": 46.8, "z1": 53.2, "y": 0.020, "weight": 8},
 		{"name": &"centennial_north", "type": "rect", "x0": 60.5, "x1": 69.5, "z0": -98.0, "z1": -18.0, "y": 0.020, "weight": 2},
 		{"name": &"centennial_south", "type": "rect", "x0": 60.5, "x1": 69.5, "z0": 110.0, "z1": 172.0, "y": 0.020, "weight": 2},
@@ -552,7 +714,7 @@ func _build_walkable_zones() -> void:
 		{"name": &"eng_mall_north", "type": "rect", "x0": -6.0, "x1": 81.0, "z0": -236.0, "z1": -204.0, "y": 0.020, "weight": 8},
 		{"name": &"eng_mall_south", "type": "rect", "x0": 14.0, "x1": 81.0, "z0": -145.0, "z1": -114.0, "y": 0.020, "weight": 8},
 		{"name": &"pmu_north_plaza", "type": "rect", "x0": 88.0, "x1": 226.0, "z0": 192.0, "z1": 208.0, "y": 0.000, "weight": 8},
-		{"name": &"state_st_sidewalks", "type": "sidewalk_x", "x0": -166.0, "x1": 246.0, "za": 274.4, "zb": 295.6, "y": 0.120, "weight": 6},
+		{"name": &"state_st_sidewalks", "type": "sidewalk_x", "x0": -166.0, "x1": 246.0, "za": 274.4, "zb": 295.6, "y": 0.120, "weight": 8},
 		{"name": &"univ_st_sidewalk", "type": "rect", "x0": -177.2, "x1": -175.6, "z0": -240.0, "z1": 260.0, "y": 0.120, "weight": 4},
 	]
 
@@ -565,12 +727,22 @@ func _build_zone_assignments(n: int) -> PackedInt32Array:
 		var w: int = int(_zones[z_i]["weight"])
 		for _k: int in range(w):
 			if cursor >= n:
-				return out
+				break
 			out[cursor] = z_i
 			cursor += 1
+		if cursor >= n:
+			break
 	while cursor < n:
 		out[cursor] = cursor % _zones.size()
 		cursor += 1
+	# Deterministic shuffle interleaves raincoat, umbrella, and jacket variants across every campus zone.
+	var shuf_rng := RandomNumberGenerator.new()
+	shuf_rng.seed = 18690506
+	for i: int in range(n - 1, 0, -1):
+		var j: int = shuf_rng.randi_range(0, i)
+		var tmp: int = out[i]
+		out[i] = out[j]
+		out[j] = tmp
 	return out
 
 
@@ -637,6 +809,10 @@ func _is_point_blocked(pt: Vector3, forbid_grass: bool) -> bool:
 		return true
 	if p2.length_squared() < BELL_TOWER_EXCLUSION_R * BELL_TOWER_EXCLUSION_R:
 		return true
+	if p2.distance_squared_to(WITT_HUB_CENTER) < WITT_HUB_EXCLUSION_R * WITT_HUB_EXCLUSION_R:
+		return true
+	if (_boss_arena_evac_active or _current_heat_stars >= 4) and p2.length_squared() < BOSS_ARENA_EVAC_R * BOSS_ARENA_EVAC_R:
+		return true
 	if forbid_grass and MEMORIAL_MALL_GRASS.has_point(p2):
 		return true
 	for rect: Rect2 in LANDMARK_EXCLUSIONS:
@@ -673,6 +849,12 @@ func _resolve_move_with_obstacles(
 		hit_circle = true
 		circle_center = FOUNTAIN_CENTER
 	elif cand2.length_squared() < BELL_TOWER_EXCLUSION_R * BELL_TOWER_EXCLUSION_R:
+		hit_circle = true
+		circle_center = Vector2.ZERO
+	elif cand2.distance_squared_to(WITT_HUB_CENTER) < WITT_HUB_EXCLUSION_R * WITT_HUB_EXCLUSION_R:
+		hit_circle = true
+		circle_center = WITT_HUB_CENTER
+	elif (_boss_arena_evac_active or _current_heat_stars >= 4) and cand2.length_squared() < BOSS_ARENA_EVAC_R * BOSS_ARENA_EVAC_R:
 		hit_circle = true
 		circle_center = Vector2.ZERO
 	if hit_circle:
@@ -871,42 +1053,227 @@ func _resize_soa(n: int) -> void:
 	_seed_angles.resize(n)
 	_ground_ys.resize(n)
 	_jacket_colors.resize(n)
-	_mm_buffer.resize(n * 16)
+	_mm_buf_raincoat.resize(_count_raincoat * 16)
+	_mm_buf_umbrella.resize(_count_umbrella * 16)
+	_mm_buf_jacket.resize(_count_jacket * 16)
+	_mm_buf_shadow.resize(n * 16)
 
 
 # ==============================================================================
-# 8. MultiMesh Transform Commit & 5-Surface Sculpted Student Humanoid Rig
+# 8. Multi-Variant Sculpted Crowd MultiMeshes & Grounded Contact Shadows
 # ==============================================================================
+
+func _load_material_library() -> Script:
+	if ResourceLoader.exists(MATERIAL_LIBRARY_PATH):
+		var res: Resource = ResourceLoader.load(MATERIAL_LIBRARY_PATH)
+		if res is Script:
+			return res as Script
+	return null
+
 
 func _ensure_multimesh_node() -> void:
-	if _mmi != null and is_instance_valid(_mmi):
+	if (
+		_mmi_raincoat != null
+		and is_instance_valid(_mmi_raincoat)
+		and _mmi_umbrella != null
+		and is_instance_valid(_mmi_umbrella)
+		and _mmi_jacket != null
+		and is_instance_valid(_mmi_jacket)
+		and _mmi_shadow != null
+		and is_instance_valid(_mmi_shadow)
+	):
 		return
-	var existing: Node = get_node_or_null("StudentCrowdMultiMesh")
-	if existing is MultiMeshInstance3D:
-		_mmi = existing as MultiMeshInstance3D
-	else:
-		_mmi = MultiMeshInstance3D.new()
-		_mmi.name = "StudentCrowdMultiMesh"
-		_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		_mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		add_child(_mmi)
+
+	_compute_variant_counts(clampi(_crowd_count, 0, HARD_MAX_CROWD))
+	var mat_lib: Script = _load_material_library()
+
+	# Mount strictly in locked child order:
+	#   Child 0 (mms[0]): StudentCrowdRaincoatMMI (36 agents, ALWAYS non-empty & moving!)
+	#   Child 1: StudentCrowdUmbrellaMMI (24 agents)
+	#   Child 2: StudentCrowdJacketMMI (20 agents)
+	#   Child 3: CrowdContactShadowMMI (80 ground-locked contact-AO quads)
+	_mmi_raincoat = _ensure_variant_mmi(
+		"StudentCrowdRaincoatMMI",
+		VARIANT_RAINCOAT_ASSET_ID,
+		false,
+		_count_raincoat,
+		195.0,
+		mat_lib
+	)
+	_mmi = _mmi_raincoat
+	_mmi_umbrella = _ensure_variant_mmi(
+		"StudentCrowdUmbrellaMMI",
+		VARIANT_UMBRELLA_ASSET_ID,
+		true,
+		_count_umbrella,
+		195.0,
+		mat_lib
+	)
+	_mmi_jacket = _ensure_variant_mmi(
+		"StudentCrowdJacketMMI",
+		VARIANT_JACKET_ASSET_ID,
+		false,
+		_count_jacket,
+		195.0,
+		mat_lib
+	)
+	_mmi_shadow = _ensure_shadow_mmi(clampi(_crowd_count, 0, HARD_MAX_CROWD), mat_lib)
+
+	# Guarantee exact child order even if nodes pre-existed in scene.
+	move_child(_mmi_raincoat, 0)
+	move_child(_mmi_umbrella, 1)
+	move_child(_mmi_jacket, 2)
+	move_child(_mmi_shadow, 3)
+
+
+func _ensure_variant_mmi(
+	node_name: String,
+	asset_id: StringName,
+	is_umbrella: bool,
+	inst_count: int,
+	vis_end: float,
+	mat_lib: Script
+) -> MultiMeshInstance3D:
+	var mmi: MultiMeshInstance3D = get_node_or_null(node_name) as MultiMeshInstance3D
+	if mmi == null:
+		mmi = MultiMeshInstance3D.new()
+		mmi.name = node_name
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		mmi.visibility_range_end = vis_end
+		mmi.visibility_range_end_margin = 18.0
+		add_child(mmi)
 
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.mesh = _get_or_build_student_mesh()
-	mm.instance_count = clampi(_crowd_count, 0, HARD_MAX_CROWD)
-	_mmi.multimesh = mm
+	mm.mesh = _load_or_build_variant_mesh(asset_id, is_umbrella, mat_lib)
+	mm.instance_count = maxi(0, inst_count)
+	mmi.multimesh = mm
+	return mmi
+
+
+func _ensure_shadow_mmi(inst_count: int, mat_lib: Script) -> MultiMeshInstance3D:
+	var mmi: MultiMeshInstance3D = get_node_or_null("CrowdContactShadowMMI") as MultiMeshInstance3D
+	if mmi == null:
+		mmi = MultiMeshInstance3D.new()
+		mmi.name = "CrowdContactShadowMMI"
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		mmi.visibility_range_end = 110.0
+		mmi.visibility_range_end_margin = 14.0
+		add_child(mmi)
+
+	var quad := PlaneMesh.new()
+	quad.size = SHADOW_QUAD_SIZE
+	var shadow_mat: Material = null
+	if mat_lib != null and mat_lib.has_method(&"get_contact_ao_shadow"):
+		var sv: Variant = mat_lib.call(&"get_contact_ao_shadow")
+		if sv is Material:
+			shadow_mat = sv as Material
+	if shadow_mat == null:
+		var fallback_sh := StandardMaterial3D.new()
+		fallback_sh.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		fallback_sh.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		fallback_sh.albedo_color = Color(0.04, 0.05, 0.07, 0.42)
+		fallback_sh.disable_fog = true
+		fallback_sh.cull_mode = BaseMaterial3D.CULL_BACK
+		shadow_mat = fallback_sh
+	quad.material = shadow_mat
+
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = false
+	mm.use_custom_data = true
+	mm.mesh = quad
+	mm.instance_count = maxi(0, inst_count)
+	mmi.multimesh = mm
+	return mmi
+
+
+func _load_or_build_variant_mesh(asset_id: StringName, is_umbrella: bool, mat_lib: Script) -> Mesh:
+	var mesh: Mesh = null
+	if is_inside_tree():
+		var reg: Node = get_node_or_null("/root/AssetRegistry")
+		if reg != null and reg.has_method(&"get_glb_primary_mesh"):
+			var glb_var: Variant = reg.call(&"get_glb_primary_mesh", asset_id)
+			if glb_var is Mesh:
+				mesh = glb_var as Mesh
+	if mesh == null:
+		# Per-variant procedural fallback mesh so surface shaders never collide across variants.
+		mesh = _build_student_humanoid_mesh()
+	_bind_pedestrian_variant_materials(mesh, is_umbrella, mat_lib)
+	return mesh
+
+
+func _bind_pedestrian_variant_materials(mesh: Mesh, is_umbrella: bool, mat_lib: Script) -> void:
+	if mesh == null or mat_lib == null:
+		return
+	var wet_tinted: Material = null
+	var wet_dark: Material = null
+	var skin_wrap: Material = null
+	if mat_lib.has_method(&"get_pedestrian_wet_fabric"):
+		var wt_var: Variant = mat_lib.call(&"get_pedestrian_wet_fabric", is_umbrella, false)
+		if wt_var is Material:
+			wet_tinted = wt_var as Material
+		var wd_var: Variant = mat_lib.call(&"get_pedestrian_wet_fabric", false, true)
+		if wd_var is Material:
+			wet_dark = wd_var as Material
+	if mat_lib.has_method(&"get_pedestrian_skin_wrap"):
+		var sk_var: Variant = mat_lib.call(&"get_pedestrian_skin_wrap")
+		if sk_var is Material:
+			skin_wrap = sk_var as Material
+
+	var surf_count: int = mesh.get_surface_count()
+	for s: int in range(surf_count):
+		var orig: Material = mesh.surface_get_material(s)
+		if orig is ShaderMaterial:
+			continue
+		var rname: String = orig.resource_name.to_lower() if orig != null else ""
+		if rname.contains("skin"):
+			if skin_wrap != null:
+				mesh.surface_set_material(s, skin_wrap)
+		elif rname.contains("trousers") or rname.contains("coat_dark") or rname.contains("gear"):
+			if wet_dark != null:
+				mesh.surface_set_material(s, wet_dark)
+		elif rname.contains("raincoat") or rname.contains("umbrella") or rname.contains("jacket") or s == 0:
+			if wet_tinted != null:
+				mesh.surface_set_material(s, wet_tinted)
+		elif s == 1 or s == 3:
+			if wet_dark != null:
+				mesh.surface_set_material(s, wet_dark)
+		elif s == 2:
+			if skin_wrap != null:
+				mesh.surface_set_material(s, skin_wrap)
 
 
 func _update_multimesh_transforms() -> void:
-	if _mmi == null or not is_instance_valid(_mmi) or _mmi.multimesh == null:
+	if _crowd_count <= 0:
 		return
-	var mm: MultiMesh = _mmi.multimesh
-	var count: int = mini(_crowd_count, mm.instance_count)
-	if _mm_buffer.size() != count * 16:
-		_mm_buffer.resize(count * 16)
-	for i: int in range(count):
+	var mm_r: MultiMesh = _mmi_raincoat.multimesh if (_mmi_raincoat != null and is_instance_valid(_mmi_raincoat)) else null
+	var mm_u: MultiMesh = _mmi_umbrella.multimesh if (_mmi_umbrella != null and is_instance_valid(_mmi_umbrella)) else null
+	var mm_j: MultiMesh = _mmi_jacket.multimesh if (_mmi_jacket != null and is_instance_valid(_mmi_jacket)) else null
+	var mm_s: MultiMesh = _mmi_shadow.multimesh if (_mmi_shadow != null and is_instance_valid(_mmi_shadow)) else null
+
+	var nr: int = mini(_count_raincoat, mm_r.instance_count) if mm_r != null else 0
+	var nu: int = mini(_count_umbrella, mm_u.instance_count) if mm_u != null else 0
+	var nj: int = mini(_count_jacket, mm_j.instance_count) if mm_j != null else 0
+	var ns: int = mini(_crowd_count, mm_s.instance_count) if mm_s != null else 0
+
+	if _mm_buf_raincoat.size() != nr * 16:
+		_mm_buf_raincoat.resize(nr * 16)
+	if _mm_buf_umbrella.size() != nu * 16:
+		_mm_buf_umbrella.resize(nu * 16)
+	if _mm_buf_jacket.size() != nj * 16:
+		_mm_buf_jacket.resize(nj * 16)
+	if _mm_buf_shadow.size() != ns * 16:
+		_mm_buf_shadow.resize(ns * 16)
+
+	var is_headless: bool = (DisplayServer.get_name() == "headless")
+	var u_start: int = _count_raincoat
+	var j_start: int = _count_raincoat + _count_umbrella
+
+	for i: int in range(_crowd_count):
 		var pos: Vector3 = _positions[i]
 		var yaw: float = _yaws[i]
 		var phase: float = _phases[i]
@@ -919,45 +1286,131 @@ func _update_multimesh_transforms() -> void:
 		var scale_v := Vector3(1.0, h, 1.0)
 
 		if st == AgentState.FLEE:
-			y_bob = absf(sin(phase)) * 0.090
-			pitch = -0.20
-			roll = sin(phase) * 0.095
+			y_bob = absf(sin(phase)) * 0.015
+			pitch = -0.038
+			roll = sin(phase) * 0.022
 		elif st == AgentState.DETAINED:
 			y_bob = 0.0
-			pitch = 0.18 + sin(phase) * 0.025
-			roll = sin(phase * 1.3) * 0.020
-			scale_v = Vector3(1.06, h * 0.64, 1.06)
+			pitch = 0.045 + sin(phase) * 0.012
+			roll = sin(phase * 1.3) * 0.010
+			scale_v = Vector3(1.02, h * 0.88, 1.02)
+		elif st == AgentState.IDLE:
+			y_bob = 0.0
+			pitch = 0.0
+			roll = 0.0
 		else:
-			y_bob = absf(sin(phase)) * 0.045
-			pitch = -0.04
-			roll = sin(phase) * 0.045
+			y_bob = absf(sin(phase)) * 0.010
+			pitch = -0.012
+			roll = sin(phase) * 0.014
 
 		var b: Basis = Basis.from_euler(Vector3(pitch, yaw, roll))
 		b = b.scaled(scale_v)
 		var orig := Vector3(pos.x, pos.y + y_bob, pos.z)
 		var xf := Transform3D(b, orig)
-		if xf.is_finite():
-			mm.set_instance_transform(i, xf)
-			var base_f: int = i * 16
-			_mm_buffer[base_f + 0] = b.x.x
-			_mm_buffer[base_f + 1] = b.y.x
-			_mm_buffer[base_f + 2] = b.z.x
-			_mm_buffer[base_f + 3] = orig.x
-			_mm_buffer[base_f + 4] = b.x.y
-			_mm_buffer[base_f + 5] = b.y.y
-			_mm_buffer[base_f + 6] = b.z.y
-			_mm_buffer[base_f + 7] = orig.y
-			_mm_buffer[base_f + 8] = b.x.z
-			_mm_buffer[base_f + 9] = b.y.z
-			_mm_buffer[base_f + 10] = b.z.z
-			_mm_buffer[base_f + 11] = orig.z
-			var col: Color = _jacket_colors[i]
-			_mm_buffer[base_f + 12] = col.r
-			_mm_buffer[base_f + 13] = col.g
-			_mm_buffer[base_f + 14] = col.b
-			_mm_buffer[base_f + 15] = col.a
-	if count > 0:
-		mm.buffer = _mm_buffer
+		if not xf.is_finite():
+			continue
+
+		var col: Color = _jacket_colors[i]
+		if i < u_start:
+			if i < nr:
+				if is_headless:
+					mm_r.set_instance_transform(i, xf)
+				var base_r: int = i * 16
+				_mm_buf_raincoat[base_r + 0] = b.x.x
+				_mm_buf_raincoat[base_r + 1] = b.y.x
+				_mm_buf_raincoat[base_r + 2] = b.z.x
+				_mm_buf_raincoat[base_r + 3] = orig.x
+				_mm_buf_raincoat[base_r + 4] = b.x.y
+				_mm_buf_raincoat[base_r + 5] = b.y.y
+				_mm_buf_raincoat[base_r + 6] = b.z.y
+				_mm_buf_raincoat[base_r + 7] = orig.y
+				_mm_buf_raincoat[base_r + 8] = b.x.z
+				_mm_buf_raincoat[base_r + 9] = b.y.z
+				_mm_buf_raincoat[base_r + 10] = b.z.z
+				_mm_buf_raincoat[base_r + 11] = orig.z
+				_mm_buf_raincoat[base_r + 12] = col.r
+				_mm_buf_raincoat[base_r + 13] = col.g
+				_mm_buf_raincoat[base_r + 14] = col.b
+				_mm_buf_raincoat[base_r + 15] = col.a
+		elif i < j_start:
+			var ui: int = i - u_start
+			if ui < nu:
+				if is_headless:
+					mm_u.set_instance_transform(ui, xf)
+				var base_u: int = ui * 16
+				_mm_buf_umbrella[base_u + 0] = b.x.x
+				_mm_buf_umbrella[base_u + 1] = b.y.x
+				_mm_buf_umbrella[base_u + 2] = b.z.x
+				_mm_buf_umbrella[base_u + 3] = orig.x
+				_mm_buf_umbrella[base_u + 4] = b.x.y
+				_mm_buf_umbrella[base_u + 5] = b.y.y
+				_mm_buf_umbrella[base_u + 6] = b.z.y
+				_mm_buf_umbrella[base_u + 7] = orig.y
+				_mm_buf_umbrella[base_u + 8] = b.x.z
+				_mm_buf_umbrella[base_u + 9] = b.y.z
+				_mm_buf_umbrella[base_u + 10] = b.z.z
+				_mm_buf_umbrella[base_u + 11] = orig.z
+				_mm_buf_umbrella[base_u + 12] = col.r
+				_mm_buf_umbrella[base_u + 13] = col.g
+				_mm_buf_umbrella[base_u + 14] = col.b
+				_mm_buf_umbrella[base_u + 15] = col.a
+		else:
+			var ji: int = i - j_start
+			if ji < nj:
+				if is_headless:
+					mm_j.set_instance_transform(ji, xf)
+				var base_j: int = ji * 16
+				_mm_buf_jacket[base_j + 0] = b.x.x
+				_mm_buf_jacket[base_j + 1] = b.y.x
+				_mm_buf_jacket[base_j + 2] = b.z.x
+				_mm_buf_jacket[base_j + 3] = orig.x
+				_mm_buf_jacket[base_j + 4] = b.x.y
+				_mm_buf_jacket[base_j + 5] = b.y.y
+				_mm_buf_jacket[base_j + 6] = b.z.y
+				_mm_buf_jacket[base_j + 7] = orig.y
+				_mm_buf_jacket[base_j + 8] = b.x.z
+				_mm_buf_jacket[base_j + 9] = b.y.z
+				_mm_buf_jacket[base_j + 10] = b.z.z
+				_mm_buf_jacket[base_j + 11] = orig.z
+				_mm_buf_jacket[base_j + 12] = col.r
+				_mm_buf_jacket[base_j + 13] = col.g
+				_mm_buf_jacket[base_j + 14] = col.b
+				_mm_buf_jacket[base_j + 15] = col.a
+
+		# Ground-locked contact AO shadow (pos.y + 0.008, strictly NO y_bob!).
+		if i < ns:
+			var sh_scale: float = clampf(1.0 - y_bob * 1.6, 0.85, 1.0)
+			var sh_b: Basis = Basis.IDENTITY.scaled(Vector3(sh_scale, 1.0, sh_scale))
+			var sh_orig := Vector3(pos.x, pos.y + SHADOW_GROUND_LIFT_Y, pos.z)
+			if is_headless:
+				mm_s.set_instance_transform(i, Transform3D(sh_b, sh_orig))
+				mm_s.set_instance_custom_data(i, SHADOW_CUSTOM_DATA)
+			var base_s: int = i * 16
+			_mm_buf_shadow[base_s + 0] = sh_b.x.x
+			_mm_buf_shadow[base_s + 1] = sh_b.y.x
+			_mm_buf_shadow[base_s + 2] = sh_b.z.x
+			_mm_buf_shadow[base_s + 3] = sh_orig.x
+			_mm_buf_shadow[base_s + 4] = sh_b.x.y
+			_mm_buf_shadow[base_s + 5] = sh_b.y.y
+			_mm_buf_shadow[base_s + 6] = sh_b.z.y
+			_mm_buf_shadow[base_s + 7] = sh_orig.y
+			_mm_buf_shadow[base_s + 8] = sh_b.x.z
+			_mm_buf_shadow[base_s + 9] = sh_b.y.z
+			_mm_buf_shadow[base_s + 10] = sh_b.z.z
+			_mm_buf_shadow[base_s + 11] = sh_orig.z
+			_mm_buf_shadow[base_s + 12] = SHADOW_CUSTOM_DATA.r
+			_mm_buf_shadow[base_s + 13] = SHADOW_CUSTOM_DATA.g
+			_mm_buf_shadow[base_s + 14] = SHADOW_CUSTOM_DATA.b
+			_mm_buf_shadow[base_s + 15] = SHADOW_CUSTOM_DATA.a
+
+	if nr > 0:
+		mm_r.buffer = _mm_buf_raincoat
+	if nu > 0:
+		mm_u.buffer = _mm_buf_umbrella
+	if nj > 0:
+		mm_j.buffer = _mm_buf_jacket
+	if ns > 0:
+		mm_s.buffer = _mm_buf_shadow
 
 
 static func _math_geo() -> Script:

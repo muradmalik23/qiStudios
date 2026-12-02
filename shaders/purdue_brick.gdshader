@@ -46,17 +46,6 @@ float value_noise(vec2 p) {
 	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
-float fbm2(vec2 p) {
-	float v = 0.0;
-	float amp = 0.5;
-	for (int i = 0; i < 4; i++) {
-		v += amp * value_noise(p);
-		p *= 2.03;
-		amp *= 0.5;
-	}
-	return v;
-}
-
 float fbm_oct2(vec2 p) {
 	return value_noise(p) * 0.65 + value_noise(p * 2.07 + vec2(13.7, 29.3)) * 0.35;
 }
@@ -94,14 +83,17 @@ vec3 perturb_normal_mikkelsen(vec3 base_n, vec3 dpdx, vec3 dpdy, float dhdx, flo
 }
 
 // Returns vec4(albedo.rgb, height) and outputs mortar mask [0=brick, 1=mortar],
-// raw near-field mortar mask, analytical detail_fade, and beveled brick rim mask.
+// raw near-field mortar mask, analytical detail_fade, beveled brick rim mask,
+// per-brick vitrified roughness variance, and fwidth-attenuated clay micro-roughness.
 vec4 eval_brick_plane(
 	vec2 uv,
 	vec2 fw_uv,
 	out float out_mortar_mask,
 	out float out_mortar_raw_mask,
 	out float out_detail_fade,
-	out float out_bevel_rim
+	out float out_bevel_rim,
+	out float out_brick_rough_var,
+	out float out_micro_rough
 ) {
 	vec2 safe_size = max(brick_size, vec2(0.02));
 	float row = floor(uv.y / safe_size.y);
@@ -128,30 +120,54 @@ vec4 eval_brick_plane(
 	out_mortar_raw_mask = 1.0 - mortar_raw;
 	out_detail_fade = detail_fade;
 
-	// Beveled brick rim highlight band along the mortar-to-crown arris
+	// Beveled brick arris catchlight band
 	float rim_outer = max(e1 + max(safe_bevel * 1.9, fw_max * 0.5), e1 + 1e-4);
 	out_bevel_rim = mortar_raw * (1.0 - smoothstep(e1, rim_outer, d)) * detail_fade;
 
-	// Macro kiln-batch tonal variation (stays rich & architectural when detail_fade -> 0)
-	float kiln_macro = fbm_oct2(uv * 0.45 + vec2(3.7, 11.3));
-	float kiln_t = clamp((kiln_macro - 0.18) / 0.64, 0.0, 1.0);
-	float kiln_mod = mix(0.84, 1.12, kiln_t);
+	// MESO (0.5-3m): Kiln-lot brick-batch clustering (burnt umber, dusty rose-ochre, ironspot, clinker)
+	float batch_n = value_noise(uv * 0.55 + vec2(3.7, 11.3));
+	float kiln_mod = mix(0.84, 1.13, clamp((batch_n - 0.16) / 0.68, 0.0, 1.0));
 
-	float grain = (detail_fade > 0.002) ? mix(0.5, fbm_oct2(uv * 38.0 + h.xy * 11.0), detail_fade) : 0.5;
-	vec3 b_col_avg = mix(mix(brick_color_a, brick_color_b, 0.5), clinker_color, 0.065);
-	float tone_mix = clamp(h.x + (course_var - 0.5) * 0.18, 0.0, 1.0);
-	vec3 b_col = mix(brick_color_a, brick_color_b, tone_mix);
-	b_col = mix(b_col, clinker_color, step(0.945, h.y));
-	b_col = mix(b_col_avg, b_col, detail_fade) * kiln_mod * (0.88 + 0.24 * grain);
+	vec3 warm_umber = brick_color_a * vec3(1.06, 0.98, 0.88);
+	vec3 dusty_ochre = mix(brick_color_a, mortar_color, 0.15) * vec3(1.02, 0.92, 0.86);
+	vec3 ironspot_dark = mix(brick_color_b, clinker_color, 0.58);
 
-	float m_noise = (detail_fade > 0.002) ? mix(0.5, value_noise(uv * 95.0), detail_fade) : 0.5;
-	vec3 m_col = mortar_color * (0.85 + 0.30 * m_noise) * mix(0.84, 0.96, detail_fade);
+	float tone_mix = clamp(h.x * 0.56 + batch_n * 0.30 + (course_var - 0.5) * 0.24, 0.0, 1.0);
+	vec3 b_col = mix(brick_color_b, warm_umber, tone_mix);
+	float ochre_w = smoothstep(0.66, 0.90, h.z) * (1.0 - smoothstep(0.72, 0.92, h.y));
+	b_col = mix(b_col, dusty_ochre, ochre_w * 0.48);
+	float iron_w = smoothstep(0.76, 0.94, h.y);
+	b_col = mix(b_col, ironspot_dark, iron_w * 0.72);
+	float clink_w = smoothstep(0.92, 0.985, h.y);
+	b_col = mix(b_col, clinker_color, clink_w);
+
+	vec3 b_col_avg = mix(mix(brick_color_a, brick_color_b, 0.50), clinker_color, 0.09);
+
+	// MICRO (2-15cm): Strictly fwidth()-attenuated fired-clay pitting & sand-struck grit
+	float micro_fade = 1.0 - smoothstep(0.0025, 0.016, fw_max);
+	float grain = (detail_fade > 0.002) ? mix(0.5, value_noise(uv * 34.0 + h.xy * 11.0), detail_fade) : 0.5;
+	float clay_pit = (micro_fade > 0.002)
+		? (value_noise(uv * 64.0 + h.xy * 19.0) * 0.60 + value_noise(uv * 145.0 + h.yz * 7.0) * 0.40)
+		: 0.5;
+
+	b_col = mix(b_col_avg, b_col, detail_fade) * kiln_mod * (0.87 + 0.22 * grain + (clay_pit - 0.5) * 0.14 * micro_fade);
+
+	// Per-brick vitrified roughness variance (clinker/ironspot bricks glossier, sand-struck bricks rougher)
+	float vitrified = clamp(iron_w * 0.45 + clink_w * 0.55, 0.0, 1.0);
+	out_brick_rough_var = (mix(0.10, -0.18, vitrified) + (h.z - 0.5) * 0.14) * detail_fade;
+	out_micro_rough = (clay_pit - 0.5) * 0.22 * micro_fade;
+
+	float m_noise = (detail_fade > 0.002) ? mix(0.5, value_noise(uv * 88.0), detail_fade) : 0.5;
+	vec3 m_col = mortar_color * (0.82 + 0.30 * m_noise) * mix(0.80, 0.94, detail_fade);
 	vec3 col_final = mix(m_col, b_col, mortar);
 
 	float bevel_ramp = smoothstep(e0, max(e1 + safe_bevel * 0.85, e0 + 1e-4), d);
 	vec2 face_uv = (local / safe_size) * 2.0 - 1.0;
 	float pillow = 1.0 - clamp(dot(face_uv, face_uv) * 0.07, 0.0, 0.12);
-	float brick_relief = (bevel_ramp * (0.76 + 0.24 * h.z) * pillow + grain * 0.14 * mortar_raw - (1.0 - mortar_raw) * 0.42) * detail_fade;
+	float brick_relief = (bevel_ramp * (0.76 + 0.24 * h.z) * pillow
+		+ (grain - 0.5) * 0.16 * mortar_raw
+		+ (clay_pit - 0.5) * 0.16 * mortar_raw * micro_fade
+		- (1.0 - mortar_raw) * 0.46) * detail_fade;
 	return vec4(col_final, brick_relief);
 }
 
@@ -175,6 +191,8 @@ void fragment() {
 	float mortar_raw_mask = 0.0;
 	float detail_fade_tri = 0.0;
 	float bevel_rim = 0.0;
+	float brick_rough_tri = 0.0;
+	float micro_rough_tri = 0.0;
 	float drip = 0.0;
 	float rivulet = 0.0;
 	float riv_hi_fade = 1.0 - smoothstep(0.012, 0.06, fw_p);
@@ -184,11 +202,15 @@ void fragment() {
 		float mr_x = 0.0;
 		float df_x = 0.0;
 		float br_x = 0.0;
-		sample_tri += eval_brick_plane(v_world_pos.zy, fw_wp.zy, m_x, mr_x, df_x, br_x) * w.x;
+		float rv_x = 0.0;
+		float mrv_x = 0.0;
+		sample_tri += eval_brick_plane(v_world_pos.zy, fw_wp.zy, m_x, mr_x, df_x, br_x, rv_x, mrv_x) * w.x;
 		mortar_mask += m_x * w.x;
 		mortar_raw_mask += mr_x * w.x;
 		detail_fade_tri += df_x * w.x;
 		bevel_rim += br_x * w.x;
+		brick_rough_tri += rv_x * w.x;
+		micro_rough_tri += mrv_x * w.x;
 		drip += fbm_oct2(vec2(v_world_pos.z, v_world_pos.y * 0.25) * 2.5) * w.x;
 		float riv_x = value_noise(vec2(v_world_pos.z * 15.0, v_world_pos.y * 1.45 + TIME * 1.75)) * 0.65
 		            + mix(0.5, value_noise(vec2(v_world_pos.z * 32.0 + 7.3, v_world_pos.y * 3.1 + TIME * 2.35)), riv_hi_fade) * 0.35;
@@ -199,11 +221,15 @@ void fragment() {
 		float mr_y = 0.0;
 		float df_y = 0.0;
 		float br_y = 0.0;
-		sample_tri += eval_brick_plane(v_world_pos.xz, fw_wp.xz, m_y, mr_y, df_y, br_y) * w.y;
+		float rv_y = 0.0;
+		float mrv_y = 0.0;
+		sample_tri += eval_brick_plane(v_world_pos.xz, fw_wp.xz, m_y, mr_y, df_y, br_y, rv_y, mrv_y) * w.y;
 		mortar_mask += m_y * w.y;
 		mortar_raw_mask += mr_y * w.y;
 		detail_fade_tri += df_y * w.y;
 		bevel_rim += br_y * w.y;
+		brick_rough_tri += rv_y * w.y;
+		micro_rough_tri += mrv_y * w.y;
 		drip += fbm_oct2(v_world_pos.xz * 2.5) * w.y;
 		rivulet += value_noise(v_world_pos.xz * 8.5 + vec2(0.0, TIME * 0.45)) * w.y;
 	}
@@ -212,37 +238,79 @@ void fragment() {
 		float mr_z = 0.0;
 		float df_z = 0.0;
 		float br_z = 0.0;
-		sample_tri += eval_brick_plane(v_world_pos.xy, fw_wp.xy, m_z, mr_z, df_z, br_z) * w.z;
+		float rv_z = 0.0;
+		float mrv_z = 0.0;
+		sample_tri += eval_brick_plane(v_world_pos.xy, fw_wp.xy, m_z, mr_z, df_z, br_z, rv_z, mrv_z) * w.z;
 		mortar_mask += m_z * w.z;
 		mortar_raw_mask += mr_z * w.z;
 		detail_fade_tri += df_z * w.z;
 		bevel_rim += br_z * w.z;
+		brick_rough_tri += rv_z * w.z;
+		micro_rough_tri += mrv_z * w.z;
 		drip += fbm_oct2(vec2(v_world_pos.x, v_world_pos.y * 0.25) * 2.5) * w.z;
 		float riv_z = value_noise(vec2(v_world_pos.x * 15.0, v_world_pos.y * 1.45 + TIME * 1.75)) * 0.65
 		            + mix(0.5, value_noise(vec2(v_world_pos.x * 32.0 + 7.3, v_world_pos.y * 3.1 + TIME * 2.35)), riv_hi_fade) * 0.35;
 		rivulet += riv_z * w.z;
 	}
 
-	// Ground splashback + triplanar weathering + vertex soot (COLOR.g) in linear space
-	float splash = exp(-max(v_world_pos.y, 0.0) * 0.85) * 0.55;
-	float safe_soot = clamp(soot_intensity, 0.0, 1.0);
-	float soot = clamp((splash + clamp(v_vert_color.g, 0.0, 1.0) * 0.65) * safe_soot * (0.6 + 0.8 * drip), 0.0, 0.50);
-	vec3 albedo = mix(sample_tri.rgb, vec3(0.065, 0.058, 0.055), soot);
+	// --- MACRO SCALE (10-30m world-space, evaluated ONCE per fragment) ---
+	// 1. Large low-frequency rainwater absorption blotches (~17m & ~8m wavelengths)
+	vec2 macro_p = vec2(v_world_pos.x + v_world_pos.z * 0.73, v_world_pos.y * 0.65) * 0.058;
+	float macro_damp = value_noise(macro_p) * 0.65 + value_noise(macro_p * 2.13 + vec2(11.4, 7.9)) * 0.35;
+	float damp_patch = smoothstep(0.36, 0.74, macro_damp);
 
-	// Dynamic rain wetness & sharp downward-flowing triplanar rain-drip rivulets
+	// 2. Tunnel-safe rising ground splash-zone capillary wicking (0.0-1.4m above actual floor)
+	// Vertical-wall gated so flat horizontal Centennial Mall / Hello Walk pavers (Y=+0.02m) stay clean!
+	float is_tunnel = step(v_world_pos.y, -4.0);
+	float ground_y = mix(0.0, -12.0, is_tunnel);
+	float h_ground = max(v_world_pos.y - ground_y, 0.0);
+	float vert_mask = 1.0 - smoothstep(0.55, 0.92, abs(world_n.y));
+	float wick_var = (drip - 0.5) * 0.55 + (macro_damp - 0.5) * 0.45;
+	float splash_h = max(h_ground + wick_var * 0.45, 0.0);
+	float ground_splash = (1.0 - smoothstep(0.05, 1.45, splash_h)) * vert_mask;
+	float contact_wick = (1.0 - smoothstep(0.0, 0.38, h_ground)) * vert_mask;
+
+	// 3. Vertical rainwater runoff streaks below eaves, cornices, belt courses & window sills
+	float ao_v = clamp(v_vert_color.r, 0.0, 1.0);
+	float weather_v = clamp(v_vert_color.g, 0.0, 1.0);
+	float safe_soot = clamp(soot_intensity, 0.0, 1.0);
+	float streak_aa = 1.0 - smoothstep(0.04, 0.22, fw_p);
+	float ledge_drive = clamp(weather_v * 0.85 + (1.0 - ao_v) * 0.70, 0.0, 1.0);
+	float runoff_col = smoothstep(0.46, 0.84, drip) * vert_mask * (0.35 + 0.65 * streak_aa);
+	float runoff_stain = clamp(runoff_col * (0.28 + 0.72 * ledge_drive) * safe_soot, 0.0, 0.46);
+
+	// Dynamic rain wetness (damped sky exposure inside -12m tunnels, boosted by splash & runoff)
 	float rain_w = clamp(global_rain_wetness, 0.0, 1.0);
+	float sky_rain = rain_w * mix(1.0, 0.35, is_tunnel);
 	float up_facing = clamp(world_n.y * 0.5 + 0.5, 0.25, 1.0);
 	float vert_wall = 1.0 - abs(world_n.y) * 0.55;
-	float rivulet_streak = smoothstep(0.55, 0.85, rivulet) * vert_wall;
-	float wetness = clamp(rain_w * up_facing * (0.68 + 0.32 * rivulet_streak), 0.0, 1.0);
+	float rivulet_streak = smoothstep(0.55, 0.85, rivulet) * vert_wall * mix(1.0, 0.30, is_tunnel);
+	float wetness = clamp(
+		sky_rain * up_facing * (0.58 + 0.26 * damp_patch + 0.30 * rivulet_streak + 0.16 * runoff_col)
+		+ ground_splash * (0.36 + 0.42 * rain_w)
+		+ contact_wick * 0.34,
+		0.0, 1.0
+	);
 
-	// Physically grounded wet darkening for rain-soaked Purdue masonry
-	albedo = pow(max(albedo, vec3(0.001)), vec3(1.0 + 0.15 * wetness));
-	float base_rough = mix(0.84, 0.92, mortar_mask);
-	float damp_rough = mix(base_rough, mix(0.32, 0.48, mortar_mask), wetness);
-	float streak_mask = rivulet_streak * rain_w * (1.0 - mortar_mask * 0.55);
-	float roughness = mix(damp_rough, 0.18, streak_mask);
-	roughness = clamp(roughness - bevel_rim * (0.06 + 0.05 * wetness), 0.16, 0.92);
+	// Physically grounded porosity darkening + splash-zone grounding + damp mortar absorption
+	vec3 albedo = sample_tri.rgb;
+	albedo = mix(albedo, albedo * vec3(0.42, 0.40, 0.39), runoff_stain);
+	albedo *= mix(1.0, 0.80, damp_patch * (0.32 + 0.68 * sky_rain));
+	albedo *= mix(1.0, 0.56, ground_splash * (0.45 + 0.55 * rain_w)) * mix(1.0, 0.70, contact_wick);
+	// Damp urban grime/moss tint strictly in lowest 0-0.4m mortar crevices
+	albedo = mix(albedo, vec3(0.052, 0.058, 0.050), contact_wick * mortar_mask * 0.55);
+	// Lime-cement mortar absorbs rainwater darker than kiln-fired brick face
+	albedo *= mix(1.0, mix(1.0, 0.66, wetness), mortar_mask);
+	albedo = pow(max(albedo, vec3(0.001)), vec3(1.0 + 0.16 * wetness));
+
+	// High-contrast wet masonry roughness: glossy wet brick/clinker vs matte recessed mortar + micro breakup
+	float base_rough = mix(clamp(0.82 + brick_rough_tri, 0.58, 0.94), 0.94, mortar_mask);
+	float wet_brick_r = clamp(0.24 + brick_rough_tri * 0.55 - damp_patch * 0.06, 0.14, 0.42);
+	float wet_mortar_r = mix(0.64, 0.52, ground_splash);
+	float damp_rough = mix(base_rough, mix(wet_brick_r, wet_mortar_r, mortar_mask), wetness);
+	float streak_mask = (rivulet_streak * sky_rain + ground_splash * rain_w * 0.45) * (1.0 - mortar_mask * 0.60);
+	float roughness = mix(damp_rough, 0.16, clamp(streak_mask, 0.0, 1.0));
+	roughness = clamp(roughness + micro_rough_tri * (1.0 - clamp(streak_mask, 0.0, 0.8)) - bevel_rim * (0.06 + 0.05 * wetness), 0.14, 0.95);
 
 	// Scale-invariant Mikkelsen screen-space derivative normal perturbation
 	float h = sample_tri.a;
@@ -281,10 +349,10 @@ void fragment() {
 		vein_emission = max(vein_col * vein_mask * pulse * 1.15, vec3(0.0));
 	}
 
-	ALBEDO = albedo;
+	ALBEDO = max(albedo, vec3(0.004));
 	ROUGHNESS = roughness;
-	SPECULAR = clamp(mix(0.46, 0.74, wetness) + streak_mask * 0.14 + bevel_rim * (0.12 + 0.08 * wetness), 0.0, 1.0);
-	AO = mix(0.55, 1.0, clamp(v_vert_color.r, 0.0, 1.0)) * (1.0 - mortar_mask * 0.28);
-	AO_LIGHT_AFFECT = 0.42;
+	SPECULAR = clamp(mix(0.46, 0.78, wetness) + clamp(streak_mask, 0.0, 1.0) * 0.12 + bevel_rim * (0.12 + 0.08 * wetness), 0.0, 1.0);
+	AO = clamp(mix(0.50, 1.0, ao_v) * (1.0 - mortar_mask * 0.44) * (1.0 - contact_wick * 0.18), 0.22, 1.0);
+	AO_LIGHT_AFFECT = 0.52;
 	EMISSION = vein_emission;
 }
