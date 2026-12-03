@@ -9,7 +9,7 @@ const RobotMeshBuilderScript = preload("res://procgen/RobotMeshBuilder.gd")
 const BODY_COLLIDER_SIZE := Vector3(0.85, 0.72, 1.05)
 const BODY_COLLIDER_OFFSET := Vector3(0.0, 0.36, 0.0)
 const MAST_COLLIDER_SIZE := Vector3(0.32, 0.36, 0.42)
-const MAST_COLLIDER_OFFSET := Vector3(0.0, 0.90, 0.0)
+const MAST_COLLIDER_OFFSET := Vector3(0.0, 0.98, 0.31)
 
 const FLOOR_WALKABLE_NORMAL_MIN_Y: float = 0.55
 const FLOOR_FLAT_NORMAL_MIN_Y: float = 0.985

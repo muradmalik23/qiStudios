@@ -11,9 +11,9 @@ const MathGeoScript = preload("res://core/MathGeo.gd")
 const INITIAL_PROJECTILE_POOL: int = 96
 const MAX_PROJECTILE_POOL: int = 256
 const INITIAL_TRAIL_POOL: int = 24
-const MAX_TRAIL_POOL: int = 48
+const MAX_TRAIL_POOL: int = 64
 const INITIAL_FX_POOL: int = 24
-const MAX_FX_POOL: int = 48
+const MAX_FX_POOL: int = 64
 
 const FRONT_WEAKPOINT_PROBE_DIST: float = 0.25
 const TRIGGER_PASSTHROUGH_MAX_STEPS: int = 32
@@ -63,8 +63,11 @@ class _ProjectileSlot extends RefCounted:
 	var shape_node: CollisionShape3D = null
 	var mesh_inst: MeshInstance3D = null
 	var material: StandardMaterial3D = null
+	var tracer_inst: MeshInstance3D = null
+	var tracer_mat: StandardMaterial3D = null
 	var is_grenade: bool = false
 	var grenade_type: StringName = &""
+	var spawn_origin: Vector3 = Vector3.ZERO
 	var position: Vector3 = Vector3.ZERO
 	var velocity: Vector3 = Vector3.ZERO
 	var gravity: float = 0.0
@@ -83,6 +86,9 @@ class _ProjectileSlot extends RefCounted:
 	var arc_pin: bool = false
 	var arc_damage: float = 45.0
 	var arc_radius: float = 10.0
+	var crit_multiplier: float = 0.0
+	var shield_multiplier: float = 0.0
+	var tracer_max_length: float = 2.0
 	var bounce_count: int = 0
 	var max_bounces: int = GRENADE_MAX_BOUNCES
 	var fuse_sec: float = GRENADE_FUSE_SEC
@@ -134,6 +140,7 @@ var _trail_pool: Array[_TrailSlot] = []
 var _fx_pool: Array[_FxSlot] = []
 
 var _proj_capsule_mesh: CapsuleMesh = null
+var _proj_tracer_mesh: CylinderMesh = null
 var _grenade_sphere_mesh: SphereMesh = null
 var _proj_collision_sphere: SphereShape3D = null
 var _rail_cylinder_mesh: CylinderMesh = null
@@ -142,6 +149,8 @@ var _burst_sphere_mesh: SphereMesh = null
 var _query_sphere: SphereShape3D = null
 
 var _spawn_counter: int = 0
+var _last_crit_sfx_msec: int = -1000
+var _last_impact_sfx_msec: int = -1000
 var _apply_damage_arg_count_cache: Dictionary = {}  # script_id/class_name -> int
 var _cryo_shot_applied: Dictionary = {}  # "shot_id:target_instance_id" -> true
 
@@ -230,6 +239,12 @@ func spawn_projectile(
 	var safe_arc_damage: float = _sanitize_float(extra.get("arc_damage", 45.0), 45.0, 0.0, 10000.0)
 	var safe_arc_radius: float = _sanitize_float(extra.get("arc_radius", 10.0), 10.0, 0.5, 100.0)
 	var allow_hit_enemies: bool = bool(extra.get("hit_enemies", false))
+	var safe_crit_mult: float = 0.0
+	if extra.has("crit_multiplier"):
+		safe_crit_mult = _sanitize_float(extra.get("crit_multiplier", 0.0), 0.0, 0.5, 10.0)
+	var safe_shield_mult: float = 0.0
+	if extra.has("shield_multiplier"):
+		safe_shield_mult = _sanitize_float(extra.get("shield_multiplier", 0.0), 0.0, 0.5, 10.0)
 
 	var color_val: Color = _default_projectile_color(safe_dtype, is_player)
 	if extra.has("color") and extra["color"] is Color:
@@ -242,6 +257,7 @@ func spawn_projectile(
 	slot.active = true
 	slot.is_grenade = false
 	slot.grenade_type = &""
+	slot.spawn_origin = origin
 	slot.position = origin
 	slot.velocity = safe_dir * safe_speed
 	slot.gravity = safe_gravity
@@ -260,6 +276,11 @@ func spawn_projectile(
 	slot.arc_pin = use_arc_pin
 	slot.arc_damage = safe_arc_damage
 	slot.arc_radius = safe_arc_radius
+	slot.crit_multiplier = safe_crit_mult
+	slot.shield_multiplier = safe_shield_mult
+	slot.tracer_max_length = clampf(safe_speed * 0.015, 0.9, 3.2) if is_player else clampf(safe_speed * 0.012, 0.65, 1.8)
+	if safe_cryo > 0.0:
+		slot.tracer_max_length = minf(slot.tracer_max_length, 1.35)
 	slot.base_scale = safe_scale
 	slot.spawn_seq = _spawn_counter
 
@@ -282,7 +303,20 @@ func spawn_projectile(
 	slot.mesh_inst.scale = Vector3.ONE * safe_scale
 	slot.material.albedo_color = color_val
 	slot.material.emission = color_val
-	slot.material.emission_energy_multiplier = 5.5 if not use_arc_pin else 7.5
+	slot.material.emission_energy_multiplier = 6.5 if not use_arc_pin else 8.5
+
+	if slot.tracer_inst != null and slot.tracer_mat != null:
+		var show_tracer: bool = safe_aoe <= 0.0 and safe_speed >= 25.0
+		slot.tracer_inst.visible = show_tracer
+		if show_tracer:
+			var t_col := Color(color_val.r, color_val.g, color_val.b, 0.85 if is_player else 0.72)
+			slot.tracer_mat.albedo_color = t_col
+			slot.tracer_mat.emission = color_val
+			slot.tracer_mat.emission_energy_multiplier = 7.5 if is_player else 5.5
+			var init_len: float = 0.28
+			var t_rad: float = (1.15 if is_player else 0.90) * clampf(safe_scale, 0.65, 1.6)
+			slot.tracer_inst.scale = Vector3(t_rad, init_len, t_rad)
+			slot.tracer_inst.position = Vector3(0.0, 0.0, init_len * 0.5)
 
 	var frame: Basis = MathGeoScript.compute_up_stabilized_frame(safe_dir)
 	_set_node_world_transform(slot.node, origin, frame)
@@ -298,7 +332,8 @@ func fire_hitscan_rail(
 	owner_node: Node,
 	max_pierce: int = 3,
 	is_player: bool = true,
-	damage_type: StringName = &"railgun"
+	damage_type: StringName = &"railgun",
+	visual_origin: Vector3 = Vector3.INF
 ) -> Array[Dictionary]:
 	_ensure_pools_initialized()
 	var results: Array[Dictionary] = []
@@ -358,7 +393,11 @@ func fire_hitscan_rail(
 			)
 			if is_world_static:
 				var static_target: Node = _resolve_damage_target(collider)
-				if static_target != null and not _is_same_or_related_owner(static_target, safe_owner):
+				var static_damageable: bool = (
+					static_target != null
+					and not ("is_damageable" in static_target and not bool(static_target.get("is_damageable")))
+				)
+				if static_damageable and not _is_same_or_related_owner(static_target, safe_owner):
 					var static_tid: int = static_target.get_instance_id()
 					if not damaged_target_ids.has(static_tid):
 						damaged_target_ids[static_tid] = true
@@ -369,23 +408,30 @@ func fire_hitscan_rail(
 							static_target, safe_damage, hit_pos, safe_owner, safe_dtype,
 							static_wp, static_wp_area, static_wp_mult
 						)
-						results.append({
-							"collider": collider,
-							"target": static_target,
-							"position": hit_pos,
-							"normal": hit_normal,
-							"is_weakpoint": static_wp,
-							"damage_dealt": static_dealt,
-						})
+						if static_dealt > 0.0 or safe_damage <= 0.0:
+							results.append({
+								"collider": collider,
+								"target": static_target,
+								"position": hit_pos,
+								"normal": hit_normal,
+								"is_weakpoint": static_wp,
+								"damage_dealt": static_dealt,
+							})
 				beam_end = hit_pos
-				_spawn_fx_burst(hit_pos, 0.25, 1.35, 0.28, COLOR_RAIL_GOLD, 6.0)
+				_spawn_fx_burst(hit_pos, 0.25, 1.35, 0.28, COLOR_RAIL_GOLD, 6.5)
+				if is_player:
+					_play_throttled_impact_sfx(hit_pos, false, false)
 				break
 
 			var target: Node = _resolve_damage_target(collider)
-			if target != null and _is_same_or_related_owner(target, safe_owner):
+			if target == null:
+				continue
+			if _is_same_or_related_owner(target, safe_owner):
+				continue
+			if "is_damageable" in target and not bool(target.get("is_damageable")):
 				continue
 
-			var tid: int = target.get_instance_id() if target != null else collider.get_instance_id()
+			var tid: int = target.get_instance_id()
 			if damaged_target_ids.has(tid):
 				continue
 
@@ -394,7 +440,7 @@ func fire_hitscan_rail(
 			var wp_area: Area3D = collider as Area3D if (is_wp and collider is Area3D) else null
 			var wp_mult: float = _get_weakpoint_multiplier(collider) if is_wp else 1.0
 
-			if not is_wp and target != null:
+			if not is_wp:
 				var probed_wp: Area3D = _probe_front_recessed_weakpoint(
 					space_state, hit_pos, safe_dir, target, query_mask, exclude_rids
 				)
@@ -405,18 +451,19 @@ func fire_hitscan_rail(
 					hit_collider = probed_wp
 
 			damaged_target_ids[tid] = true
-			if target != null:
-				var target_rids: Array[RID] = _collect_owner_exclude_rids(target)
-				for trid: RID in target_rids:
-					if trid.is_valid() and not exclude_rids.has(trid):
-						exclude_rids.append(trid)
+			var target_rids: Array[RID] = _collect_owner_exclude_rids(target)
+			for trid: RID in target_rids:
+				if trid.is_valid() and not exclude_rids.has(trid):
+					exclude_rids.append(trid)
 
-			var dealt: float = 0.0
-			if target != null:
-				dealt = _apply_hit_damage(
-					target, safe_damage, hit_pos, safe_owner, safe_dtype,
-					is_wp, wp_area, wp_mult
-				)
+			var was_alive_before: bool = not _is_target_dead(target)
+			var dealt: float = _apply_hit_damage(
+				target, safe_damage, hit_pos, safe_owner, safe_dtype,
+				is_wp, wp_area, wp_mult
+			)
+			var genuinely_hit: bool = (dealt > 0.0) or (safe_damage <= 0.0 and was_alive_before)
+			if not genuinely_hit:
+				continue
 
 			results.append({
 				"collider": hit_collider,
@@ -426,7 +473,14 @@ func fire_hitscan_rail(
 				"is_weakpoint": is_wp,
 				"damage_dealt": dealt,
 			})
-			_spawn_fx_burst(hit_pos, 0.2, 1.15, 0.24, COLOR_RAIL_GOLD, 7.0)
+			if is_wp:
+				_spawn_fx_burst(hit_pos, 0.28, 1.45, 0.28, COLOR_RAIL_GOLD, 9.5)
+				_spawn_fx_ring(hit_pos, 0.22, 1.25, 0.24, COLOR_RAIL_GOLD, 8.0)
+				_play_throttled_impact_sfx(hit_pos, true, true)
+			else:
+				_spawn_fx_burst(hit_pos, 0.22, 1.15, 0.24, COLOR_RAIL_GOLD, 7.5)
+				if is_player:
+					_play_throttled_impact_sfx(hit_pos, false, true)
 
 			pierced_count += 1
 			if pierced_count >= pierce_limit:
@@ -434,7 +488,10 @@ func fire_hitscan_rail(
 				break
 
 	last_rail_end_pos = beam_end
-	_spawn_trail(origin, beam_end, COLOR_RAIL_GOLD, 0.45, 8.0, 1.0)
+	var beam_start: Vector3 = origin
+	if visual_origin.is_finite() and visual_origin.distance_squared_to(beam_end) > 0.01:
+		beam_start = visual_origin
+	_spawn_trail(beam_start, beam_end, COLOR_RAIL_GOLD, 0.45, 8.0, 1.0)
 	if not is_player or _event_bus() == null:
 		_play_sfx_3d(&"sfx_lorentz_railgun", origin, 0.0)
 	return results
@@ -506,6 +563,8 @@ func spawn_grenade(
 	slot.material.albedo_color = grenade_color
 	slot.material.emission = grenade_color
 	slot.material.emission_energy_multiplier = 4.5
+	if slot.tracer_inst != null:
+		slot.tracer_inst.visible = false
 
 	_set_node_world_transform(slot.node, origin, Basis.IDENTITY)
 	slot.node.visible = true
@@ -685,6 +744,13 @@ func _ensure_pools_initialized() -> void:
 	_proj_capsule_mesh.radial_segments = 8
 	_proj_capsule_mesh.rings = 2
 
+	_proj_tracer_mesh = CylinderMesh.new()
+	_proj_tracer_mesh.top_radius = 0.006
+	_proj_tracer_mesh.bottom_radius = 0.024
+	_proj_tracer_mesh.height = 1.0
+	_proj_tracer_mesh.radial_segments = 6
+	_proj_tracer_mesh.rings = 1
+
 	_grenade_sphere_mesh = SphereMesh.new()
 	_grenade_sphere_mesh.radius = 0.11
 	_grenade_sphere_mesh.height = 0.22
@@ -766,11 +832,32 @@ func _create_projectile_slot() -> _ProjectileSlot:
 	mesh_inst.rotation = Vector3(PI * 0.5, 0.0, 0.0)
 	area.add_child(mesh_inst)
 
+	var tracer_mat := StandardMaterial3D.new()
+	tracer_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	tracer_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tracer_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	tracer_mat.albedo_color = Color(COLOR_KINETIC_PLAYER.r, COLOR_KINETIC_PLAYER.g, COLOR_KINETIC_PLAYER.b, 0.85)
+	tracer_mat.emission_enabled = true
+	tracer_mat.emission = COLOR_KINETIC_PLAYER
+	tracer_mat.emission_energy_multiplier = 7.5
+	tracer_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	var tracer_inst := MeshInstance3D.new()
+	tracer_inst.name = "Tracer"
+	tracer_inst.mesh = _proj_tracer_mesh
+	tracer_inst.material_override = tracer_mat
+	tracer_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tracer_inst.rotation = Vector3(PI * 0.5, 0.0, 0.0)
+	tracer_inst.visible = false
+	area.add_child(tracer_inst)
+
 	_proj_container.add_child(area)
 	slot.node = area
 	slot.shape_node = shape_node
 	slot.mesh_inst = mesh_inst
 	slot.material = mat
+	slot.tracer_inst = tracer_inst
+	slot.tracer_mat = tracer_mat
 	return slot
 
 
@@ -794,6 +881,7 @@ func _reset_projectile_slot_state(slot: _ProjectileSlot) -> void:
 	slot.active = false
 	slot.is_grenade = false
 	slot.grenade_type = &""
+	slot.spawn_origin = Vector3.ZERO
 	slot.position = Vector3.ZERO
 	slot.velocity = Vector3.ZERO
 	slot.gravity = 0.0
@@ -812,6 +900,9 @@ func _reset_projectile_slot_state(slot: _ProjectileSlot) -> void:
 	slot.arc_pin = false
 	slot.arc_damage = 45.0
 	slot.arc_radius = 10.0
+	slot.crit_multiplier = 0.0
+	slot.shield_multiplier = 0.0
+	slot.tracer_max_length = 2.0
 	slot.bounce_count = 0
 	slot.max_bounces = GRENADE_MAX_BOUNCES
 	slot.fuse_sec = GRENADE_FUSE_SEC
@@ -821,6 +912,8 @@ func _reset_projectile_slot_state(slot: _ProjectileSlot) -> void:
 
 func _recycle_projectile_slot(slot: _ProjectileSlot) -> void:
 	_reset_projectile_slot_state(slot)
+	if slot.tracer_inst != null and is_instance_valid(slot.tracer_inst):
+		slot.tracer_inst.visible = false
 	if slot.node != null and is_instance_valid(slot.node):
 		slot.node.visible = false
 		slot.node.position = Vector3.ZERO
@@ -1002,10 +1095,12 @@ func _step_projectile(
 			var collider: Object = hit.get("collider")
 			# Snapshot slot payload and recycle BEFORE impact callbacks so re-entrant
 			# spawn_projectile() at full pool (256/256) never gets clobbered.
+			var impact_spawn_origin: Vector3 = slot.spawn_origin
 			var impact_damage: float = slot.damage
 			var impact_dtype: StringName = slot.damage_type
 			var impact_is_player: bool = slot.is_player
 			var impact_hit_enemies: bool = slot.hit_enemies
+			var impact_gravity: float = slot.gravity
 			var impact_aoe: float = slot.aoe_radius
 			var impact_cryo: float = slot.cryo_stacks
 			var impact_cryo_shot_id: int = slot.cryo_shot_id
@@ -1013,12 +1108,15 @@ func _step_projectile(
 			var impact_arc_pin: bool = slot.arc_pin
 			var impact_arc_damage: float = slot.arc_damage
 			var impact_arc_radius: float = slot.arc_radius
+			var impact_crit_mult: float = slot.crit_multiplier
+			var impact_shield_mult: float = slot.shield_multiplier
 			_recycle_projectile_slot(slot)
 			_handle_projectile_impact(
 				collider, hit_pos, seg_dir, owner_node, space_state, query_mask, step_exclude,
 				impact_damage, impact_dtype, impact_is_player, impact_hit_enemies,
 				impact_aoe, impact_cryo, impact_cryo_shot_id, impact_emp_dur,
-				impact_arc_pin, impact_arc_damage, impact_arc_radius
+				impact_arc_pin, impact_arc_damage, impact_arc_radius,
+				impact_spawn_origin, impact_gravity, impact_crit_mult, impact_shield_mult
 			)
 			return
 
@@ -1026,6 +1124,12 @@ func _step_projectile(
 	var orient_dir: Vector3 = _sanitize_direction(slot.velocity, Vector3.FORWARD)
 	var frame: Basis = MathGeoScript.compute_up_stabilized_frame(orient_dir)
 	_set_node_world_transform(slot.node, slot.position, frame)
+	if slot.tracer_inst != null and slot.tracer_inst.visible:
+		var traveled: float = slot.spawn_origin.distance_to(slot.position)
+		var t_len: float = clampf(traveled, 0.25, slot.tracer_max_length)
+		var t_rad: float = (1.15 if slot.is_player else 0.90) * clampf(slot.base_scale, 0.65, 1.6)
+		slot.tracer_inst.scale = Vector3(t_rad, t_len, t_rad)
+		slot.tracer_inst.position = Vector3(0.0, 0.0, t_len * 0.5)
 
 
 func _handle_projectile_impact(
@@ -1046,7 +1150,11 @@ func _handle_projectile_impact(
 	emp_duration: float,
 	arc_pin: bool,
 	arc_damage: float,
-	arc_radius: float
+	arc_radius: float,
+	spawn_origin: Vector3 = Vector3.INF,
+	gravity: float = 0.0,
+	crit_multiplier: float = 0.0,
+	shield_multiplier: float = 0.0
 ) -> void:
 	# Dedicated EMP or Thermite AoE projectile delegates directly (zero double damage).
 	if aoe_radius > 0.0 and damage_type == &"emp" and emp_duration > 0.0:
@@ -1070,10 +1178,11 @@ func _handle_projectile_impact(
 			wp_area = probed_wp
 			wp_mult = _get_weakpoint_multiplier(probed_wp)
 
+	var dealt: float = 0.0
 	if target != null and is_instance_valid(target):
-		_apply_hit_damage(
+		dealt = _apply_hit_damage(
 			target, damage, hit_pos, owner_node, damage_type,
-			is_wp, wp_area, wp_mult
+			is_wp, wp_area, wp_mult, crit_multiplier, shield_multiplier
 		)
 		if cryo_stacks > 0.0 and is_instance_valid(target) and target.has_method(&"apply_cryo"):
 			var should_apply_cryo: bool = true
@@ -1106,7 +1215,22 @@ func _handle_projectile_impact(
 		_play_sfx_3d(&"sfx_explosion", hit_pos, -2.0)
 	else:
 		var impact_color: Color = _default_projectile_color(damage_type, is_player)
-		_spawn_fx_burst(hit_pos, 0.12, 0.55, 0.16, impact_color, 5.0)
+		if is_player and gravity == 0.0 and spawn_origin.is_finite():
+			var travel_dist: float = spawn_origin.distance_to(hit_pos)
+			if travel_dist >= 0.35:
+				var trail_from: Vector3 = spawn_origin
+				if travel_dist > 18.0:
+					trail_from = hit_pos - seg_dir * 18.0
+				var trail_rad: float = 0.22 if cryo_stacks > 0.0 else 0.30
+				_spawn_trail(trail_from, hit_pos, impact_color, 0.085, 6.2, trail_rad)
+		if is_wp and dealt > 0.0:
+			_spawn_fx_burst(hit_pos, 0.24, 1.15, 0.22, COLOR_RAIL_GOLD, 9.0)
+			_spawn_fx_ring(hit_pos, 0.18, 0.95, 0.20, COLOR_RAIL_GOLD, 7.5)
+			_play_throttled_impact_sfx(hit_pos, true, true)
+		else:
+			_spawn_fx_burst(hit_pos, 0.18, 0.85, 0.19, impact_color, 6.2)
+			if is_player:
+				_play_throttled_impact_sfx(hit_pos, false, target != null and dealt > 0.0)
 
 	if arc_pin:
 		_trigger_arc_pin_chain(hit_pos, target, owner_node, arc_damage, arc_radius)
@@ -1629,7 +1753,7 @@ func _probe_front_recessed_weakpoint(
 			return null
 		var pcol: Object = phit.get("collider")
 		var prid: RID = phit.get("rid", RID())
-		if _is_vehicle_entry_area(pcol):
+		if _is_non_damageable_trigger(pcol):
 			if prid.is_valid() and not local_exclude.has(prid):
 				local_exclude.append(prid)
 				continue
@@ -1653,7 +1777,9 @@ func _apply_hit_damage(
 	damage_type: StringName,
 	is_weakpoint: bool,
 	wp_area: Area3D,
-	wp_mult: float
+	wp_mult: float,
+	crit_mult_override: float = 0.0,
+	shield_mult_override: float = 0.0
 ) -> float:
 	if target == null or not is_instance_valid(target):
 		return 0.0
@@ -1662,29 +1788,49 @@ func _apply_hit_damage(
 
 	var safe_source: Node = source if (source != null and is_instance_valid(source)) else null
 	var safe_hit_pos: Vector3 = hit_pos if hit_pos.is_finite() else Vector3.ZERO
+	var native_damage: float = base_damage
+	if is_weakpoint and crit_mult_override > 0.0 and absf(crit_mult_override - 2.0) > 1e-4:
+		native_damage *= (crit_mult_override / 2.0)
+	if shield_mult_override > 0.0 and "shield" in target:
+		var raw_shield_v: Variant = target.get("shield")
+		if (raw_shield_v is float or raw_shield_v is int) and is_finite(float(raw_shield_v)):
+			var cur_shield: float = float(raw_shield_v)
+			if cur_shield > 0.0:
+				var native_sm: float = 1.5 if damage_type == &"plasma" else 1.0
+				if absf(shield_mult_override - native_sm) > 1e-4:
+					var wp_eff: float = wp_mult if is_weakpoint else 1.0
+					var raw_after_wp: float = native_damage * wp_eff
+					var desired_shield_dmg: float = raw_after_wp * shield_mult_override
+					if desired_shield_dmg <= cur_shield:
+						native_damage *= (shield_mult_override / native_sm)
+					else:
+						var overflow_hp_dmg: float = maxf(0.0, raw_after_wp - (cur_shield / shield_mult_override))
+						var adjusted_raw: float = (cur_shield / native_sm) + overflow_hp_dmg
+						native_damage = adjusted_raw / maxf(0.01, wp_eff)
 
 	# Exact weakpoint disambiguation for EnemyBase (single source of truth for weakpoint scaling).
 	if is_weakpoint and wp_area != null and is_instance_valid(wp_area) and target.has_method(&"apply_weakpoint_damage"):
 		var wp_res: Variant = target.call(
-			&"apply_weakpoint_damage", base_damage, wp_area, safe_hit_pos, safe_source, damage_type
+			&"apply_weakpoint_damage", native_damage, wp_area, safe_hit_pos, safe_source, damage_type
 		)
 		if (wp_res is float or wp_res is int) and is_finite(float(wp_res)):
 			return float(wp_res)
-		return base_damage * wp_mult
+		return native_damage * wp_mult
 
 	if target.has_method(&"apply_damage"):
 		var arg_count: int = _get_apply_damage_arg_count(target)
 		if arg_count >= 5:
 			# 5-arg target (EnemyBase / Vehicle / Player) owns weakpoint multiplication.
 			var res5: Variant = target.call(
-				&"apply_damage", base_damage, safe_hit_pos, safe_source, damage_type, is_weakpoint
+				&"apply_damage", native_damage, safe_hit_pos, safe_source, damage_type, is_weakpoint
 			)
 			if (res5 is float or res5 is int) and is_finite(float(res5)):
 				return float(res5)
-			return base_damage * (wp_mult if is_weakpoint else 1.0)
+			return native_damage * (wp_mult if is_weakpoint else 1.0)
 		else:
 			# Legacy < 5-arg target cannot receive is_weakpoint; pre-multiply here only.
-			var effective: float = base_damage * (wp_mult if is_weakpoint else 1.0)
+			var legacy_wp_mult: float = crit_mult_override if crit_mult_override > 0.0 else wp_mult
+			var effective: float = base_damage * (legacy_wp_mult if is_weakpoint else 1.0)
 			var full_args: Array = [effective, safe_hit_pos, safe_source, damage_type]
 			var sliced: Array = full_args.slice(0, maxi(1, arg_count))
 			var res_legacy: Variant = target.callv(&"apply_damage", sliced)
@@ -1774,18 +1920,8 @@ func _resolve_damage_target(collider: Object) -> Node:
 func _is_non_damageable_trigger(collider: Object) -> bool:
 	if collider == null or not is_instance_valid(collider) or not (collider is Area3D):
 		return false
-	if _is_vehicle_entry_area(collider):
-		return true
-	if _is_weakpoint_collider(collider):
-		return false
-	var target: Node = _resolve_damage_target(collider)
-	if target != null and (
-		target.has_method(&"apply_damage")
-		or target.has_method(&"apply_emp")
-		or target.is_in_group(&"player")
-	):
-		return false
-	return true
+	# All Area3D triggers pass projectiles through except active enemy weakpoint areas.
+	return not _is_weakpoint_collider(collider)
 
 
 func _collect_owner_exclude_rids(owner_node: Node) -> Array[RID]:
@@ -2117,6 +2253,22 @@ func _play_sfx_3d(patch_id: StringName, world_pos: Vector3, volume_db: float = 0
 		audio.call(&"play_sfx_3d", patch_id, safe_pos, volume_db)
 	elif audio.has_method(&"play_sfx"):
 		audio.call(&"play_sfx", patch_id)
+
+
+func _play_throttled_impact_sfx(world_pos: Vector3, is_crit: bool, hit_body: bool) -> void:
+	var now_ms: int = Time.get_ticks_msec()
+	if is_crit:
+		if now_ms - _last_crit_sfx_msec < 45:
+			return
+		_last_crit_sfx_msec = now_ms
+		_play_sfx_3d(&"weakpoint_crit", world_pos, -1.0)
+	else:
+		if now_ms - _last_impact_sfx_msec < 40:
+			return
+		_last_impact_sfx_msec = now_ms
+		var patch_id: StringName = &"sfx_weapon_switch" if hit_body else &"sfx_ui_click"
+		var vol_db: float = -7.0 if hit_body else -9.5
+		_play_sfx_3d(patch_id, world_pos, vol_db)
 
 
 func _set_node_world_transform(node: Node3D, world_pos: Vector3, world_basis: Basis) -> void:

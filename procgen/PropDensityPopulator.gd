@@ -96,6 +96,202 @@ static func _try_get_glb_primary_mesh(asset_id: StringName) -> Mesh:
 	return extracted
 
 
+static func _collect_glb_meshes_recursive(
+	node: Node,
+	parent_xf: Transform3D,
+	out_entries: Array[Dictionary]
+) -> void:
+	var cur_xf: Transform3D = parent_xf
+	if is_instance_valid(node) and node is Node3D:
+		cur_xf = parent_xf * (node as Node3D).transform
+	if is_instance_valid(node) and node is MeshInstance3D:
+		var mi: MeshInstance3D = node as MeshInstance3D
+		if mi.mesh != null and mi.mesh.get_surface_count() > 0:
+			out_entries.append({"mesh": mi.mesh, "xform": cur_xf, "mi": mi})
+	for child: Node in node.get_children():
+		_collect_glb_meshes_recursive(child, cur_xf, out_entries)
+
+
+static func _merge_entries_into_array_mesh(entries: Array[Dictionary], root_offset: Transform3D = Transform3D.IDENTITY) -> ArrayMesh:
+	var tools_by_key: Dictionary = {}
+	var mats_by_key: Dictionary = {}
+	var key_order: Array[String] = []
+	for entry: Dictionary in entries:
+		var m: Mesh = entry["mesh"] as Mesh
+		var xf: Transform3D = root_offset * (entry["xform"] as Transform3D)
+		var mi: MeshInstance3D = entry.get("mi", null) as MeshInstance3D
+		for si: int in range(m.get_surface_count()):
+			var mat: Material = mi.get_surface_override_material(si) if mi != null else null
+			if mat == null:
+				mat = m.surface_get_material(si)
+			var mat_id: int = mat.get_instance_id() if mat != null else 0
+			var fmt_id: int = m.surface_get_format(si)
+			var bkey: String = "%d_%d" % [mat_id, fmt_id]
+			var st: SurfaceTool = tools_by_key.get(bkey, null) as SurfaceTool
+			if st == null:
+				st = SurfaceTool.new()
+				st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				if mat != null:
+					st.set_material(mat)
+				tools_by_key[bkey] = st
+				mats_by_key[bkey] = mat
+				key_order.append(bkey)
+			st.append_from(m, si, xf)
+
+	var merged := ArrayMesh.new()
+	for bkey: String in key_order:
+		var st: SurfaceTool = tools_by_key[bkey] as SurfaceTool
+		var mat: Material = mats_by_key[bkey] as Material
+		var surf_idx: int = merged.get_surface_count()
+		merged = st.commit(merged)
+		if mat != null and merged.get_surface_count() > surf_idx:
+			merged.surface_set_material(surf_idx, mat)
+	return merged
+
+
+static func _extract_glb_merged_mesh(asset_id: StringName, root_offset: Transform3D = Transform3D.IDENTITY) -> ArrayMesh:
+	var glb_path: String = "res://assets/models/%s.glb" % String(asset_id)
+	if not _is_glb_import_ready(glb_path):
+		return null
+	var res: Resource = ResourceLoader.load(glb_path)
+	if not (res is PackedScene):
+		return null
+	var inst: Node = (res as PackedScene).instantiate()
+	if inst == null:
+		return null
+
+	var entries: Array[Dictionary] = []
+	for child: Node in inst.get_children():
+		_collect_glb_meshes_recursive(child, Transform3D.IDENTITY, entries)
+	if entries.is_empty() and is_instance_valid(inst) and inst is MeshInstance3D:
+		var root_mi: MeshInstance3D = inst as MeshInstance3D
+		if root_mi.mesh != null and root_mi.mesh.get_surface_count() > 0:
+			entries.append({"mesh": root_mi.mesh, "xform": Transform3D.IDENTITY, "mi": root_mi})
+
+	var merged: ArrayMesh = _merge_entries_into_array_mesh(entries, root_offset)
+	inst.free()
+	return merged if merged.get_surface_count() > 0 else null
+
+
+static func get_checkpoint_gate_mesh() -> Mesh:
+	var gk: StringName = &"density:checkpoint_gate:glb"
+	if _mesh_cache.has(gk):
+		return _mesh_cache[gk] as Mesh
+	var gm: ArrayMesh = _extract_glb_merged_mesh(&"hero_checkpoint_gate")
+	if gm != null:
+		_mesh_cache[gk] = gm
+		return gm
+
+	var key: StringName = &"density:checkpoint_gate:fb"
+	if _mesh_cache.has(key):
+		return _mesh_cache[key] as Mesh
+	var st_metal: SurfaceTool = ArchPrimitivesScript.begin_surface()
+	var st_glow: SurfaceTool = ArchPrimitivesScript.begin_surface()
+	var cm_lo: Color = _vc(0.56, 0.30, 0.0, 0.30)
+	var cm_hi: Color = _vc(0.88, 0.12, 0.0, 0.30)
+	ArchPrimitivesScript.add_box(st_metal, Vector3(0.0, 4.2, -13.7), Vector3(5.4, 8.4, 5.8), cm_lo, cm_hi)
+	ArchPrimitivesScript.add_box(st_metal, Vector3(0.0, 4.2, 13.7), Vector3(5.4, 8.4, 5.8), cm_lo, cm_hi)
+	ArchPrimitivesScript.add_box(st_metal, Vector3(0.0, 8.2, 0.0), Vector3(4.2, 2.4, 31.0), cm_lo, cm_hi)
+	ArchPrimitivesScript.add_box(st_glow, Vector3(0.0, 7.1, 0.0), Vector3(4.3, 0.25, 22.0), _vc(1.0, 0.0, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45))
+	var mesh := ArrayMesh.new()
+	ArchPrimitivesScript.commit_surface(st_metal, MaterialLibraryScript.get_dark_metal(), mesh, false)
+	ArchPrimitivesScript.commit_surface(st_glow, MaterialLibraryScript.get_emissive_accent(Color(1.0, 0.30, 0.20), 2.2), mesh, false)
+	_mesh_cache[key] = mesh
+	return mesh
+
+
+static func get_district_archway_mesh() -> Mesh:
+	var gk: StringName = &"density:district_archway:glb"
+	if _mesh_cache.has(gk):
+		return _mesh_cache[gk] as Mesh
+	var gm: ArrayMesh = _extract_glb_merged_mesh(&"hero_purdue_archway")
+	if gm != null:
+		_mesh_cache[gk] = gm
+		return gm
+
+	var key: StringName = &"density:district_archway:fb"
+	if _mesh_cache.has(key):
+		return _mesh_cache[key] as Mesh
+	var st_brick: SurfaceTool = ArchPrimitivesScript.begin_surface()
+	var st_stone: SurfaceTool = ArchPrimitivesScript.begin_surface()
+	ArchPrimitivesScript.add_box(st_brick, Vector3(-3.8, 3.2, 0.0), Vector3(1.8, 6.4, 1.8), _vc(0.58, 0.36, 0.0, 0.05), _vc(0.90, 0.14, 0.0, 0.05))
+	ArchPrimitivesScript.add_box(st_brick, Vector3(3.8, 3.2, 0.0), Vector3(1.8, 6.4, 1.8), _vc(0.58, 0.36, 0.0, 0.05), _vc(0.90, 0.14, 0.0, 0.05))
+	ArchPrimitivesScript.add_box(st_stone, Vector3(0.0, 6.4, 0.0), Vector3(9.8, 1.6, 2.0), _vc(0.72, 0.24, 0.0, 0.20), _vc(0.96, 0.08, 0.0, 0.20))
+	var mesh := ArrayMesh.new()
+	ArchPrimitivesScript.commit_surface(st_brick, MaterialLibraryScript.get_purdue_brick(&"default"), mesh, false)
+	ArchPrimitivesScript.commit_surface(st_stone, MaterialLibraryScript.get_indiana_limestone(&"trim"), mesh, false)
+	_mesh_cache[key] = mesh
+	return mesh
+
+
+static func get_parked_scooter_mesh() -> Mesh:
+	var gk: StringName = &"density:parked_scooter:glb"
+	if _mesh_cache.has(gk):
+		return _mesh_cache[gk] as Mesh
+
+	var body_path: String = "res://assets/models/veh_spin_scooter.glb"
+	var wheel_path: String = "res://assets/models/veh_spin_scooter_wheel.glb"
+	if _is_glb_import_ready(body_path):
+		var body_res: Resource = ResourceLoader.load(body_path)
+		if body_res is PackedScene:
+			var body_inst: Node = (body_res as PackedScene).instantiate()
+			if body_inst != null:
+				var entries: Array[Dictionary] = []
+				for child: Node in body_inst.get_children():
+					_collect_glb_meshes_recursive(child, Transform3D.IDENTITY, entries)
+
+				var wheel_inst: Node = null
+				if _is_glb_import_ready(wheel_path):
+					var wheel_res: Resource = ResourceLoader.load(wheel_path)
+					if wheel_res is PackedScene:
+						wheel_inst = (wheel_res as PackedScene).instantiate()
+				if wheel_inst != null:
+					var wheel_base: Array[Dictionary] = []
+					for wchild: Node in wheel_inst.get_children():
+						_collect_glb_meshes_recursive(wchild, Transform3D.IDENTITY, wheel_base)
+					if wheel_base.is_empty() and is_instance_valid(wheel_inst) and wheel_inst is MeshInstance3D:
+						var wmi: MeshInstance3D = wheel_inst as MeshInstance3D
+						if wmi.mesh != null and wmi.mesh.get_surface_count() > 0:
+							wheel_base.append({"mesh": wmi.mesh, "xform": Transform3D.IDENTITY, "mi": wmi})
+					var wheel_sockets: Array[Vector3] = [
+						Vector3(-0.30, 0.28, -0.46),
+						Vector3(0.30, 0.28, -0.46),
+						Vector3(-0.30, 0.28, 0.46),
+						Vector3(0.30, 0.28, 0.46),
+					]
+					for ws: Vector3 in wheel_sockets:
+						var wxf := Transform3D(Basis.IDENTITY, ws)
+						for we: Dictionary in wheel_base:
+							entries.append({
+								"mesh": we["mesh"],
+								"xform": wxf * (we["xform"] as Transform3D),
+								"mi": we["mi"],
+							})
+
+				# Wheel sockets sit at Y=0.28 with wheel radius 0.18 => shift -0.10m so tires rest flush at Y=0.00m.
+				var merged: ArrayMesh = _merge_entries_into_array_mesh(entries, Transform3D(Basis.IDENTITY, Vector3(0.0, -0.10, 0.0)))
+				if wheel_inst != null:
+					wheel_inst.free()
+				body_inst.free()
+				if merged.get_surface_count() > 0:
+					_mesh_cache[gk] = merged
+					return merged
+
+	var key: StringName = &"density:parked_scooter:fb"
+	if _mesh_cache.has(key):
+		return _mesh_cache[key] as Mesh
+	var st_deck: SurfaceTool = ArchPrimitivesScript.begin_surface()
+	var st_accent: SurfaceTool = ArchPrimitivesScript.begin_surface()
+	ArchPrimitivesScript.add_box(st_deck, Vector3(0.0, 0.20, 0.0), Vector3(0.36, 0.10, 1.12), _vc(0.60, 0.25, 0.0, 0.30), _vc(0.90, 0.10, 0.0, 0.30))
+	ArchPrimitivesScript.add_box(st_deck, Vector3(0.0, 0.68, -0.42), Vector3(0.08, 0.96, 0.08), _vc(0.65, 0.20, 0.0, 0.30), _vc(0.92, 0.10, 0.0, 0.30))
+	ArchPrimitivesScript.add_box(st_accent, Vector3(0.0, 1.14, -0.42), Vector3(0.56, 0.07, 0.08), _vc(0.95, 0.05, 0.0, 0.45), _vc(1.0, 0.0, 0.0, 0.45))
+	var mesh := ArrayMesh.new()
+	ArchPrimitivesScript.commit_surface(st_deck, MaterialLibraryScript.get_dark_metal(), mesh, false)
+	ArchPrimitivesScript.commit_surface(st_accent, MaterialLibraryScript.get_emissive_accent(Color(1.0, 0.42, 0.12), 1.4), mesh, false)
+	_mesh_cache[key] = mesh
+	return mesh
+
+
 static func _add_quad_uv(
 	st: SurfaceTool,
 	p0: Vector3,
@@ -919,9 +1115,36 @@ static func populate_density_lamps(
 		[Vector2(37.0, -22.5), -PI * 0.5, 10.0, true, true],
 		[Vector2(-37.0, 22.5), PI * 0.5, 10.0, true, true],
 		[Vector2(37.0, 22.5), -PI * 0.5, 10.0, true, true],
+		# Expanded walking corridor lamps: Memorial Mall South Promenade, WALC South/East, Elliott, Lawson, West Residence & NE Annex
+		[Vector2(-10.5, 212.0), PI * 0.5, 12.0, false, false],
+		[Vector2(12.5, 212.0), -PI * 0.5, 12.0, false, false],
+		[Vector2(-10.5, 248.0), PI * 0.5, 12.0, false, false],
+		[Vector2(12.5, 248.0), -PI * 0.5, 12.0, false, false],
+		[Vector2(108.0, 186.0), 0.0, 12.0, false, false],
+		[Vector2(154.0, 186.0), 0.0, 12.0, false, false],
+		[Vector2(212.0, 186.0), 0.0, 12.0, false, false],
+		[Vector2(142.0, 26.0), -PI * 0.5, 12.0, false, false],
+		[Vector2(142.0, 82.0), -PI * 0.5, 12.0, false, false],
+		[Vector2(168.0, -14.0), PI * 0.5, 12.0, false, false],
+		[Vector2(228.0, -14.0), -PI * 0.5, 12.0, false, false],
+		[Vector2(-118.0, -18.0), 0.0, 12.0, false, false],
+		[Vector2(-148.0, -18.0), 0.0, 12.0, false, false],
+		[Vector2(-118.0, 12.0), PI, 12.0, false, false],
+		[Vector2(-148.0, 12.0), PI, 12.0, false, false],
+		[Vector2(-202.0, -48.0), PI * 0.5, 12.0, false, false],
+		[Vector2(-202.0, -78.0), PI * 0.5, 12.0, false, false],
+		[Vector2(-296.0, -200.0), PI * 0.5, 14.0, false, false],
+		[Vector2(-296.0, -110.0), PI * 0.5, 14.0, false, false],
+		[Vector2(-296.0, 40.0), PI * 0.5, 14.0, false, false],
+		[Vector2(-296.0, 200.0), PI * 0.5, 14.0, false, false],
+		[Vector2(158.0, -224.0), 0.0, 14.0, false, false],
+		[Vector2(174.0, -158.0), -PI * 0.5, 12.0, false, false],
+		[Vector2(174.0, -108.0), -PI * 0.5, 12.0, false, false],
+		[Vector2(-48.0, -196.0), PI * 0.5, 14.0, false, false],
+		[Vector2(-48.0, -76.0), PI * 0.5, 14.0, false, false],
 	]
 	for sv: Variant in spots:
-		if lamps.size() >= 272:
+		if lamps.size() >= 340:
 			break
 		var s: Array = sv as Array
 		var p2: Vector2 = s[0] as Vector2
@@ -941,9 +1164,9 @@ static func populate_lamp_banners(
 	banners: Array[Transform3D],
 	lamps: Array[Transform3D]
 ) -> void:
-	# Mount twin Purdue Old Gold & Black vertical banners at Y=3.25m on every 2nd pole (~125 total, 0 colliders).
+	# Mount twin Purdue Old Gold & Black vertical banners at Y=3.25m on every 2nd pole (~165 total, 0 colliders).
 	for i: int in range(lamps.size()):
-		if banners.size() >= 132:
+		if banners.size() >= 170:
 			break
 		if i % 2 != 0:
 			continue
@@ -951,6 +1174,92 @@ static func populate_lamp_banners(
 		# Keep banners facing perpendicular to the lamppost cantilever arm (+Z arm -> banner spans +/-X)
 		var mount_xf: Transform3D = lxf * Transform3D(Basis.IDENTITY, Vector3(0.0, 3.25, 0.0))
 		banners.append(mount_xf)
+
+
+static func populate_checkpoints(
+	checkpoints: Array[Transform3D],
+	barricades: Array[Transform3D],
+	cones: Array[Transform3D],
+	sample_y_fn: Callable
+) -> void:
+	# 6 AURELIUS campus security checkpoints (open 21.2m wide x 6.47m tall central drive-through lane!).
+	# yaw=0.0 spans an E-W road (guardhouses at +-Z=10.6..16.8); yaw=PI*0.5 spans a N-S road (guardhouses at +-X=10.6..16.8).
+	var specs: Array = [
+		[Vector2(265.0, 248.0), PI * 0.5, 0.0],    # 1. Grant & State North Approach
+		[Vector2(-185.0, 252.0), PI * 0.5, 0.0],   # 2. Univ & State North Approach
+		[Vector2(-218.0, -340.0), 0.0, 0.0],       # 3. Stadium & Univ West Approach
+		[Vector2(35.0, -247.5), PI * 0.5, 0.0],    # 4. Eng Mall North Gateway
+		[Vector2(65.0, 195.0), PI * 0.5, 0.02],    # 5. Centennial South Entry
+		[Vector2(-185.0, -56.0), PI * 0.5, 0.0],   # 6. Lawson Entry (Univ St)
+	]
+	for spv: Variant in specs:
+		var sp: Array = spv as Array
+		var p2: Vector2 = sp[0] as Vector2
+		var yaw: float = float(sp[1])
+		var y_base: float = float(sp[2])
+		var xf: Transform3D = _xf_yaw(Vector3(p2.x, y_base, p2.y), yaw)
+		checkpoints.append(xf)
+
+		# Flank outer shoulders beside each guardhouse (local Z = +-8.8m, strictly outside drivable lanes!)
+		for side_z: float in [-8.8, 8.8]:
+			for off_x: float in [-5.8, 5.8]:
+				var bp: Vector3 = xf * Vector3(off_x, 0.0, side_z)
+				var bp2 := Vector2(bp.x, bp.z)
+				if _far_enough(bp2, barricades, 3.0):
+					var byaw: float = yaw + (0.20 if off_x * side_z > 0.0 else -0.20)
+					barricades.append(_xf_yaw(Vector3(bp.x, float(sample_y_fn.call(bp2)), bp.z), byaw))
+			for cx_off: float in [-7.8, -3.2, 3.2, 7.8]:
+				var cp: Vector3 = xf * Vector3(cx_off, 0.0, side_z * 0.86)
+				var cp2 := Vector2(cp.x, cp.z)
+				if _far_enough(cp2, cones, 1.2):
+					cones.append(_xf_yaw(Vector3(cp.x, float(sample_y_fn.call(cp2)), cp.z), yaw))
+
+
+static func populate_district_archways(archways: Array[Transform3D]) -> void:
+	# 5 Campus district gateways (distinct from LandmarkBuilders' 4 archways; open 5.64m x 5.20m walk-through portal).
+	var specs: Array = [
+		[Vector2(35.0, -105.0), 0.0, 0.02],       # 1. Engineering Mall South Gateway
+		[Vector2(65.0, 10.0), 0.0, 0.02],         # 2. Centennial Mid / WALC Gateway
+		[Vector2(160.0, 267.5), 0.0, 0.02],       # 3. State St / PMU Forecourt Gateway
+		[Vector2(-82.5, 92.0), PI * 0.5, 0.02],   # 4. Memorial West Gateway
+		[Vector2(-200.5, -58.0), PI * 0.5, 0.02], # 5. Lawson East Plaza Gateway
+	]
+	for spv: Variant in specs:
+		var sp: Array = spv as Array
+		var p2: Vector2 = sp[0] as Vector2
+		var yaw: float = float(sp[1])
+		var y_base: float = float(sp[2])
+		archways.append(_xf_yaw(Vector3(p2.x, y_base, p2.y), yaw))
+
+
+static func populate_scooter_corrals(
+	scooters: Array[Transform3D],
+	sample_y_fn: Callable
+) -> void:
+	# 8 campus Spin Scooter hubs x 6 parked scooters each = 48 total GPU-instanced scooters (0 extra VRAM!).
+	# Each entry: [start_pos2, step_vec2, yaw_rad, count]
+	var hubs: Array = [
+		[Vector2(55.0, 56.5), Vector2(0.0, 1.05), PI * 0.5, 6],      # 1. WALC West / Centennial
+		[Vector2(134.0, 207.5), Vector2(1.05, 0.0), PI, 6],          # 2. PMU North Forecourt
+		[Vector2(47.2, -25.0), Vector2(0.0, 1.05), -PI * 0.5, 6],    # 3. Bell Tower East Rim
+		[Vector2(28.0, 273.6), Vector2(1.05, 0.0), 0.0, 6],          # 4. State St North Sidewalk
+		[Vector2(122.0, -133.5), Vector2(1.05, 0.0), PI, 6],         # 5. BHEE Courtyard SW
+		[Vector2(-203.0, -78.0), Vector2(0.0, 1.05), PI * 0.5, 6],   # 6. Lawson CS East
+		[Vector2(-46.0, -109.5), Vector2(1.05, 0.0), 0.0, 6],        # 7. Hovde South
+		[Vector2(47.5, 76.0), Vector2(0.0, 1.05), -PI * 0.5, 6],     # 8. Memorial Mall East (near Free-Roam Spawn)
+	]
+	for hi: int in range(hubs.size()):
+		var hub: Array = hubs[hi] as Array
+		var start2: Vector2 = hub[0] as Vector2
+		var step2: Vector2 = hub[1] as Vector2
+		var base_yaw: float = float(hub[2])
+		var cnt: int = int(hub[3])
+		for si: int in range(cnt):
+			var p2: Vector2 = start2 + step2 * float(si)
+			# Subtle deterministic parking angle variation (+-6 deg) for natural campus realism
+			var jitter_yaw: float = float(((hi * 7 + si * 5) % 5) - 2) * 0.045
+			var sy: float = float(sample_y_fn.call(p2))
+			scooters.append(_xf_yaw(Vector3(p2.x, sy, p2.y), base_yaw + jitter_yaw))
 
 
 static func _try_append_island_piece(
@@ -1145,9 +1454,26 @@ static func populate_seating_walls_and_hedges(
 	for x_n: float in [-38.0, -22.0, 22.0, 38.0]:
 		sw_candidates.append([Vector2(x_n, -58.0), 0.0])
 		sw_candidates.append([Vector2(x_n, -78.0), 0.0])
+	# Expanded corridor seating walls: WALC South, Memorial Promenade, Elliott Courtyard, Lawson, BHEE Courtyard, Univ & Grant
+	for x_ws: float in [88.0, 108.0, 128.0, 148.0]:
+		sw_candidates.append([Vector2(x_ws, 102.5), 0.0])
+		sw_candidates.append([Vector2(x_ws, 185.5), PI])
+	for z_mp: float in [204.0, 222.0, 240.0, 256.0]:
+		sw_candidates.append([Vector2(-10.2, z_mp), PI * 0.5])
+		sw_candidates.append([Vector2(12.2, z_mp), -PI * 0.5])
+	for x_el: float in [-152.0, -132.0, -114.0]:
+		sw_candidates.append([Vector2(x_el, -24.0), 0.0])
+		sw_candidates.append([Vector2(x_el, 12.0), PI])
+	for z_lw: float in [-84.0, -68.0, -48.0, 24.0, 66.0, 136.0, 188.0]:
+		sw_candidates.append([Vector2(-174.5, z_lw), -PI * 0.5])
+		sw_candidates.append([Vector2(-195.5, z_lw + 12.0), PI * 0.5])
+	for z_gr: float in [-52.0, 4.0, 62.0, 122.0, 182.0]:
+		sw_candidates.append([Vector2(254.5, z_gr), PI * 0.5])
+	for x_bh: float in [94.0, 114.0, 136.0, 152.0]:
+		sw_candidates.append([Vector2(x_bh, -75.5), PI])
 
 	for swv: Variant in sw_candidates:
-		if seating_walls.size() >= 60:
+		if seating_walls.size() >= 96:
 			break
 		var sw: Array = swv as Array
 		var p2: Vector2 = sw[0] as Vector2
@@ -1189,16 +1515,26 @@ static func populate_seating_walls_and_hedges(
 	for x_n: float in [-42.0, -26.0, 26.0, 42.0]:
 		hedge_candidates.append([Vector2(x_n, -55.0), 0.0])
 		hedge_candidates.append([Vector2(x_n, -82.0), 0.0])
-	# BHEE mid-ground lush hedge pockets
+	# BHEE mid-ground lush hedge pockets + expanded quad lawn perimeter hedges
 	for b_pt: Vector2 in [
 		Vector2(114.0, -130.0), Vector2(98.0, -128.0), Vector2(126.0, -124.0),
 		Vector2(112.0, -104.0), Vector2(84.0, -108.0), Vector2(102.0, -88.0),
 		Vector2(114.0, -80.0), Vector2(86.0, -72.0), Vector2(88.0, -48.0),
+		Vector2(86.0, 112.0), Vector2(110.0, 112.0), Vector2(134.0, 112.0), Vector2(152.0, 112.0),
+		Vector2(86.0, 178.0), Vector2(116.0, 178.0), Vector2(146.0, 178.0),
+		Vector2(-156.0, -20.0), Vector2(-132.0, -20.0), Vector2(-112.0, -20.0),
+		Vector2(-156.0, 10.0), Vector2(-132.0, 10.0), Vector2(-112.0, 10.0),
+		Vector2(-92.0, -34.0), Vector2(-92.0, -10.0), Vector2(-92.0, 14.0), Vector2(-92.0, 32.0),
+		Vector2(-202.0, -82.0), Vector2(-202.0, -64.0), Vector2(-202.0, -44.0),
+		Vector2(-10.5, 200.0), Vector2(12.5, 200.0), Vector2(-10.5, 232.0), Vector2(12.5, 232.0),
+		Vector2(174.0, -26.0), Vector2(204.0, -26.0), Vector2(236.0, -26.0),
+		Vector2(174.0, 12.0), Vector2(204.0, 12.0), Vector2(236.0, 12.0),
+		Vector2(-284.0, 234.0), Vector2(-248.0, 234.0), Vector2(-214.0, 234.0),
 	]:
 		hedge_candidates.append([b_pt, 0.0])
 
 	for hv: Variant in hedge_candidates:
-		if hedges.size() >= 122:
+		if hedges.size() >= 185:
 			break
 		var h: Array = hv as Array
 		var p2: Vector2 = h[0] as Vector2
@@ -1267,9 +1603,22 @@ static func populate_campus_kiosks(
 		[Vector2(-98.0, 64.0), PI * 0.5, false],
 		[Vector2(36.0, -329.5), PI, false],
 		[Vector2(-116.0, -329.5), PI, false],
+		# Expanded walking corridor kiosks: Memorial South, WALC South, Elliott, BHEE NE, West Residence, State St West
+		[Vector2(-10.5, 218.0), PI * 0.5, false],
+		[Vector2(12.5, 250.0), -PI * 0.5, false],
+		[Vector2(108.0, 184.5), 0.0, false],
+		[Vector2(154.0, 102.5), PI, false],
+		[Vector2(-132.0, -14.0), 0.0, false],
+		[Vector2(174.0, -132.0), -PI * 0.5, false],
+		[Vector2(-296.0, -12.0), PI * 0.5, false],
+		[Vector2(-296.0, 140.0), PI * 0.5, false],
+		[Vector2(-214.0, 273.3), 0.0, false],
+		[Vector2(304.0, 273.3), 0.0, false],
+		[Vector2(-50.0, -196.0), PI * 0.5, false],
+		[Vector2(210.0, -16.0), 0.0, false],
 	]
 	for kv: Variant in candidates:
-		if kiosks.size() >= 18:
+		if kiosks.size() >= 30:
 			break
 		var k: Array = kv as Array
 		var p2: Vector2 = k[0] as Vector2

@@ -3,8 +3,27 @@ extends CharacterBody3D
 ## Shared Combat, Weakpoint, Status, Quickhack & NaN-Safe AI Base for Robotics & PETE-OMEGA (Wave 2E / M3C-1B).
 ## Zero parse-time dependencies outside the frozen M1 Spine (PhysicsLayers, Schemas).
 
+signal enemy_damaged(
+	enemy: Node3D,
+	damage: float,
+	hp: float,
+	max_hp: float,
+	shield: float,
+	max_shield: float,
+	is_weakpoint: bool,
+	hit_pos: Vector3
+)
+
 const PhysicsLayersScript = preload("res://core/PhysicsLayers.gd")
 const SchemasScript = preload("res://core/Schemas.gd")
+
+const HIT_FLASH_DURATION_SEC: float = 0.11
+const HIT_FLASH_COLOR_BODY := Color(1.0, 0.96, 0.90, 0.85)
+const HIT_FLASH_COLOR_CRIT := Color(1.0, 0.78, 0.15, 0.95)
+const DEATH_COLLAPSE_DURATION_SEC: float = 0.32
+const DEATH_COLLAPSE_TILT_RAD: float = deg_to_rad(75.0)
+const DEATH_SCALEOUT_DURATION_SEC: float = 0.35
+const DEATH_VFX_DURATION_SEC: float = 0.48
 
 const PLASMA_SHIELD_MULTIPLIER: float = 1.5
 const BRITTLE_FREEZE_THRESHOLD: float = 2.0
@@ -43,7 +62,7 @@ const WEAKPOINT_SPATIAL_MARGIN_M: float = 0.35
 @export var brittle_frozen_speed_scale: float = 0.0
 @export var is_boss: bool = false
 @export var boss_display_name: String = ""
-@export var death_despawn_delay_sec: float = 2.0
+@export var death_despawn_delay_sec: float = 1.25
 
 ## Alias synchronized with default_weakpoint_multiplier for subclass/test ergonomics.
 var weakpoint_multiplier: float:
@@ -77,9 +96,36 @@ var _current_target: Node3D = null
 var _cached_projectile_manager: Node = null
 var _cryo_decay_delay_timer: float = 0.0
 var _hit_flash_timer: float = 0.0
+var _hit_flash_active: bool = false
+var _hit_flash_is_crit: bool = false
+var _hit_flash_mat: StandardMaterial3D = null
+var _hit_flash_meshes: Array[MeshInstance3D] = []
 var _death_despawn_timer: float = -1.0
+var _death_elapsed: float = 0.0
+var _death_total_duration: float = 1.25
+var _death_visual_base_pos: Vector3 = Vector3.ZERO
+var _death_visual_base_rot: Vector3 = Vector3.ZERO
+var _death_visual_base_scale: Vector3 = Vector3.ONE
+var _death_collapse_pitch_sign: float = 1.0
+var _death_collapse_roll_sign: float = 1.0
+var _death_char_mat: StandardMaterial3D = null
+var _death_char_meshes: Array[MeshInstance3D] = []
+var _death_vfx_root: Node3D = null
+var _death_vfx_core: MeshInstance3D = null
+var _death_vfx_ring: MeshInstance3D = null
+var _death_vfx_sparks: Array[MeshInstance3D] = []
+var _death_vfx_spark_dirs: Array[Vector3] = []
+var _death_vfx_mat: StandardMaterial3D = null
+var _death_vfx_ring_mat: StandardMaterial3D = null
+var _death_vfx_elapsed: float = 0.0
+var _death_vfx_active: bool = false
 var _last_safe_position: Vector3 = Vector3.ZERO
 var _jolt_spawn_pending: bool = false
+
+
+static func clear_hit_flash_cache() -> void:
+	# Hit-flash materials are strictly node-local and released in _exit_tree() (0 static RID leaks).
+	pass
 
 
 func _ready() -> void:
@@ -118,6 +164,18 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_clear_hit_flash()
+	_clear_death_char_overlay()
+	_hit_flash_mat = null
+	_death_char_mat = null
+	_death_vfx_mat = null
+	_death_vfx_ring_mat = null
+	_death_vfx_sparks.clear()
+	_death_vfx_spark_dirs.clear()
+	_death_vfx_core = null
+	_death_vfx_ring = null
+	_death_vfx_root = null
+	_death_vfx_active = false
 	var director: Node = _campus_director()
 	if director != null and director.has_method(&"unregister_active_enemy"):
 		director.call(&"unregister_active_enemy", self)
@@ -160,6 +218,7 @@ func _physics_process(delta: float) -> void:
 		global_position = _last_safe_position
 
 	if is_dead:
+		_step_death_vfx(dt)
 		_dead_physics_tick(dt)
 		if _death_despawn_timer > 0.0:
 			_death_despawn_timer -= dt
@@ -257,7 +316,12 @@ func apply_damage(
 		hp = maxf(0.0, hp - hp_dealt)
 
 	var actual_dealt: float = shield_dealt + hp_dealt
-	_hit_flash_timer = 0.10
+	if actual_dealt > 0.0:
+		_apply_hit_flash(effective_wp)
+		enemy_damaged.emit(self, actual_dealt, hp, max_hp, shield, max_shield, effective_wp, safe_hit_pos)
+		_notify_hud_enemy_damaged(actual_dealt, effective_wp, safe_hit_pos)
+	else:
+		_hit_flash_timer = HIT_FLASH_DURATION_SEC
 
 	if did_shatter:
 		_on_brittle_shatter()
@@ -814,9 +878,35 @@ func _on_iff_frenzy_entered(duration_sec: float, source: Node) -> void:
 	pass
 
 
-@warning_ignore("unused_parameter")
 func _dead_physics_tick(delta: float) -> void:
-	pass
+	_death_elapsed += delta
+	if visual_root == null or not is_instance_valid(visual_root):
+		return
+
+	var collapse_t: float = clampf(_death_elapsed / DEATH_COLLAPSE_DURATION_SEC, 0.0, 1.0)
+	var fall_ease: float = collapse_t * collapse_t
+	var pitch_target: float = _death_visual_base_rot.x + _death_collapse_pitch_sign * DEATH_COLLAPSE_TILT_RAD * fall_ease
+	var roll_target: float = _death_visual_base_rot.z + _death_collapse_roll_sign * deg_to_rad(22.0) * fall_ease
+	var drop_m: float = (0.72 if is_boss else 0.26) * fall_ease
+	visual_root.rotation = Vector3(pitch_target, _death_visual_base_rot.y, roll_target)
+	visual_root.position = Vector3(
+		_death_visual_base_pos.x,
+		_death_visual_base_pos.y - drop_m,
+		_death_visual_base_pos.z
+	)
+
+	if _death_char_mat != null:
+		_death_char_mat.albedo_color = Color(0.05, 0.05, 0.06, lerpf(0.0, 0.58, collapse_t))
+
+	var scaleout_start: float = maxf(DEATH_COLLAPSE_DURATION_SEC, _death_total_duration - DEATH_SCALEOUT_DURATION_SEC)
+	if _death_elapsed > scaleout_start:
+		var shrink_t: float = clampf(
+			(_death_elapsed - scaleout_start) / maxf(0.05, _death_total_duration - scaleout_start),
+			0.0,
+			1.0
+		)
+		var s_factor: float = maxf(0.02, 1.0 - shrink_t * shrink_t)
+		visual_root.scale = _death_visual_base_scale * s_factor
 
 
 # ==============================================================================
@@ -896,6 +986,9 @@ func _tick_status_timers(dt: float) -> void:
 		stagger_timer = maxf(0.0, stagger_timer - dt)
 	if _hit_flash_timer > 0.0:
 		_hit_flash_timer = maxf(0.0, _hit_flash_timer - dt)
+		_update_hit_flash()
+	elif _hit_flash_active:
+		_clear_hit_flash()
 
 	if brittle_frozen_timer > 0.0:
 		brittle_frozen_timer = maxf(0.0, brittle_frozen_timer - dt)
@@ -1032,6 +1125,21 @@ func _die(was_weakpoint_kill: bool, source: Node) -> void:
 	shield = 0.0
 	velocity = Vector3.ZERO
 	_current_target = null
+	_clear_hit_flash()
+	_death_elapsed = 0.0
+	_death_total_duration = death_despawn_delay_sec if (is_finite(death_despawn_delay_sec) and death_despawn_delay_sec > 0.0) else 1.25
+	var iid: int = get_instance_id()
+	_death_collapse_pitch_sign = 1.0 if ((iid & 1) == 0) else -1.0
+	_death_collapse_roll_sign = 1.0 if ((iid & 2) == 0) else -1.0
+	if visual_root != null and is_instance_valid(visual_root):
+		_death_visual_base_pos = sanitize_vec3(visual_root.position)
+		_death_visual_base_rot = sanitize_vec3(visual_root.rotation)
+		var vs: Vector3 = sanitize_vec3(visual_root.scale)
+		_death_visual_base_scale = vs if vs.length_squared() > 1e-4 else Vector3.ONE
+	else:
+		_death_visual_base_pos = Vector3.ZERO
+		_death_visual_base_rot = Vector3.ZERO
+		_death_visual_base_scale = Vector3.ONE
 	# Preserve BRITTLE_FROZEN when killed frozen without a kinetic/railgun shatter
 	# (kinetic/railgun shatter already called _consume_brittle_frozen() before _die()).
 	if not is_brittle_frozen():
@@ -1084,12 +1192,288 @@ func _die(was_weakpoint_kill: bool, source: Node) -> void:
 	var death_pos: Vector3 = sanitize_vec3(global_position) if is_inside_tree() else Vector3.ZERO
 	if bus != null and bus.has_signal(&"enemy_eliminated"):
 		bus.emit_signal(&"enemy_eliminated", enemy_type, death_pos, bounty_credits)
+		if was_weakpoint_kill:
+			_play_sfx_3d(&"weakpoint_crit", death_pos, -1.5)
 	else:
 		_play_sfx_3d(&"sfx_explosion", death_pos, 0.0)
+	_spawn_death_burst_vfx(was_weakpoint_kill)
 	_on_death(was_weakpoint_kill, source)
+	_apply_death_char_overlay()
 
 	if is_finite(death_despawn_delay_sec) and death_despawn_delay_sec > 0.0:
 		_death_despawn_timer = death_despawn_delay_sec
+
+
+# ==============================================================================
+# Hit-Flash, HUD Damage Notification & Death Explosion VFX
+# ==============================================================================
+
+func _notify_hud_enemy_damaged(actual_dealt: float, is_weakpoint: bool, hit_pos: Vector3) -> void:
+	if not is_inside_tree() or get_tree() == null:
+		return
+	var notified: Dictionary = {}
+	for grp: StringName in [&"hud_controller", &"hud"]:
+		for hud_node: Node in get_tree().get_nodes_in_group(grp):
+			if not is_instance_valid(hud_node):
+				continue
+			var hid: int = hud_node.get_instance_id()
+			if notified.has(hid):
+				continue
+			notified[hid] = true
+			if hud_node.has_method(&"notify_enemy_damaged"):
+				hud_node.call(
+					&"notify_enemy_damaged",
+					self,
+					actual_dealt,
+					hp,
+					max_hp,
+					shield,
+					max_shield,
+					is_weakpoint,
+					hit_pos
+				)
+
+
+func _collect_flashable_meshes() -> Array[MeshInstance3D]:
+	var out: Array[MeshInstance3D] = []
+	if visual_root == null or not is_instance_valid(visual_root):
+		return out
+	var stack: Array[Node] = [visual_root]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur == null or not is_instance_valid(cur):
+			continue
+		if cur is MeshInstance3D:
+			var mi: MeshInstance3D = cur as MeshInstance3D
+			var low_name: String = String(mi.name).to_lower()
+			var skip_name: bool = (
+				low_name.contains("cone")
+				or low_name.contains("beam")
+				or low_name.contains("spotlight")
+				or low_name.contains("vfx")
+				or low_name.contains("spark")
+				or low_name.contains("flash")
+				or low_name.contains("halo")
+				or low_name.contains("ring")
+				or low_name.contains("aura")
+				or low_name.contains("telegraph")
+			)
+			if not skip_name:
+				var skip_mat: bool = false
+				var mat_ov: Material = mi.material_override
+				if mat_ov is ShaderMaterial:
+					skip_mat = true
+				elif mat_ov is BaseMaterial3D and (mat_ov as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+					skip_mat = true
+				if not skip_mat:
+					out.append(mi)
+		for child: Node in cur.get_children():
+			stack.append(child)
+	return out
+
+
+func _apply_hit_flash(is_weakpoint: bool) -> void:
+	_hit_flash_timer = HIT_FLASH_DURATION_SEC
+	_hit_flash_is_crit = is_weakpoint
+	if is_dead:
+		return
+	if _hit_flash_mat == null:
+		_hit_flash_mat = StandardMaterial3D.new()
+		_hit_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_hit_flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_hit_flash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_hit_flash_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		_hit_flash_mat.emission_enabled = true
+
+	var col: Color = HIT_FLASH_COLOR_CRIT if is_weakpoint else HIT_FLASH_COLOR_BODY
+	_hit_flash_mat.albedo_color = col
+	_hit_flash_mat.emission = col
+	_hit_flash_mat.emission_energy_multiplier = 4.2 if is_weakpoint else 2.6
+
+	if not _hit_flash_active:
+		_hit_flash_meshes.clear()
+		for mi: MeshInstance3D in _collect_flashable_meshes():
+			if mi.material_overlay == null or mi.material_overlay == _hit_flash_mat:
+				mi.material_overlay = _hit_flash_mat
+				_hit_flash_meshes.append(mi)
+		_hit_flash_active = not _hit_flash_meshes.is_empty()
+
+
+func _update_hit_flash() -> void:
+	if _hit_flash_timer <= 0.0:
+		_clear_hit_flash()
+		return
+	if not _hit_flash_active or _hit_flash_mat == null:
+		return
+	var ratio: float = clampf(_hit_flash_timer / HIT_FLASH_DURATION_SEC, 0.0, 1.0)
+	var base_col: Color = HIT_FLASH_COLOR_CRIT if _hit_flash_is_crit else HIT_FLASH_COLOR_BODY
+	_hit_flash_mat.albedo_color = Color(base_col.r, base_col.g, base_col.b, base_col.a * ratio)
+	_hit_flash_mat.emission_energy_multiplier = (4.2 if _hit_flash_is_crit else 2.6) * ratio
+
+
+func _clear_hit_flash() -> void:
+	for mi: MeshInstance3D in _hit_flash_meshes:
+		if is_instance_valid(mi) and mi.material_overlay == _hit_flash_mat:
+			mi.material_overlay = null
+	_hit_flash_meshes.clear()
+	_hit_flash_active = false
+	_hit_flash_timer = 0.0
+
+
+func _apply_death_char_overlay() -> void:
+	_clear_death_char_overlay()
+	var meshes: Array[MeshInstance3D] = _collect_flashable_meshes()
+	if meshes.is_empty():
+		return
+	if _death_char_mat == null:
+		_death_char_mat = StandardMaterial3D.new()
+		_death_char_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_death_char_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_death_char_mat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+		_death_char_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	_death_char_mat.albedo_color = Color(0.05, 0.05, 0.06, 0.0)
+	for mi: MeshInstance3D in meshes:
+		if mi.material_overlay == null or mi.material_overlay == _death_char_mat:
+			mi.material_overlay = _death_char_mat
+			_death_char_meshes.append(mi)
+
+
+func _clear_death_char_overlay() -> void:
+	for mi: MeshInstance3D in _death_char_meshes:
+		if is_instance_valid(mi) and mi.material_overlay == _death_char_mat:
+			mi.material_overlay = null
+	_death_char_meshes.clear()
+
+
+func _spawn_death_burst_vfx(was_weakpoint_kill: bool) -> void:
+	if _death_vfx_root != null and is_instance_valid(_death_vfx_root):
+		_death_vfx_root.queue_free()
+	_death_vfx_sparks.clear()
+	_death_vfx_spark_dirs.clear()
+
+	var burst_y: float = 2.1 if is_boss else 0.72
+	var core_col: Color = Color(1.0, 0.82, 0.22, 0.95) if was_weakpoint_kill else Color(1.0, 0.48, 0.12, 0.92)
+	var ring_col: Color = Color(1.0, 0.72, 0.16, 0.90)
+
+	var vfx_root := Node3D.new()
+	vfx_root.name = "DeathBurstVFX"
+	vfx_root.position = Vector3(0.0, burst_y, 0.0)
+	add_child(vfx_root)
+	_death_vfx_root = vfx_root
+
+	_death_vfx_mat = StandardMaterial3D.new()
+	_death_vfx_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_death_vfx_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_death_vfx_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_death_vfx_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	_death_vfx_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_death_vfx_mat.albedo_color = core_col
+	_death_vfx_mat.emission_enabled = true
+	_death_vfx_mat.emission = core_col
+	_death_vfx_mat.emission_energy_multiplier = 7.5
+
+	var core_sph := SphereMesh.new()
+	core_sph.radius = 0.5
+	core_sph.height = 1.0
+	core_sph.radial_segments = 12
+	core_sph.rings = 6
+	var core_mi := MeshInstance3D.new()
+	core_mi.name = "DeathFlashCore"
+	core_mi.mesh = core_sph
+	core_mi.material_override = _death_vfx_mat
+	core_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	core_mi.scale = Vector3.ONE * (0.75 if is_boss else 0.35)
+	vfx_root.add_child(core_mi)
+	_death_vfx_core = core_mi
+
+	_death_vfx_ring_mat = StandardMaterial3D.new()
+	_death_vfx_ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_death_vfx_ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_death_vfx_ring_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_death_vfx_ring_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	_death_vfx_ring_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_death_vfx_ring_mat.albedo_color = ring_col
+	_death_vfx_ring_mat.emission_enabled = true
+	_death_vfx_ring_mat.emission = ring_col
+	_death_vfx_ring_mat.emission_energy_multiplier = 6.5
+
+	var ring_torus := TorusMesh.new()
+	ring_torus.inner_radius = 0.78
+	ring_torus.outer_radius = 1.0
+	ring_torus.rings = 18
+	ring_torus.ring_segments = 8
+	var ring_mi := MeshInstance3D.new()
+	ring_mi.name = "DeathShockRing"
+	ring_mi.mesh = ring_torus
+	ring_mi.material_override = _death_vfx_ring_mat
+	ring_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring_mi.scale = Vector3(0.45, 0.35, 0.45)
+	vfx_root.add_child(ring_mi)
+	_death_vfx_ring = ring_mi
+
+	var spark_box := BoxMesh.new()
+	spark_box.size = Vector3(0.06, 0.06, 0.34)
+	for i: int in range(6):
+		var ang: float = TAU * float(i) / 6.0 + 0.35
+		var elev: float = 0.38 if (i % 2 == 0) else 0.72
+		var sdir: Vector3 = Vector3(cos(ang), elev, sin(ang)).normalized()
+		var spark_mi := MeshInstance3D.new()
+		spark_mi.name = "DeathSpark_%d" % i
+		spark_mi.mesh = spark_box
+		spark_mi.material_override = _death_vfx_mat
+		spark_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		spark_mi.position = sdir * 0.15
+		vfx_root.add_child(spark_mi)
+		_death_vfx_sparks.append(spark_mi)
+		_death_vfx_spark_dirs.append(sdir)
+
+	_death_vfx_elapsed = 0.0
+	_death_vfx_active = true
+
+
+func _step_death_vfx(dt: float) -> void:
+	if not _death_vfx_active:
+		return
+	_death_vfx_elapsed += dt
+	var t: float = clampf(_death_vfx_elapsed / DEATH_VFX_DURATION_SEC, 0.0, 1.0)
+	if t >= 1.0:
+		_death_vfx_active = false
+		if _death_vfx_root != null and is_instance_valid(_death_vfx_root):
+			_death_vfx_root.visible = false
+		return
+
+	var ease_out: float = 1.0 - (1.0 - t) * (1.0 - t)
+	var fade: float = (1.0 - t) * (1.0 - t)
+	var scale_mult: float = 2.4 if is_boss else 1.0
+
+	if _death_vfx_core != null and is_instance_valid(_death_vfx_core):
+		var cs: float = lerpf(0.35, 1.95, ease_out) * scale_mult
+		_death_vfx_core.scale = Vector3.ONE * cs
+	if _death_vfx_ring != null and is_instance_valid(_death_vfx_ring):
+		var rs: float = lerpf(0.4, 2.8, ease_out) * scale_mult
+		_death_vfx_ring.scale = Vector3(rs, maxf(0.12, 0.45 * fade), rs)
+
+	if _death_vfx_mat != null:
+		var c: Color = _death_vfx_mat.albedo_color
+		c.a = 0.92 * fade
+		_death_vfx_mat.albedo_color = c
+		_death_vfx_mat.emission_energy_multiplier = 7.5 * fade
+	if _death_vfx_ring_mat != null:
+		var rc: Color = _death_vfx_ring_mat.albedo_color
+		rc.a = 0.90 * fade
+		_death_vfx_ring_mat.albedo_color = rc
+		_death_vfx_ring_mat.emission_energy_multiplier = 6.5 * fade
+
+	var spark_dist: float = 2.6 * scale_mult * ease_out
+	var spark_grav_drop: float = 1.45 * t * t * scale_mult
+	for i: int in range(_death_vfx_sparks.size()):
+		var smi: MeshInstance3D = _death_vfx_sparks[i]
+		if smi == null or not is_instance_valid(smi):
+			continue
+		var sdir: Vector3 = _death_vfx_spark_dirs[i]
+		smi.position = sdir * spark_dist + Vector3(0.0, -spark_grav_drop, 0.0)
+		var ss: float = maxf(0.1, (1.0 - t * 0.75) * scale_mult)
+		smi.scale = Vector3.ONE * ss
 
 
 func _resolve_rain_wetness(params: Dictionary) -> float:

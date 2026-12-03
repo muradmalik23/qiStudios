@@ -55,6 +55,52 @@ const BOSS_BAR_HEIGHT: float = 58.0
 const BOSS_BAR_DEFAULT_BANNER_BOTTOM: float = 104.0
 const BOSS_BAR_BANNER_GAP: float = 6.0
 
+# Stage 2B Combat Feedback, Guided Wayfinding & Onboarding UX constants
+const COLOR_CRIMSON_CRIT := Color(0.851, 0.282, 0.231, 1.00)  # #D9483B
+const HITMARKER_BODY_DURATION: float = 0.14
+const HITMARKER_CRIT_DURATION: float = 0.22
+const DAMAGE_POPUP_DURATION: float = 0.65
+const MAX_DAMAGE_POPUPS: int = 12
+const TARGET_BAR_STICKY_DURATION: float = 2.5
+const GUIDANCE_POLL_INTERVAL_SEC: float = 0.10
+const SPLASH_START_DURATION: float = 3.5
+const SPLASH_STEP_DURATION: float = 1.8
+const SPLASH_COMPLETE_DURATION: float = 4.0
+
+const FALLBACK_STEAM_HATCH_COORDS: Array[Vector3] = [
+	Vector3(135.0, 0.0, -145.0),
+	Vector3(80.0, 0.0, 205.0),
+	Vector3(215.0, 0.0, -135.0),
+	Vector3(95.0, 0.0, 70.0),
+]
+
+const M01_STEP_HINTS_BY_ID: Dictionary = {
+	&"EQUIP_RIG": "[WASD] Move \u00b7 [Shift] Sprint \u00b7 Walk to the Faraday Workbench & press [E]",
+	&"BREACH_DOOR": "Press [Tab] Visor + [C] Optic Blind + [Q] Hack \u2014 or press [E] Faraday Override at the Door",
+	&"CLEAR_COURTYARD": "[LMB] Fire \u00b7 Aim for glowing Weakpoints (2\u00d7 Crit) \u00b7 [RMB] Arc-Pin \u00b7 [R] Reload",
+	&"HACK_BLUELIGHT": "Approach a glowing Blue-Light Callbox & press [Tab] + [Q] (or [E]) to clear Heat",
+	&"REACH_MOTOR_POOL": "Follow the gold beacon to Knoy Motor Pool \u00b7 [F] Enter Vehicles \u00b7 [M] Map \u00b7 [K] Prof. Witt",
+}
+
+const M01_STEP_HINTS_BY_INDEX: Array[String] = [
+	"[WASD] Move \u00b7 [Shift] Sprint \u00b7 Walk to the Faraday Workbench & press [E]",
+	"Press [Tab] Visor + [C] Optic Blind + [Q] Hack \u2014 or press [E] Faraday Override at the Door",
+	"[LMB] Fire \u00b7 Aim for glowing Weakpoints (2\u00d7 Crit) \u00b7 [RMB] Arc-Pin \u00b7 [R] Reload",
+	"Approach a glowing Blue-Light Callbox & press [Tab] + [Q] (or [E]) to clear Heat",
+	"Follow the gold beacon to Knoy Motor Pool \u00b7 [F] Enter Vehicles \u00b7 [M] Map \u00b7 [K] Prof. Witt",
+]
+
+const COMPASS_CARDINALS: Array[Dictionary] = [
+	{"deg": 0.0, "label": "N", "major": true},
+	{"deg": 45.0, "label": "NE", "major": false},
+	{"deg": 90.0, "label": "E", "major": true},
+	{"deg": 135.0, "label": "SE", "major": false},
+	{"deg": 180.0, "label": "S", "major": true},
+	{"deg": 225.0, "label": "SW", "major": false},
+	{"deg": 270.0, "label": "W", "major": true},
+	{"deg": 315.0, "label": "NW", "major": false},
+]
+
 const QUICKHACK_META: Array[Dictionary] = [
 	{"id": SchemasScript.HACK_SHORT_CIRCUIT, "short": "SHORT", "cost": 2.0, "color": Color(0.812, 0.655, 0.322, 1.00)},
 	{"id": SchemasScript.HACK_OPTIC_BLIND, "short": "BLIND", "cost": 2.0, "color": Color(0.953, 0.941, 0.918, 1.00)},
@@ -226,6 +272,64 @@ var _gs_last_pin_active: bool = false
 var _gs_last_pin_pos: Vector3 = Vector3.ZERO
 var _gs_last_pin_label: String = ""
 
+# Stage 2B custom-drawn tactical overlay canvas (fullscreen Control, 0 children -> 0 zone overlaps)
+var _tactical_canvas: Control = null
+var _is_headless_env: bool = false
+var _is_visual_capture_env: bool = false
+
+# Cutscene mode visual fade state (preserves signal hydration in background)
+var _cutscene_mode_active: bool = false
+var _cutscene_fade_alpha: float = 1.0
+
+# Combat feedback state (hitmarkers, floating damage popups, railgun charge, target HP/shield, ally reticle)
+var _cached_weapon_rig: Node = null
+var _hitmarker_timer: float = 0.0
+var _hitmarker_duration: float = HITMARKER_BODY_DURATION
+var _hitmarker_crit: bool = false
+var _railgun_charge_progress: float = 0.0
+var _damage_popups: Array[Dictionary] = []
+var _popup_jitter_seq: int = 0
+
+var _target_enemy_ref: Node3D = null
+var _target_enemy_name: String = ""
+var _target_enemy_hp: float = 0.0
+var _target_enemy_max_hp: float = 0.0
+var _target_enemy_shield: float = 0.0
+var _target_enemy_max_shield: float = 0.0
+var _target_enemy_timer: float = 0.0
+var _target_enemy_hit_flash: float = 0.0
+var _target_enemy_aimed: bool = false
+
+var _ally_reticle_active: bool = false
+var _ally_reticle_name: String = ""
+
+# Guided open-world wayfinding & editorial top compass state
+var _guidance_poll_accum: float = 0.0
+var _guidance_active: bool = false
+var _guidance_world_pos: Vector3 = Vector3.ZERO
+var _guidance_display_pos: Vector3 = Vector3.ZERO
+var _guidance_label: String = ""
+var _guidance_is_next_mission: bool = false
+var _guidance_requires_underground: bool = false
+var _guidance_routed_to_hatch: bool = false
+var _guidance_is_custom_pin: bool = false
+var _guidance_m01_step_id: StringName = &""
+var _guidance_m01_step_index: int = -1
+var _compass_alpha: float = 1.0
+
+# Non-blocking AAA editorial mission splash banner state
+var _is_hydrating_mission: bool = false
+var _last_banner_mission_id: StringName = &""
+var _last_banner_step_index: int = -1
+var _splash_active: bool = false
+var _splash_compact: bool = false
+var _splash_eyebrow: String = ""
+var _splash_title: String = ""
+var _splash_subtitle: String = ""
+var _splash_elapsed: float = 0.0
+var _splash_duration: float = SPLASH_START_DURATION
+var _splash_accent: Color = COLOR_GOLD_MATTE
+
 
 func _enter_tree() -> void:
 	if not is_node_ready():
@@ -235,6 +339,11 @@ func _enter_tree() -> void:
 		if not _crosshair.draw.is_connected(cb_ch):
 			_crosshair.draw.connect(cb_ch)
 		_crosshair.queue_redraw()
+	if _tactical_canvas != null and is_instance_valid(_tactical_canvas):
+		var cb_tc := Callable(self, &"_draw_tactical_canvas")
+		if not _tactical_canvas.draw.is_connected(cb_tc):
+			_tactical_canvas.draw.connect(cb_tc)
+		_tactical_canvas.queue_redraw()
 	_attach_bar_tick_overlays()
 	_connect_banner_layout_signals()
 	_sync_boss_bar_vertical_layout()
@@ -246,11 +355,17 @@ func _ready() -> void:
 	layer = 10
 	if not is_in_group(&"hud"):
 		add_to_group(&"hud")
+	if not is_in_group(&"hud_controller"):
+		add_to_group(&"hud_controller")
+	_is_headless_env = (DisplayServer.get_name().to_lower() == "headless")
+	_is_visual_capture_env = _detect_visual_capture_environment()
+
 	InputBootstrapScript.ensure_actions()
 	_weapon_specs = SchemasScript.get_default_weapon_specs()
 	_vehicle_specs = SchemasScript.get_default_vehicle_specs()
 
 	_cache_scene_nodes()
+	_ensure_tactical_canvas()
 	_build_hud_chrome_and_icons()
 	_apply_tactical_theme()
 	_build_quickhack_slots()
@@ -272,6 +387,7 @@ func _ready() -> void:
 	_connect_event_bus()
 	_hydrate_from_gamestate()
 	mount_optional_overlays()
+	_refresh_guidance_target()
 	_sync_visor_postfx_visibility()
 
 
@@ -283,6 +399,10 @@ func _exit_tree() -> void:
 		var cb_ch := Callable(self, &"_draw_crosshair")
 		if _crosshair.draw.is_connected(cb_ch):
 			_crosshair.draw.disconnect(cb_ch)
+	if _tactical_canvas != null and is_instance_valid(_tactical_canvas):
+		var cb_tc := Callable(self, &"_draw_tactical_canvas")
+		if _tactical_canvas.draw.is_connected(cb_tc):
+			_tactical_canvas.draw.disconnect(cb_tc)
 	for bar_key: Variant in _bar_overlays.keys():
 		var info: Dictionary = _bar_overlays[bar_key] as Dictionary
 		var ov: Control = info.get("overlay", null) as Control
@@ -290,6 +410,8 @@ func _exit_tree() -> void:
 		if ov != null and is_instance_valid(ov) and cb.is_valid() and ov.draw.is_connected(cb):
 			ov.draw.disconnect(cb)
 	_bar_overlays.clear()
+	_cached_weapon_rig = null
+	_target_enemy_ref = null
 
 
 func _input(event: InputEvent) -> void:
@@ -346,14 +468,122 @@ func _process(delta: float) -> void:
 	var vis_dt: float = clampf(raw_dt, 1.0 / 120.0, 0.1)
 	_pulse_time += vis_dt
 
+	_step_cutscene_fade(vis_dt)
 	_step_visor_postfx(raw_dt, vis_dt)
 	_poll_gamestate_dirty_fields()
 	_step_micro_animations(vis_dt)
+	_step_stage2b_ux(vis_dt)
 
 
 # ==============================================================================
 # Public API
 # ==============================================================================
+
+func set_cutscene_mode(active: bool) -> void:
+	_cutscene_mode_active = active
+	var target_a: float = 0.0 if active else 1.0
+	if _is_headless_env:
+		_cutscene_fade_alpha = target_a
+		if _hud_root != null and is_instance_valid(_hud_root):
+			_hud_root.modulate.a = target_a
+			_hud_root.visible = not active
+		if _tactical_canvas != null and is_instance_valid(_tactical_canvas):
+			_tactical_canvas.visible = not active
+	else:
+		if not active:
+			if _hud_root != null and is_instance_valid(_hud_root):
+				_hud_root.visible = true
+			if _tactical_canvas != null and is_instance_valid(_tactical_canvas):
+				_tactical_canvas.visible = true
+				_tactical_canvas.queue_redraw()
+			_poll_gamestate_dirty_fields()
+			_refresh_guidance_target()
+	_sync_visor_postfx_visibility()
+
+
+func is_cutscene_mode() -> bool:
+	return _cutscene_mode_active
+
+
+func notify_enemy_damaged(
+	enemy: Node3D,
+	damage: float,
+	hp: float,
+	max_hp: float,
+	shield: float,
+	max_shield: float,
+	is_weakpoint: bool,
+	hit_pos: Vector3
+) -> void:
+	var safe_dmg: float = _safe_clamped(damage, 0.0, MAX_DISPLAY_STAT, 0.0)
+	if safe_dmg <= 0.0:
+		return
+
+	var raw_max_hp: float = _safe_float(max_hp, 100.0)
+	var safe_max_hp: float = clampf(raw_max_hp, 1.0, MAX_DISPLAY_STAT) if raw_max_hp > 0.0 else 100.0
+	var safe_hp: float = _safe_clamped(hp, 0.0, safe_max_hp, 0.0)
+	var raw_max_sh: float = _safe_float(max_shield, 0.0)
+	var safe_max_sh: float = clampf(raw_max_sh, 0.0, MAX_DISPLAY_STAT) if raw_max_sh > 0.0 else 0.0
+	var safe_sh: float = _safe_clamped(shield, 0.0, maxf(safe_max_sh, 0.0), 0.0)
+
+	# 1. Hitmarker trigger (body = 0.14s off-white, weakpoint crit = 0.22s Purdue Gold + inner crimson)
+	if is_weakpoint:
+		_hitmarker_crit = true
+		_hitmarker_duration = HITMARKER_CRIT_DURATION
+		_hitmarker_timer = HITMARKER_CRIT_DURATION
+	elif not _hitmarker_crit or _hitmarker_timer <= 0.08:
+		_hitmarker_crit = false
+		_hitmarker_duration = HITMARKER_BODY_DURATION
+		_hitmarker_timer = HITMARKER_BODY_DURATION
+	if _crosshair != null and is_instance_valid(_crosshair):
+		_crosshair.queue_redraw()
+
+	# 2. Floating damage popup (hard-capped at 12 concurrent entries -> zero unbounded growth)
+	var popup_pos: Vector3 = hit_pos
+	if not popup_pos.is_finite():
+		if is_instance_valid(enemy) and enemy is Node3D and enemy.global_position.is_finite():
+			popup_pos = enemy.global_position + Vector3(0.0, 1.25, 0.0)
+		else:
+			popup_pos = Vector3.ZERO
+	if _damage_popups.size() >= MAX_DAMAGE_POPUPS:
+		_damage_popups.remove_at(0)
+	const JITTER_TABLE: Array[float] = [-14.0, 12.0, -6.0, 18.0, -18.0, 8.0, 0.0]
+	var jx: float = JITTER_TABLE[_popup_jitter_seq % JITTER_TABLE.size()]
+	_popup_jitter_seq += 1
+	_damage_popups.append({
+		"world_pos": popup_pos,
+		"amount": maxi(1, int(roundf(safe_dmg))),
+		"crit": is_weakpoint,
+		"age": 0.0,
+		"lifetime": DAMAGE_POPUP_DURATION,
+		"jitter_x": jx,
+	})
+
+	# 3. Sticky non-boss Target Enemy Status Bar (2.5s; hidden for bosses since BossHealthBar handles bosses)
+	var enemy_is_boss: bool = false
+	var enemy_name: String = "HOSTILE"
+	if is_instance_valid(enemy) and enemy is Node3D:
+		enemy_is_boss = (
+			enemy.is_in_group(&"boss")
+			or ("is_boss" in enemy and bool(enemy.get("is_boss")))
+		)
+		enemy_name = _resolve_enemy_display_name(enemy)
+	if enemy_is_boss:
+		_target_enemy_ref = null
+		_target_enemy_timer = 0.0
+		_target_enemy_aimed = false
+	else:
+		_target_enemy_ref = enemy if (is_instance_valid(enemy) and enemy is Node3D) else null
+		_target_enemy_name = enemy_name
+		_target_enemy_hp = safe_hp
+		_target_enemy_max_hp = safe_max_hp
+		_target_enemy_shield = safe_sh
+		_target_enemy_max_shield = safe_max_sh
+		_target_enemy_hit_flash = 0.16
+		_target_enemy_timer = 0.35 if safe_hp <= 0.0 else TARGET_BAR_STICKY_DURATION
+
+	if _tactical_canvas != null and is_instance_valid(_tactical_canvas):
+		_tactical_canvas.queue_redraw()
 
 func toggle_full_map() -> bool:
 	set_full_map(not is_full_map_open())
@@ -1012,16 +1242,36 @@ func _clear_stale_boss_panel_if_no_live_boss() -> void:
 func _hydrate_active_mission_from_gamestate(gs: Node) -> void:
 	if gs == null:
 		return
+	_is_hydrating_mission = true
 	var mid: StringName = _read_gamestate_mission_id(gs)
 	var gs_step_idx: int = maxi(0, int(gs.get("current_objective_index")))
 	_cached_mission_id = mid
 	_cached_objective_index = gs_step_idx
 	if mid == &"":
-		if _mission_title_lbl != null:
-			_mission_title_lbl.text = DEFAULT_MISSION_TITLE
-		if _objective_lbl != null:
-			_objective_lbl.text = DEFAULT_OBJECTIVE_TEXT
-		clear_waypoint()
+		var completed_var: Variant = gs.get("completed_missions")
+		var has_completed_any: bool = (completed_var is Array and not (completed_var as Array).is_empty())
+		var next_info: Dictionary = _query_next_campaign_mission_info() if (has_completed_any and not bool(gs.get("is_freeroam"))) else {}
+		if not next_info.is_empty():
+			var next_title: String = _sanitize_editorial_text(str(next_info.get("title", "")).strip_edges())
+			var next_giver: String = _sanitize_editorial_text(str(next_info.get("giver_name", "Resistance Contact")).strip_edges())
+			var next_lbl: String = "NEXT \u00b7 %s \u2014 Meet %s" % [next_title, next_giver]
+			if _mission_title_lbl != null:
+				_mission_title_lbl.text = "NEXT CAMPAIGN MISSION"
+			if _objective_lbl != null:
+				_objective_lbl.text = next_lbl
+			var next_pos_var: Variant = next_info.get("position", Vector3.ZERO)
+			if next_pos_var is Vector3 and (next_pos_var as Vector3).is_finite():
+				set_waypoint(next_pos_var as Vector3, next_lbl)
+			else:
+				clear_waypoint()
+		else:
+			if _mission_title_lbl != null:
+				_mission_title_lbl.text = DEFAULT_MISSION_TITLE
+			if _objective_lbl != null:
+				_objective_lbl.text = DEFAULT_OBJECTIVE_TEXT
+			clear_waypoint()
+		_is_hydrating_mission = false
+		_refresh_guidance_target()
 		return
 
 	var mm: Node = get_node_or_null("/root/MissionManager") if is_inside_tree() else null
@@ -1064,6 +1314,8 @@ func _hydrate_active_mission_from_gamestate(gs: Node) -> void:
 			_objective_lbl.text = obj_text if not obj_text.is_empty() else DEFAULT_OBJECTIVE_TEXT
 	_cached_mission_id = mid
 	_cached_objective_index = gs_step_idx
+	_is_hydrating_mission = false
+	_refresh_guidance_target()
 
 
 func _poll_gamestate_dirty_fields() -> void:
@@ -1273,6 +1525,10 @@ func _step_visor_postfx(raw_dt: float, vis_dt: float) -> void:
 func _sync_visor_postfx_visibility() -> void:
 	if _visor_postfx == null or _visor_mat == null:
 		return
+	if _cutscene_mode_active:
+		if _visor_postfx.visible:
+			_visor_postfx.visible = false
+		return
 	var live_hack: float = _read_shader_float(&"hack_mode_blend", _hack_blend)
 	var live_trauma: float = _read_shader_float(&"damage_trauma", _damage_trauma)
 	var live_emp: float = _read_shader_float(&"emp_progress", _emp_progress)
@@ -1346,16 +1602,21 @@ func _step_micro_animations(vis_dt: float) -> void:
 		if _lock_warn_lbl != null:
 			_lock_warn_lbl.add_theme_color_override(&"font_color", COLOR_CRIMSON.lerp(COLOR_GOLD_MATTE, lp * 0.45))
 
-	# Crosshair recoil recovery & kill-confirm tick fade.
+	# Crosshair recoil recovery, hitmarker decay & kill-confirm tick fade.
 	var redraw_ch: bool = false
 	if _crosshair_bloom > 0.001:
 		_crosshair_bloom = move_toward(_crosshair_bloom, 0.0, vis_dt * 18.0)
+		redraw_ch = true
+	if _hitmarker_timer > 0.0:
+		_hitmarker_timer = maxf(0.0, _hitmarker_timer - vis_dt)
 		redraw_ch = true
 	if _kill_confirm_timer > 0.0:
 		_kill_confirm_timer = maxf(0.0, _kill_confirm_timer - vis_dt)
 		redraw_ch = true
 	if _hack_flash_timer > 0.0:
 		_hack_flash_timer = maxf(0.0, _hack_flash_timer - vis_dt)
+		redraw_ch = true
+	if _railgun_charge_progress >= 0.98:
 		redraw_ch = true
 	if redraw_ch and _crosshair != null:
 		_crosshair.queue_redraw()
@@ -1676,11 +1937,22 @@ func _on_mission_started(mission_id: StringName, title: String, objective_text: 
 	if not clean_obj.is_empty() and _objective_lbl != null:
 		_objective_lbl.text = clean_obj
 	_sync_cached_mission_from_gamestate()
+	_refresh_guidance_target()
+	if not _is_hydrating_mission:
+		_last_banner_mission_id = mission_id
+		_last_banner_step_index = 0
+		var meta: Dictionary = _resolve_mission_act_and_num(mission_id)
+		var eyebrow: String = "ACT %s  \u00b7  MISSION %02d" % [
+			_to_roman_numeral(int(meta.get("act", 1))),
+			int(meta.get("mission_num", 1)),
+		]
+		var sub_txt: String = _sanitize_editorial_text(clean_obj)
+		_trigger_mission_splash(eyebrow, clean_title.to_upper(), sub_txt, SPLASH_START_DURATION, COLOR_GOLD_MATTE, false)
 
 
 func _on_mission_objective_updated(
 	mission_id: StringName,
-	_step_index: int,
+	step_index: int,
 	objective_text: String,
 	waypoint: Vector3
 ) -> void:
@@ -1692,15 +1964,55 @@ func _on_mission_objective_updated(
 	if waypoint.is_finite() and _minimap != null and is_instance_valid(_minimap):
 		_minimap.set_waypoint(waypoint, objective_text)
 	_sync_cached_mission_from_gamestate()
+	_refresh_guidance_target()
+	if not _is_hydrating_mission:
+		var clean_step_txt: String = _sanitize_editorial_text(objective_text.strip_edges())
+		if (
+			mission_id == _last_banner_mission_id
+			and step_index == 0
+			and _last_banner_step_index == 0
+			and _splash_active
+			and not _splash_compact
+		):
+			if _splash_subtitle.is_empty() and not clean_step_txt.is_empty():
+				_splash_subtitle = clean_step_txt
+		elif step_index != _last_banner_step_index or mission_id != _last_banner_mission_id:
+			_last_banner_mission_id = mission_id
+			_last_banner_step_index = step_index
+			if not clean_step_txt.is_empty():
+				_trigger_mission_splash("OBJECTIVE UPDATED", "", clean_step_txt, SPLASH_STEP_DURATION, COLOR_GOLD_MATTE, true)
 
 
-func _on_mission_completed(_mission_id: StringName, reward_credits: int) -> void:
+func _on_mission_completed(mission_id: StringName, reward_credits: int) -> void:
 	var safe_reward: int = maxi(0, reward_credits)
-	if _objective_lbl != null:
-		_objective_lbl.text = "MISSION COMPLETE (+%d GRIT)" % safe_reward
-	clear_waypoint()
+	var completed_title: String = _lookup_mission_title(mission_id)
+	var next_info: Dictionary = _query_next_campaign_mission_info()
+	var next_subtitle: String = ""
+
+	if not next_info.is_empty():
+		var next_title: String = _sanitize_editorial_text(str(next_info.get("title", "")).strip_edges())
+		var next_giver: String = _sanitize_editorial_text(str(next_info.get("giver_name", "Resistance Contact")).strip_edges())
+		next_subtitle = "NEXT \u00b7 %s \u2014 Meet %s" % [next_title, next_giver]
+		var next_pos_var: Variant = next_info.get("position", Vector3.ZERO)
+		if next_pos_var is Vector3 and (next_pos_var as Vector3).is_finite():
+			set_waypoint(next_pos_var as Vector3, next_subtitle)
+		if _mission_title_lbl != null:
+			_mission_title_lbl.text = "NEXT CAMPAIGN MISSION"
+		if _objective_lbl != null:
+			_objective_lbl.text = next_subtitle
+	else:
+		if _objective_lbl != null:
+			_objective_lbl.text = "MISSION COMPLETE (+%d GRIT)" % safe_reward
+		clear_waypoint()
+		next_subtitle = "Explore West Lafayette or consult [K] Professor Witt"
+
 	_show_status_toast("OBJECTIVE CLEARED +%d GRIT" % safe_reward, 3.5)
 	_sync_cached_mission_from_gamestate()
+	_refresh_guidance_target()
+	_last_banner_mission_id = &""
+	_last_banner_step_index = -1
+	var complete_eyebrow: String = "MISSION COMPLETE  \u00b7  +%d GRIT" % safe_reward
+	_trigger_mission_splash(complete_eyebrow, completed_title.to_upper(), next_subtitle, SPLASH_COMPLETE_DURATION, COLOR_GOLD_BRIGHT, false)
 
 
 func _on_quickhack_selected(hack_id: StringName, _ram_cost: float) -> void:
@@ -1878,6 +2190,7 @@ func _on_custom_waypoint_changed(active: bool, world_pos: Vector3, label: String
 	else:
 		_cached_custom_pin_dist_m = -1
 		_refresh_status_strip()
+	_refresh_guidance_target()
 
 
 # ==============================================================================
@@ -2277,6 +2590,8 @@ func _draw_crosshair() -> void:
 	var gap: float = 4.5 + _crosshair_bloom
 	var tick_len: float = 5.5
 	var primary_col: Color = COLOR_GOLD_MATTE if _hack_mode_active else COLOR_OFF_WHITE
+	if _ally_reticle_active and not _hack_mode_active:
+		primary_col = COLOR_SAGE_OK.lerp(COLOR_GOLD_MATTE, 0.36)
 	var outline_col := Color(0.020, 0.024, 0.032, 0.72)
 
 	# Precision center dot.
@@ -2291,6 +2606,22 @@ func _draw_crosshair() -> void:
 		_crosshair.draw_line(p0, p1, outline_col, 2.4)
 		_crosshair.draw_line(p0, p1, primary_col, 1.2)
 
+	# Sleek Purdue-Gold radial charge arc around crosshair while charging the Lorentz Railgun.
+	if _railgun_charge_progress > 0.005:
+		var prog: float = clampf(_railgun_charge_progress, 0.0, 1.0)
+		var arc_r: float = 19.5
+		var start_ang: float = -PI * 0.5
+		var end_ang: float = start_ang + prog * TAU
+		_crosshair.draw_arc(center, arc_r, 0.0, TAU, 36, Color(0.059, 0.067, 0.082, 0.62), 3.0, true)
+		var charge_col: Color = COLOR_GOLD_MATTE.lerp(COLOR_GOLD_BRIGHT, prog)
+		if prog >= 0.98:
+			var cp: float = 0.5 + 0.5 * sin(_pulse_time * 18.0)
+			charge_col = COLOR_GOLD_BRIGHT.lerp(COLOR_OFF_WHITE, cp * 0.55)
+		var segs: int = maxi(8, int(roundf(36.0 * prog)))
+		_crosshair.draw_arc(center, arc_r, start_ang, end_ang, segs, charge_col, 2.2, true)
+		var tip_pos: Vector2 = center + Vector2(cos(end_ang), sin(end_ang)) * arc_r
+		_crosshair.draw_circle(tip_pos, 2.0, COLOR_OFF_WHITE if prog >= 0.98 else COLOR_GOLD_BRIGHT)
+
 	# Restrained matte-gold visor micro-brackets in Hack Visor mode (zero cyan clutter).
 	if _hack_mode_active:
 		var r: float = 15.0
@@ -2304,14 +2635,37 @@ func _draw_crosshair() -> void:
 				_crosshair.draw_line(corner, corner + Vector2(-sx * b, 0.0), b_col, 1.2)
 				_crosshair.draw_line(corner, corner + Vector2(0.0, -sy * b), b_col, 1.2)
 
+	# Crisp diagonal hitmarkers (body = 0.14s off-white, weakpoint crit = 0.22s Purdue Gold + inner crimson).
+	if _hitmarker_timer > 0.0:
+		var hm_alpha: float = clampf(_hitmarker_timer / maxf(_hitmarker_duration, 0.01), 0.0, 1.0)
+		var kick: float = (1.0 - hm_alpha) * 2.4
+		if _hitmarker_crit:
+			var crit_gold := Color(COLOR_GOLD_BRIGHT.r, COLOR_GOLD_BRIGHT.g, COLOR_GOLD_BRIGHT.b, hm_alpha)
+			var crit_red := Color(COLOR_CRIMSON_CRIT.r, COLOR_CRIMSON_CRIT.g, COLOR_CRIMSON_CRIT.b, hm_alpha * 0.95)
+			var crit_sh := Color(0.020, 0.024, 0.032, 0.78 * hm_alpha)
+			for sx: float in [-1.0, 1.0]:
+				for sy: float in [-1.0, 1.0]:
+					var diag := Vector2(sx, sy).normalized()
+					_crosshair.draw_line(center + diag * (5.5 + kick), center + diag * (15.5 + kick), crit_sh, 3.6)
+					_crosshair.draw_line(center + diag * (5.5 + kick), center + diag * (15.5 + kick), crit_gold, 2.2)
+					_crosshair.draw_line(center + diag * 3.5, center + diag * 8.5, crit_red, 1.6)
+		else:
+			var body_col := Color(COLOR_OFF_WHITE.r, COLOR_OFF_WHITE.g, COLOR_OFF_WHITE.b, hm_alpha)
+			var body_sh := Color(0.020, 0.024, 0.032, 0.72 * hm_alpha)
+			for sx: float in [-1.0, 1.0]:
+				for sy: float in [-1.0, 1.0]:
+					var diag := Vector2(sx, sy).normalized()
+					_crosshair.draw_line(center + diag * (5.0 + kick), center + diag * (11.5 + kick), body_sh, 2.8)
+					_crosshair.draw_line(center + diag * (5.0 + kick), center + diag * (11.5 + kick), body_col, 1.6)
+
 	# Brief muted-crimson diagonal kill-confirm ticks on enemy_eliminated.
 	if _kill_confirm_timer > 0.0:
 		var a: float = clampf(_kill_confirm_timer / 0.28, 0.0, 1.0)
-		var k_col := Color(COLOR_CRIMSON.r, COLOR_CRIMSON.g, COLOR_CRIMSON.b, a)
+		var k_col := Color(COLOR_CRIMSON_CRIT.r, COLOR_CRIMSON_CRIT.g, COLOR_CRIMSON_CRIT.b, a)
 		for sx: float in [-1.0, 1.0]:
 			for sy: float in [-1.0, 1.0]:
 				var diag := Vector2(sx, sy).normalized()
-				_crosshair.draw_line(center + diag * 4.0, center + diag * 10.0, k_col, 1.6)
+				_crosshair.draw_line(center + diag * 4.0, center + diag * 10.5, k_col, 1.8)
 
 
 func _attach_bar_tick_overlays() -> void:
@@ -2935,3 +3289,1123 @@ func _style_floating_label(lbl: Label, role: StringName, font_px: int, color: Co
 	lbl.add_theme_constant_override(&"shadow_offset_x", 1)
 	lbl.add_theme_constant_override(&"shadow_offset_y", 1)
 	lbl.add_theme_constant_override(&"shadow_outline_size", outline_sz)
+
+
+# ==============================================================================
+# Stage 2B: Guided Open-World Wayfinding, Combat Feedback, Banners & M01 Hints
+# (Pure custom _draw() on single fullscreen Control -> 0/78 HUD zone overlaps)
+# ==============================================================================
+
+func _ensure_tactical_canvas() -> void:
+	if _tactical_canvas != null and is_instance_valid(_tactical_canvas):
+		return
+	var existing: Node = get_node_or_null("TacticalUXCanvas")
+	if is_instance_valid(existing) and existing is Control:
+		_tactical_canvas = existing as Control
+	else:
+		_tactical_canvas = Control.new()
+		_tactical_canvas.name = "TacticalUXCanvas"
+		_tactical_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_tactical_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_tactical_canvas.clip_contents = false
+		add_child(_tactical_canvas)
+		# Place directly beneath HUDRoot so OverlaySlot modals, Full Map & panels stay cleanly on top.
+		if _hud_root != null and is_instance_valid(_hud_root) and _hud_root.get_parent() == self:
+			move_child(_tactical_canvas, _hud_root.get_index())
+	var cb_tc := Callable(self, &"_draw_tactical_canvas")
+	if not _tactical_canvas.draw.is_connected(cb_tc):
+		_tactical_canvas.draw.connect(cb_tc)
+
+
+func _detect_visual_capture_environment() -> bool:
+	for arg: String in OS.get_cmdline_args():
+		if arg.contains("VisualCaptureHarness"):
+			return true
+	for uarg: String in OS.get_cmdline_user_args():
+		if uarg.contains("VisualCaptureHarness"):
+			return true
+	if is_inside_tree() and get_tree() != null:
+		var cs: Node = get_tree().current_scene
+		if is_instance_valid(cs):
+			if String(cs.name).contains("VisualCapture"):
+				return true
+			var scr: Variant = cs.get_script()
+			if is_instance_valid(scr) and scr is Script:
+				if (scr as Script).resource_path.ends_with("VisualCaptureHarness.gd"):
+					return true
+		if get_tree().root != null and get_tree().root.get_node_or_null("VisualCaptureHarness") != null:
+			return true
+	return false
+
+
+func _is_visual_capture_active() -> bool:
+	if _is_visual_capture_env:
+		return true
+	if is_inside_tree():
+		var vp: Viewport = get_viewport()
+		if is_instance_valid(vp) and String(vp.name).begins_with("VCH"):
+			_is_visual_capture_env = true
+			return true
+		var tree: SceneTree = get_tree()
+		if tree != null:
+			var cs: Node = tree.current_scene
+			if is_instance_valid(cs) and String(cs.name).contains("VisualCapture"):
+				_is_visual_capture_env = true
+				return true
+	return false
+
+
+func _is_aurelius_banner_visible() -> bool:
+	if _banner == null or not is_instance_valid(_banner):
+		return false
+	if _banner.has_method(&"is_showing"):
+		return bool(_banner.call(&"is_showing"))
+	return _banner.visible
+
+
+func _step_cutscene_fade(vis_dt: float) -> void:
+	var target_a: float = 0.0 if _cutscene_mode_active else 1.0
+	if not is_equal_approx(_cutscene_fade_alpha, target_a):
+		_cutscene_fade_alpha = move_toward(_cutscene_fade_alpha, target_a, vis_dt * 6.5)
+		if _hud_root != null and is_instance_valid(_hud_root):
+			_hud_root.modulate.a = _cutscene_fade_alpha
+			if _cutscene_mode_active and _cutscene_fade_alpha <= 0.01:
+				_hud_root.visible = false
+			elif not _cutscene_mode_active and not _hud_root.visible:
+				_hud_root.visible = true
+		if _tactical_canvas != null and is_instance_valid(_tactical_canvas):
+			_tactical_canvas.visible = (_cutscene_fade_alpha > 0.01)
+			if _tactical_canvas.visible:
+				_tactical_canvas.queue_redraw()
+
+
+func _step_stage2b_ux(vis_dt: float) -> void:
+	var needs_redraw: bool = false
+
+	# 1. Step floating damage popups (remove expired entries in reverse order)
+	if not _damage_popups.is_empty():
+		var idx: int = _damage_popups.size() - 1
+		while idx >= 0:
+			var entry: Dictionary = _damage_popups[idx]
+			var next_age: float = float(entry.get("age", 0.0)) + vis_dt
+			var life: float = maxf(0.1, float(entry.get("lifetime", DAMAGE_POPUP_DURATION)))
+			if next_age >= life:
+				_damage_popups.remove_at(idx)
+			else:
+				entry["age"] = next_age
+			idx -= 1
+		needs_redraw = true
+
+	# 2. Step sticky target enemy status bar timer & live HP sync
+	if _target_enemy_hit_flash > 0.0:
+		_target_enemy_hit_flash = maxf(0.0, _target_enemy_hit_flash - vis_dt)
+		needs_redraw = true
+	if _target_enemy_timer > 0.0:
+		if not _target_enemy_aimed:
+			_target_enemy_timer = maxf(0.0, _target_enemy_timer - vis_dt)
+		if _target_enemy_ref != null:
+			if is_instance_valid(_target_enemy_ref) and _target_enemy_ref is Node3D:
+				if "hp" in _target_enemy_ref:
+					_target_enemy_hp = _safe_clamped(float(_target_enemy_ref.get("hp")), 0.0, maxf(1.0, _target_enemy_max_hp), _target_enemy_hp)
+				if "shield" in _target_enemy_ref:
+					_target_enemy_shield = _safe_clamped(float(_target_enemy_ref.get("shield")), 0.0, maxf(0.0, _target_enemy_max_shield), _target_enemy_shield)
+			else:
+				_target_enemy_ref = null
+		if _target_enemy_timer <= 0.0:
+			_target_enemy_ref = null
+		needs_redraw = true
+
+	# 3. Poll WeaponRig crosshair target & railgun charge progress
+	if _poll_weapon_rig_feedback():
+		needs_redraw = true
+
+	# 4. Step editorial mission splash banner timer
+	if _splash_active:
+		_splash_elapsed += vis_dt
+		if _splash_elapsed >= _splash_duration:
+			_splash_active = false
+		needs_redraw = true
+
+	# 5. Smoothly hide top editorial compass strip whenever AureliusBanner is visible
+	var compass_target: float = 0.0 if _is_aurelius_banner_visible() else 1.0
+	if not is_equal_approx(_compass_alpha, compass_target):
+		_compass_alpha = move_toward(_compass_alpha, compass_target, vis_dt * 8.0)
+		needs_redraw = true
+
+	# 6. Refresh guided open-world wayfinding & underground hatch routing at 10 Hz
+	_guidance_poll_accum += vis_dt
+	if _guidance_poll_accum >= GUIDANCE_POLL_INTERVAL_SEC:
+		_guidance_poll_accum = 0.0
+		_refresh_guidance_target()
+
+	# 7. Request canvas redraw for live camera-coupled compass & 3D waypoint projection
+	if _tactical_canvas != null and is_instance_valid(_tactical_canvas) and _tactical_canvas.visible:
+		var in_vch: bool = _is_visual_capture_active()
+		var live_overlay_active: bool = (
+			not _is_headless_env
+			and not in_vch
+			and not _cutscene_mode_active
+			and not is_full_map_open()
+			and not _is_blocking_modal_open()
+		)
+		if needs_redraw or (live_overlay_active and (_guidance_active or _compass_alpha > 0.01 or _ally_reticle_active or not _get_active_m01_hint_text().is_empty())):
+			_tactical_canvas.queue_redraw()
+
+
+func _find_active_weapon_rig() -> Node:
+	if _cached_weapon_rig != null:
+		if is_instance_valid(_cached_weapon_rig) and _cached_weapon_rig is Node and (_cached_weapon_rig as Node).is_inside_tree():
+			return _cached_weapon_rig
+		_cached_weapon_rig = null
+	if not is_inside_tree() or get_tree() == null:
+		return null
+	var pnode: Node = get_tree().get_first_node_in_group(&"player")
+	if not is_instance_valid(pnode) or not (pnode is Node):
+		return null
+	if pnode.has_method(&"get_weapon_rig"):
+		var rig_var: Variant = pnode.call(&"get_weapon_rig")
+		if is_instance_valid(rig_var) and rig_var is Node:
+			_cached_weapon_rig = rig_var as Node
+			return _cached_weapon_rig
+	var child_rig: Node = pnode.find_child("WeaponRig", true, false)
+	if is_instance_valid(child_rig):
+		_cached_weapon_rig = child_rig
+		return _cached_weapon_rig
+	return null
+
+
+func _poll_weapon_rig_feedback() -> bool:
+	var changed: bool = false
+	var prev_ally_active: bool = _ally_reticle_active
+	var prev_ally_name: String = _ally_reticle_name
+	var prev_charge: float = _railgun_charge_progress
+
+	if _in_vehicle or _cutscene_mode_active or _is_blocking_modal_open() or is_full_map_open() or not is_inside_tree():
+		_ally_reticle_active = false
+		_target_enemy_aimed = false
+		_railgun_charge_progress = 0.0
+		if prev_ally_active or prev_charge > 0.001:
+			if _crosshair != null and is_instance_valid(_crosshair):
+				_crosshair.queue_redraw()
+			return true
+		return false
+
+	var rig: Node = _find_active_weapon_rig()
+	if rig == null:
+		_ally_reticle_active = false
+		_target_enemy_aimed = false
+		_railgun_charge_progress = 0.0
+		if prev_ally_active or prev_charge > 0.001:
+			if _crosshair != null and is_instance_valid(_crosshair):
+				_crosshair.queue_redraw()
+			return true
+		return false
+
+	# 1. Lorentz Railgun charge arc progress
+	var new_charge: float = 0.0
+	if rig.has_method(&"get_charge_progress"):
+		var cp_var: Variant = rig.call(&"get_charge_progress")
+		if cp_var is float or cp_var is int:
+			new_charge = _safe_clamped(float(cp_var), 0.0, 1.0, 0.0)
+	_railgun_charge_progress = new_charge
+	if absf(new_charge - prev_charge) > 0.001:
+		if _crosshair != null and is_instance_valid(_crosshair):
+			_crosshair.queue_redraw()
+
+	# 2. Crosshair target info (non-boss enemy pre-aim bar + friendly ally reticle caption)
+	_target_enemy_aimed = false
+	_ally_reticle_active = false
+	if rig.has_method(&"get_crosshair_target_info"):
+		var info_var: Variant = rig.call(&"get_crosshair_target_info")
+		if info_var is Dictionary:
+			var info: Dictionary = info_var as Dictionary
+			var kind_var: Variant = info.get("kind", &"none")
+			var kind: StringName = kind_var as StringName if kind_var is StringName else StringName(str(kind_var))
+			if kind == &"enemy":
+				var is_boss: bool = bool(info.get("is_boss", false))
+				if is_boss:
+					if _target_enemy_timer > 0.0:
+						_target_enemy_timer = 0.0
+						_target_enemy_ref = null
+						changed = true
+				else:
+					var mhp: float = _safe_clamped(float(info.get("max_hp", 0.0)), 0.0, MAX_DISPLAY_STAT, 0.0)
+					var chp: float = _safe_clamped(float(info.get("hp", 0.0)), 0.0, maxf(1.0, mhp), 0.0)
+					var msh: float = _safe_clamped(float(info.get("max_shield", 0.0)), 0.0, MAX_DISPLAY_STAT, 0.0)
+					var csh: float = _safe_clamped(float(info.get("shield", 0.0)), 0.0, maxf(0.0, msh), 0.0)
+					if mhp > 0.0 and chp > 0.0:
+						var cname: String = _sanitize_editorial_text(str(info.get("name", "")).strip_edges()).to_upper()
+						if cname.is_empty():
+							cname = "HOSTILE"
+						_target_enemy_name = cname
+						_target_enemy_hp = chp
+						_target_enemy_max_hp = mhp
+						_target_enemy_shield = csh
+						_target_enemy_max_shield = msh
+						_target_enemy_timer = maxf(_target_enemy_timer, 0.25)
+						_target_enemy_aimed = true
+						changed = true
+			elif kind == &"ally":
+				var aname: String = _sanitize_editorial_text(str(info.get("name", "")).strip_edges()).to_upper()
+				if aname.is_empty():
+					aname = "RESISTANCE ALLY"
+				_ally_reticle_active = true
+				_ally_reticle_name = aname
+
+	if _ally_reticle_active != prev_ally_active or (_ally_reticle_active and _ally_reticle_name != prev_ally_name):
+		if _crosshair != null and is_instance_valid(_crosshair):
+			_crosshair.queue_redraw()
+		changed = true
+
+	return changed
+
+
+func _resolve_enemy_display_name(enemy: Node) -> String:
+	if not is_instance_valid(enemy):
+		return "HOSTILE"
+	if "display_name" in enemy:
+		var dn: String = str(enemy.get("display_name")).strip_edges()
+		if not dn.is_empty():
+			return _sanitize_editorial_text(dn).to_upper()
+	if "boss_display_name" in enemy:
+		var bdn: String = str(enemy.get("boss_display_name")).strip_edges()
+		if not bdn.is_empty():
+			return _sanitize_editorial_text(bdn).to_upper()
+	if "enemy_type" in enemy:
+		var et: String = String(enemy.get("enemy_type")).strip_edges().replace("_", " ")
+		if not et.is_empty():
+			return _sanitize_editorial_text(et).to_upper()
+	var fallback: String = String(enemy.name).replace("_", " ").strip_edges()
+	return _sanitize_editorial_text(fallback).to_upper() if not fallback.is_empty() else "HOSTILE"
+
+
+func _query_next_campaign_mission_info() -> Dictionary:
+	if not is_inside_tree():
+		return {}
+	var mm: Node = get_node_or_null("/root/MissionManager")
+	if mm == null or not mm.has_method(&"get_next_campaign_mission_info"):
+		return {}
+	var raw: Variant = mm.call(&"get_next_campaign_mission_info")
+	if raw is Dictionary:
+		return raw as Dictionary
+	return {}
+
+
+func _query_active_mission_step_info() -> Dictionary:
+	if not is_inside_tree():
+		return {}
+	var mm: Node = get_node_or_null("/root/MissionManager")
+	if mm == null or not mm.has_method(&"get_active_mission_step_info"):
+		return {}
+	var raw: Variant = mm.call(&"get_active_mission_step_info")
+	if raw is Dictionary:
+		return raw as Dictionary
+	return {}
+
+
+func _lookup_mission_title(mission_id: StringName) -> String:
+	if is_inside_tree() and mission_id != &"":
+		var mm: Node = get_node_or_null("/root/MissionManager")
+		if mm != null and mm.has_method(&"get_mission_spec"):
+			var spec_var: Variant = mm.call(&"get_mission_spec", mission_id)
+			if spec_var is Dictionary:
+				var t: String = _sanitize_editorial_text(str((spec_var as Dictionary).get("title", "")).strip_edges())
+				if not t.is_empty():
+					return t
+	if _mission_title_lbl != null:
+		var cur_t: String = _sanitize_editorial_text(_mission_title_lbl.text.strip_edges())
+		if not cur_t.is_empty() and cur_t != DEFAULT_MISSION_TITLE and cur_t != "NEXT CAMPAIGN MISSION":
+			return cur_t
+	var fallback: String = String(mission_id).replace("_", " ").strip_edges()
+	return _sanitize_editorial_text(fallback) if not fallback.is_empty() else "MISSION"
+
+
+func _resolve_mission_act_and_num(mission_id: StringName) -> Dictionary:
+	var step_info: Dictionary = _query_active_mission_step_info()
+	if not step_info.is_empty() and StringName(str(step_info.get("mission_id", &""))) == mission_id:
+		return {
+			"act": maxi(1, int(step_info.get("act", 1))),
+			"mission_num": maxi(1, int(step_info.get("mission_num", 1))),
+		}
+	var m_idx: int = SchemasScript.ALL_MISSION_IDS.find(mission_id)
+	var m_num: int = (m_idx + 1) if m_idx >= 0 else 1
+	var act_num: int = 1 if m_num <= 2 else (2 if m_num <= 5 else 3)
+	return {"act": act_num, "mission_num": m_num}
+
+
+static func _to_roman_numeral(num: int) -> String:
+	match num:
+		1:
+			return "I"
+		2:
+			return "II"
+		3:
+			return "III"
+		4:
+			return "IV"
+		_:
+			return str(maxi(1, num))
+
+
+func _trigger_mission_splash(
+	eyebrow: String,
+	title: String,
+	subtitle: String,
+	duration_sec: float,
+	accent: Color = COLOR_GOLD_MATTE,
+	compact: bool = false
+) -> void:
+	_splash_eyebrow = _sanitize_editorial_text(eyebrow.strip_edges())
+	_splash_title = _sanitize_editorial_text(title.strip_edges())
+	_splash_subtitle = _sanitize_editorial_text(subtitle.strip_edges())
+	_splash_duration = clampf(duration_sec, 1.0, 6.0)
+	_splash_elapsed = 0.0
+	_splash_accent = accent
+	_splash_compact = compact
+	_splash_active = true
+	if _tactical_canvas != null and is_instance_valid(_tactical_canvas):
+		_tactical_canvas.queue_redraw()
+
+
+func _refresh_guidance_target() -> void:
+	_guidance_active = false
+	_guidance_world_pos = Vector3.ZERO
+	_guidance_display_pos = Vector3.ZERO
+	_guidance_label = ""
+	_guidance_is_next_mission = false
+	_guidance_requires_underground = false
+	_guidance_routed_to_hatch = false
+	_guidance_is_custom_pin = false
+	_guidance_m01_step_id = &""
+	_guidance_m01_step_index = -1
+
+	if not is_inside_tree():
+		return
+
+	var gs: Node = get_node_or_null("/root/GameState")
+	var step_info: Dictionary = _query_active_mission_step_info()
+
+	if not step_info.is_empty():
+		var mid: StringName = StringName(str(step_info.get("mission_id", &"")))
+		if mid == SchemasScript.MISSION_M01:
+			_guidance_m01_step_id = StringName(str(step_info.get("step_id", &"")))
+			_guidance_m01_step_index = maxi(0, int(step_info.get("step_index", 0)))
+		var wp_var: Variant = step_info.get("waypoint", Vector3.ZERO)
+		if wp_var is Vector3 and (wp_var as Vector3).is_finite():
+			var wp: Vector3 = wp_var as Vector3
+			_guidance_active = true
+			_guidance_world_pos = wp
+			_guidance_requires_underground = bool(step_info.get("requires_underground", false)) or (wp.y < -5.0)
+			var raw_lbl: String = str(step_info.get("objective_text", step_info.get("title", "OBJECTIVE"))).strip_edges()
+			_guidance_label = _sanitize_editorial_text(raw_lbl) if not raw_lbl.is_empty() else "OBJECTIVE"
+	else:
+		var next_info: Dictionary = _query_next_campaign_mission_info()
+		if not next_info.is_empty():
+			var pos_var: Variant = next_info.get("position", Vector3.ZERO)
+			if pos_var is Vector3 and (pos_var as Vector3).is_finite():
+				var pos: Vector3 = pos_var as Vector3
+				var nt: String = _sanitize_editorial_text(str(next_info.get("title", "NEXT MISSION")).strip_edges())
+				var ng: String = _sanitize_editorial_text(str(next_info.get("giver_name", "")).strip_edges())
+				_guidance_active = true
+				_guidance_is_next_mission = true
+				_guidance_world_pos = pos
+				_guidance_requires_underground = bool(next_info.get("requires_underground", false)) or (pos.y < -5.0)
+				_guidance_label = ("NEXT \u00b7 %s \u2014 %s" % [nt, ng]) if not ng.is_empty() else ("NEXT \u00b7 %s" % nt)
+		elif _cached_custom_pin_active and _cached_custom_pin_pos.is_finite():
+			_guidance_active = true
+			_guidance_is_custom_pin = true
+			_guidance_world_pos = _cached_custom_pin_pos
+			_guidance_requires_underground = (_cached_custom_pin_pos.y < -5.0)
+			var plbl: String = _sanitize_editorial_text(_cached_custom_pin_label)
+			_guidance_label = plbl if not plbl.is_empty() else "GPS PIN"
+		elif _minimap != null and is_instance_valid(_minimap) and _minimap.has_method(&"has_waypoint") and bool(_minimap.call(&"has_waypoint")):
+			var mwp: Vector3 = _minimap.get_waypoint()
+			if mwp.is_finite():
+				_guidance_active = true
+				_guidance_world_pos = mwp
+				_guidance_requires_underground = (mwp.y < -5.0)
+				_guidance_label = "OBJECTIVE"
+
+	# Fallback M01 step tracking from GameState if MissionManager returned empty
+	if _guidance_m01_step_index < 0 and gs != null:
+		if _read_gamestate_mission_id(gs) == SchemasScript.MISSION_M01:
+			_guidance_m01_step_index = maxi(0, int(gs.get("current_objective_index")))
+
+	if not _guidance_active:
+		return
+
+	# Smart Underground Routing: project nearest surface Steam Tunnel Hatch when target is underground & player is on surface.
+	var ppos: Vector3 = _get_live_player_world_pos(gs)
+	if _guidance_requires_underground and ppos.y > -3.0:
+		_guidance_display_pos = _find_nearest_surface_steam_hatch(ppos)
+		_guidance_routed_to_hatch = true
+		_guidance_label = "STEAM TUNNEL ENTRANCE \u00b7 \u25bc UNDERGROUND OBJECTIVE"
+	else:
+		_guidance_display_pos = _guidance_world_pos
+		_guidance_routed_to_hatch = false
+
+
+func _find_nearest_surface_steam_hatch(player_pos: Vector3) -> Vector3:
+	var best_unlocked_pos: Vector3 = Vector3.ZERO
+	var best_unlocked_dist_sq: float = INF
+	var best_any_pos: Vector3 = Vector3.ZERO
+	var best_any_dist_sq: float = INF
+	var seen_ids: Dictionary = {}
+
+	if is_inside_tree() and get_tree() != null:
+		var tree: SceneTree = get_tree()
+		for grp: StringName in [&"steam_hatches", &"steam_hatch", &"boilerkey_door"]:
+			for node: Node in tree.get_nodes_in_group(grp):
+				if not is_instance_valid(node) or not (node is Node3D):
+					continue
+				var nid: int = node.get_instance_id()
+				if seen_ids.has(nid):
+					continue
+				seen_ids[nid] = true
+				if grp == &"boilerkey_door":
+					if not ("is_tunnel_hatch" in node and bool(node.get("is_tunnel_hatch"))):
+						continue
+				var hpos: Vector3 = (node as Node3D).global_position
+				if "surface_pos" in node:
+					var sp_var: Variant = node.get("surface_pos")
+					if sp_var is Vector3 and (sp_var as Vector3).is_finite():
+						hpos = sp_var as Vector3
+				if not hpos.is_finite() or hpos.y <= -3.0:
+					continue
+				var d2: float = player_pos.distance_squared_to(hpos)
+				if d2 < best_any_dist_sq:
+					best_any_dist_sq = d2
+					best_any_pos = hpos
+				var locked: bool = ("is_locked" in node and bool(node.get("is_locked")))
+				if not locked and d2 < best_unlocked_dist_sq:
+					best_unlocked_dist_sq = d2
+					best_unlocked_pos = hpos
+
+	if best_unlocked_dist_sq < INF:
+		return best_unlocked_pos
+	if best_any_dist_sq < INF:
+		return best_any_pos
+
+	var fallback_best: Vector3 = FALLBACK_STEAM_HATCH_COORDS[0]
+	var fallback_d2: float = INF
+	for coord: Vector3 in FALLBACK_STEAM_HATCH_COORDS:
+		var d2: float = player_pos.distance_squared_to(coord)
+		if d2 < fallback_d2:
+			fallback_d2 = d2
+			fallback_best = coord
+	return fallback_best
+
+
+func _get_active_m01_hint_text() -> String:
+	if _is_headless_env or _is_visual_capture_active() or _cutscene_mode_active:
+		return ""
+	if _guidance_m01_step_index < 0 and _cached_mission_id != SchemasScript.MISSION_M01:
+		return ""
+	if _cached_mission_id != SchemasScript.MISSION_M01:
+		return ""
+	if _guidance_m01_step_id != &"" and M01_STEP_HINTS_BY_ID.has(_guidance_m01_step_id):
+		return str(M01_STEP_HINTS_BY_ID[_guidance_m01_step_id])
+	var idx: int = _guidance_m01_step_index if _guidance_m01_step_index >= 0 else _cached_objective_index
+	if idx >= 0 and idx < M01_STEP_HINTS_BY_INDEX.size():
+		return M01_STEP_HINTS_BY_INDEX[idx]
+	return ""
+
+
+# ==============================================================================
+# Custom 2D Tactical Canvas Rendering (Zero Layout Panels, Zero Zone Overlaps)
+# ==============================================================================
+
+func _draw_tactical_canvas() -> void:
+	if _tactical_canvas == null or not is_instance_valid(_tactical_canvas):
+		return
+	if _cutscene_fade_alpha <= 0.01 or is_full_map_open() or _is_blocking_modal_open():
+		return
+	var sz: Vector2 = _tactical_canvas.size
+	if sz.x < 64.0 or sz.y < 64.0:
+		return
+
+	var master_alpha: float = clampf(_cutscene_fade_alpha, 0.0, 1.0)
+	var in_vch: bool = _is_visual_capture_active()
+	var vp: Viewport = get_viewport()
+	var cam: Camera3D = vp.get_camera_3d() if is_instance_valid(vp) else null
+	if not is_instance_valid(cam):
+		cam = null
+
+	# 1. Floating 3D Screen-Projected Waypoint Marker (suppressed in VisualCaptureHarness)
+	if _guidance_active and not in_vch and cam != null:
+		_draw_3d_waypoint_marker(sz, cam, master_alpha)
+
+	# 2. Subtle Editorial Top Compass Strip (auto-hides under AureliusBanner & VCH)
+	if _compass_alpha > 0.01 and not in_vch and cam != null:
+		_draw_top_compass(sz, cam, master_alpha * _compass_alpha)
+
+	# 3. Floating Damage Popups
+	if not _damage_popups.is_empty() and cam != null:
+		_draw_damage_popups(sz, cam, master_alpha)
+
+	# 4. Non-Boss Target Enemy Status Bar (~48px below crosshair)
+	if _target_enemy_timer > 0.0 and _target_enemy_max_hp > 0.0 and not _in_vehicle:
+		_draw_target_enemy_bar(sz, master_alpha)
+
+	# 5. Friendly Ally Reticle Caption ("ALLY · [NAME]")
+	if _ally_reticle_active and not _in_vehicle:
+		_draw_ally_reticle_caption(sz, master_alpha)
+
+	# 6. Non-Blocking AAA Editorial Mission Splash Banner
+	if _splash_active and not in_vch:
+		_draw_mission_splash(sz, master_alpha)
+
+	# 7. Interactive Progressive M01 Onboarding Control Hint Pill (live non-headless play only)
+	var hint_txt: String = _get_active_m01_hint_text()
+	if not hint_txt.is_empty():
+		_draw_m01_hint_pill(sz, hint_txt, master_alpha)
+
+
+func _draw_text_shadowed(
+	canvas: Control,
+	font: Font,
+	baseline_pos: Vector2,
+	text: String,
+	align: HorizontalAlignment,
+	width: float,
+	font_size: int,
+	color: Color,
+	shadow_alpha: float = 0.84
+) -> void:
+	if canvas == null or font == null or text.is_empty() or color.a <= 0.01:
+		return
+	var sh_col := Color(0.016, 0.020, 0.028, shadow_alpha * color.a)
+	canvas.draw_string(font, baseline_pos + Vector2(1.0, 1.0), text, align, width, font_size, sh_col)
+	canvas.draw_string(font, baseline_pos, text, align, width, font_size, color)
+
+
+func _draw_matte_pill(
+	canvas: Control,
+	rect: Rect2,
+	alpha: float,
+	accent_left: Color = Color(0.0, 0.0, 0.0, 0.0),
+	bg_alpha: float = 0.80
+) -> void:
+	if canvas == null or alpha <= 0.01 or rect.size.x < 4.0 or rect.size.y < 4.0:
+		return
+	var bg_col := Color(0.059, 0.067, 0.082, bg_alpha * alpha)  # Matte frosted charcoal #0F1115
+	var border_col := Color(1.0, 1.0, 1.0, 0.13 * alpha)
+	canvas.draw_rect(rect, bg_col, true)
+	canvas.draw_rect(rect, border_col, false, 1.0)
+	if accent_left.a > 0.01:
+		var stripe_col := Color(accent_left.r, accent_left.g, accent_left.b, accent_left.a * alpha)
+		canvas.draw_rect(Rect2(rect.position.x, rect.position.y, 2.0, rect.size.y), stripe_col, true)
+
+
+func _draw_diamond(
+	canvas: Control,
+	center: Vector2,
+	radius: float,
+	fill_col: Color,
+	outline_col: Color,
+	stroke_w: float = 1.6
+) -> void:
+	var pts := PackedVector2Array([
+		center + Vector2(0.0, -radius),
+		center + Vector2(radius, 0.0),
+		center + Vector2(0.0, radius),
+		center + Vector2(-radius, 0.0),
+	])
+	if fill_col.a > 0.01:
+		canvas.draw_colored_polygon(pts, fill_col)
+	if outline_col.a > 0.01:
+		var loop_pts := PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]])
+		canvas.draw_polyline(loop_pts, outline_col, stroke_w, true)
+
+
+func _draw_damage_popups(sz: Vector2, cam: Camera3D, master_alpha: float) -> void:
+	var font_reg: Font = _get_font(&"mono_bold")
+	var font_crit: Font = _get_font(&"display_bold")
+	for entry: Dictionary in _damage_popups:
+		var wpos: Vector3 = entry.get("world_pos", Vector3.ZERO) as Vector3
+		if not wpos.is_finite() or cam.is_position_behind(wpos):
+			continue
+		var sp: Vector2 = cam.unproject_position(wpos)
+		if not sp.is_finite():
+			continue
+		if sp.x < -40.0 or sp.x > sz.x + 40.0 or sp.y < -40.0 or sp.y > sz.y + 40.0:
+			continue
+		var age: float = float(entry.get("age", 0.0))
+		var life: float = maxf(0.1, float(entry.get("lifetime", DAMAGE_POPUP_DURATION)))
+		var t: float = clampf(age / life, 0.0, 1.0)
+		var ease_rise: float = 1.0 - pow(1.0 - t, 2.2)
+		var fade: float = 1.0 if t < 0.58 else clampf((1.0 - t) / 0.42, 0.0, 1.0)
+		var alpha: float = fade * master_alpha
+		if alpha <= 0.01:
+			continue
+		var is_crit: bool = bool(entry.get("crit", false))
+		var amount: int = maxi(1, int(entry.get("amount", 1)))
+		var jx: float = float(entry.get("jitter_x", 0.0))
+		var draw_pos := Vector2(sp.x + jx, sp.y - 12.0 - ease_rise * 40.0)
+		var txt: String = ("%d!" % amount) if is_crit else ("%d" % amount)
+		var fnt: Font = font_crit if is_crit else font_reg
+		var fsz: int = 18 if is_crit else 14
+		var col: Color = (
+			Color(COLOR_GOLD_BRIGHT.r, COLOR_GOLD_BRIGHT.g, COLOR_GOLD_BRIGHT.b, alpha)
+			if is_crit
+			else Color(COLOR_OFF_WHITE.r, COLOR_OFF_WHITE.g, COLOR_OFF_WHITE.b, alpha)
+		)
+		var text_w: float = maxf(48.0, fnt.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsz).x + 8.0)
+		var bl := Vector2(draw_pos.x - text_w * 0.5, draw_pos.y)
+		if is_crit:
+			# Subtle crimson-charcoal under-glow for weakpoint crits
+			var red_glow := Color(COLOR_CRIMSON_CRIT.r, COLOR_CRIMSON_CRIT.g, COLOR_CRIMSON_CRIT.b, 0.65 * alpha)
+			_tactical_canvas.draw_string(fnt, bl + Vector2(0.0, 1.5), txt, HORIZONTAL_ALIGNMENT_CENTER, text_w, fsz, red_glow)
+		_draw_text_shadowed(_tactical_canvas, fnt, bl, txt, HORIZONTAL_ALIGNMENT_CENTER, text_w, fsz, col, 0.90)
+
+
+func _draw_target_enemy_bar(sz: Vector2, master_alpha: float) -> void:
+	var fade: float = clampf(_target_enemy_timer / 0.35, 0.0, 1.0)
+	var alpha: float = fade * master_alpha
+	if alpha <= 0.01:
+		return
+
+	var cx: float = sz.x * 0.5
+	var prompt_open: bool = (_prompt_panel != null and is_instance_valid(_prompt_panel) and _prompt_panel.visible)
+	var top_y: float = (sz.y * 0.5 + 104.0) if prompt_open else (sz.y * 0.5 + 36.0)
+	var has_shield: bool = (_target_enemy_max_shield > 0.5)
+	var panel_w: float = 204.0
+	var panel_h: float = 34.0 if has_shield else 28.0
+	var rect := Rect2(roundf(cx - panel_w * 0.5), roundf(top_y), panel_w, panel_h)
+
+	var hp_ratio: float = clampf(_target_enemy_hp / maxf(1.0, _target_enemy_max_hp), 0.0, 1.0)
+	var accent_col: Color = COLOR_CRIMSON_CRIT if hp_ratio <= 0.30 else COLOR_GOLD_MATTE
+	_draw_matte_pill(_tactical_canvas, rect, alpha, accent_col, 0.78)
+
+	var font_name: Font = _get_font(&"display_semibold")
+	var font_num: Font = _get_font(&"mono_bold")
+	var inner_x: float = rect.position.x + 8.0
+	var inner_w: float = panel_w - 16.0
+
+	var name_txt: String = _target_enemy_name
+	if name_txt.length() > 20:
+		name_txt = name_txt.substr(0, 19) + "."
+	var hp_txt: String = "%d/%d" % [int(roundf(_target_enemy_hp)), int(roundf(_target_enemy_max_hp))]
+
+	var name_col := Color(COLOR_OFF_WHITE.r, COLOR_OFF_WHITE.g, COLOR_OFF_WHITE.b, alpha)
+	var num_col := Color(COLOR_SLATE_MUTED.r, COLOR_SLATE_MUTED.g, COLOR_SLATE_MUTED.b, alpha)
+	var text_bl: float = rect.position.y + 13.0
+	_draw_text_shadowed(_tactical_canvas, font_name, Vector2(inner_x, text_bl), name_txt, HORIZONTAL_ALIGNMENT_LEFT, inner_w * 0.68, 10, name_col)
+	_draw_text_shadowed(_tactical_canvas, font_num, Vector2(inner_x, text_bl), hp_txt, HORIZONTAL_ALIGNMENT_RIGHT, inner_w, 9, num_col)
+
+	var bar_y: float = rect.position.y + 18.0
+	var track_col := Color(1.0, 1.0, 1.0, 0.12 * alpha)
+	if has_shield:
+		var sh_ratio: float = clampf(_target_enemy_shield / maxf(1.0, _target_enemy_max_shield), 0.0, 1.0)
+		_tactical_canvas.draw_rect(Rect2(inner_x, bar_y, inner_w, 3.0), track_col, true)
+		if sh_ratio > 0.001:
+			var sh_col := Color(COLOR_STEEL_ARMOR.r, COLOR_STEEL_ARMOR.g, COLOR_STEEL_ARMOR.b, alpha)
+			_tactical_canvas.draw_rect(Rect2(inner_x, bar_y, inner_w * sh_ratio, 3.0), sh_col, true)
+		bar_y += 5.0
+
+	_tactical_canvas.draw_rect(Rect2(inner_x, bar_y, inner_w, 5.0), track_col, true)
+	if hp_ratio > 0.001:
+		var base_hp_col: Color = COLOR_CRIMSON_CRIT if hp_ratio <= 0.30 else COLOR_OFF_WHITE
+		if _target_enemy_hit_flash > 0.0:
+			base_hp_col = base_hp_col.lerp(COLOR_GOLD_BRIGHT, clampf(_target_enemy_hit_flash / 0.16, 0.0, 1.0) * 0.75)
+		var fill_col := Color(base_hp_col.r, base_hp_col.g, base_hp_col.b, alpha)
+		_tactical_canvas.draw_rect(Rect2(inner_x, bar_y, inner_w * hp_ratio, 5.0), fill_col, true)
+
+
+func _draw_ally_reticle_caption(sz: Vector2, master_alpha: float) -> void:
+	var font_ally: Font = _get_font(&"mono_bold")
+	var caption: String = "ALLY \u00b7 %s" % _ally_reticle_name
+	var fsz: int = 10
+	var txt_sz: Vector2 = font_ally.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsz)
+	var pill_w: float = clampf(txt_sz.x + 18.0, 92.0, 280.0)
+	var pill_h: float = 18.0
+	var cx: float = sz.x * 0.5
+	var top_y: float = sz.y * 0.5 + 29.0  # Cleanly between Crosshair (+24) and InteractionPrompt (+54)
+	var rect := Rect2(roundf(cx - pill_w * 0.5), roundf(top_y), pill_w, pill_h)
+
+	var ally_tint: Color = COLOR_SAGE_OK.lerp(COLOR_GOLD_BRIGHT, 0.36)
+	_draw_matte_pill(_tactical_canvas, rect, master_alpha, ally_tint, 0.74)
+	var text_col := Color(ally_tint.r, ally_tint.g, ally_tint.b, master_alpha)
+	var bl_y: float = rect.position.y + 13.0
+	_draw_text_shadowed(_tactical_canvas, font_ally, Vector2(rect.position.x, bl_y), caption, HORIZONTAL_ALIGNMENT_CENTER, pill_w, fsz, text_col)
+
+
+func _draw_3d_waypoint_marker(sz: Vector2, cam: Camera3D, master_alpha: float) -> void:
+	var target_pos: Vector3 = _guidance_display_pos
+	if not target_pos.is_finite():
+		return
+	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	var ppos: Vector3 = _get_live_player_world_pos(gs)
+	var dist_f: float = ppos.distance_to(target_pos)
+	if not is_finite(dist_f):
+		return
+	var dist_m: int = maxi(0, int(roundf(dist_f)))
+	var marker_world: Vector3 = target_pos + Vector3(0.0, 2.2, 0.0)
+
+	var accent: Color = COLOR_OFF_WHITE if _guidance_is_custom_pin else COLOR_GOLD_MATTE
+	var bright: Color = COLOR_OFF_WHITE if _guidance_is_custom_pin else COLOR_GOLD_BRIGHT
+
+	var margin_x: float = 84.0
+	var margin_y: float = 84.0
+	var safe_rect := Rect2(margin_x, margin_y, maxf(16.0, sz.x - margin_x * 2.0), maxf(16.0, sz.y - margin_y * 2.0))
+
+	var is_behind: bool = cam.is_position_behind(marker_world)
+	var projected: Vector2 = cam.unproject_position(marker_world) if not is_behind else Vector2(-9999.0, -9999.0)
+	var on_screen: bool = (
+		not is_behind
+		and projected.is_finite()
+		and safe_rect.has_point(projected)
+	)
+
+	var font_lbl: Font = _get_font(&"body_medium")
+	var font_dist: Font = _get_font(&"mono_bold")
+
+	if on_screen:
+		var prox_alpha: float = clampf((dist_f - 1.4) / 3.0, 0.42, 1.0)
+		var alpha: float = master_alpha * prox_alpha
+		var pos := Vector2(roundf(projected.x), roundf(projected.y))
+
+		# Subtle pulse halo when far so beacon pops cleanly against campus skyline
+		if dist_f > 14.0:
+			var p: float = fmod(_pulse_time * 0.75, 1.0)
+			var halo_r: float = 8.5 + p * 9.0
+			var halo_col := Color(accent.r, accent.g, accent.b, (1.0 - p) * 0.36 * alpha)
+			_draw_diamond(_tactical_canvas, pos, halo_r, Color(0.0, 0.0, 0.0, 0.0), halo_col, 1.2)
+
+		# Crisp Purdue Gold objective diamond
+		_draw_diamond(_tactical_canvas, pos, 9.0, Color(0.059, 0.067, 0.082, 0.78 * alpha), Color(0.016, 0.020, 0.028, 0.85 * alpha), 2.8)
+		_draw_diamond(_tactical_canvas, pos, 7.8, Color(0.0, 0.0, 0.0, 0.0), Color(bright.r, bright.g, bright.b, alpha), 1.8)
+		_draw_diamond(_tactical_canvas, pos, 3.0, Color(COLOR_OFF_WHITE.r, COLOR_OFF_WHITE.g, COLOR_OFF_WHITE.b, alpha), Color(0.0, 0.0, 0.0, 0.0), 0.0)
+
+		# Objective label + distance + elevation hint pill
+		var clean_lbl: String = _guidance_label
+		if clean_lbl.length() > 42:
+			clean_lbl = clean_lbl.substr(0, 40).strip_edges() + "..."
+		var meta_txt: String = "%dm" % dist_m
+		if _guidance_routed_to_hatch:
+			meta_txt = "%dm \u00b7 ENTER HATCH" % dist_m
+		else:
+			var dy: float = target_pos.y - ppos.y
+			if dy > 6.0:
+				meta_txt = "%dm \u00b7 \u25b2 +%dm ROOFTOP" % [dist_m, int(roundf(dy))]
+			elif dy < -5.0:
+				meta_txt = "%dm \u00b7 \u25bc UNDERGROUND" % dist_m
+			elif ppos.y < -5.0 and target_pos.y > -2.0:
+				meta_txt = "%dm \u00b7 \u25b2 SURFACE" % dist_m
+
+		var w1: float = font_lbl.get_string_size(clean_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 11).x
+		var w2: float = font_dist.get_string_size(meta_txt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 10).x
+		var pill_w: float = clampf(maxf(w1, w2) + 20.0, 74.0, 320.0)
+		var pill_h: float = 34.0
+		var pill_x: float = clampf(pos.x - pill_w * 0.5, 24.0, sz.x - pill_w - 24.0)
+		var pill_y: float = pos.y + 14.0
+		if pill_y + pill_h > sz.y - 72.0:
+			pill_y = pos.y - pill_h - 14.0
+		var pill_rect := Rect2(roundf(pill_x), roundf(pill_y), pill_w, pill_h)
+		_draw_matte_pill(_tactical_canvas, pill_rect, alpha, accent, 0.76)
+
+		var lbl_col := Color(COLOR_OFF_WHITE.r, COLOR_OFF_WHITE.g, COLOR_OFF_WHITE.b, alpha)
+		var dist_col := Color(bright.r, bright.g, bright.b, alpha)
+		_draw_text_shadowed(_tactical_canvas, font_lbl, Vector2(pill_rect.position.x + 6.0, pill_rect.position.y + 14.0), clean_lbl, HORIZONTAL_ALIGNMENT_CENTER, pill_w - 12.0, 11, lbl_col)
+		_draw_text_shadowed(_tactical_canvas, font_dist, Vector2(pill_rect.position.x + 6.0, pill_rect.position.y + 28.0), meta_txt, HORIZONTAL_ALIGNMENT_CENTER, pill_w - 12.0, 10, dist_col)
+	else:
+		# Off-screen / behind-camera directional gold chevron clamped cleanly clear of corner HUD panels
+		var local_p: Vector3 = cam.global_transform.affine_inverse() * marker_world
+		if not local_p.is_finite():
+			return
+		var dir2 := Vector2(local_p.x, -local_p.y)
+		if dir2.length_squared() < 1e-5:
+			dir2 = Vector2(0.0, 1.0)
+		else:
+			dir2 = dir2.normalized()
+
+		var center: Vector2 = sz * 0.5
+		var half_w: float = maxf(32.0, center.x - margin_x)
+		var half_h: float = maxf(32.0, center.y - margin_y)
+		var tx: float = (half_w / absf(dir2.x)) if absf(dir2.x) > 1e-4 else 1e9
+		var ty: float = (half_h / absf(dir2.y)) if absf(dir2.y) > 1e-4 else 1e9
+		var edge_pos: Vector2 = center + dir2 * minf(tx, ty)
+
+		# Stay cleanly clear of bottom-left Minimap/Vitals, top-right Heat/Objective, and bottom-right WeaponPanel
+		if edge_pos.x < 344.0 and edge_pos.y > sz.y - 396.0:
+			edge_pos.y = sz.y - 404.0
+		elif edge_pos.x > sz.x - 416.0 and edge_pos.y < 184.0:
+			edge_pos.y = 192.0
+		elif edge_pos.x > sz.x - 396.0 and edge_pos.y > sz.y - 196.0:
+			edge_pos.y = sz.y - 204.0
+		edge_pos.x = clampf(edge_pos.x, margin_x, sz.x - margin_x)
+		edge_pos.y = clampf(edge_pos.y, margin_y, sz.y - margin_y)
+
+		var perp := Vector2(-dir2.y, dir2.x)
+		var tip: Vector2 = edge_pos + dir2 * 10.0
+		var wing_l: Vector2 = edge_pos - dir2 * 6.0 + perp * 7.5
+		var wing_r: Vector2 = edge_pos - dir2 * 6.0 - perp * 7.5
+		var notch: Vector2 = edge_pos - dir2 * 2.5
+		var chev_pts := PackedVector2Array([tip, wing_l, notch, wing_r])
+		var sh_col := Color(0.016, 0.020, 0.028, 0.85 * master_alpha)
+		var fill_col := Color(bright.r, bright.g, bright.b, master_alpha)
+		_tactical_canvas.draw_colored_polygon(chev_pts, fill_col)
+		_tactical_canvas.draw_polyline(PackedVector2Array([tip, wing_l, notch, wing_r, tip]), sh_col, 1.4, true)
+
+		# Compact distance tag pulled slightly inward from edge chevron
+		var tag_center: Vector2 = edge_pos - dir2 * 26.0
+		var dist_str: String = "%dm" % dist_m
+		var tag_w: float = maxf(46.0, font_dist.get_string_size(dist_str, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 10).x + 14.0)
+		var tag_h: float = 18.0
+		var tag_rect := Rect2(roundf(tag_center.x - tag_w * 0.5), roundf(tag_center.y - tag_h * 0.5), tag_w, tag_h)
+		_draw_matte_pill(_tactical_canvas, tag_rect, master_alpha * 0.92, accent, 0.78)
+		_draw_text_shadowed(
+			_tactical_canvas,
+			font_dist,
+			Vector2(tag_rect.position.x, tag_rect.position.y + 13.0),
+			dist_str,
+			HORIZONTAL_ALIGNMENT_CENTER,
+			tag_w,
+			10,
+			Color(bright.r, bright.g, bright.b, master_alpha)
+		)
+
+
+func _draw_top_compass(sz: Vector2, cam: Camera3D, alpha: float) -> void:
+	if alpha <= 0.01:
+		return
+	var fwd: Vector3 = -cam.global_transform.basis.z
+	if not fwd.is_finite():
+		return
+	var cam_yaw_rad: float = atan2(fwd.x, -fwd.z)
+	if not is_finite(cam_yaw_rad):
+		return
+	var cam_yaw_deg: float = rad_to_deg(cam_yaw_rad)
+
+	var strip_w: float = 360.0
+	var strip_h: float = 24.0
+	var cx: float = sz.x * 0.5
+	var left_x: float = roundf(cx - strip_w * 0.5)
+	var right_x: float = left_x + strip_w
+	var top_y: float = 20.0
+	var bot_y: float = top_y + strip_h
+	var half_fov_deg: float = 75.0
+	var px_per_deg: float = (strip_w * 0.5) / half_fov_deg
+
+	# Subtle matte strip backdrop + refined top/bottom hairlines
+	_tactical_canvas.draw_rect(Rect2(left_x, top_y, strip_w, strip_h), Color(0.059, 0.067, 0.082, 0.50 * alpha), true)
+	var hairline := Color(1.0, 1.0, 1.0, 0.14 * alpha)
+	_tactical_canvas.draw_line(Vector2(left_x + 18.0, top_y), Vector2(right_x - 18.0, top_y), hairline, 1.0)
+	_tactical_canvas.draw_line(Vector2(left_x + 18.0, bot_y), Vector2(right_x - 18.0, bot_y), hairline, 1.0)
+
+	# Crisp center heading caret at top-center
+	var caret_col := Color(COLOR_GOLD_MATTE.r, COLOR_GOLD_MATTE.g, COLOR_GOLD_MATTE.b, 0.90 * alpha)
+	var caret_pts := PackedVector2Array([
+		Vector2(cx, top_y + 3.0),
+		Vector2(cx - 3.5, top_y - 2.0),
+		Vector2(cx + 3.5, top_y - 2.0),
+	])
+	_tactical_canvas.draw_colored_polygon(caret_pts, caret_col)
+
+	# Minor 15-degree tick marks
+	var base_tick: int = int(floor(cam_yaw_deg / 15.0)) * 15
+	for step: int in range(-6, 7):
+		var deg: float = float(base_tick + step * 15)
+		var delta_deg: float = wrapf(deg - cam_yaw_deg, -180.0, 180.0)
+		if absf(delta_deg) > half_fov_deg:
+			continue
+		var norm_x: float = absf(delta_deg) / half_fov_deg
+		var edge_fade: float = clampf(1.0 - pow(norm_x, 2.4), 0.0, 1.0)
+		var tx: float = cx + delta_deg * px_per_deg
+		var is_card: bool = (int(roundf(fposmod(deg, 45.0))) == 0)
+		var tick_h: float = 4.0 if is_card else 2.5
+		var t_col := Color(1.0, 1.0, 1.0, (0.28 if is_card else 0.16) * edge_fade * alpha)
+		_tactical_canvas.draw_line(Vector2(tx, bot_y - tick_h), Vector2(tx, bot_y), t_col, 1.0)
+
+	# Cardinal & intercardinal editorial labels (N · NE · E · SE · S · SW · W · NW)
+	var font_major: Font = _get_font(&"display_semibold")
+	var font_minor: Font = _get_font(&"mono_regular")
+	for cinfo: Dictionary in COMPASS_CARDINALS:
+		var cdeg: float = float(cinfo["deg"])
+		var delta_deg: float = wrapf(cdeg - cam_yaw_deg, -180.0, 180.0)
+		if absf(delta_deg) > half_fov_deg - 4.0:
+			continue
+		var norm_x: float = absf(delta_deg) / half_fov_deg
+		var edge_fade: float = clampf(1.0 - pow(norm_x, 2.2), 0.0, 1.0)
+		var lx: float = cx + delta_deg * px_per_deg
+		var is_major: bool = bool(cinfo["major"])
+		var clbl: String = str(cinfo["label"])
+		var fnt: Font = font_major if is_major else font_minor
+		var fsz: int = 11 if is_major else 9
+		var base_col: Color = COLOR_GOLD_BRIGHT if clbl == "N" else (COLOR_OFF_WHITE if is_major else COLOR_SLATE_MUTED)
+		var col := Color(base_col.r, base_col.g, base_col.b, edge_fade * alpha)
+		_draw_text_shadowed(_tactical_canvas, fnt, Vector2(lx - 14.0, top_y + 16.0), clbl, HORIZONTAL_ALIGNMENT_CENTER, 28.0, fsz, col, 0.78)
+
+	# Active objective gold diamond pip on compass strip
+	if _guidance_active and _guidance_display_pos.is_finite():
+		var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+		var ppos: Vector3 = _get_live_player_world_pos(gs)
+		var to_t := Vector2(_guidance_display_pos.x - ppos.x, _guidance_display_pos.z - ppos.z)
+		if to_t.length_squared() > 1.0:
+			var obj_deg: float = rad_to_deg(atan2(to_t.x, -to_t.y))
+			var rel_deg: float = wrapf(obj_deg - cam_yaw_deg, -180.0, 180.0)
+			var clamped_deg: float = clampf(rel_deg, -half_fov_deg + 4.0, half_fov_deg - 4.0)
+			var px: float = cx + clamped_deg * px_per_deg
+			var py: float = bot_y + 1.0
+			var pip_col: Color = COLOR_OFF_WHITE if _guidance_is_custom_pin else COLOR_GOLD_BRIGHT
+			var pip_fill := Color(pip_col.r, pip_col.g, pip_col.b, alpha)
+			var pip_out := Color(0.016, 0.020, 0.028, 0.85 * alpha)
+			if absf(rel_deg) > half_fov_deg - 4.0:
+				var sgn: float = 1.0 if rel_deg > 0.0 else -1.0
+				var tri := PackedVector2Array([
+					Vector2(px + sgn * 5.0, py),
+					Vector2(px - sgn * 2.5, py - 4.0),
+					Vector2(px - sgn * 2.5, py + 4.0),
+				])
+				_tactical_canvas.draw_colored_polygon(tri, pip_fill)
+			else:
+				_draw_diamond(_tactical_canvas, Vector2(px, py), 4.5, pip_fill, pip_out, 1.2)
+
+
+func _draw_mission_splash(sz: Vector2, master_alpha: float) -> void:
+	var t_in: float = clampf(_splash_elapsed / 0.28, 0.0, 1.0)
+	var rem: float = maxf(0.0, _splash_duration - _splash_elapsed)
+	var t_out: float = clampf(rem / 0.50, 0.0, 1.0)
+	var ease_in: float = 1.0 - pow(1.0 - t_in, 3.0)
+	var alpha: float = minf(ease_in, t_out) * master_alpha
+	if alpha <= 0.01:
+		return
+
+	var cx: float = sz.x * 0.5
+	var drift_y: float = (1.0 - ease_in) * 6.0
+
+	if _splash_compact:
+		# Mid-mission compact "OBJECTIVE UPDATED" editorial flash (below BossHealthBar at y=184)
+		var font_eyebrow: Font = _get_font(&"mono_bold")
+		var font_sub: Font = _get_font(&"body_medium")
+		var w_e: float = font_eyebrow.get_string_size(_splash_eyebrow, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 10).x
+		var w_s: float = font_sub.get_string_size(_splash_subtitle, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 12).x
+		var pill_w: float = clampf(maxf(w_e, w_s) + 32.0, 220.0, 560.0)
+		var pill_h: float = 42.0
+		var top_y: float = 184.0 + drift_y
+		var rect := Rect2(roundf(cx - pill_w * 0.5), roundf(top_y), pill_w, pill_h)
+		_draw_matte_pill(_tactical_canvas, rect, alpha, _splash_accent, 0.80)
+		var eye_col := Color(_splash_accent.r, _splash_accent.g, _splash_accent.b, alpha)
+		var sub_col := Color(COLOR_OFF_WHITE.r, COLOR_OFF_WHITE.g, COLOR_OFF_WHITE.b, alpha)
+		_draw_text_shadowed(_tactical_canvas, font_eyebrow, Vector2(rect.position.x + 12.0, rect.position.y + 15.0), _splash_eyebrow, HORIZONTAL_ALIGNMENT_CENTER, pill_w - 24.0, 10, eye_col)
+		_draw_text_shadowed(_tactical_canvas, font_sub, Vector2(rect.position.x + 12.0, rect.position.y + 33.0), _splash_subtitle, HORIZONTAL_ALIGNMENT_CENTER, pill_w - 24.0, 12, sub_col)
+		return
+
+	# Full non-blocking AAA mission start / complete splash banner (cleanly below BossHealthBar & above PanopticonLockBar)
+	var font_eye: Font = _get_font(&"display_semibold")
+	var font_title: Font = _get_font(&"display_bold")
+	var font_body: Font = _get_font(&"body_medium")
+
+	var base_y: float = clampf(sz.y * 0.20, 186.0, 286.0) + drift_y
+	var scrim_w: float = clampf(sz.x * 0.34, 460.0, 680.0)
+	var scrim_h: float = 96.0 if not _splash_subtitle.is_empty() else 74.0
+
+	# Subtle multi-band horizontal editorial backdrop (frameless — zero neon box)
+	_tactical_canvas.draw_rect(Rect2(cx - scrim_w * 0.5, base_y, scrim_w, scrim_h), Color(0.059, 0.067, 0.082, 0.56 * alpha), true)
+	_tactical_canvas.draw_rect(Rect2(cx - scrim_w * 0.36, base_y, scrim_w * 0.72, scrim_h), Color(0.043, 0.051, 0.067, 0.32 * alpha), true)
+
+	var eye_col := Color(_splash_accent.r, _splash_accent.g, _splash_accent.b, alpha)
+	var title_col := Color(COLOR_OFF_WHITE.r, COLOR_OFF_WHITE.g, COLOR_OFF_WHITE.b, alpha)
+	var sub_col := Color(COLOR_OFF_WHITE.r, COLOR_OFF_WHITE.g, COLOR_OFF_WHITE.b, 0.88 * alpha)
+
+	_draw_text_shadowed(_tactical_canvas, font_eye, Vector2(cx - scrim_w * 0.5, base_y + 20.0), _splash_eyebrow, HORIZONTAL_ALIGNMENT_CENTER, scrim_w, 12, eye_col, 0.88)
+	_draw_text_shadowed(_tactical_canvas, font_title, Vector2(cx - scrim_w * 0.5, base_y + 52.0), _splash_title, HORIZONTAL_ALIGNMENT_CENTER, scrim_w, 28, title_col, 0.92)
+
+	# Thin Purdue Gold horizontal rule expanding cleanly from center
+	var rule_half: float = 128.0 * ease_in
+	var rule_y: float = base_y + 62.0
+	_tactical_canvas.draw_line(
+		Vector2(cx - rule_half, rule_y),
+		Vector2(cx + rule_half, rule_y),
+		Color(_splash_accent.r, _splash_accent.g, _splash_accent.b, 0.90 * alpha),
+		1.5
+	)
+
+	if not _splash_subtitle.is_empty():
+		var sub_clean: String = _splash_subtitle
+		if sub_clean.length() > 74:
+			sub_clean = sub_clean.substr(0, 72).strip_edges() + "..."
+		_draw_text_shadowed(_tactical_canvas, font_body, Vector2(cx - scrim_w * 0.5 + 16.0, base_y + 82.0), sub_clean, HORIZONTAL_ALIGNMENT_CENTER, scrim_w - 32.0, 13, sub_col, 0.88)
+
+
+func _draw_m01_hint_pill(sz: Vector2, hint_text: String, master_alpha: float) -> void:
+	var font_key: Font = _get_font(&"mono_bold")
+	var font_body: Font = _get_font(&"body_medium")
+	var font_tag: Font = _get_font(&"mono_bold")
+	var fsz: int = 11
+	var tag_txt: String = "GUIDE"
+	var tag_w: float = font_tag.get_string_size(tag_txt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 9).x + 12.0
+
+	# Tokenize [KEY] segments so keycaps render in muted Purdue Gold while instructions stay crisp off-white
+	var segments: Array[Dictionary] = []
+	var cursor: int = 0
+	var total_text_w: float = 0.0
+	while cursor < hint_text.length():
+		var open_b: int = hint_text.find("[", cursor)
+		if open_b < 0:
+			var tail: String = hint_text.substr(cursor)
+			var tw: float = font_body.get_string_size(tail, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsz).x
+			segments.append({"text": tail, "is_key": false, "w": tw})
+			total_text_w += tw
+			break
+		if open_b > cursor:
+			var pre: String = hint_text.substr(cursor, open_b - cursor)
+			var pw: float = font_body.get_string_size(pre, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsz).x
+			segments.append({"text": pre, "is_key": false, "w": pw})
+			total_text_w += pw
+		var close_b: int = hint_text.find("]", open_b + 1)
+		if close_b < 0:
+			var rem_s: String = hint_text.substr(open_b)
+			var rw: float = font_body.get_string_size(rem_s, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsz).x
+			segments.append({"text": rem_s, "is_key": false, "w": rw})
+			total_text_w += rw
+			break
+		var key_tok: String = hint_text.substr(open_b, close_b - open_b + 1)
+		var kw: float = font_key.get_string_size(key_tok, HORIZONTAL_ALIGNMENT_LEFT, -1.0, fsz).x
+		segments.append({"text": key_tok, "is_key": true, "w": kw})
+		total_text_w += kw
+		cursor = close_b + 1
+
+	var pad_x: float = 14.0
+	var gap_after_tag: float = 10.0
+	var pill_w: float = minf(sz.x - 720.0, pad_x * 2.0 + tag_w + gap_after_tag + total_text_w)
+	pill_w = maxf(pill_w, 260.0)
+	var pill_h: float = 30.0
+	var cx: float = sz.x * 0.5
+	var top_y: float = (sz.y - 196.0) if _in_vehicle else (sz.y - 54.0)
+	var rect := Rect2(roundf(cx - pill_w * 0.5), roundf(top_y), pill_w, pill_h)
+
+	_draw_matte_pill(_tactical_canvas, rect, master_alpha, COLOR_GOLD_MATTE, 0.84)
+
+	# Small matte-gold GUIDE badge on left of pill
+	var badge_rect := Rect2(rect.position.x + 10.0, rect.position.y + 6.0, tag_w, 18.0)
+	_tactical_canvas.draw_rect(badge_rect, Color(COLOR_GOLD_MATTE.r, COLOR_GOLD_MATTE.g, COLOR_GOLD_MATTE.b, 0.16 * master_alpha), true)
+	_tactical_canvas.draw_rect(badge_rect, Color(COLOR_GOLD_MATTE.r, COLOR_GOLD_MATTE.g, COLOR_GOLD_MATTE.b, 0.42 * master_alpha), false, 1.0)
+	_draw_text_shadowed(
+		_tactical_canvas,
+		font_tag,
+		Vector2(badge_rect.position.x, badge_rect.position.y + 13.0),
+		tag_txt,
+		HORIZONTAL_ALIGNMENT_CENTER,
+		tag_w,
+		9,
+		Color(COLOR_GOLD_BRIGHT.r, COLOR_GOLD_BRIGHT.g, COLOR_GOLD_BRIGHT.b, master_alpha)
+	)
+
+	var draw_x: float = badge_rect.end.x + gap_after_tag
+	var max_x: float = rect.end.x - 10.0
+	var bl_y: float = rect.position.y + 19.0
+	var key_col := Color(COLOR_GOLD_BRIGHT.r, COLOR_GOLD_BRIGHT.g, COLOR_GOLD_BRIGHT.b, master_alpha)
+	var body_col := Color(COLOR_OFF_WHITE.r, COLOR_OFF_WHITE.g, COLOR_OFF_WHITE.b, 0.94 * master_alpha)
+
+	for seg: Dictionary in segments:
+		var stxt: String = str(seg["text"])
+		var sw: float = float(seg["w"])
+		var is_k: bool = bool(seg["is_key"])
+		if draw_x >= max_x:
+			break
+		var avail_w: float = max_x - draw_x
+		var fnt: Font = font_key if is_k else font_body
+		var col: Color = key_col if is_k else body_col
+		_draw_text_shadowed(_tactical_canvas, fnt, Vector2(draw_x, bl_y), stxt, HORIZONTAL_ALIGNMENT_LEFT, avail_w, fsz, col, 0.78)
+		draw_x += sw

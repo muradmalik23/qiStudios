@@ -38,7 +38,7 @@ const BOSS_DEFAULT_CHARGE_SPEED: float = 15.0
 const BOSS_DEFAULT_PREFERRED_RANGE: float = 7.5
 const BOSS_DEFAULT_DETECTION_RANGE: float = 120.0
 const BOSS_DEFAULT_BOUNTY_CREDITS: int = 500
-const BOSS_DEFAULT_DEATH_DESPAWN_SEC: float = 3.5
+const BOSS_DEFAULT_DEATH_DESPAWN_SEC: float = 3.0
 const BOSS_DISPLAY_NAME_DEFAULT: String = "PETE-OMEGA"
 
 # Phase Thresholds & Cadence Multipliers
@@ -406,17 +406,31 @@ func _physics_process(delta: float) -> void:
 # ==============================================================================
 
 func _ensure_body_collision_shape() -> void:
+	var has_body: bool = false
+	var has_torso: bool = false
 	for child: Node in get_children():
 		if child is CollisionShape3D:
-			return
-	var shape_node := CollisionShape3D.new()
-	shape_node.name = "BodyCollisionShape"
-	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.75
-	capsule.height = 4.1
-	shape_node.shape = capsule
-	shape_node.position = Vector3(0.0, 2.05, 0.0)
-	add_child(shape_node)
+			if String(child.name) == "TorsoCollisionShape":
+				has_torso = true
+			else:
+				has_body = true
+	if not has_body:
+		var shape_node := CollisionShape3D.new()
+		shape_node.name = "BodyCollisionShape"
+		var capsule := CapsuleShape3D.new()
+		capsule.radius = 0.75
+		capsule.height = 4.1
+		shape_node.shape = capsule
+		shape_node.position = Vector3(0.0, 2.05, 0.0)
+		add_child(shape_node)
+	if not has_torso:
+		var torso_node := CollisionShape3D.new()
+		torso_node.name = "TorsoCollisionShape"
+		var torso_box := BoxShape3D.new()
+		torso_box.size = Vector3(2.4, 1.85, 1.3)
+		torso_node.shape = torso_box
+		torso_node.position = Vector3(0.0, 2.35, 0.0)
+		add_child(torso_node)
 
 
 func _build_visual_fallback() -> Node3D:

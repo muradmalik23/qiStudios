@@ -1220,15 +1220,36 @@ static func _sample_surface_y(p2: Vector2) -> float:
 	# 2. Bell Tower 90x90m Boss Plaza (Y = +0.025m)
 	if absf(p2.x) <= 45.0 and absf(p2.y) <= 45.0:
 		return 0.025
+	# 2.5 Raised Curbed Campus Grass Quads (12 quads at Y = +0.060m, synchronized with CampusLayoutGenerator)
+	if (
+		(p2.x >= -56.0 and p2.x <= -15.0 and p2.y >= -238.0 and p2.y <= -158.0)
+		or (p2.x >= -54.0 and p2.x <= -15.0 and p2.y >= -94.0 and p2.y <= -54.0)
+		or (p2.x >= -96.0 and p2.x <= -58.0 and p2.y >= -46.0 and p2.y <= 38.0)
+		or (p2.x >= 144.0 and p2.x <= 160.0 and p2.y >= 16.0 and p2.y <= 98.0)
+		or (p2.x >= 80.0 and p2.x <= 158.0 and p2.y >= 106.0 and p2.y <= 182.0)
+		or (p2.x >= -292.0 and p2.x <= -206.0 and p2.y >= 226.0 and p2.y <= 264.0)
+		or (p2.x >= -294.0 and p2.x <= -246.0 and p2.y >= -320.0 and p2.y <= -252.0)
+		or (p2.x >= -52.0 and p2.x <= 42.0 and p2.y >= -324.0 and p2.y <= -302.0)
+		or (p2.x >= 68.0 and p2.x <= 152.0 and p2.y >= -324.0 and p2.y <= -302.0)
+		or (p2.x >= -166.0 and p2.x <= -90.0 and p2.y >= 84.0 and p2.y <= 110.0)
+		or (p2.x >= -166.0 and p2.x <= -90.0 and p2.y >= 178.0 and p2.y <= 218.0)
+		or (p2.x >= 170.0 and p2.x <= 248.0 and p2.y >= -32.0 and p2.y <= 16.0)
+	):
+		return 0.060
 	# 3. Memorial Mall Grass (Y = +0.030m)
 	if p2.x >= -80.0 and p2.x <= 45.0 and p2.y >= 55.0 and p2.y <= 185.0:
 		return 0.030
-	# 4. Malls & Memorial Border Walks (Y = +0.020m)
+	# 4. Malls, Memorial Border Walks & Flush Brick Courtyard Plazas (Y = +0.020m)
 	if (
 		(p2.x >= -10.0 and p2.x <= 85.0 and p2.y >= -240.0 and p2.y <= -110.0)
 		or (p2.x >= 59.0 and p2.x <= 71.0 and p2.y >= -110.0 and p2.y <= 180.0)
 		or (p2.x >= -80.0 and p2.x <= 75.5 and p2.y >= 45.0 and p2.y <= 55.0)
 		or (p2.x >= -84.0 and p2.x <= 49.0 and p2.y >= 55.0 and p2.y <= 189.0)
+		or (p2.x >= -164.0 and p2.x <= -104.0 and p2.y >= -26.0 and p2.y <= 14.0)
+		or (p2.x >= 86.0 and p2.x <= 162.0 and p2.y >= -139.0 and p2.y <= -74.0)
+		or (p2.x >= 162.0 and p2.x <= 180.0 and p2.y >= -174.0 and p2.y <= -86.0)
+		or (p2.x >= 76.0 and p2.x <= 246.0 and p2.y >= 188.0 and p2.y <= 210.0)
+		or (p2.x >= -12.0 and p2.x <= 14.0 and p2.y >= 189.0 and p2.y <= 272.0)
 	):
 		return 0.020
 	# 5. L1 Axis-Aligned Roads (Y = +0.015m)
@@ -1357,7 +1378,31 @@ static func _is_prop_spot_clear(
 		if p.distance_to(mp) < (6.0 + prop_radius):
 			return false
 
-	# 8. VP01-VP08 Hero Visual Showcase Sightlines (Synchronized with VisualCaptureHarness.gd & M_WITT_NPC)
+	# 8. VP01-VP15 Hero Visual Showcase Sightlines, Free-Roam Spawn, Stunt Jumps & Target Gallery
+	# Free-Roam Spawn (0, 82) & VP05 (0, 72) clear approach
+	if p.distance_to(Vector2(0.0, 82.0)) < (6.5 + prop_radius):
+		return false
+	# VP09 camera (252.28, -130.86) & Torque (249.6, -129.0); VP10/VP15 camera (28, 48)
+	if p.distance_to(Vector2(252.28, -130.86)) < (5.5 + prop_radius):
+		return false
+	if p.distance_to(Vector2(249.6, -129.0)) < (5.5 + prop_radius):
+		return false
+	if p.distance_to(Vector2(28.0, 48.0)) < (5.5 + prop_radius):
+		return false
+	# Target Gallery (296, -141) & 6 Stunt Jump ramps
+	if Rect2(280.0, -166.0, 34.0, 50.0).grow(prop_radius).has_point(p):
+		return false
+	var stunt_jumps: Array[Vector2] = [
+		Vector2(138.0, 355.0),
+		Vector2(260.0, -310.0),
+		Vector2(-155.0, -252.0),
+		Vector2(-55.0, 217.5),
+		Vector2(-320.0, 130.0),
+		Vector2(334.0, -128.0),
+	]
+	for sj: Vector2 in stunt_jumps:
+		if p.distance_to(sj) < (8.0 + prop_radius):
+			return false
 	# VP01 camera (-34, 6.8, 52) -> (0, 26, 0)
 	if p.distance_to(Vector2(-34.0, 52.0)) < (8.0 + prop_radius):
 		return false
@@ -1458,14 +1503,22 @@ static func build_campus_props() -> Node3D:
 	var cone_xforms: Array[Transform3D] = []
 	var storm_grate_xforms: Array[Transform3D] = []
 	var leaf_xforms: Array[Transform3D] = []
+	var checkpoint_xforms: Array[Transform3D] = []
+	var archway_xforms: Array[Transform3D] = []
+	var scooter_xforms: Array[Transform3D] = []
 
 	var is_clear_fn := Callable(PropBuilder, &"_is_prop_spot_clear")
 	var sample_y_fn := Callable(PropBuilder, &"_sample_surface_y")
 
-	# 1. Streetlamps (22-28m cadence) + 28 existing + 2 VP08 non-shadow OmniLight3Ds + Twin Lamp Banners
+	# 1. Streetlamps (22-28m cadence) + 76 distance-faded non-shadow OmniLight3Ds + Twin Lamp Banners
 	_populate_streetlamps_and_hero_lights(lamp_xforms, hero_light_specs)
 	PropDensityPopulatorScript.populate_density_lamps(lamp_xforms, is_clear_fn, sample_y_fn)
 	PropDensityPopulatorScript.populate_lamp_banners(lamp_banner_xforms, lamp_xforms)
+
+	# 1B. 6 AURELIUS Checkpoints, 5 Campus District Archways & 48 Parked Spin Scooters (8 corrals)
+	PropDensityPopulatorScript.populate_checkpoints(checkpoint_xforms, barricade_xforms, cone_xforms, sample_y_fn)
+	PropDensityPopulatorScript.populate_district_archways(archway_xforms)
+	PropDensityPopulatorScript.populate_scooter_corrals(scooter_xforms, sample_y_fn)
 
 	# 2. Hero VP01 / VP03 / VP08 Plaza Framing Islands FIRST so general trees wrap cleanly around them
 	PropDensityPopulatorScript.populate_plaza_framing_islands(
@@ -1553,53 +1606,56 @@ static func build_campus_props() -> Node3D:
 		_cached_hero_lantern_positions.append(h_spec["pos"] as Vector3)
 	_cached_storm_drain_steam_positions = HERO_STORM_DRAIN_STEAM_POSITIONS.duplicate()
 
-	# 1. Streetlamps (4x4, vis = 130m, GI_DISABLED cuts 11-surf SDFGI cascade cost) + Twin Banners (2x2) + Non-Shadow Lights + Mie Cones/Halos/Pools
-	_create_grid_4x4_mmi(root, "StreetlampsMMI", _get_streetlamp_mesh(), lamp_xforms, false, false, 130.0, 14.0)
-	_create_grid_2x2_mmi(root, "LampBannersMMI", PropDensityPopulatorScript.get_lamp_banner_mesh(), lamp_banner_xforms, false, false, 102.0, 12.0)
+	# 1. Streetlamps (8x8 grid, 100m cells -> half-diag 70.7m; vis=175m -> >=104m guaranteed!) + Twin Banners + 76 Non-Shadow Lights + Mie Cones/Halos/Pools
+	_create_grid_8x8_mmi(root, "StreetlampsMMI", _get_streetlamp_mesh(), lamp_xforms, false, false, 175.0, 16.0)
+	_create_grid_8x8_mmi(root, "LampBannersMMI", PropDensityPopulatorScript.get_lamp_banner_mesh(), lamp_banner_xforms, false, false, 150.0, 14.0)
 	_create_hero_omni_lights(root, hero_light_specs)
 	_build_streetlamp_atmosphere_mmis(root, lamp_xforms)
 
-	# 2. Botanical Campus Trees MultiMesh (4x4 spatial grid, vis = 102m, cast_shadow = OFF, GI_DISABLED -> still receives SDFGI/ambient/lights without 1.88M-tri voxelization)
-	_create_grid_4x4_mmi(root, "CampusTreesMMI", _get_tree_mesh(), tree_xforms, false, false, 102.0, 14.0)
+	# 2. Botanical Campus Trees MultiMesh (8x8 spatial grid, vis=165m -> >=94m guaranteed, cast_shadow=OFF, GI_DISABLED)
+	_create_grid_8x8_mmi(root, "CampusTreesMMI", _get_tree_mesh(), tree_xforms, false, false, 165.0, 16.0)
 
-	# 3. Bike Racks w/ Bikes (4x4, GI_DISABLED) & Scrolled Campus Benches (4x4, GI_DISABLED)
-	_create_grid_4x4_mmi(root, "BikeRacksMMI", _get_bike_rack_mesh(), bike_xforms, false, false, 92.0, 12.0)
-	_create_grid_4x4_mmi(root, "CampusBenchesMMI", _get_bench_mesh(), bench_xforms, false, false, 88.0, 12.0)
+	# 3. Bike Racks w/ Bikes, Scrolled Campus Benches & 48 Parked Spin Scooters (8x8 grids, >=74m guaranteed)
+	_create_grid_8x8_mmi(root, "BikeRacksMMI", _get_bike_rack_mesh(), bike_xforms, false, false, 145.0, 14.0)
+	_create_grid_8x8_mmi(root, "CampusBenchesMMI", _get_bench_mesh(), bench_xforms, false, false, 145.0, 14.0)
+	_create_grid_8x8_mmi(root, "ParkedScootersMMI", PropDensityPopulatorScript.get_parked_scooter_mesh(), scooter_xforms, false, false, 145.0, 14.0)
 
-	# 4. Traffic Signal Gantries (8x, 2x2 grid) + Hooded Cantilever Traffic Signals (2x2, GI_DISABLED)
-	_create_grid_2x2_mmi(root, "TrafficGantriesMMI", _get_traffic_gantry_mesh(), gantry_xforms, false, false, 165.0, 14.0)
-	_create_grid_2x2_mmi(root, "TrafficSignalsMMI", _get_traffic_signal_mesh(), signal_xforms, false, false, 155.0, 14.0)
+	# 4. Traffic Signal Gantries, Hooded Traffic Signals, 6 AURELIUS Checkpoints & 5 District Archways (8x8 grids, >=114m..134m guaranteed)
+	_create_grid_8x8_mmi(root, "TrafficGantriesMMI", _get_traffic_gantry_mesh(), gantry_xforms, false, false, 195.0, 16.0)
+	_create_grid_8x8_mmi(root, "TrafficSignalsMMI", _get_traffic_signal_mesh(), signal_xforms, false, false, 185.0, 16.0)
+	_create_grid_8x8_mmi(root, "CheckpointGatesMMI", PropDensityPopulatorScript.get_checkpoint_gate_mesh(), checkpoint_xforms, false, false, 205.0, 18.0)
+	_create_grid_8x8_mmi(root, "DistrictArchwaysMMI", PropDensityPopulatorScript.get_district_archway_mesh(), archway_xforms, false, false, 205.0, 18.0)
 
-	# 5. Cyber-Corrupted Roadblock Barricades (4x4, GI_DISABLED)
-	_create_grid_4x4_mmi(root, "CyberBarricadesMMI", _get_barricade_mesh(), barricade_xforms, false, false, 104.0, 12.0)
+	# 5. Cyber-Corrupted Roadblock Barricades (8x8, GI_DISABLED, >=84m guaranteed)
+	_create_grid_8x8_mmi(root, "CyberBarricadesMMI", _get_barricade_mesh(), barricade_xforms, false, false, 155.0, 14.0)
 
 	# 6. 6 Physical Iron Steam Tunnel Grates (exact Schemas.STEAM_HATCH_POSITIONS)
 	_build_all_steam_grates(root)
 
-	# 7. Backlit Architectural Purdue Wayfinding Signage (2x2 grid, GI_DISABLED)
-	_create_grid_2x2_mmi(root, "SignageStanchionsMMI", _get_signage_stanchion_mesh(), signage_stanchion_xforms, false, false, 155.0, 16.0)
-	_create_grid_2x2_mmi(root, "SignageHoloGoldMMI", _get_signage_holo_mesh(false), signage_gold_xforms, false, false, 155.0, 16.0)
-	_create_grid_2x2_mmi(root, "SignageHoloCyanMMI", _get_signage_holo_mesh(true), signage_cyan_xforms, false, false, 155.0, 16.0)
+	# 7. Backlit Architectural Purdue Wayfinding Signage (8x8 grid, >=114m guaranteed)
+	_create_grid_8x8_mmi(root, "SignageStanchionsMMI", _get_signage_stanchion_mesh(), signage_stanchion_xforms, false, false, 185.0, 16.0)
+	_create_grid_8x8_mmi(root, "SignageHoloGoldMMI", _get_signage_holo_mesh(false), signage_gold_xforms, false, false, 185.0, 16.0)
+	_create_grid_8x8_mmi(root, "SignageHoloCyanMMI", _get_signage_holo_mesh(true), signage_cyan_xforms, false, false, 185.0, 16.0)
 
-	# 8. Grounded Balanced 4x4 / 2x2 Campus Density & Storytelling Props (ALL cast_shadow = OFF!)
-	_create_grid_4x4_mmi(root, "PlanterBedsMMI", _get_planter_bed_mesh(), planter_xforms, false, false, 112.0, 14.0)
-	_create_grid_4x4_mmi(root, "HedgeClustersMMI", PropDensityPopulatorScript.get_hedge_cluster_mesh(), hedge_xforms, false, false, 96.0, 12.0)
-	_create_grid_2x2_mmi(root, "SeatingWallsMMI", PropDensityPopulatorScript.get_seating_wall_mesh(), seating_wall_xforms, false, false, 108.0, 12.0)
-	_create_grid_2x2_mmi(root, "CampusKiosksMMI", PropDensityPopulatorScript.get_campus_kiosk_mesh(), kiosk_xforms, false, false, 118.0, 14.0)
-	_create_grid_4x4_mmi(root, "ParkedSedansMMI", _get_parked_sedan_mesh(), sedan_xforms, false, false, 112.0, 14.0, true, sedan_colors)
-	_create_grid_2x2_mmi(root, "ParkedSedanLightsMMI", PropDensityPopulatorScript.get_parked_sedan_lights_mesh(), sedan_light_xforms, false, false, 112.0, 14.0)
-	_create_grid_2x2_mmi(root, "BusSheltersMMI", _get_bus_shelter_mesh(), shelter_xforms, false, false, 145.0, 14.0)
-	_create_grid_4x4_mmi(root, "WroughtRailingsMMI", _get_wrought_railing_mesh(), railing_xforms, false, false, 96.0, 12.0)
-	_create_grid_2x2_mmi(root, "TrashBinsMMI", _get_trash_bin_mesh(), bin_xforms, false, false, 92.0, 12.0)
-	_create_grid_2x2_mmi(root, "BollardsMMI", _get_bollard_mesh(), bollard_xforms, false, false, 92.0, 12.0)
-	_create_grid_2x2_mmi(root, "FireHydrantsMMI", PropDensityPopulatorScript.get_fire_hydrant_mesh(), hydrant_xforms, false, false, 88.0, 12.0)
-	_create_grid_2x2_mmi(root, "UtilityCabinetsMMI", PropDensityPopulatorScript.get_utility_cabinet_mesh(), cabinet_xforms, false, false, 102.0, 12.0)
-	_create_grid_2x2_mmi(root, "NewspaperBoxesMMI", PropDensityPopulatorScript.get_newspaper_box_mesh(), newsbox_xforms, false, false, 92.0, 12.0)
-	_create_grid_2x2_mmi(root, "CautionConesMMI", _get_caution_cone_mesh(), cone_xforms, false, false, 84.0, 12.0)
-	_create_grid_2x2_mmi(root, "StormDrainGratesMMI", _get_storm_grate_mesh(), storm_grate_xforms, false, false, 88.0, 12.0)
-	_create_grid_2x2_mmi(root, "WetAutumnLeavesMMI", _get_wet_leaves_mesh(), leaf_xforms, false, false, 55.0, 10.0)
+	# 8. Grounded 8x8 Spatial-Grid Campus Density & Storytelling Props (ALL cast_shadow = OFF, zero AABB pop-in)
+	_create_grid_8x8_mmi(root, "PlanterBedsMMI", _get_planter_bed_mesh(), planter_xforms, false, false, 155.0, 14.0)
+	_create_grid_8x8_mmi(root, "HedgeClustersMMI", PropDensityPopulatorScript.get_hedge_cluster_mesh(), hedge_xforms, false, false, 145.0, 14.0)
+	_create_grid_8x8_mmi(root, "SeatingWallsMMI", PropDensityPopulatorScript.get_seating_wall_mesh(), seating_wall_xforms, false, false, 155.0, 14.0)
+	_create_grid_8x8_mmi(root, "CampusKiosksMMI", PropDensityPopulatorScript.get_campus_kiosk_mesh(), kiosk_xforms, false, false, 160.0, 14.0)
+	_create_grid_8x8_mmi(root, "ParkedSedansMMI", _get_parked_sedan_mesh(), sedan_xforms, false, false, 160.0, 14.0, true, sedan_colors)
+	_create_grid_8x8_mmi(root, "ParkedSedanLightsMMI", PropDensityPopulatorScript.get_parked_sedan_lights_mesh(), sedan_light_xforms, false, false, 160.0, 14.0)
+	_create_grid_8x8_mmi(root, "BusSheltersMMI", _get_bus_shelter_mesh(), shelter_xforms, false, false, 185.0, 16.0)
+	_create_grid_8x8_mmi(root, "WroughtRailingsMMI", _get_wrought_railing_mesh(), railing_xforms, false, false, 145.0, 14.0)
+	_create_grid_8x8_mmi(root, "TrashBinsMMI", _get_trash_bin_mesh(), bin_xforms, false, false, 145.0, 14.0)
+	_create_grid_8x8_mmi(root, "BollardsMMI", _get_bollard_mesh(), bollard_xforms, false, false, 145.0, 14.0)
+	_create_grid_8x8_mmi(root, "FireHydrantsMMI", PropDensityPopulatorScript.get_fire_hydrant_mesh(), hydrant_xforms, false, false, 140.0, 14.0)
+	_create_grid_8x8_mmi(root, "UtilityCabinetsMMI", PropDensityPopulatorScript.get_utility_cabinet_mesh(), cabinet_xforms, false, false, 175.0, 16.0)
+	_create_grid_8x8_mmi(root, "NewspaperBoxesMMI", PropDensityPopulatorScript.get_newspaper_box_mesh(), newsbox_xforms, false, false, 140.0, 14.0)
+	_create_grid_8x8_mmi(root, "CautionConesMMI", _get_caution_cone_mesh(), cone_xforms, false, false, 130.0, 14.0)
+	_create_grid_8x8_mmi(root, "StormDrainGratesMMI", _get_storm_grate_mesh(), storm_grate_xforms, false, false, 135.0, 14.0)
+	_create_grid_8x8_mmi(root, "WetAutumnLeavesMMI", _get_wet_leaves_mesh(), leaf_xforms, false, false, 120.0, 12.0)
 
-	# 9. Grounded Urban Contact AO Shadows (4x4 grid, tightened vis = 78m, full static prop + callbox + coupler coverage)
+	# 9. Grounded Urban Contact AO Shadows (8x8 grid, vis = 150m, full static prop + scooter + callbox + coupler coverage)
 	_build_contact_shadows_mmi(
 		root,
 		sedan_xforms,
@@ -1619,7 +1675,8 @@ static func build_campus_props() -> Node3D:
 		kiosk_xforms,
 		hydrant_xforms,
 		cabinet_xforms,
-		newsbox_xforms
+		newsbox_xforms,
+		scooter_xforms
 	)
 
 	# 10. Compound Jolt WORLD_STATIC (0x01 / 0x00) StaticBody3D Colliders (all CollisionShape3D.scale == ONE)
@@ -1641,7 +1698,10 @@ static func build_campus_props() -> Node3D:
 		kiosk_xforms,
 		cabinet_xforms,
 		newsbox_xforms,
-		hydrant_xforms
+		hydrant_xforms,
+		checkpoint_xforms,
+		archway_xforms,
+		scooter_xforms
 	)
 
 	# Mirror deterministic coordinate handoffs onto CampusProps root metadata
@@ -1899,6 +1959,80 @@ static func _create_grid_4x4_mmi(
 	return group
 
 
+static func _create_grid_8x8_mmi(
+	parent: Node3D,
+	node_name: String,
+	mesh: Mesh,
+	xforms: Array[Transform3D],
+	cast_shadows: bool,
+	use_static_gi: bool,
+	vis_range_end: float = 200.0,
+	vis_margin: float = 18.0,
+	use_colors: bool = false,
+	colors: Array[Color] = [],
+	use_custom_data: bool = false,
+	custom_data: Array[Color] = []
+) -> Node3D:
+	var group := Node3D.new()
+	group.name = node_name
+	parent.add_child(group)
+
+	if mesh == null or xforms.is_empty():
+		return group
+
+	var cell_x: Array[Array] = []
+	var cell_c: Array[Array] = []
+	var cell_u: Array[Array] = []
+	cell_x.resize(64)
+	cell_c.resize(64)
+	cell_u.resize(64)
+	for ci: int in range(64):
+		cell_x[ci] = []
+		cell_c[ci] = []
+		cell_u[ci] = []
+
+	for i: int in range(xforms.size()):
+		var xf: Transform3D = xforms[i]
+		var cx: int = clampi(int(floor((xf.origin.x + 400.0) / 100.0)), 0, 7)
+		var cz: int = clampi(int(floor((xf.origin.z + 400.0) / 100.0)), 0, 7)
+		var idx: int = cz * 8 + cx
+		(cell_x[idx] as Array).append(xf)
+		if use_colors and i < colors.size():
+			(cell_c[idx] as Array).append(colors[i])
+		if use_custom_data and i < custom_data.size():
+			(cell_u[idx] as Array).append(custom_data[i])
+
+	for cz: int in range(8):
+		for cx: int in range(8):
+			var idx: int = cz * 8 + cx
+			var raw_x: Array = cell_x[idx] as Array
+			if raw_x.is_empty():
+				continue
+			var typed_x: Array[Transform3D] = []
+			typed_x.assign(raw_x)
+			var typed_c: Array[Color] = []
+			if use_colors:
+				typed_c.assign(cell_c[idx] as Array)
+			var typed_u: Array[Color] = []
+			if use_custom_data:
+				typed_u.assign(cell_u[idx] as Array)
+			_create_mmi(
+				group,
+				"%s_c%d_%d" % [node_name, cx, cz],
+				mesh,
+				typed_x,
+				cast_shadows,
+				use_static_gi,
+				vis_range_end,
+				vis_margin,
+				use_colors,
+				typed_c,
+				use_custom_data,
+				typed_u
+			)
+	return group
+
+
 static func _xf_yaw(pos: Vector3, yaw_rad: float, uniform_scale: float = 1.0) -> Transform3D:
 	var b := Basis(Vector3.UP, yaw_rad)
 	if not is_equal_approx(uniform_scale, 1.0):
@@ -1969,6 +2103,61 @@ static func _populate_streetlamps_and_hero_lights(
 		# VP08 BHEE Mid-Ground Warm Walkway Pools (max 2 non-shadow OmniLight3Ds, fade 48-60m -> 100% culled at VP05!)
 		[Vector2(118.0, -124.0), PI * 0.25, 2.30, 19.0, warm_tungsten, 1.60, 0.55, 48.0, 12.0],
 		[Vector2(96.0, -86.0), -PI * 0.25, 2.30, 19.0, warm_tungsten, 1.60, 0.55, 48.0, 12.0],
+		# --- 46 Expanded Distance-Faded Non-Shadow Pools (total 76; fade_begin=44m, fade_len=18m, vol_fog=0.0 -> zero froxel bloat, 100% warm surface pools!) ---
+		# BHEE Courtyard & Knoy / MSEE (6 pools)
+		[Vector2(132.0, -135.0), 0.0, 2.35, 18.0, warm_tungsten, 1.60, 0.0, 44.0, 18.0],
+		[Vector2(158.0, -130.0), PI, 2.35, 18.0, warm_tungsten, 1.60, 0.0, 44.0, 18.0],
+		[Vector2(174.0, -110.0), -PI * 0.5, 2.35, 18.0, warm_tungsten, 1.60, 0.0, 44.0, 18.0],
+		[Vector2(108.0, -102.0), PI * 0.25, 2.35, 18.0, warm_tungsten, 1.60, 0.0, 44.0, 18.0],
+		[Vector2(146.0, -86.0), PI, 2.35, 18.0, warm_tungsten, 1.60, 0.0, 44.0, 18.0],
+		[Vector2(174.0, -162.0), -PI * 0.5, 2.35, 18.0, warm_tungsten, 1.60, 0.0, 44.0, 18.0],
+		# Memorial Mall Perimeter & South Promenade (8 pools)
+		[Vector2(47.5, 146.0), -PI * 0.5, 2.40, 18.0, warm_tungsten, 1.60, 0.0, 44.0, 18.0],
+		[Vector2(47.5, 178.0), -PI * 0.5, 2.40, 18.0, warm_tungsten, 1.60, 0.0, 44.0, 18.0],
+		[Vector2(-74.0, 187.5), PI, 2.40, 18.0, warm_tungsten, 1.60, 0.0, 44.0, 18.0],
+		[Vector2(-82.5, 178.0), PI * 0.5, 2.40, 18.0, warm_tungsten, 1.60, 0.0, 44.0, 18.0],
+		[Vector2(-48.0, 187.5), PI, 2.40, 18.0, warm_tungsten, 1.60, 0.0, 44.0, 18.0],
+		[Vector2(14.0, 187.5), PI, 2.40, 18.0, warm_tungsten, 1.60, 0.0, 44.0, 18.0],
+		[Vector2(-10.5, 220.0), PI * 0.5, 2.45, 18.0, warm_tungsten, 1.60, 0.0, 44.0, 18.0],
+		[Vector2(12.5, 248.0), -PI * 0.5, 2.45, 18.0, warm_tungsten, 1.60, 0.0, 44.0, 18.0],
+		# All 6 AURELIUS Checkpoints (6 pools)
+		[Vector2(256.4, 236.0), PI * 0.5, 2.55, 18.0, warm_sodium, 1.50, 0.0, 44.0, 18.0],
+		[Vector2(-175.8, 240.0), -PI * 0.5, 2.55, 18.0, warm_sodium, 1.50, 0.0, 44.0, 18.0],
+		[Vector2(-230.0, -330.0), PI, 2.55, 18.0, warm_sodium, 1.50, 0.0, 44.0, 18.0],
+		[Vector2(20.0, -238.0), 0.0, 2.55, 18.0, warm_sodium, 1.50, 0.0, 44.0, 18.0],
+		[Vector2(55.5, 188.0), PI * 0.5, 2.55, 18.0, warm_sodium, 1.50, 0.0, 44.0, 18.0],
+		[Vector2(-175.8, -66.0), -PI * 0.5, 2.55, 18.0, warm_sodium, 1.50, 0.0, 44.0, 18.0],
+		# Bus Shelters & Transit Hubs (6 pools)
+		[Vector2(122.0, 274.2), 0.0, 2.65, 18.0, warm_sodium, 1.50, 0.0, 44.0, 18.0],
+		[Vector2(-114.0, 274.2), 0.0, 2.65, 18.0, warm_sodium, 1.50, 0.0, 44.0, 18.0],
+		[Vector2(206.0, 295.8), PI, 2.65, 18.0, warm_sodium, 1.50, 0.0, 44.0, 18.0],
+		[Vector2(-175.8, 44.0), -PI * 0.5, 2.55, 18.0, warm_sodium, 1.50, 0.0, 44.0, 18.0],
+		[Vector2(256.4, 118.0), PI * 0.5, 2.55, 18.0, warm_sodium, 1.50, 0.0, 44.0, 18.0],
+		[Vector2(110.0, 295.8), PI, 2.65, 18.0, warm_sodium, 1.50, 0.0, 44.0, 18.0],
+		# State Street Full Corridor (6 pools)
+		[Vector2(-222.0, 274.2), 0.0, 2.70, 18.0, warm_sodium, 1.50, 0.0, 44.0, 18.0],
+		[Vector2(-146.0, 295.8), PI, 2.70, 18.0, warm_sodium, 1.50, 0.0, 44.0, 18.0],
+		[Vector2(-72.0, 274.2), 0.0, 2.70, 18.0, warm_sodium, 1.50, 0.0, 44.0, 18.0],
+		[Vector2(164.0, 274.2), 0.0, 2.70, 18.0, warm_sodium, 1.50, 0.0, 44.0, 18.0],
+		[Vector2(234.0, 274.2), 0.0, 2.70, 18.0, warm_sodium, 1.50, 0.0, 44.0, 18.0],
+		[Vector2(304.0, 295.8), PI, 2.70, 18.0, warm_sodium, 1.50, 0.0, 44.0, 18.0],
+		# University St & Lawson CS Corridor (6 pools)
+		[Vector2(-175.8, -222.0), -PI * 0.5, 2.45, 18.0, warm_tungsten, 1.55, 0.0, 44.0, 18.0],
+		[Vector2(-194.2, -138.0), PI * 0.5, 2.45, 18.0, warm_tungsten, 1.55, 0.0, 44.0, 18.0],
+		[Vector2(-202.0, -56.0), PI * 0.5, 2.45, 18.0, warm_tungsten, 1.55, 0.0, 44.0, 18.0],
+		[Vector2(-175.8, 12.0), -PI * 0.5, 2.45, 18.0, warm_tungsten, 1.55, 0.0, 44.0, 18.0],
+		[Vector2(-194.2, 126.0), PI * 0.5, 2.45, 18.0, warm_tungsten, 1.55, 0.0, 44.0, 18.0],
+		[Vector2(-175.8, 198.0), -PI * 0.5, 2.45, 18.0, warm_tungsten, 1.55, 0.0, 44.0, 18.0],
+		# Grant St & East Campus (4 pools)
+		[Vector2(256.4, -188.0), PI * 0.5, 2.45, 18.0, warm_sodium, 1.55, 0.0, 44.0, 18.0],
+		[Vector2(273.6, -24.0), -PI * 0.5, 2.45, 18.0, warm_sodium, 1.55, 0.0, 44.0, 18.0],
+		[Vector2(256.4, 48.0), PI * 0.5, 2.45, 18.0, warm_sodium, 1.55, 0.0, 44.0, 18.0],
+		[Vector2(273.6, 178.0), -PI * 0.5, 2.45, 18.0, warm_sodium, 1.55, 0.0, 44.0, 18.0],
+		# WALC South, Stadium Ave & Third St / West Residence (4 pools)
+		[Vector2(112.0, 184.0), 0.0, 2.40, 18.0, warm_tungsten, 1.60, 0.0, 44.0, 18.0],
+		[Vector2(-108.0, -330.0), PI, 2.50, 18.0, warm_sodium, 1.55, 0.0, 44.0, 18.0],
+		[Vector2(34.0, -330.0), PI, 2.50, 18.0, warm_sodium, 1.55, 0.0, 44.0, 18.0],
+		[Vector2(-292.0, -16.8), PI, 2.45, 18.0, warm_tungsten, 1.55, 0.0, 44.0, 18.0],
 	]
 
 	for h_var: Variant in heroes:
@@ -2189,9 +2378,30 @@ static func _populate_campus_trees(
 	for z_i: int in range(-180, 200, 20):
 		candidates.append([Vector2(315.0, float(z_i)), 1.8, 1.8])
 		candidates.append([Vector2(352.0, float(z_i)), 1.8, 1.8])
+	# 7. New Curbed Campus Grass Quads & Outer Residence / Annex Groves (Hovde N/S, WALC South, East Park, Lawson South, Armory, West Residence)
+	for x_ws: int in range(88, 154, 16):
+		for z_ws: int in range(114, 178, 16):
+			candidates.append([Vector2(float(x_ws), float(z_ws)), 1.8, 1.8])
+	for x_hn: int in range(-50, -20, 15):
+		for z_hn: int in range(-230, -164, 18):
+			candidates.append([Vector2(float(x_hn), float(z_hn)), 1.6, 1.8])
+	for x_ep: int in range(178, 244, 16):
+		for z_ep: int in range(-24, 12, 16):
+			candidates.append([Vector2(float(x_ep), float(z_ep)), 1.6, 1.6])
+	for x_ls: int in range(-284, -212, 18):
+		candidates.append([Vector2(float(x_ls), 236.0), 1.8, 1.6])
+		candidates.append([Vector2(float(x_ls), 254.0), 1.8, 1.6])
+	for z_ad: int in range(-312, -258, 18):
+		candidates.append([Vector2(-284.0, float(z_ad)), 1.6, 1.6])
+		candidates.append([Vector2(-258.0, float(z_ad)), 1.6, 1.6])
+	for z_wr: int in range(-290, 240, 24):
+		candidates.append([Vector2(-296.0, float(z_wr)), 1.6, 1.8])
+	for x_mn: int in range(-158, -96, 18):
+		candidates.append([Vector2(float(x_mn), 96.0), 1.6, 1.4])
+		candidates.append([Vector2(float(x_mn), 196.0), 1.6, 1.6])
 
 	for cand_var: Variant in candidates:
-		if trees.size() >= 470:
+		if trees.size() >= 620:
 			break
 		var cand: Array = cand_var as Array
 		var raw_p: Vector2 = cand[0] as Vector2
@@ -2278,9 +2488,23 @@ static func _populate_bike_racks_and_benches(
 		[Vector2(-148.0, 346.5), 0.0], [Vector2(-64.0, 346.5), 0.0],
 		[Vector2(22.0, 346.5), 0.0], [Vector2(82.0, 346.5), 0.0],
 		[Vector2(-264.0, -17.0), PI], [Vector2(-312.0, -17.0), PI],
+		# Expanded walking corridor bike racks: BHEE/Knoy, WALC South, Memorial South, Elliott, Lawson, West Residence
+		[Vector2(152.0, -124.0), PI], [Vector2(158.0, -110.0), -PI * 0.5],
+		[Vector2(174.0, -166.0), -PI * 0.5], [Vector2(142.0, -82.0), PI],
+		[Vector2(-10.5, 208.0), PI * 0.5], [Vector2(12.5, 238.0), -PI * 0.5],
+		[Vector2(98.0, 184.0), 0.0], [Vector2(138.0, 184.0), 0.0],
+		[Vector2(-120.0, -18.0), 0.0], [Vector2(-148.0, 10.0), PI],
+		[Vector2(-296.0, -60.0), PI * 0.5], [Vector2(-296.0, 24.0), PI * 0.5],
+		[Vector2(-296.0, 196.0), PI * 0.5], [Vector2(-296.0, -196.0), PI * 0.5],
+		[Vector2(154.0, -224.0), 0.0], [Vector2(280.0, -206.0), -PI * 0.5],
+		[Vector2(280.0, -284.0), -PI * 0.5], [Vector2(188.0, -12.0), 0.0],
+		[Vector2(-132.0, -172.0), 0.0], [Vector2(-204.0, -138.0), PI * 0.5],
+		[Vector2(-204.0, -210.0), PI * 0.5], [Vector2(-48.0, -188.0), PI * 0.5],
+		[Vector2(-48.0, -76.0), PI * 0.5], [Vector2(-92.0, 106.0), 0.0],
+		[Vector2(-142.0, 198.0), 0.0], [Vector2(304.0, 273.5), 0.0],
 	]
 	for bc_var: Variant in bike_candidates:
-		if bikes.size() >= 58:
+		if bikes.size() >= 84:
 			break
 		var bc: Array = bc_var as Array
 		var p2: Vector2 = bc[0] as Vector2
@@ -2333,12 +2557,39 @@ static func _populate_bike_racks_and_benches(
 	for z_g: int in range(-80, 230, 38):
 		bench_candidates.append([Vector2(256.2, float(z_g)), PI * 0.5])
 		bench_candidates.append([Vector2(-175.8, float(z_g)), -PI * 0.5])
+	# Expanded benches: BHEE Courtyard, Memorial South Promenade, WALC South, Elliott, Lawson, West Residence & North Campus
+	for b_ex: Array in [
+		[Vector2(128.0, -128.0), 0.0], [Vector2(152.0, -126.0), PI],
+		[Vector2(138.0, -96.0), 0.0], [Vector2(154.0, -86.0), PI],
+		[Vector2(174.0, -122.0), -PI * 0.5], [Vector2(174.0, -158.0), -PI * 0.5],
+		[Vector2(-10.5, 200.0), PI * 0.5], [Vector2(12.5, 200.0), -PI * 0.5],
+		[Vector2(-10.5, 228.0), PI * 0.5], [Vector2(12.5, 228.0), -PI * 0.5],
+		[Vector2(-10.5, 254.0), PI * 0.5], [Vector2(12.5, 254.0), -PI * 0.5],
+		[Vector2(88.0, 108.0), 0.0], [Vector2(118.0, 108.0), 0.0], [Vector2(148.0, 108.0), 0.0],
+		[Vector2(88.0, 180.0), PI], [Vector2(122.0, 180.0), PI], [Vector2(150.0, 180.0), PI],
+		[Vector2(-152.0, -16.0), 0.0], [Vector2(-128.0, -16.0), 0.0],
+		[Vector2(-152.0, 8.0), PI], [Vector2(-128.0, 8.0), PI],
+		[Vector2(-202.0, -48.0), PI * 0.5], [Vector2(-202.0, -70.0), PI * 0.5],
+		[Vector2(-194.2, -148.0), PI * 0.5], [Vector2(-194.2, -210.0), PI * 0.5],
+		[Vector2(-194.2, 56.0), PI * 0.5], [Vector2(-194.2, 148.0), PI * 0.5],
+		[Vector2(-296.0, -210.0), PI * 0.5], [Vector2(-296.0, -110.0), PI * 0.5],
+		[Vector2(-296.0, 36.0), PI * 0.5], [Vector2(-296.0, 198.0), PI * 0.5],
+		[Vector2(182.0, -24.0), 0.0], [Vector2(220.0, -24.0), 0.0],
+		[Vector2(182.0, 10.0), PI], [Vector2(220.0, 10.0), PI],
+		[Vector2(-46.0, -200.0), PI * 0.5], [Vector2(-46.0, -172.0), PI * 0.5],
+		[Vector2(-46.0, -76.0), PI * 0.5], [Vector2(-90.0, -20.0), PI * 0.5],
+		[Vector2(-90.0, 16.0), PI * 0.5], [Vector2(-132.0, 96.0), 0.0],
+		[Vector2(-132.0, 198.0), PI], [Vector2(273.8, -42.0), -PI * 0.5],
+		[Vector2(273.8, 72.0), -PI * 0.5], [Vector2(273.8, 178.0), -PI * 0.5],
+		[Vector2(-248.0, 236.0), 0.0], [Vector2(-248.0, 256.0), PI],
+	]:
+		bench_candidates.append(b_ex)
 
 	for bn_var: Variant in bench_candidates:
 		var bn: Array = bn_var as Array
 		var p2: Vector2 = bn[0] as Vector2
 		var yaw: float = float(bn[1])
-		if benches.size() >= 102:
+		if benches.size() >= 150:
 			break
 		if not _is_prop_spot_clear(p2, 1.25, false, true, false):
 			continue
@@ -2562,7 +2813,10 @@ static func _build_compound_colliders(
 	kiosk_xforms: Array[Transform3D] = [],
 	cabinet_xforms: Array[Transform3D] = [],
 	newsbox_xforms: Array[Transform3D] = [],
-	hydrant_xforms: Array[Transform3D] = []
+	hydrant_xforms: Array[Transform3D] = [],
+	checkpoint_xforms: Array[Transform3D] = [],
+	archway_xforms: Array[Transform3D] = [],
+	scooter_xforms: Array[Transform3D] = []
 ) -> void:
 	# 1. StreetlampColliders (shared CylinderShape3D r=0.22, h=5.30)
 	var b_lamps: StaticBody3D = _new_compound_body(parent, "StreetlampColliders")
@@ -2706,6 +2960,50 @@ static func _build_compound_colliders(
 			var o: Vector3 = signal_xforms[i].origin
 			_add_shape_to_body(b_sig, sh_sig, Transform3D(Basis.IDENTITY, Vector3(o.x, o.y + 2.75, o.z)), i)
 
+	# 10. CheckpointGateColliders (2 guardhouses + overhead bridge beam; keeps 21.2m x 6.47m center portal 100% open!)
+	if not checkpoint_xforms.is_empty():
+		var b_chk: StaticBody3D = _new_compound_body(parent, "CheckpointGateColliders")
+		var sh_gh := BoxShape3D.new()
+		sh_gh.size = Vector3(11.2, 12.0, 6.2)
+		var sh_bridge := BoxShape3D.new()
+		sh_bridge.size = Vector3(5.0, 5.4, 33.4)
+		var ci: int = 0
+		for xf: Transform3D in checkpoint_xforms:
+			var rot: Basis = xf.basis.orthonormalized()
+			_add_shape_to_body(b_chk, sh_gh, Transform3D(rot, xf.origin + rot * Vector3(0.0, 6.0, -13.7)), ci)
+			ci += 1
+			_add_shape_to_body(b_chk, sh_gh, Transform3D(rot, xf.origin + rot * Vector3(0.0, 6.0, 13.7)), ci)
+			ci += 1
+			_add_shape_to_body(b_chk, sh_bridge, Transform3D(rot, xf.origin + rot * Vector3(0.0, 9.2, 0.0)), ci)
+			ci += 1
+
+	# 11. DistrictArchwayColliders (left/right piers + top lintel; keeps 5.64m x 5.20m walk-through portal 100% open!)
+	if not archway_xforms.is_empty():
+		var b_arch: StaticBody3D = _new_compound_body(parent, "DistrictArchwayColliders")
+		var sh_apier := BoxShape3D.new()
+		sh_apier.size = Vector3(2.1, 7.2, 2.2)
+		var sh_alintel := BoxShape3D.new()
+		sh_alintel.size = Vector3(10.0, 2.2, 2.3)
+		var ai: int = 0
+		for xf: Transform3D in archway_xforms:
+			var rot: Basis = xf.basis.orthonormalized()
+			_add_shape_to_body(b_arch, sh_apier, Transform3D(rot, xf.origin + rot * Vector3(-3.9, 3.6, 0.0)), ai)
+			ai += 1
+			_add_shape_to_body(b_arch, sh_apier, Transform3D(rot, xf.origin + rot * Vector3(3.9, 3.6, 0.0)), ai)
+			ai += 1
+			_add_shape_to_body(b_arch, sh_alintel, Transform3D(rot, xf.origin + rot * Vector3(0.0, 6.35, 0.0)), ai)
+			ai += 1
+
+	# 12. ParkedScooterColliders (compact BoxShape3D 0.76 x 1.10 x 1.35)
+	if not scooter_xforms.is_empty():
+		var b_scoot: StaticBody3D = _new_compound_body(parent, "ParkedScooterColliders")
+		var sh_scoot := BoxShape3D.new()
+		sh_scoot.size = Vector3(0.76, 1.10, 1.35)
+		for i: int in range(scooter_xforms.size()):
+			var xf: Transform3D = scooter_xforms[i]
+			var rot: Basis = xf.basis.orthonormalized()
+			_add_shape_to_body(b_scoot, sh_scoot, Transform3D(rot, xf.origin + Vector3(0.0, 0.55, 0.0)), i)
+
 
 # ==============================================================================
 # 6. AAA Stratum 2A Streetlamp Mie Cones, Halos, Pools & Contact Shadows
@@ -2848,9 +3146,9 @@ static func _build_streetlamp_atmosphere_mmis(parent: Node3D, lamp_xforms: Array
 		var pool_y: float = maxf(0.036, _resolve_contact_shadow_y(Vector2(lp.x, lp.z)) + 0.004)
 		pool_xforms.append(Transform3D(Basis.IDENTITY, Vector3(lp.x, pool_y, lp.z)))
 
-	_create_grid_4x4_mmi(parent, "StreetlampConesMMI", _get_streetlamp_cone_mesh(), cone_xforms, false, false, 62.0, 10.0)
-	_create_grid_4x4_mmi(parent, "StreetlampHalosMMI", _get_streetlamp_halo_mesh(), halo_xforms, false, false, 125.0, 12.0)
-	_create_grid_4x4_mmi(parent, "StreetlampPoolsMMI", _get_streetlamp_pool_mesh(), pool_xforms, false, false, 80.0, 10.0)
+	_create_grid_8x8_mmi(parent, "StreetlampConesMMI", _get_streetlamp_cone_mesh(), cone_xforms, false, false, 112.0, 12.0)
+	_create_grid_8x8_mmi(parent, "StreetlampHalosMMI", _get_streetlamp_halo_mesh(), halo_xforms, false, false, 175.0, 16.0)
+	_create_grid_8x8_mmi(parent, "StreetlampPoolsMMI", _get_streetlamp_pool_mesh(), pool_xforms, false, false, 120.0, 12.0)
 
 
 static func _get_contact_ao_material() -> Material:
@@ -2924,7 +3222,8 @@ static func _build_contact_shadows_mmi(
 	kiosk_xforms: Array[Transform3D] = [],
 	hydrant_xforms: Array[Transform3D] = [],
 	cabinet_xforms: Array[Transform3D] = [],
-	newsbox_xforms: Array[Transform3D] = []
+	newsbox_xforms: Array[Transform3D] = [],
+	scooter_xforms: Array[Transform3D] = []
 ) -> void:
 	var cs_xforms: Array[Transform3D] = []
 	var cs_customs: Array[Color] = []
@@ -2957,6 +3256,8 @@ static func _build_contact_shadows_mmi(
 		_append_contact_shadow(cs_xforms, cs_customs, Vector2(xf.origin.x, xf.origin.z), _extract_yaw(xf), 1.48, 1.02, 0.72, 0.14, 0.58)
 	for xf: Transform3D in newsbox_xforms:
 		_append_contact_shadow(cs_xforms, cs_customs, Vector2(xf.origin.x, xf.origin.z), _extract_yaw(xf), 0.92, 0.82, 0.64, 0.18, 0.54)
+	for xf: Transform3D in scooter_xforms:
+		_append_contact_shadow(cs_xforms, cs_customs, Vector2(xf.origin.x, xf.origin.z), _extract_yaw(xf), 0.95, 1.55, 0.66, 0.25, 0.54)
 	for xf: Transform3D in lamp_xforms:
 		_append_contact_shadow(cs_xforms, cs_customs, Vector2(xf.origin.x, xf.origin.z), 0.0, 1.05, 1.05, 0.62, 0.90, 0.54)
 	for xf: Transform3D in signal_xforms:
@@ -2979,15 +3280,15 @@ static func _build_contact_shadows_mmi(
 	for pc: Vector2 in plaza_corner_coords:
 		_append_contact_shadow(cs_xforms, cs_customs, pc, 0.0, 2.90, 2.90, 0.76, 0.25, 0.60, 0.033)
 
-	_create_grid_4x4_mmi(
+	_create_grid_8x8_mmi(
 		parent,
 		"ContactShadowsMMI",
 		_get_contact_shadow_quad_mesh(),
 		cs_xforms,
 		false,
 		false,
-		78.0,
-		10.0,
+		118.0,
+		12.0,
 		false,
 		[],
 		true,
@@ -3554,9 +3855,22 @@ static func _populate_parked_sedans(
 	for sx: float in [-322.0, -284.0, -238.0]:
 		bays.append([Vector2(sx, -36.5), -PI * 0.5, -1.0])
 		bays.append([Vector2(sx + 12.0, -14.2), PI * 0.5, -1.0])
+	# 7. Expanded outer residence, State St West, Stadium East & Grant/Univ perimeter bays
+	for sx: float in [-342.0, -278.0, -252.0, -162.0, -126.0, 244.0, 336.0]:
+		bays.append([Vector2(sx, 271.0), -PI * 0.5, -1.0])
+		bays.append([Vector2(sx + 10.0, 299.2), PI * 0.5, -1.0])
+	for sx: float in [-354.0, -318.0, -162.0, -48.0, 52.0, 128.0, 212.0, 274.0]:
+		bays.append([Vector2(sx, -354.0), -PI * 0.5, -1.0])
+		bays.append([Vector2(sx + 12.0, -326.0), PI * 0.5, -1.0])
+	for uz: float in [-278.0, -118.0, -4.0, 42.0, 84.0, 134.0, 178.0, 242.0]:
+		bays.append([Vector2(-197.2, uz), PI, -1.0])
+		bays.append([Vector2(-172.8, uz + 10.0), 0.0, -1.0])
+	for gz: float in [-226.0, -198.0, -124.0, -36.0, 34.0, 74.0, 114.0, 152.0, 192.0, 314.0, 342.0]:
+		bays.append([Vector2(253.2, gz), PI, -1.0])
+		bays.append([Vector2(276.8, gz + 10.0), 0.0, -1.0])
 
 	for i: int in range(bays.size()):
-		if sedans.size() >= 86:
+		if sedans.size() >= 116:
 			break
 		var entry: Array = bays[i] as Array
 		var p2: Vector2 = entry[0] as Vector2
@@ -3643,12 +3957,18 @@ static func _populate_bus_shelters(
 		[Vector2(256.2, -32.0), PI * 0.5],  # Grant St W Mid-North
 		[Vector2(-194.6, -120.0), PI * 0.5],# Univ St W North
 		[Vector2(-40.0, -329.6), PI],       # Stadium Ave S
-		[Vector2(116.0, -329.6), PI],       # Stadium Ave S East backup
-		[Vector2(-194.6, 134.0), PI * 0.5], # Univ St W South backup
-		[Vector2(273.8, 196.0), -PI * 0.5], # Grant St E South backup
+		[Vector2(116.0, -329.6), PI],       # Stadium Ave S East
+		[Vector2(-194.6, 134.0), PI * 0.5], # Univ St W South
+		[Vector2(273.8, 196.0), -PI * 0.5], # Grant St E South
+		[Vector2(-248.0, 273.3), 0.0],      # State St N Far West
+		[Vector2(304.0, 273.3), 0.0],       # State St N Chauncey East
+		[Vector2(-175.4, -142.0), -PI * 0.5], # Univ St E North (Lawson/Elliott)
+		[Vector2(-296.0, -16.8), PI],       # Third St West Residence
+		[Vector2(-132.0, 346.6), 0.0],      # Mitch Daniels Blvd
+		[Vector2(38.0, 346.6), 0.0],        # Mitch Daniels Blvd East
 	]
 	for shv: Variant in spots:
-		if shelters.size() >= 12:
+		if shelters.size() >= 18:
 			break
 		var sh: Array = shv as Array
 		var p2: Vector2 = sh[0] as Vector2
@@ -3707,9 +4027,29 @@ static func _populate_planter_beds(
 	for z_g: int in range(-80, 230, 32):
 		candidates.append([Vector2(256.2, float(z_g)), PI * 0.5])
 		candidates.append([Vector2(-175.8, float(z_g)), -PI * 0.5])
+	# 5. Expanded BHEE Courtyard, Memorial South Promenade, WALC South, Elliott, Lawson & West Residence planters
+	for x_ex: float in [94.0, 118.0, 144.0, 158.0]:
+		candidates.append([Vector2(x_ex, -78.0), 0.0])
+		candidates.append([Vector2(x_ex, -132.0), PI])
+	for z_mp: float in [198.0, 216.0, 234.0, 252.0, 264.0]:
+		candidates.append([Vector2(-10.5, z_mp), PI * 0.5])
+		candidates.append([Vector2(12.5, z_mp), -PI * 0.5])
+	for x_ws: int in range(86, 156, 18):
+		candidates.append([Vector2(float(x_ws), 104.0), 0.0])
+		candidates.append([Vector2(float(x_ws), 184.0), PI])
+	for x_el: int in range(-158, -106, 16):
+		candidates.append([Vector2(float(x_el), -22.0), 0.0])
+		candidates.append([Vector2(float(x_el), 12.0), PI])
+	for z_lw: int in range(-84, -40, 14):
+		candidates.append([Vector2(-202.0, float(z_lw)), PI * 0.5])
+	for z_wr: int in range(-220, 220, 32):
+		candidates.append([Vector2(-296.0, float(z_wr)), PI * 0.5])
+	for x_ep: int in range(176, 244, 22):
+		candidates.append([Vector2(float(x_ep), -26.0), 0.0])
+		candidates.append([Vector2(float(x_ep), 14.0), PI])
 
 	for pv: Variant in candidates:
-		if planters.size() >= 92:
+		if planters.size() >= 140:
 			break
 		var pa: Array = pv as Array
 		var p2: Vector2 = pa[0] as Vector2
@@ -3782,9 +4122,22 @@ static func _populate_wrought_railings(
 		candidates.append([Vector2(-175.4, float(z_u + 13)), PI * 0.5])
 	for x_st: int in range(-120, 120, 24):
 		candidates.append([Vector2(float(x_st), -329.2), 0.0])
+	# Expanded quad lawn & courtyard borders (WALC South, Memorial South, Elliott, East Park, BHEE Courtyard)
+	for x_ws: int in range(84, 156, 12):
+		candidates.append([Vector2(float(x_ws), 105.0), 0.0])
+		candidates.append([Vector2(float(x_ws), 183.0), 0.0])
+	for z_mp: int in range(196, 268, 12):
+		candidates.append([Vector2(-11.4, float(z_mp)), PI * 0.5])
+		candidates.append([Vector2(13.4, float(z_mp)), PI * 0.5])
+	for x_el: int in range(-158, -106, 14):
+		candidates.append([Vector2(float(x_el), -25.4), 0.0])
+		candidates.append([Vector2(float(x_el), 13.4), 0.0])
+	for x_ep: int in range(174, 244, 14):
+		candidates.append([Vector2(float(x_ep), -31.2), 0.0])
+		candidates.append([Vector2(float(x_ep), 15.2), 0.0])
 
 	for rv: Variant in candidates:
-		if railings.size() >= 102:
+		if railings.size() >= 145:
 			break
 		var ra: Array = rv as Array
 		var p2: Vector2 = ra[0] as Vector2
@@ -3845,11 +4198,19 @@ static func _populate_trash_bins(
 		Vector2(273.8, -68.0), Vector2(273.8, 76.0), Vector2(273.8, 212.0),
 		Vector2(-88.0, -329.5), Vector2(12.0, -329.5), Vector2(104.0, -329.5),
 		Vector2(-128.0, 346.5), Vector2(-28.0, 346.5), Vector2(68.0, 346.5),
+		# Expanded walking corridor bins: Memorial South, WALC South, Elliott, Lawson, BHEE NE, West Residence
+		Vector2(-10.5, 206.0), Vector2(12.5, 224.0), Vector2(-10.5, 246.0), Vector2(12.5, 260.0),
+		Vector2(92.0, 184.0), Vector2(132.0, 184.0), Vector2(152.0, 106.0),
+		Vector2(-148.0, -18.0), Vector2(-118.0, 10.0), Vector2(-202.0, -54.0), Vector2(-202.0, -76.0),
+		Vector2(156.0, -124.0), Vector2(174.0, -138.0), Vector2(142.0, -82.0),
+		Vector2(-296.0, -140.0), Vector2(-296.0, 32.0), Vector2(-296.0, 188.0),
+		Vector2(186.0, -24.0), Vector2(228.0, 10.0), Vector2(-46.0, -190.0), Vector2(-46.0, -74.0),
+		Vector2(-132.0, 104.0), Vector2(-132.0, 204.0), Vector2(-248.0, 248.0),
 	]:
 		candidates.append([b_pt, 0.0])
 
 	for bv: Variant in candidates:
-		if bins.size() >= 82:
+		if bins.size() >= 115:
 			break
 		var ba: Array = bv as Array
 		var p2: Vector2 = ba[0] as Vector2
@@ -3915,11 +4276,21 @@ static func _populate_bollards(
 		Vector2(-192.6, 96.0), Vector2(-192.6, 97.8), Vector2(-177.4, 96.0), Vector2(-177.4, 97.8),
 		Vector2(-192.6, -156.0), Vector2(-192.6, -154.2), Vector2(-177.4, -156.0), Vector2(-177.4, -154.2),
 		Vector2(-46.0, -331.4), Vector2(-44.2, -331.4), Vector2(46.0, -331.4), Vector2(47.8, -331.4),
+		# Expanded walking corridor refuge bollards: Memorial South, Elliott, Lawson, BHEE Courtyard, WALC South
+		Vector2(-10.5, 194.0), Vector2(-10.5, 195.8), Vector2(12.5, 194.0), Vector2(12.5, 195.8),
+		Vector2(-10.5, 266.0), Vector2(-10.5, 267.8), Vector2(12.5, 266.0), Vector2(12.5, 267.8),
+		Vector2(88.0, 186.0), Vector2(89.8, 186.0), Vector2(150.0, 186.0), Vector2(151.8, 186.0),
+		Vector2(-156.0, -20.0), Vector2(-154.2, -20.0), Vector2(-112.0, 10.0), Vector2(-110.2, 10.0),
+		Vector2(-202.0, -46.0), Vector2(-202.0, -47.8), Vector2(-202.0, -78.0), Vector2(-202.0, -79.8),
+		Vector2(156.0, -134.0), Vector2(157.8, -134.0), Vector2(174.0, -118.0), Vector2(174.0, -119.8),
+		Vector2(142.0, -76.0), Vector2(143.8, -76.0), Vector2(174.0, -162.0), Vector2(174.0, -163.8),
+		Vector2(-296.0, -18.0), Vector2(-294.2, -18.0), Vector2(-296.0, 16.0), Vector2(-294.2, 16.0),
+		Vector2(182.0, -28.0), Vector2(183.8, -28.0), Vector2(236.0, 12.0), Vector2(237.8, 12.0),
 	]:
 		candidates.append(b_pt)
 
 	for p2: Vector2 in candidates:
-		if bollards.size() >= 92:
+		if bollards.size() >= 130:
 			break
 		if not _is_prop_spot_clear(p2, 0.25, false, true, false):
 			continue
@@ -3957,7 +4328,7 @@ static func _populate_caution_cones(
 		candidates.append(Vector2(off_p.x, off_p.z))
 
 	for p2: Vector2 in candidates:
-		if cones.size() >= 28:
+		if cones.size() >= 84:
 			break
 		if not _is_prop_spot_clear(p2, 0.25, false, false, false):
 			continue
@@ -4067,7 +4438,7 @@ static func _populate_wet_autumn_leaves(
 		candidates.append(Vector2(to.x + cos(ang) * rad, to.z + sin(ang) * rad))
 
 	for p2: Vector2 in candidates:
-		if leaves.size() >= 365:
+		if leaves.size() >= 480:
 			break
 		if not _is_prop_spot_clear(p2, 0.25, false, true, false):
 			continue

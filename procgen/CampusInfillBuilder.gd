@@ -50,15 +50,18 @@ const _SUB_WINDOW: float = 0.35
 # Strictly Resource/ArrayMesh cache (never Node references); released via clear_cache().
 static var _mesh_cache: Dictionary = {}
 
-# 4 Spatial Sectors (VP05 frustum-culls SouthStrip & NorthStrip at 0.00 ms).
+# 7 Spatial Sectors (4 core sectors preserved for T5_07 + 3 outer-campus residence/annex sectors).
 const _SECTOR_SPECS: Array[Dictionary] = [
 	{"id": &"south_strip", "node_name": "InfillSector_SouthStrip", "brick_variant": &"default"},
 	{"id": &"north_strip", "node_name": "InfillSector_NorthStrip", "brick_variant": &"weathered"},
 	{"id": &"east_quad", "node_name": "InfillSector_EastQuad", "brick_variant": &"default"},
 	{"id": &"west_north_quad", "node_name": "InfillSector_WestNorthQuad", "brick_variant": &"weathered"},
+	{"id": &"west_residence", "node_name": "InfillSector_WestResidence", "brick_variant": &"default"},
+	{"id": &"nw_annex", "node_name": "InfillSector_NorthWestAnnex", "brick_variant": &"weathered"},
+	{"id": &"ne_annex", "node_name": "InfillSector_NorthEastAnnex", "brick_variant": &"default"},
 ]
 
-# Verified 25 zero-overlap Purdue brick-and-limestone infill buildings (all strictly within [-348, +348]).
+# Verified 42 zero-overlap Purdue brick-and-limestone infill buildings (all strictly within [-368, +368]).
 # Face flags bitmask for ground-floor warm storefront/lobby bays: 1=-Z (N), 2=+Z (S), 4=-X (W), 8=+X (E).
 const _FACE_NZ: int = 1
 const _FACE_PZ: int = 2
@@ -98,6 +101,29 @@ const _BUILDING_SPECS: Array[Dictionary] = [
 	{"id": "WN_05", "sector": &"west_north_quad", "x0": -158.0, "x1": -110.0, "z0": 20.0, "z1": 76.0, "h": 15.0, "store_faces": _FACE_NX | _FACE_PX, "hero_crest": false, "tone": 0.10},
 	{"id": "WN_06", "sector": &"west_north_quad", "x0": -276.0, "x1": -214.0, "z0": 42.0, "z1": 110.0, "h": 15.5, "store_faces": _FACE_PX, "hero_crest": false, "tone": 0.04},
 	{"id": "WN_07", "sector": &"west_north_quad", "x0": -276.0, "x1": -214.0, "z0": 146.0, "z1": 218.0, "h": 15.5, "store_faces": _FACE_PX, "hero_crest": false, "tone": 0.14},
+
+	# --- Sector 4: InfillSector_WestResidence (West Campus Residence Halls, X in [-364, -302]) ---
+	{"id": "WR_01", "sector": &"west_residence", "x0": -364.0, "x1": -302.0, "z0": -312.0, "z1": -246.0, "h": 17.5, "store_faces": _FACE_PX | _FACE_NZ, "hero_crest": true, "tone": 0.02},
+	{"id": "WR_02", "sector": &"west_residence", "x0": -364.0, "x1": -302.0, "z0": -230.0, "z1": -164.0, "h": 16.0, "store_faces": _FACE_PX, "hero_crest": false, "tone": 0.12},
+	{"id": "WR_03", "sector": &"west_residence", "x0": -364.0, "x1": -302.0, "z0": -146.0, "z1": -86.0, "h": 16.5, "store_faces": _FACE_PX, "hero_crest": false, "tone": -0.02},
+	{"id": "WR_04", "sector": &"west_residence", "x0": -364.0, "x1": -302.0, "z0": -70.0, "z1": -40.0, "h": 14.5, "store_faces": _FACE_PZ | _FACE_PX, "hero_crest": false, "tone": 0.08},
+	{"id": "WR_05", "sector": &"west_residence", "x0": -364.0, "x1": -302.0, "z0": 4.0, "z1": 78.0, "h": 17.0, "store_faces": _FACE_NZ | _FACE_PX, "hero_crest": true, "tone": 0.04},
+	{"id": "WR_06", "sector": &"west_residence", "x0": -364.0, "x1": -302.0, "z0": 176.0, "z1": 246.0, "h": 16.5, "store_faces": _FACE_PZ | _FACE_PX, "hero_crest": false, "tone": 0.14},
+	{"id": "WR_07", "sector": &"west_residence", "x0": -368.0, "x1": -334.0, "z0": 308.0, "z1": 340.0, "h": 14.5, "store_faces": _FACE_NZ | _FACE_PZ, "hero_crest": false, "tone": 0.06},
+
+	# --- Sector 5: InfillSector_NorthWestAnnex (NW Academic & Residence Blocks) ---
+	{"id": "NW_01", "sector": &"nw_annex", "x0": -122.0, "x1": -68.0, "z0": -318.0, "z1": -264.0, "h": 16.5, "store_faces": _FACE_NZ | _FACE_PZ, "hero_crest": true, "tone": -0.04},
+	{"id": "NW_02", "sector": &"nw_annex", "x0": -282.0, "x1": -212.0, "z0": -236.0, "z1": -182.0, "h": 16.0, "store_faces": _FACE_PX | _FACE_NZ, "hero_crest": false, "tone": 0.10},
+	{"id": "NW_03", "sector": &"nw_annex", "x0": -282.0, "x1": -212.0, "z0": -164.0, "z1": -110.0, "h": 15.5, "store_faces": _FACE_PX | _FACE_PZ, "hero_crest": false, "tone": 0.03},
+	{"id": "NW_04", "sector": &"nw_annex", "x0": -160.0, "x1": -102.0, "z0": -168.0, "z1": -112.0, "h": 15.0, "store_faces": _FACE_NX | _FACE_PX, "hero_crest": true, "tone": 0.12},
+	{"id": "NW_05", "sector": &"nw_annex", "x0": -278.0, "x1": -212.0, "z0": -6.0, "z1": 30.0, "h": 15.0, "store_faces": _FACE_NZ | _FACE_PX, "hero_crest": false, "tone": 0.05},
+
+	# --- Sector 6: InfillSector_NorthEastAnnex (NE Engineering & Grant Annexes, clearing NW Ave & Target Gallery) ---
+	{"id": "NE_01", "sector": &"ne_annex", "x0": 128.0, "x1": 180.0, "z0": -286.0, "z1": -230.0, "h": 17.0, "store_faces": _FACE_PZ | _FACE_NX, "hero_crest": true, "tone": 0.04},
+	{"id": "NE_02", "sector": &"ne_annex", "x0": 286.0, "x1": 358.0, "z0": -316.0, "z1": -254.0, "h": 16.5, "store_faces": _FACE_NX | _FACE_NZ, "hero_crest": false, "tone": 0.14},
+	{"id": "NE_03", "sector": &"ne_annex", "x0": 286.0, "x1": 358.0, "z0": -236.0, "z1": -178.0, "h": 17.5, "store_faces": _FACE_NX | _FACE_PZ, "hero_crest": true, "tone": -0.02},
+	{"id": "NE_04", "sector": &"ne_annex", "x0": 320.0, "x1": 368.0, "z0": -96.0, "z1": -36.0, "h": 15.5, "store_faces": _FACE_NX, "hero_crest": false, "tone": 0.08},
+	{"id": "NE_05", "sector": &"ne_annex", "x0": 126.0, "x1": 196.0, "z0": -218.0, "z1": -188.0, "h": 15.0, "store_faces": _FACE_PZ | _FACE_NX, "hero_crest": false, "tone": 0.11},
 ]
 
 # Verified 27 segmented low brick-and-limestone retaining wall runs (all exact 2.0m multiples).
@@ -183,7 +209,8 @@ static func build_campus_infill() -> Node3D:
 	root.position = Vector3.ZERO
 	root.scale = Vector3.ONE
 
-	# 1. Mount 4 spatial-sector merged building ArrayMeshes (scale == ONE, <= 6 surfaces/sector).
+	# 1. Mount 7 spatial-sector merged building ArrayMeshes (scale == ONE, <= 6 surfaces/sector).
+	#    Disable AABB-center visibility_range_end culling so large campus sectors never pop invisible!
 	for sspec: Dictionary in _SECTOR_SPECS:
 		var sec_id: StringName = sspec["id"] as StringName
 		var node_name: String = String(sspec["node_name"])
@@ -199,13 +226,16 @@ static func build_campus_infill() -> Node3D:
 			mi.scale = Vector3.ONE
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-			mi.visibility_range_end = 265.0
-			mi.visibility_range_end_margin = 22.0
+			mi.visibility_range_end = 0.0
+			mi.visibility_range_end_margin = 0.0
 
-	# 2. Mount 27 segmented brick-and-limestone retaining wall runs via modular 4.0m (+2.0m end) MMIs.
+	# 2. Mount 27 segmented brick-and-limestone retaining wall runs via 8x8 spatial-grid MMIs.
 	_mount_retaining_walls(root)
 
-	# 3. Mount single consolidated Jolt WORLD_STATIC (0x01 / 0x00) collider body (52 BoxShape3Ds).
+	# 3. Mount rooftop HVAC arrays (hero_rooftop_hvac_array.glb) across all 42 infill rooftops via 8x8 MMI.
+	_mount_rooftop_hvac_arrays(root)
+
+	# 4. Mount single consolidated Jolt WORLD_STATIC (0x01 / 0x00) collider body (69 BoxShape3Ds).
 	_mount_static_colliders(root)
 
 	return root
@@ -1586,24 +1616,204 @@ static func _attach_retaining_mmi(
 	mesh: ArrayMesh,
 	xforms: Array[Transform3D]
 ) -> void:
+	_attach_grid_8x8_mmi(parent, node_name, mesh, xforms, 165.0, 16.0)
+
+
+static func _attach_grid_8x8_mmi(
+	parent: Node3D,
+	node_name: String,
+	mesh: Mesh,
+	xforms: Array[Transform3D],
+	vis_range_end: float = 260.0,
+	vis_margin: float = 20.0
+) -> void:
 	if mesh == null or xforms.is_empty():
 		return
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = node_name
-	mmi.scale = Vector3.ONE
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	mmi.visibility_range_end = 155.0
-	mmi.visibility_range_end_margin = 16.0
+	var group := Node3D.new()
+	group.name = node_name
+	group.scale = Vector3.ONE
+	parent.add_child(group)
 
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	mm.instance_count = xforms.size()
-	for i: int in range(xforms.size()):
-		mm.set_instance_transform(i, xforms[i])
-	mmi.multimesh = mm
-	parent.add_child(mmi)
+	var cells: Array[Array] = []
+	cells.resize(64)
+	for ci: int in range(64):
+		cells[ci] = []
+
+	for xf: Transform3D in xforms:
+		var cx: int = clampi(int(floor((xf.origin.x + 400.0) / 100.0)), 0, 7)
+		var cz: int = clampi(int(floor((xf.origin.z + 400.0) / 100.0)), 0, 7)
+		(cells[cz * 8 + cx] as Array).append(xf)
+
+	for cz: int in range(8):
+		for cx: int in range(8):
+			var bucket: Array = cells[cz * 8 + cx] as Array
+			if bucket.is_empty():
+				continue
+			var mmi := MultiMeshInstance3D.new()
+			mmi.name = "%s_c%d_%d" % [node_name, cx, cz]
+			mmi.scale = Vector3.ONE
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			mmi.visibility_range_end = vis_range_end
+			mmi.visibility_range_end_margin = vis_margin
+			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = mesh
+			mm.instance_count = bucket.size()
+			for i: int in range(bucket.size()):
+				mm.set_instance_transform(i, bucket[i] as Transform3D)
+			mmi.multimesh = mm
+			group.add_child(mmi)
+
+
+# ==============================================================================
+# 4B. Rooftop HVAC Arrays (hero_rooftop_hvac_array.glb -> 8x8 Spatial Grid MMI)
+# ==============================================================================
+
+static func _collect_glb_meshes_recursive(
+	node: Node,
+	parent_xf: Transform3D,
+	out_entries: Array[Dictionary]
+) -> void:
+	var cur_xf: Transform3D = parent_xf
+	if is_instance_valid(node) and node is Node3D:
+		cur_xf = parent_xf * (node as Node3D).transform
+	if is_instance_valid(node) and node is MeshInstance3D:
+		var mi: MeshInstance3D = node as MeshInstance3D
+		if mi.mesh != null and mi.mesh.get_surface_count() > 0:
+			out_entries.append({"mesh": mi.mesh, "xform": cur_xf, "mi": mi})
+	for child: Node in node.get_children():
+		_collect_glb_meshes_recursive(child, cur_xf, out_entries)
+
+
+static func _load_merged_glb_mesh(glb_path: String, cache_key: StringName) -> ArrayMesh:
+	if _mesh_cache.has(cache_key):
+		var cached: ArrayMesh = _mesh_cache[cache_key] as ArrayMesh
+		if cached != null and cached.get_surface_count() > 0:
+			return cached
+	if glb_path.is_empty():
+		return null
+	if not OS.has_feature("standalone") and not FileAccess.file_exists(glb_path + ".import"):
+		return null
+	if not ResourceLoader.exists(glb_path):
+		return null
+	var packed: Resource = ResourceLoader.load(glb_path)
+	if not (packed is PackedScene):
+		return null
+	var inst: Node = (packed as PackedScene).instantiate()
+	if inst == null:
+		return null
+
+	var entries: Array[Dictionary] = []
+	for child: Node in inst.get_children():
+		_collect_glb_meshes_recursive(child, Transform3D.IDENTITY, entries)
+	if entries.is_empty() and is_instance_valid(inst) and inst is MeshInstance3D:
+		var root_mi: MeshInstance3D = inst as MeshInstance3D
+		if root_mi.mesh != null and root_mi.mesh.get_surface_count() > 0:
+			entries.append({"mesh": root_mi.mesh, "xform": Transform3D.IDENTITY, "mi": root_mi})
+
+	# Merge multi-part GLB surfaces grouped by (Material, vertex_format) using native SurfaceTool.append_from().
+	var tools_by_key: Dictionary = {}
+	var mats_by_key: Dictionary = {}
+	var key_order: Array[String] = []
+	for entry: Dictionary in entries:
+		var m: Mesh = entry["mesh"] as Mesh
+		var xf: Transform3D = entry["xform"] as Transform3D
+		var mi: MeshInstance3D = entry["mi"] as MeshInstance3D
+		for si: int in range(m.get_surface_count()):
+			var mat: Material = mi.get_surface_override_material(si)
+			if mat == null:
+				mat = m.surface_get_material(si)
+			var mat_id: int = mat.get_instance_id() if mat != null else 0
+			var fmt_id: int = m.surface_get_format(si)
+			var bkey: String = "%d_%d" % [mat_id, fmt_id]
+			var st: SurfaceTool = tools_by_key.get(bkey, null) as SurfaceTool
+			if st == null:
+				st = SurfaceTool.new()
+				st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				if mat != null:
+					st.set_material(mat)
+				tools_by_key[bkey] = st
+				mats_by_key[bkey] = mat
+				key_order.append(bkey)
+			st.append_from(m, si, xf)
+
+	inst.free()
+
+	var merged := ArrayMesh.new()
+	for bkey: String in key_order:
+		var st: SurfaceTool = tools_by_key[bkey] as SurfaceTool
+		var mat: Material = mats_by_key[bkey] as Material
+		var surf_idx: int = merged.get_surface_count()
+		merged = st.commit(merged)
+		if mat != null and merged.get_surface_count() > surf_idx:
+			merged.surface_set_material(surf_idx, mat)
+
+	if merged.get_surface_count() > 0:
+		_mesh_cache[cache_key] = merged
+		return merged
+	return null
+
+
+static func _get_or_build_rooftop_hvac_mesh() -> ArrayMesh:
+	var glb_mesh: ArrayMesh = _load_merged_glb_mesh(
+		"res://assets/models/hero_rooftop_hvac_array.glb",
+		&"infill_rooftop_hvac_glb"
+	)
+	if glb_mesh != null:
+		return glb_mesh
+
+	var fb_key: StringName = &"infill_rooftop_hvac_fallback"
+	if _mesh_cache.has(fb_key):
+		var cached: ArrayMesh = _mesh_cache[fb_key] as ArrayMesh
+		if cached != null and cached.get_surface_count() > 0:
+			return cached
+
+	var b_metal: _QuadBuf = _new_buf()
+	var c_lo: Color = _vc(0.56, 0.30, _SUB_METAL)
+	var c_hi: Color = _vc(0.88, 0.12, _SUB_METAL)
+	_add_axis_box(b_metal, Vector3(-1.4, 1.05, 0.0), Vector3(3.4, 2.1, 2.4), c_lo, c_hi, true)
+	_add_axis_box(b_metal, Vector3(1.8, 0.85, -0.2), Vector3(2.4, 1.7, 2.1), c_lo, c_hi, true)
+	_add_axis_box(b_metal, Vector3(0.1, 0.65, 1.55), Vector3(4.8, 0.55, 0.65), c_lo, c_hi, true)
+	var mesh := ArrayMesh.new()
+	mesh = _commit_buf(b_metal, MaterialLibraryScript.get_dark_metal(), mesh)
+	_mesh_cache[fb_key] = mesh
+	return mesh
+
+
+static func _mount_rooftop_hvac_arrays(parent: Node3D) -> void:
+	var hvac_mesh: ArrayMesh = _get_or_build_rooftop_hvac_mesh()
+	if hvac_mesh == null:
+		return
+
+	var hvac_xforms: Array[Transform3D] = []
+	for bi: int in range(_BUILDING_SPECS.size()):
+		var spec: Dictionary = _BUILDING_SPECS[bi]
+		var x0: float = float(spec["x0"])
+		var x1: float = float(spec["x1"])
+		var z0: float = float(spec["z0"])
+		var z1: float = float(spec["z1"])
+		var roof_y: float = float(spec["h"])
+		var bw: float = x1 - x0
+		var bd: float = z1 - z0
+		var cx: float = 0.5 * (x0 + x1)
+		var cz: float = 0.5 * (z0 + z1)
+
+		# Place opposite the mechanical penthouse quadrant (matching _emit_rooftop_mechanicals seed).
+		var s1: float = float((bi * 7 + 3) % 11) / 10.0 - 0.5
+		var s2: float = float((bi * 13 + 5) % 11) / 10.0 - 0.5
+		var sx_sign: float = -1.0 if s1 >= 0.0 else 1.0
+		var sz_sign: float = -1.0 if s2 >= 0.0 else 1.0
+		var ox: float = sx_sign * clampf(bw * 0.23, 5.0, maxf(0.5 * bw - 6.0, 5.0))
+		var oz: float = sz_sign * clampf(bd * 0.21, 4.0, maxf(0.5 * bd - 5.2, 4.0))
+
+		var yaw: float = (0.0 if (bi % 2) == 0 else PI) if bw >= bd else (PI * 0.5 if (bi % 2) == 0 else -PI * 0.5)
+		var rot := Basis(Vector3.UP, yaw)
+		hvac_xforms.append(Transform3D(rot, Vector3(cx + ox, roof_y + 0.02, cz + oz)))
+
+	_attach_grid_8x8_mmi(parent, "InfillRooftopHVACMMI", hvac_mesh, hvac_xforms, 160.0, 16.0)
 
 
 # ==============================================================================

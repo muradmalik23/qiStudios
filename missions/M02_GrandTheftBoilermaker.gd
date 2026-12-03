@@ -17,8 +17,11 @@ const CHECKPOINT_STALKER_TARGET: int = 5
 const CHECKPOINT_DRONE_TARGET: int = 2
 const CHECKPOINT_KILL_TARGET: int = 7
 const ROADBLOCK_TARGET: int = 2
-const ARRIVAL_RADIUS_M: float = 12.0
-const GARAGE_ARRIVAL_RADIUS_M: float = 16.0
+const ARRIVAL_RADIUS_M: float = 14.0
+const PMU_PLAZA_ARRIVAL_RADIUS_M: float = 14.0
+const STEWART_ARRIVAL_RADIUS_M: float = 24.0
+const CHECKPOINT_ARRIVAL_RADIUS_M: float = 28.0
+const GARAGE_ARRIVAL_RADIUS_M: float = 28.0
 const HEAT_FLOOR_1_STAR: float = 110.0
 const HEAT_FLOOR_2_STARS: float = 260.0
 
@@ -32,6 +35,7 @@ const POS_CLIMB_PMU_SPIRE: Vector3 = SchemasScript.POS_SABLE_ROOST  # (210, 26, 
 const POS_ZIPLINE_TO_STATE: Vector3 = SchemasScript.POS_STEWART_CENTER  # (95, 0, 225)
 const POS_INFILTRATE_CHECKPOINT: Vector3 = SchemasScript.POS_STATE_ST_CHECKPOINT  # (-320, 0, 285)
 const POS_HIJACK_INTERCEPTOR: Vector3 = Vector3(-308.0, 0.0, 285.0)
+const POS_KNOY_MOTOR_POOL: Vector3 = Vector3(215.0, 0.0, -140.0)
 const POS_SMASH_AND_EVADE: Vector3 = SchemasScript.POS_KNOY_GARAGE_DOOR  # (250, 0, -140)
 
 const CHECKPOINT_STALKER_POSITIONS: Array[Vector3] = [
@@ -564,6 +568,18 @@ func update(delta: float) -> void:
 	tick(delta)
 
 
+func on_world_context_ready(ctx: Dictionary) -> void:
+	for k: String in ["world", "spawn_parent", "enemies_root", "player"]:
+		if ctx.has(k):
+			_ctx[k] = ctx[k]
+	if not _active or _completed:
+		return
+	if _current_step_index == STEP_INFILTRATE_CHECKPOINT and not _checkpoint_spawned:
+		_spawn_checkpoint_encounter_if_enabled()
+	elif _current_step_index == STEP_HIJACK_INTERCEPTOR and (_target_vehicle == null or not is_instance_valid(_target_vehicle)):
+		_spawn_flagship_interceptor_if_enabled()
+
+
 # ==============================================================================
 # M02 Domain Helpers
 # ==============================================================================
@@ -704,6 +720,7 @@ func _launch_radio_if_needed() -> void:
 					bus.emit_signal(&"radio_station_changed", RADIO_STATION_NAME, BROADCAST_SABLE_RADIO_LAUNCH)
 
 	_emit_broadcast("SABLE // 99.9 FM", BROADCAST_SABLE_RADIO_LAUNCH, 2, 7.5)
+	_emit_cutscene_cue(&"m02_sable_broadcast", {"mission_id": MISSION_ID, "station": RADIO_STATION_NAME})
 
 
 func _complete_mission_internal() -> void:
@@ -776,7 +793,7 @@ func _handle_string_trigger(raw: String) -> bool:
 
 	match _current_step_index:
 		STEP_CLIMB_PMU_SPIRE:
-			if lower in ["splice_repeater", "repeater_spliced", "sable_roost", "pmu_spire", "launch_radio"]:
+			if lower in ["splice_repeater", "repeater_spliced", "sable_repeater_hacked", "terminal_hacked", "sable_roost", "pmu_spire", "launch_radio"]:
 				return complete_current_step()
 		STEP_ZIPLINE_TO_STATE:
 			if lower in ["zipline_complete", "stewart_plaza", "vehicle_commandeered", "veh_spin_scooter", "veh_turbo_gator"]:
@@ -891,6 +908,19 @@ func _handle_dict_trigger(d: Dictionary) -> bool:
 			return true
 		return false
 
+	if ev_raw == "sable_repeater_hacked":
+		if _current_step_index == STEP_CLIMB_PMU_SPIRE:
+			return complete_current_step()
+		return false
+
+	if ev_raw == "terminal_hacked":
+		if _current_step_index == STEP_CLIMB_PMU_SPIRE:
+			var tid_var: Variant = d.get("terminal_id", &"")
+			if tid_var is StringName or tid_var is String:
+				if String(tid_var).strip_edges().to_lower() == "terminal_pmu_sablerepeater":
+					return complete_current_step()
+		return false
+
 	if ev_raw == "garage_opened":
 		if _current_step_index == STEP_SMASH_AND_EVADE:
 			return complete_current_step()
@@ -908,15 +938,25 @@ func _handle_position_trigger(pos: Vector3) -> bool:
 	if not pos.is_finite():
 		return false
 	if _current_step_index == STEP_CLIMB_PMU_SPIRE:
-		if pos.distance_to(POS_CLIMB_PMU_SPIRE) <= ARRIVAL_RADIUS_M:
+		if (
+			pos.distance_to(POS_CLIMB_PMU_SPIRE) <= PMU_PLAZA_ARRIVAL_RADIUS_M
+			or pos.distance_to(CORONA_POS) <= PMU_PLAZA_ARRIVAL_RADIUS_M
+		):
 			return complete_current_step()
 		return false
 	if _current_step_index == STEP_ZIPLINE_TO_STATE:
-		if pos.distance_to(POS_ZIPLINE_TO_STATE) <= ARRIVAL_RADIUS_M:
+		if pos.distance_to(POS_ZIPLINE_TO_STATE) <= STEWART_ARRIVAL_RADIUS_M:
+			return complete_current_step()
+		return false
+	if _current_step_index == STEP_INFILTRATE_CHECKPOINT:
+		if pos.distance_to(POS_INFILTRATE_CHECKPOINT) <= CHECKPOINT_ARRIVAL_RADIUS_M:
 			return complete_current_step()
 		return false
 	if _current_step_index == STEP_SMASH_AND_EVADE:
-		if pos.distance_to(POS_SMASH_AND_EVADE) <= GARAGE_ARRIVAL_RADIUS_M:
+		if (
+			pos.distance_to(POS_SMASH_AND_EVADE) <= GARAGE_ARRIVAL_RADIUS_M
+			or pos.distance_to(POS_KNOY_MOTOR_POOL) <= GARAGE_ARRIVAL_RADIUS_M
+		):
 			return complete_current_step()
 		return false
 	return false
@@ -1349,3 +1389,9 @@ func _campus_director() -> Object:
 
 func _audio() -> Object:
 	return _get_service(&"AudioSynthesizer", "audio_synthesizer")
+
+
+func _emit_cutscene_cue(cutscene_id: StringName, context: Dictionary = {}) -> void:
+	var mm: Object = _get_service(&"MissionManager", "mission_manager")
+	if mm != null and mm.has_method(&"emit_cutscene_cue"):
+		mm.call(&"emit_cutscene_cue", cutscene_id, context)

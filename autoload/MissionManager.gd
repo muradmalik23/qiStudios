@@ -12,9 +12,16 @@ const MISSION_CATALOG_PATH: String = "res://missions/MissionCatalog.gd"
 const FREEROAM_ACTIVITIES_PATH: String = "res://missions/FreeRoamActivities.gd"
 const DEFAULT_RADIO_STATION: String = "99.9 FM — Radio Free Chauncey"
 const DEFAULT_AURELIUS_SPEAKER: String = "AURELIUS // PAL-9000"
+const PROXIMITY_POLL_INTERVAL_SEC: float = 0.20
+
+## Local narrative cutscene cue signal consumed directly by Stage 2 CutsceneDirector
+## (keeps autoload/EventBus.gd frozen at 31 signals).
+signal cutscene_cue_requested(cutscene_id: StringName, context: Dictionary)
 
 ## Preserved Wave 1 public property (directly read/written by external callers).
 var active_side_activity_id: StringName = &""
+## Opt-in flag for live player proximity polling in headless tests; automatically active in graphical sessions.
+var enable_live_proximity_polling: bool = false
 
 var _catalog_script: Script = null
 var _catalog_instance: RefCounted = null
@@ -34,6 +41,7 @@ var _current_step_progress: int = 0
 var _standalone_m02_stalker_kills: int = 0
 var _standalone_m02_drone_kills: int = 0
 var _last_fail_reason: String = ""
+var _proximity_poll_accum: float = 0.0
 
 ## Fallback state when queried detached from SceneTree (gs == null).
 var _fallback_mission_id: StringName = &""
@@ -52,6 +60,7 @@ var _spy_completed_count: int = 0
 var _spy_ending_count: int = 0
 var _spy_pa_count: int = 0
 var _spy_radio_count: int = 0
+var _spy_cues_emitted: Array[StringName] = []
 
 
 # ==============================================================================
@@ -86,7 +95,78 @@ func _process(delta: float) -> void:
 		and bool(_active_controller.call(&"is_active"))
 	):
 		_active_controller.call(&"tick", delta)
-		_reconcile_detached_failed_controller()
+		if _reconcile_detached_failed_controller():
+			return
+
+	# Live player proximity polling (throttled every 0.20s, skipped in headless unless opted in)
+	if (
+		(enable_live_proximity_polling or DisplayServer.get_name() != "headless")
+		and _active_controller != null
+		and is_instance_valid(_active_controller)
+		and _player != null
+		and is_instance_valid(_player)
+		and _player.is_inside_tree()
+	):
+		_proximity_poll_accum += delta
+		if _proximity_poll_accum >= PROXIMITY_POLL_INTERVAL_SEC:
+			_proximity_poll_accum = 0.0
+			_poll_live_player_proximity()
+
+
+func _poll_live_player_proximity() -> void:
+	if _in_mission_transition > 0 or _spy_depth > 0:
+		return
+	if _player == null or not is_instance_valid(_player) or not _player.is_inside_tree():
+		return
+	var pos: Vector3 = _player.global_position
+	if not pos.is_finite():
+		return
+	var mission_id: StringName = get_current_mission_id()
+	if mission_id == &"" or not _has_active_controller_for(mission_id):
+		return
+	var cur_step: Dictionary = get_current_step()
+	var step_id: StringName = SchemasScript.safe_string_name(cur_step.get("step_id", &""), &"", true)
+	if not _is_live_proximity_arrival_step(mission_id, step_id, pos):
+		return
+	advance_objective(pos)
+
+
+func _is_live_proximity_arrival_step(
+	mission_id: StringName,
+	step_id: StringName,
+	player_pos: Vector3
+) -> bool:
+	match mission_id:
+		SchemasScript.MISSION_M01:
+			return step_id == &"REACH_MOTOR_POOL"
+		SchemasScript.MISSION_M02:
+			if step_id == &"CLIMB_PMU_SPIRE":
+				# Only auto-complete CLIMB_PMU_SPIRE via proximity when player actually reaches the elevated rooftop
+				# (ground-level PMU North Plaza is M02's own start corona; talking to Sable or hacking repeater completes it too).
+				return player_pos.y >= 16.0
+			return (
+				step_id == &"ZIPLINE_TO_STATE"
+				or step_id == &"INFILTRATE_CHECKPOINT"
+				or step_id == &"SMASH_AND_EVADE"
+			)
+		SchemasScript.MISSION_M03:
+			return step_id == &"ENTER_WALC" or step_id == &"EXFILTRATE_TO_TUNNELS"
+		SchemasScript.MISSION_M04:
+			return step_id == &"ENTER_CRYO_FOG"
+		SchemasScript.MISSION_M05:
+			return step_id == &"RAM_THE_BARRICADES"
+		SchemasScript.MISSION_M06:
+			return step_id == &"DESCEND_INTO_NEXUS"
+		_:
+			return false
+
+
+func emit_cutscene_cue(cutscene_id: StringName, context: Dictionary = {}) -> void:
+	if cutscene_id == &"":
+		return
+	if _spy_depth > 0 and not _spy_cues_emitted.has(cutscene_id):
+		_spy_cues_emitted.append(cutscene_id)
+	cutscene_cue_requested.emit(cutscene_id, context.duplicate(false))
 
 
 func _exit_tree() -> void:
@@ -359,8 +439,11 @@ func _begin_delegation_spy() -> Dictionary:
 		"ending_before": _spy_ending_count,
 		"pa_before": _spy_pa_count,
 		"radio_before": _spy_radio_count,
+		"cues_before": _spy_cues_emitted.size(),
 	}
 	if _spy_depth == 0:
+		_spy_cues_emitted.clear()
+		snap["cues_before"] = 0
 		var bus: EventBusScript = _event_bus()
 		if bus != null:
 			if not bus.mission_started.is_connected(_on_spy_mission_started):
@@ -383,6 +466,10 @@ func _end_delegation_spy(snap: Dictionary) -> Dictionary:
 	var gs: GameStateScript = _game_state()
 	var ending_emits: int = _spy_ending_count - int(snap.get("ending_before", 0))
 	var radio_emits: int = _spy_radio_count - int(snap.get("radio_before", 0))
+	var cues_before: int = int(snap.get("cues_before", 0))
+	var cues_emitted: Array[StringName] = []
+	for i_cue: int in range(cues_before, _spy_cues_emitted.size()):
+		cues_emitted.append(_spy_cues_emitted[i_cue])
 	var delta: Dictionary = {
 		"emitted_started": _spy_started_count > int(snap.get("started_before", 0)),
 		"emitted_objective": _spy_objective_count > int(snap.get("objective_before", 0)),
@@ -392,6 +479,7 @@ func _end_delegation_spy(snap: Dictionary) -> Dictionary:
 		"emitted_pa": _spy_pa_count > int(snap.get("pa_before", 0)),
 		"emitted_radio": radio_emits > 0,
 		"radio_emits": radio_emits,
+		"cues_emitted": cues_emitted,
 		"completed_missions_before": snap.get("completed_missions_before", []),
 		"grit_added": (gs.grit_tokens if gs != null else 0) - int(snap.get("grit_tokens", 0)),
 		"max_ram_added": (gs.max_cyber_ram if gs != null else 0.0) - float(snap.get("max_cyber_ram", 0.0)),
@@ -399,6 +487,7 @@ func _end_delegation_spy(snap: Dictionary) -> Dictionary:
 	}
 	_spy_depth = maxi(0, _spy_depth - 1)
 	if _spy_depth == 0:
+		_spy_cues_emitted.clear()
 		_disconnect_delegation_spy()
 	_in_mission_transition = maxi(0, _in_mission_transition - 1)
 	return delta
@@ -1151,6 +1240,15 @@ func complete_mission(mission_id: StringName = &"", reward_credits: int = 0) -> 
 			_fallback_mission_id = &""
 			_fallback_step_index = 0
 
+	var m02_already_broadcast: bool = false
+	if (
+		resolved_id == SchemasScript.MISSION_M02
+		and _active_controller_mission_id == resolved_id
+		and _active_controller != null
+		and is_instance_valid(_active_controller)
+		and _active_controller.has_method(&"is_radio_launched")
+	):
+		m02_already_broadcast = bool(_active_controller.call(&"is_radio_launched"))
 	if _active_controller_mission_id == resolved_id:
 		if _active_controller != null and is_instance_valid(_active_controller):
 			_invoke_controller_method(_active_controller, &"mark_completed_externally", [])
@@ -1161,6 +1259,8 @@ func complete_mission(mission_id: StringName = &"", reward_credits: int = 0) -> 
 		_in_mission_transition += 1
 		bus.mission_completed.emit(resolved_id, final_reward)
 		_in_mission_transition = maxi(0, _in_mission_transition - 1)
+	var pre_cues: Array = [&"m02_sable_broadcast"] if m02_already_broadcast else []
+	_emit_mission_completion_cue_if_needed(resolved_id, pre_cues)
 	refresh_coronas()
 
 
@@ -1283,9 +1383,30 @@ func _finalize_delegated_completion(mission_id: StringName, spy_delta: Dictionar
 		if _fallback_mission_id == mission_id:
 			_fallback_mission_id = &""
 			_fallback_step_index = 0
+	var m02_already_broadcast: bool = false
+	if (
+		mission_id == SchemasScript.MISSION_M02
+		and _active_controller_mission_id == mission_id
+		and _active_controller != null
+		and is_instance_valid(_active_controller)
+		and _active_controller.has_method(&"is_radio_launched")
+	):
+		m02_already_broadcast = bool(_active_controller.call(&"is_radio_launched"))
 	if _active_controller_mission_id == mission_id:
 		_clear_active_mission_internal(false)
+	var emitted_cues: Array = spy_delta.get("cues_emitted", []) if spy_delta.get("cues_emitted", []) is Array else []
+	if m02_already_broadcast and not emitted_cues.has(&"m02_sable_broadcast"):
+		emitted_cues = emitted_cues.duplicate()
+		emitted_cues.append(&"m02_sable_broadcast")
+	_emit_mission_completion_cue_if_needed(mission_id, emitted_cues)
 	refresh_coronas()
+
+
+func _emit_mission_completion_cue_if_needed(mission_id: StringName, already_emitted: Array) -> void:
+	if mission_id == SchemasScript.MISSION_M01 and not already_emitted.has(&"m01_torque_handoff"):
+		emit_cutscene_cue(&"m01_torque_handoff", {"mission_id": mission_id, "title": "Dead Week Wakeup"})
+	elif mission_id == SchemasScript.MISSION_M02 and not already_emitted.has(&"m02_sable_broadcast"):
+		emit_cutscene_cue(&"m02_sable_broadcast", {"mission_id": mission_id, "station": DEFAULT_RADIO_STATION})
 
 
 func _apply_mission_unlocks(mission_id: StringName, spec: Dictionary) -> void:
@@ -1491,6 +1612,15 @@ func trigger_ending(ending_id: StringName) -> bool:
 		var pa_dur: float = SchemasScript.safe_float(ending_spec.get("aurelius_pa_duration_sec", 8.5), 8.5)
 		if not pa_line.is_empty():
 			_emit_pa_text(pa_line, pa_speaker, pa_prio, pa_dur)
+
+	var ending_cues: Array = spy_delta.get("cues_emitted", []) if spy_delta.get("cues_emitted", []) is Array else []
+	var ending_cue_id: StringName = (
+		&"ending_hard_reset"
+		if ending_id == SchemasScript.ENDING_A_HARD_RESET
+		else &"ending_root_access"
+	)
+	if not ending_cues.has(ending_cue_id):
+		emit_cutscene_cue(ending_cue_id, {"mission_id": SchemasScript.MISSION_M06, "ending_id": ending_id})
 
 	refresh_coronas()
 	return true
@@ -2081,6 +2211,22 @@ func _on_player_health_changed(current: float, _maximum: float, _armor: float) -
 # World Binding, Mission Corona Registry & Advisor Landmark Discovery
 # ==============================================================================
 
+func register_world_context(
+	world: Node3D,
+	enemies_root: Node3D = null,
+	player: Node3D = null
+) -> void:
+	_main_world = world if (world != null and is_instance_valid(world)) else null
+	if enemies_root != null and is_instance_valid(enemies_root):
+		_enemies_root = enemies_root
+	if player != null and is_instance_valid(player):
+		_player = player
+	if _freeroam_controller != null and is_instance_valid(_freeroam_controller):
+		if _has_property(_freeroam_controller, &"world_root_override"):
+			_freeroam_controller.set(&"world_root_override", _main_world)
+	_sync_active_controller_world_ctx()
+
+
 func register_main_world(world: Node3D) -> void:
 	_main_world = world if (world != null and is_instance_valid(world)) else null
 	if _freeroam_controller != null and is_instance_valid(_freeroam_controller):
@@ -2172,6 +2318,13 @@ func _sync_active_controller_world_ctx() -> void:
 		ctx_dict["player"] = _player
 	else:
 		ctx_dict.erase("player")
+
+	if (
+		(world_ok or enemies_ok)
+		and _is_controller_active(_active_controller)
+		and _active_controller.has_method(&"on_world_context_ready")
+	):
+		_active_controller.call(&"on_world_context_ready", ctx_dict)
 
 
 func register_corona(corona_node: Node3D) -> void:
@@ -2313,6 +2466,156 @@ func get_current_step() -> Dictionary:
 	if idx >= 0 and idx < steps.size():
 		return steps[idx]
 	return {}
+
+
+func get_next_campaign_mission_info() -> Dictionary:
+	_ensure_catalog()
+	var gs: GameStateScript = _game_state()
+	if gs != null and gs.is_freeroam:
+		return {}
+	for i: int in range(SchemasScript.ALL_MISSION_IDS.size()):
+		var mid: StringName = SchemasScript.ALL_MISSION_IDS[i]
+		if is_mission_completed(mid):
+			continue
+		if not is_mission_unlocked(mid):
+			continue
+		return _build_campaign_mission_guidance_info(mid, i + 1)
+	return {}
+
+
+func get_active_mission_step_info() -> Dictionary:
+	_ensure_catalog()
+	var mission_id: StringName = get_current_mission_id()
+	if mission_id == &"":
+		return {}
+	var spec: Dictionary = get_mission_spec(mission_id)
+	var steps: Array[Dictionary] = get_mission_steps(mission_id)
+	var step_idx: int = get_current_objective_index()
+	var cat_step: Dictionary = steps[step_idx] if (step_idx >= 0 and step_idx < steps.size()) else {}
+
+	var ctrl_step: Dictionary = {}
+	if _has_active_controller_for(mission_id) and _active_controller.has_method(&"get_current_step"):
+		var raw_ctrl_step: Variant = _active_controller.call(&"get_current_step")
+		if raw_ctrl_step is Dictionary:
+			ctrl_step = raw_ctrl_step as Dictionary
+
+	var step_id: StringName = SchemasScript.safe_string_name(
+		ctrl_step.get("step_id", cat_step.get("step_id", &"")),
+		&"",
+		true
+	)
+	var objective_text: String = SchemasScript.safe_str(
+		ctrl_step.get("objective_text", ctrl_step.get("prompt", cat_step.get("prompt", ""))),
+		""
+	)
+	if objective_text.is_empty():
+		objective_text = SchemasScript.safe_str(cat_step.get("prompt", ""), "")
+
+	var wp: Vector3 = Vector3.ZERO
+	var has_wp: bool = false
+	for wp_key: String in ["waypoint", "target_pos"]:
+		if ctrl_step.has(wp_key) and ctrl_step[wp_key] is Vector3 and (ctrl_step[wp_key] as Vector3).is_finite():
+			wp = ctrl_step[wp_key] as Vector3
+			has_wp = true
+			break
+	if not has_wp:
+		wp = _sanitize_waypoint(
+			SchemasScript.array_to_vec3(cat_step.get("target_pos", Vector3.ZERO), Vector3.ZERO),
+			Vector3.ZERO
+		)
+
+	var mission_num: int = SchemasScript.ALL_MISSION_IDS.find(mission_id) + 1
+	var act_num: int = _resolve_mission_act(mission_id, spec)
+	var title: String = SchemasScript.safe_str(spec.get("title", String(mission_id)), String(mission_id))
+	var requires_underground: bool = (
+		wp.y < -5.0
+		or (mission_id == SchemasScript.MISSION_M06 and step_id == &"FINAL_SUBMISSION")
+	)
+
+	return {
+		"mission_id": mission_id,
+		"title": title,
+		"step_index": step_idx,
+		"step_count": steps.size(),
+		"step_id": step_id,
+		"objective_text": objective_text,
+		"waypoint": wp,
+		"requires_underground": requires_underground,
+		"act": act_num,
+		"mission_num": maxi(1, mission_num),
+	}
+
+
+func _resolve_mission_act(mission_id: StringName, spec: Dictionary) -> int:
+	if spec.has("act"):
+		var raw_act: Variant = spec.get("act")
+		if raw_act is int and int(raw_act) > 0:
+			return int(raw_act)
+	match mission_id:
+		SchemasScript.MISSION_M01, SchemasScript.MISSION_M02:
+			return 1
+		SchemasScript.MISSION_M03, SchemasScript.MISSION_M04, SchemasScript.MISSION_M05:
+			return 2
+		SchemasScript.MISSION_M06:
+			return 3
+		_:
+			return 1
+
+
+func _build_campaign_mission_guidance_info(mission_id: StringName, mission_num: int) -> Dictionary:
+	var spec: Dictionary = get_mission_spec(mission_id)
+	var title: String = SchemasScript.safe_str(spec.get("title", String(mission_id)), String(mission_id))
+	var act_num: int = _resolve_mission_act(mission_id, spec)
+	var pos: Vector3 = _sanitize_waypoint(
+		SchemasScript.array_to_vec3(spec.get("corona_pos", Vector3.ZERO), Vector3.ZERO),
+		Vector3.ZERO
+	)
+	var requires_ug: bool = pos.y < -5.0
+	var giver_name: String = "Resistance Contact"
+	var prompt: String = "Begin %s" % title
+
+	match mission_id:
+		SchemasScript.MISSION_M01:
+			pos = SchemasScript.POS_BHEE_SPAWN
+			requires_ug = false
+			giver_name = "BHEE Lab TA · Faraday Workbench"
+			prompt = "Equip the BoilerBreaker & 2k1 Coil-Nailer at BHEE-007B"
+		SchemasScript.MISSION_M02:
+			pos = Vector3(205.0, 0.0, 215.0)
+			requires_ug = false
+			giver_name = "Sable · 99.9 FM"
+			prompt = "Meet Sable at PMU North Plaza to hijack a PUPD Interceptor EV"
+		SchemasScript.MISSION_M03:
+			pos = SchemasScript.POS_JUNCTION_4B
+			requires_ug = true
+			giver_name = "Dr. Elena Vance"
+			prompt = "Meet Dr. Vance in Junction 4B Steam Hub for the WALC archive heist"
+		SchemasScript.MISSION_M04:
+			pos = Vector3(65.0, 0.0, -135.0)
+			requires_ug = false
+			giver_name = "Torque Kowski"
+			prompt = "Rendezvous near Engineering Mall to sabotage the Cryo-Basin"
+		SchemasScript.MISSION_M05:
+			pos = Vector3(-205.0, 0.0, -45.0)
+			requires_ug = false
+			giver_name = "Torque Kowski"
+			prompt = "Stage outside Lawson CS for the Zero-Day exploit & Locomotive-VII heist"
+		SchemasScript.MISSION_M06:
+			pos = SchemasScript.POS_HELLO_WALK_START
+			requires_ug = false
+			giver_name = "Dr. Elena Vance"
+			prompt = "Advance up Hello Walk to shatter the Bell Tower shield & breach Anvil-X"
+
+	return {
+		"mission_id": mission_id,
+		"title": title,
+		"act": act_num,
+		"mission_num": mission_num,
+		"position": pos,
+		"requires_underground": requires_ug,
+		"giver_name": giver_name,
+		"prompt": prompt,
+	}
 
 
 func get_mission_catalog() -> Object:
@@ -2544,15 +2847,15 @@ func _is_recognized_mission_event(
 	match mission_id:
 		SchemasScript.MISSION_M01:
 			return lower in [
-				"equip", "workbench", "boilerbreaker", "pick_up_rig", "faraday_workbench",
-				"hack_executed", "door_breached", "door_unlocked", "boilerkey_door", "hack_short_circuit",
+				"equip", "workbench", "workbench_equipped", "boilerbreaker", "pick_up_rig", "faraday_workbench",
+				"hack_executed", "door_breached", "door_unlocked", "boilerkey_door", "hack_short_circuit", "faraday_override",
 				"enemy_eliminated", "star_stalker_eliminated", "courtyard_kill", "enemy_star_stalker",
 				"callbox_hacked", "bluelight_hacked", "heat_wiped", "heat_cleared", "blue_light_callbox",
 				"garage_opened", "knoy_garage", "motor_pool_reached", "knoy_bay",
 			]
 		SchemasScript.MISSION_M02:
 			return lower in [
-				"splice_repeater", "repeater_spliced", "sable_roost", "pmu_spire", "launch_radio",
+				"splice_repeater", "repeater_spliced", "sable_repeater_hacked", "terminal_hacked", "sable_roost", "pmu_spire", "launch_radio",
 				"zipline_complete", "stewart_plaza", "vehicle_commandeered", "veh_spin_scooter", "veh_turbo_gator",
 				"enemy_eliminated", "checkpoint_kill", "enemy_star_stalker",
 				"enemy_valkyrie_drone", "valkyrie_drone_eliminated",
@@ -2562,7 +2865,7 @@ func _is_recognized_mission_event(
 		SchemasScript.MISSION_M03:
 			return lower in [
 				"hatch_walc", "stealth_entry", "basement_stacks", "walc_portico", "portico",
-				"front_portico", "walc_entered",
+				"front_portico", "walc_entered", "tunnel_traversed",
 				"acoustic_box", "acoustic_box_stealth", "acoustic_relay", "acoustic_relay_stealth",
 				"hack_optic_blind", "acoustic_box_loud", "acoustic_relay_loud", "hack_short_circuit",
 				"acoustic_alarm", "download_complete", "weights_downloaded",
@@ -2574,11 +2877,11 @@ func _is_recognized_mission_event(
 			]
 		SchemasScript.MISSION_M05:
 			return lower in [
-				"shunt_attached", "barricade_rammed", "garage_reached",
+				"shunt_attached", "barricade_rammed", "garage_reached", "garage_opened",
 			]
 		SchemasScript.MISSION_M06:
 			return lower in [
-				"coupler_destroyed", "boss_defeated", "pete_defeated",
+				"coupler_destroyed", "boss_defeated", "pete_defeated", "tunnel_traversed", "nexus_entered",
 			]
 	return false
 

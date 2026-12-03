@@ -324,11 +324,27 @@ func reset_terminal() -> void:
 # Unified Interaction Protocol (SCOPE.md + PlayerController Bridge)
 # ==============================================================================
 
+func _is_active_m02_sable_repeater() -> bool:
+	if _terminal_type != &"relay" or terminal_id != &"Terminal_PMU_SableRepeater":
+		return false
+	var mm: Node = _mission_manager()
+	if mm == null or not is_instance_valid(mm):
+		return false
+	if not mm.has_method(&"get_current_mission_id") or not mm.has_method(&"get_current_objective_index"):
+		return false
+	return (
+		StringName(str(mm.call(&"get_current_mission_id"))) == SchemasScript.MISSION_M02
+		and int(mm.call(&"get_current_objective_index")) == 0
+	)
+
+
 func can_interact(_actor: Variant = null) -> bool:
 	if is_destroyed:
 		return false
 	match _terminal_type:
 		&"relay":
+			if _is_active_m02_sable_repeater():
+				return true
 			return not is_hacked
 		&"transformer":
 			if not is_shunt_attached:
@@ -362,6 +378,8 @@ func get_prompt_text() -> String:
 
 	match _terminal_type:
 		&"relay":
+			if _is_active_m02_sable_repeater():
+				return "Splice 99.9 FM Sable LoRa Repeater"
 			if is_hacked:
 				return "Relay Breached"
 			return custom_prompt if has_custom else "Hack Campus Relay Terminal"
@@ -506,7 +524,7 @@ func apply_quickhack(hack_id: StringName, source: Node = null, params: Dictionar
 
 	match _terminal_type:
 		&"relay":
-			if is_hacked:
+			if is_hacked and not _is_active_m02_sable_repeater():
 				_play_sfx(&"hack_error")
 				return false
 			is_hacked = true

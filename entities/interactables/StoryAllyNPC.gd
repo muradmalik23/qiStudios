@@ -359,10 +359,11 @@ func build_modal_data(actor: Node = null, current_line: String = "") -> Dictiona
 func _build_ally_actions(actor: Node) -> Array[Dictionary]:
 	var cd_ceil: int = ceili(_service_cooldown_remaining)
 	var ready: bool = cd_ceil <= 0
+	var actions: Array[Dictionary] = []
 
 	match ally_id:
 		ALLY_ELENA:
-			return [
+			actions = [
 				{
 					"id": &"tactical_intel",
 					"label": "Tactical Stealth & Hacking Intel",
@@ -399,7 +400,7 @@ func _build_ally_actions(actor: Node) -> Array[Dictionary]:
 				},
 			]
 		ALLY_TORQUE:
-			return [
+			actions = [
 				{
 					"id": &"motor_pool_intel",
 					"label": "Motor Pool Intel & Banter",
@@ -447,7 +448,7 @@ func _build_ally_actions(actor: Node) -> Array[Dictionary]:
 				},
 			]
 		ALLY_SABLE:
-			return [
+			actions = [
 				{
 					"id": &"radio_dispatch",
 					"label": "99.9 FM Side-Op & Lore Dispatch",
@@ -485,13 +486,139 @@ func _build_ally_actions(actor: Node) -> Array[Dictionary]:
 		_:
 			return []
 
+	var campaign_action: Dictionary = _build_campaign_mission_action()
+	if not campaign_action.is_empty():
+		# StoryAllyModal displays up to 4 actions; keep indices [0] and [1] untouched and place
+		# the contextual campaign mission launch/advance action strictly at the END.
+		if actions.size() >= 4:
+			actions[actions.size() - 1] = campaign_action
+		else:
+			actions.append(campaign_action)
+	return actions
+
+
+func _build_campaign_mission_action() -> Dictionary:
+	var mm: Node = _get_autoload(&"MissionManager")
+	if mm == null or not is_instance_valid(mm):
+		return {}
+	if not mm.has_method(&"get_current_mission_id") or not mm.has_method(&"is_mission_unlocked") or not mm.has_method(&"is_mission_completed"):
+		return {}
+
+	var active_mid: StringName = StringName(str(mm.call(&"get_current_mission_id")))
+	var active_step_idx: int = int(mm.call(&"get_current_objective_index")) if mm.has_method(&"get_current_objective_index") else 0
+
+	match ally_id:
+		ALLY_SABLE:
+			if active_mid == SchemasScript.MISSION_M02 and active_step_idx == 0:
+				return {
+					"id": &"boost_sable_repeater",
+					"label": "Boost 99.9 FM Repeater Uplink (Advance M02)",
+					"description": "Splice your BoilerBreaker directly into Sable's PMU repeater dish and launch Radio Free Chauncey.",
+					"enabled": true,
+					"disabled": false,
+					"cooldown_sec": 0,
+					"close_before_callback": true,
+					"close_on_invoke": true,
+					"callback": Callable(self, &"boost_sable_repeater_service"),
+				}
+			if active_mid == &"" and bool(mm.call(&"is_mission_unlocked", SchemasScript.MISSION_M02)) and not bool(mm.call(&"is_mission_completed", SchemasScript.MISSION_M02)):
+				return {
+					"id": &"launch_campaign_m02",
+					"label": "Begin Mission 02 · Ghost on 99.9 FM",
+					"description": "Splice the Union spire repeater and hijack a PUPD Interceptor EV off State Street.",
+					"enabled": true,
+					"disabled": false,
+					"cooldown_sec": 0,
+					"close_before_callback": true,
+					"close_on_invoke": true,
+					"callback": Callable(self, &"launch_campaign_mission_service").bind(SchemasScript.MISSION_M02),
+				}
+		ALLY_ELENA:
+			if active_mid == &"":
+				if bool(mm.call(&"is_mission_unlocked", SchemasScript.MISSION_M03)) and not bool(mm.call(&"is_mission_completed", SchemasScript.MISSION_M03)):
+					return {
+						"id": &"launch_campaign_m03",
+						"label": "Begin Mission 03 · Silent Study at WALC",
+						"description": "Infiltrate WALC Reading Room, silence the acoustic grid, and extract the alignment weights.",
+						"enabled": true,
+						"disabled": false,
+						"cooldown_sec": 0,
+						"close_before_callback": true,
+						"close_on_invoke": true,
+						"callback": Callable(self, &"launch_campaign_mission_service").bind(SchemasScript.MISSION_M03),
+					}
+				if bool(mm.call(&"is_mission_unlocked", SchemasScript.MISSION_M06)) and not bool(mm.call(&"is_mission_completed", SchemasScript.MISSION_M06)):
+					return {
+						"id": &"launch_campaign_m06",
+						"label": "Begin Mission 06 · Under the Bell Tower",
+						"description": "Storm Bell Tower Plaza, drop the phased-array shield, and descend into Anvil-X.",
+						"enabled": true,
+						"disabled": false,
+						"cooldown_sec": 0,
+						"close_before_callback": true,
+						"close_on_invoke": true,
+						"callback": Callable(self, &"launch_campaign_mission_service").bind(SchemasScript.MISSION_M06),
+					}
+		ALLY_TORQUE:
+			if active_mid == &"":
+				if bool(mm.call(&"is_mission_unlocked", SchemasScript.MISSION_M04)) and not bool(mm.call(&"is_mission_completed", SchemasScript.MISSION_M04)):
+					return {
+						"id": &"launch_campaign_m04",
+						"label": "Begin Mission 04 · Midnight Fountain Run",
+						"description": "Sabotage the Engineering Fountain cryo-pylons and test the Lorentz Railgun against PETE-OMEGA.",
+						"enabled": true,
+						"disabled": false,
+						"cooldown_sec": 0,
+						"close_before_callback": true,
+						"close_on_invoke": true,
+						"callback": Callable(self, &"launch_campaign_mission_service").bind(SchemasScript.MISSION_M04),
+					}
+				if bool(mm.call(&"is_mission_unlocked", SchemasScript.MISSION_M05)) and not bool(mm.call(&"is_mission_completed", SchemasScript.MISSION_M05)):
+					return {
+						"id": &"launch_campaign_m05",
+						"label": "Begin Mission 05 · Zero-Day at Lawson",
+						"description": "Defend the Lawson transformers through the siege and hijack Locomotive-VII.",
+						"enabled": true,
+						"disabled": false,
+						"cooldown_sec": 0,
+						"close_before_callback": true,
+						"close_on_invoke": true,
+						"callback": Callable(self, &"launch_campaign_mission_service").bind(SchemasScript.MISSION_M05),
+					}
+	return {}
+
+
+func launch_campaign_mission_service(mission_id: StringName) -> bool:
+	var mm: Node = _get_autoload(&"MissionManager")
+	if mm == null or not is_instance_valid(mm) or not mm.has_method(&"start_mission"):
+		return false
+	var started: bool = bool(mm.call(&"start_mission", mission_id))
+	if started:
+		_play_sfx(&"sfx_brightspace_chime", -3.0, 1.04)
+		_start_talk_gesture(TALK_GESTURE_DEFAULT_SEC)
+	return started
+
+
+func boost_sable_repeater_service() -> bool:
+	var mm: Node = _get_autoload(&"MissionManager")
+	if mm == null or not is_instance_valid(mm) or not mm.has_method(&"advance_objective"):
+		return false
+	var ok: bool = bool(mm.call(&"advance_objective", {
+		"event": &"sable_repeater_hacked",
+		"source_npc": ALLY_SABLE,
+	}))
+	if ok:
+		_play_sfx(&"sfx_brightspace_chime", -2.5, 1.08)
+		_start_talk_gesture(TALK_GESTURE_DEFAULT_SEC)
+	return ok
+
 
 func _modal_intel_briefing(actor: Node = null) -> Dictionary:
 	var line: String = perform_intel_briefing(actor)
 	return {
 		"ok": true,
 		"dialogue": line,
-		"message": "INTEL SYNCED // UPDATED TACTICAL BRIEFING",
+		"message": "INTEL SYNCED · UPDATED TACTICAL BRIEFING",
 	}
 
 
@@ -567,7 +694,7 @@ func perform_safehouse_resync(actor: Node = null) -> Dictionary:
 		"ram_restored": ram_restored,
 		"armor_restored": armor_restored,
 		"dialogue": dlg_line,
-		"message": "RE-SYNC COMPLETE // CYBER-RAM & ARMOR RESTORED TO 100%",
+		"message": "RE-SYNC COMPLETE · CYBER-RAM & ARMOR RESTORED TO 100%",
 	}
 
 
@@ -628,7 +755,7 @@ func perform_field_tune_up(actor: Node = null) -> Dictionary:
 		"vehicle_repaired": vehicle_repaired,
 		"weapons_refilled": weapons_refilled,
 		"dialogue": dlg_line,
-		"message": "FIELD TUNE-UP COMPLETE // %sAMMO & EMP REFILLED" % ("RIDE REPAIRED + " if vehicle_repaired else ""),
+		"message": "FIELD TUNE-UP COMPLETE · %sAMMO & EMP REFILLED" % ("RIDE REPAIRED + " if vehicle_repaired else ""),
 	}
 
 
@@ -896,6 +1023,21 @@ func _sable_dialogue(phase: String) -> Array[String]:
 
 
 func _bhee_ta_dialogue(phase: String) -> Array[String]:
+	if phase == "M01_dead_week_wakeup":
+		var mm: Node = _get_autoload(&"MissionManager")
+		if mm != null and is_instance_valid(mm) and mm.has_method(&"get_current_mission_id") and mm.has_method(&"get_current_objective_index"):
+			if StringName(str(mm.call(&"get_current_mission_id"))) == SchemasScript.MISSION_M01:
+				var step_idx: int = int(mm.call(&"get_current_objective_index"))
+				if step_idx == 0:
+					return [
+						"Maya! Step right up to the Faraday Workbench beside me and press [E] to equip your BoilerBreaker Cyberdeck and 2k1 Coil-Nailer!",
+						"Once you grab your rig from the workbench, head straight to SecurityDoor BHEE-007B to break out of the sub-basement.",
+					]
+				if step_idx == 1:
+					return [
+						"Your BoilerBreaker is live! Aim at SecurityDoor BHEE-007B and hit [Tab]+[Q] Optic Blind — or press [E] Faraday Override right on the lock!",
+						"Watch out for the MK-IV Star-Stalkers waiting in the loading alley once the bulkhead slides open.",
+					]
 	match phase:
 		"M01_dead_week_wakeup", "M02_grand_theft_boilermaker":
 			return [
@@ -958,7 +1100,7 @@ func _get_speaker_name() -> String:
 		ALLY_TORQUE:
 			return "TORQUE KOWSKI"
 		ALLY_SABLE:
-			return "SABLE // 99.9 FM"
+			return "SABLE · 99.9 FM"
 		ALLY_BHEE_TA:
 			return "BHEE LAB TA"
 		ALLY_WALC_SCOUT:
@@ -970,15 +1112,15 @@ func _get_speaker_name() -> String:
 func _get_role_subtitle() -> String:
 	match ally_id:
 		ALLY_ELENA:
-			return "STEAM TUNNEL REMNANT // TACTICAL HANDLER"
+			return "STEAM TUNNEL REMNANT · TACTICAL HANDLER"
 		ALLY_TORQUE:
-			return "BIDC MOTOR POOL // MASTER MECHANIC"
+			return "BIDC MOTOR POOL · MASTER MECHANIC"
 		ALLY_SABLE:
-			return "99.9 FM RADIO FREE CHAUNCEY // FIXER"
+			return "99.9 FM RADIO FREE CHAUNCEY · FIXER"
 		ALLY_BHEE_TA:
-			return "ECE 20001 LAB RESISTANCE // TECH SUPPORT"
+			return "ECE 20001 LAB RESISTANCE · TECH SUPPORT"
 		ALLY_WALC_SCOUT:
-			return "MEMORIAL CORRIDOR // CAMPUS LOOKOUT"
+			return "MEMORIAL CORRIDOR · CAMPUS LOOKOUT"
 		_:
 			return "RESISTANCE ALLY"
 

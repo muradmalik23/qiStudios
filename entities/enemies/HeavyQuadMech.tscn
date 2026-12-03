@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://entities/enemies/HeavyQuadMech.gd" id="1_heavy_quad"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_body"]
-size = Vector3(0.84, 0.88, 1.22)
+size = Vector3(0.84, 1.04, 1.22)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_head_shoulder"]
 size = Vector3(0.68, 0.24, 0.56)
@@ -26,7 +26,7 @@ default_weakpoint_multiplier = 2.2
 bounty_credits = 75
 
 [node name="BodyCollisionShape" type="CollisionShape3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.44, -0.13)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.52, -0.13)
 shape = SubResource("BoxShape3D_body")
 
 [node name="HeadShoulderCollisionShape" type="CollisionShape3D" parent="."]

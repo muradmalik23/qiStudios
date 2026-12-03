@@ -49,6 +49,11 @@ const GRENADE_THROW_COOLDOWN_SEC: float = 0.6
 
 const MAX_HITSCAN_RANGE: float = 180.0
 const CRYO_FALLBACK_RANGE: float = 65.0
+const FIRE_BUFFER_SEC: float = 0.14
+const ADS_FOV_OFFSET_DEG: float = -12.0
+const ADS_BLEND_SPEED: float = 14.0
+const MUZZLE_FLASH_DURATION_SEC: float = 0.045
+const RAY_PASSTHROUGH_MAX_STEPS: int = 24
 const RAIL_TRAIL_DURATION_SEC: float = 0.35
 const ARC_BEAM_DURATION_SEC: float = 0.22
 const EMP_WAVE_DURATION_SEC: float = 0.65
@@ -60,6 +65,12 @@ const WEAPON_REST_OFFSETS: Dictionary = {
 	&"cryo_scatter_12": Vector3(0.24, -0.22, -0.48),
 	&"zucrow_carbine": Vector3(0.23, -0.21, -0.46),
 	&"lorentz_railgun": Vector3(0.25, -0.23, -0.52),
+}
+
+const WEAPON_ADS_OFFSETS: Dictionary = {
+	&"cryo_scatter_12": Vector3(0.055, -0.155, -0.42),
+	&"zucrow_carbine": Vector3(0.045, -0.145, -0.39),
+	&"lorentz_railgun": Vector3(0.040, -0.155, -0.44),
 }
 
 @export var viewmodel_scale: float = 1.0
@@ -80,6 +91,7 @@ var _fallback_grenade_count: int = 4
 
 # Firing, reload, charge & cooldown state
 var _fire_cooldown: float = 0.0
+var _fire_input_buffer: float = 0.0
 var _secondary_cooldown: float = 0.0
 var _grenade_cooldown: float = 0.0
 var _is_reloading: bool = false
@@ -88,13 +100,23 @@ var _reload_total: float = 1.0
 var _railgun_charging: bool = false
 var _railgun_charge_sec: float = 0.0
 var _railgun_charge_from_input: bool = false
+var _is_aiming: bool = false
+var _ads_blend: float = 0.0
+var _ads_fov_applied: bool = false
 var _spread_heat: float = 0.0
 var _shot_seq_id: int = 0
+var _cached_crosshair_phys_frame: int = -1
+var _cached_crosshair_info: Dictionary = {}
 
 # Viewmodel hierarchy & dynamic materials
 var _scale_pivot: Node3D = null
 var _pose_pivot: Node3D = null
 var _muzzle_light: OmniLight3D = null
+var _muzzle_flash_mesh: MeshInstance3D = null
+var _muzzle_flash_mat: StandardMaterial3D = null
+var _muzzle_flash_base_color: Color = COL_AMBER_LED
+var _muzzle_flash_base_energy: float = 2.0
+var _muzzle_flash_base_scale: float = 1.0
 var _weapon_models: Dictionary = {}  # StringName -> Node3D
 var _weapon_muzzles: Dictionary = {}  # StringName -> Marker3D
 var _weapon_optics: Dictionary = {}  # StringName -> Marker3D
@@ -168,6 +190,21 @@ func _exit_tree() -> void:
 	if _emp_wave_active:
 		_emp_wave_active = false
 		_set_global_emp_wave(Vector4(0.0, 0.0, 0.0, -1.0))
+
+	_fire_input_buffer = 0.0
+	_is_aiming = false
+	_ads_blend = 0.0
+	if _ads_fov_applied:
+		_ads_fov_applied = false
+		if _aim_camera != null and is_instance_valid(_aim_camera) and _aim_camera.has_method(&"set_fov_modifier"):
+			_aim_camera.call(&"set_fov_modifier", 0.0)
+	_muzzle_flash_timer = 0.0
+	if _muzzle_light != null and is_instance_valid(_muzzle_light):
+		_muzzle_light.visible = false
+	if _muzzle_flash_mesh != null and is_instance_valid(_muzzle_flash_mesh):
+		_muzzle_flash_mesh.visible = false
+	_cached_crosshair_phys_frame = -1
+	_cached_crosshair_info.clear()
 
 
 func setup(owner_player: Node3D, aim_camera: Camera3D, cyberdeck: Node3D = null) -> void:
@@ -291,6 +328,64 @@ func get_ammo_state() -> Dictionary:
 
 func is_reloading() -> bool:
 	return _is_reloading
+
+
+func is_aiming() -> bool:
+	return _is_aiming
+
+
+func get_ads_blend() -> float:
+	return _ads_blend
+
+
+func get_crosshair_target_info() -> Dictionary:
+	var phys_frame: int = Engine.get_physics_frames()
+	if phys_frame == _cached_crosshair_phys_frame and not _cached_crosshair_info.is_empty():
+		return _cached_crosshair_info.duplicate()
+
+	var info: Dictionary = {
+		"kind": &"none",
+		"name": "",
+		"hp": 0.0,
+		"max_hp": 0.0,
+		"shield": 0.0,
+		"max_shield": 0.0,
+		"is_boss": false,
+	}
+	var aim: Dictionary = _get_aim_ray_basis()
+	var origin: Vector3 = aim["origin"] as Vector3
+	var dir: Vector3 = aim["dir"] as Vector3
+	if origin.is_finite() and dir.is_finite() and dir.length_squared() > 1e-6:
+		var hit: Dictionary = _cast_player_ray(origin, dir, MAX_HITSCAN_RANGE)
+		if not hit.is_empty():
+			var collider: Object = hit.get("collider", null)
+			var enemy_node: Node = _find_crosshair_enemy_node(collider)
+			if enemy_node != null and is_instance_valid(enemy_node):
+				var is_alive_enemy: bool = true
+				if enemy_node.has_method(&"is_alive"):
+					is_alive_enemy = bool(enemy_node.call(&"is_alive"))
+				elif "is_dead" in enemy_node:
+					is_alive_enemy = not bool(enemy_node.get("is_dead"))
+				if is_alive_enemy:
+					info["kind"] = &"enemy"
+					info["name"] = _resolve_entity_display_name(enemy_node, false)
+					info["hp"] = maxf(0.0, float(enemy_node.get("hp"))) if "hp" in enemy_node else 0.0
+					info["max_hp"] = maxf(0.0, float(enemy_node.get("max_hp"))) if "max_hp" in enemy_node else 0.0
+					info["shield"] = maxf(0.0, float(enemy_node.get("shield"))) if "shield" in enemy_node else 0.0
+					info["max_shield"] = maxf(0.0, float(enemy_node.get("max_shield"))) if "max_shield" in enemy_node else 0.0
+					info["is_boss"] = (
+						enemy_node.is_in_group(&"boss")
+						or ("is_boss" in enemy_node and bool(enemy_node.get("is_boss")))
+					)
+			else:
+				var ally_node: Node = _find_crosshair_ally_node(collider)
+				if ally_node != null and is_instance_valid(ally_node):
+					info["kind"] = &"ally"
+					info["name"] = _resolve_entity_display_name(ally_node, true)
+
+	_cached_crosshair_phys_frame = phys_frame
+	_cached_crosshair_info = info
+	return info.duplicate()
 
 
 func get_charge_progress() -> float:
@@ -526,8 +621,39 @@ func _execute_secondary_arc_pin(aim_origin: Vector3, aim_dir: Vector3) -> bool:
 
 	var muzzle_pos: Vector3 = get_muzzle_world_position()
 
-	var hit: Dictionary = _cast_player_ray(aim_origin, norm_dir, ARC_PIN_RANGE_M)
+	var hit: Dictionary = {}
 	var hit_end: Vector3 = aim_origin + norm_dir * ARC_PIN_RANGE_M
+	var space_state: PhysicsDirectSpaceState3D = _get_space_state()
+	if space_state != null:
+		var arc_exclude: Array[RID] = _get_owner_exclude_rids()
+		for _arc_step: int in range(RAY_PASSTHROUGH_MAX_STEPS):
+			var arc_q: PhysicsRayQueryParameters3D = PhysicsLayersScript.make_ray_query(
+				aim_origin,
+				hit_end,
+				PhysicsLayersScript.MASK_PROJ_PLAYER,
+				arc_exclude,
+				true,
+				true
+			)
+			arc_q.hit_from_inside = true
+			var arc_hit: Dictionary = space_state.intersect_ray(arc_q)
+			if arc_hit.is_empty():
+				break
+			var arc_rid: Variant = arc_hit.get("rid", RID())
+			var arc_col: Object = arc_hit.get("collider", null)
+			if arc_col == null or not is_instance_valid(arc_col) or _is_non_combat_area(arc_col):
+				if arc_rid is RID and (arc_rid as RID).is_valid() and not arc_exclude.has(arc_rid as RID):
+					arc_exclude.append(arc_rid as RID)
+					continue
+				break
+			if _is_same_or_related_to_owner(arc_col):
+				if arc_rid is RID and (arc_rid as RID).is_valid() and not arc_exclude.has(arc_rid as RID):
+					arc_exclude.append(arc_rid as RID)
+					continue
+				break
+			hit = arc_hit
+			break
+
 	if not hit.is_empty():
 		hit_end = hit.get("position", hit_end)
 		var resolved: Dictionary = _resolve_hit_target(hit.get("collider", null))
@@ -562,7 +688,6 @@ func _execute_secondary_arc_pin(aim_origin: Vector3, aim_dir: Vector3) -> bool:
 	_trigger_weapon_kick(0.055, 0.032, 0.008, 0.16)
 	_led_flare_timer = 0.25
 	_flash_muzzle(COL_CRYO_CYAN, 2.6)
-	_muzzle_flash_timer = 0.06
 
 	var bus: Node = _event_bus()
 	if bus != null:
@@ -726,8 +851,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		toggle_grenade_type()
 	elif event.is_action_pressed(&"throw_grenade"):
 		throw_grenade()
+	elif event.is_action_pressed(&"fire_primary"):
+		if not (event is InputEventMouseButton) or _can_accept_interactive_mouse_fire():
+			var spec_p: SchemasScript.WeaponSpec = _specs.get(_active_weapon_id, null)
+			if spec_p != null and not spec_p.is_full_auto and _active_weapon_id != SchemasScript.WEAPON_LORENTZ_RAILGUN:
+				_fire_input_buffer = FIRE_BUFFER_SEC
 	elif event.is_action_pressed(&"fire_secondary"):
-		fire_secondary()
+		if not (event is InputEventMouseButton) or _can_accept_interactive_mouse_fire():
+			if _active_weapon_id == SchemasScript.WEAPON_COIL_NAILER:
+				fire_secondary()
 
 
 func _physics_process(delta: float) -> void:
@@ -748,12 +880,20 @@ func _physics_process(delta: float) -> void:
 		if _reload_remaining <= 0.0:
 			_complete_reload()
 
-	# Interactive primary fire & railgun charge handling
+	# Interactive primary fire, semi-auto input buffer, ADS focus & railgun charge handling
+	var can_mouse_fire: bool = _can_accept_interactive_mouse_fire()
 	if combat_enabled and not _is_player_in_vehicle():
+		_is_aiming = (
+			not _is_reloading
+			and _supports_aim_focus()
+			and can_mouse_fire
+			and Input.is_action_pressed(&"fire_secondary")
+		)
 		var spec: SchemasScript.WeaponSpec = _specs.get(_active_weapon_id, null)
 		if spec != null:
 			if _active_weapon_id == SchemasScript.WEAPON_LORENTZ_RAILGUN:
-				if Input.is_action_pressed(&"fire_primary") and not _is_reloading and _fire_cooldown <= 0.0:
+				_fire_input_buffer = 0.0
+				if can_mouse_fire and Input.is_action_pressed(&"fire_primary") and not _is_reloading and _fire_cooldown <= 0.0:
 					if not _railgun_charging:
 						if start_railgun_charge():
 							_railgun_charge_from_input = true
@@ -765,11 +905,22 @@ func _physics_process(delta: float) -> void:
 					_railgun_charge_from_input = false
 					_update_railgun_charge_visuals(0.0)
 			elif spec.is_full_auto:
-				if Input.is_action_pressed(&"fire_primary"):
+				_fire_input_buffer = 0.0
+				if can_mouse_fire and Input.is_action_pressed(&"fire_primary"):
 					fire_primary()
 			else:
-				if Input.is_action_just_pressed(&"fire_primary"):
-					fire_primary()
+				if can_mouse_fire and Input.is_action_just_pressed(&"fire_primary"):
+					_fire_input_buffer = FIRE_BUFFER_SEC
+				elif not can_mouse_fire:
+					_fire_input_buffer = 0.0
+				if _fire_input_buffer > 0.0 and not _is_reloading and _fire_cooldown <= 0.0:
+					if fire_primary():
+						_fire_input_buffer = 0.0
+				if _fire_input_buffer > 0.0:
+					_fire_input_buffer = maxf(0.0, _fire_input_buffer - delta)
+	else:
+		_is_aiming = false
+		_fire_input_buffer = 0.0
 
 	_step_active_grenades(delta)
 	_step_global_emp_wave(delta)
@@ -785,6 +936,15 @@ func _process(delta: float) -> void:
 	_recoil_z = lerpf(_recoil_z, 0.0, 1.0 - exp(-16.0 * delta))
 	_recoil_pitch = lerpf(_recoil_pitch, 0.0, 1.0 - exp(-14.0 * delta))
 
+	var ads_target: float = 1.0 if (_is_aiming and combat_enabled and not _is_player_in_vehicle() and not _is_reloading) else 0.0
+	_ads_blend = lerpf(_ads_blend, ads_target, 1.0 - exp(-ADS_BLEND_SPEED * delta))
+	if absf(_ads_blend - ads_target) < 0.001:
+		_ads_blend = ads_target
+	if _ads_blend > 0.0 or _ads_fov_applied:
+		if _aim_camera != null and is_instance_valid(_aim_camera) and _aim_camera.has_method(&"set_fov_modifier"):
+			_aim_camera.call(&"set_fov_modifier", ADS_FOV_OFFSET_DEG * _ads_blend)
+		_ads_fov_applied = (_ads_blend > 0.0)
+
 	if _raise_timer > 0.0:
 		_raise_timer = maxf(0.0, _raise_timer - delta)
 	if _pump_timer > 0.0:
@@ -793,10 +953,27 @@ func _process(delta: float) -> void:
 		_led_flare_timer = maxf(0.0, _led_flare_timer - delta)
 	if _muzzle_flash_timer > 0.0:
 		_muzzle_flash_timer = maxf(0.0, _muzzle_flash_timer - delta)
+		var flash_alive: bool = (_muzzle_flash_timer > 0.0)
+		var flash_t: float = clampf(_muzzle_flash_timer / MUZZLE_FLASH_DURATION_SEC, 0.0, 1.0)
 		if _muzzle_light != null:
-			_muzzle_light.visible = (_muzzle_flash_timer > 0.0)
-	elif _muzzle_light != null and _muzzle_light.visible:
-		_muzzle_light.visible = false
+			_muzzle_light.visible = flash_alive
+			if flash_alive:
+				_muzzle_light.light_energy = _muzzle_flash_base_energy * flash_t
+		if _muzzle_flash_mesh != null:
+			_muzzle_flash_mesh.visible = flash_alive
+			if flash_alive:
+				var s_cur: float = _muzzle_flash_base_scale * lerpf(0.45, 1.0, flash_t)
+				_muzzle_flash_mesh.scale = Vector3.ONE * s_cur
+				if _muzzle_flash_mat != null:
+					var c_f: Color = _muzzle_flash_base_color
+					c_f.a = 0.95 * flash_t
+					_muzzle_flash_mat.albedo_color = c_f
+					_muzzle_flash_mat.emission_energy_multiplier = _muzzle_flash_base_energy * 2.4 * flash_t
+	else:
+		if _muzzle_light != null and _muzzle_light.visible:
+			_muzzle_light.visible = false
+		if _muzzle_flash_mesh != null and _muzzle_flash_mesh.visible:
+			_muzzle_flash_mesh.visible = false
 
 	_update_dynamic_weapon_materials()
 	_update_animated_parts()
@@ -883,7 +1060,7 @@ func _resolve_projectile_launch(
 			var space_state: PhysicsDirectSpaceState3D = _get_space_state()
 			if space_state != null:
 				var ob_exclude: Array[RID] = _get_owner_exclude_rids()
-				for _ob_step: int in range(8):
+				for _ob_step: int in range(RAY_PASSTHROUGH_MAX_STEPS):
 					var ob_q: PhysicsRayQueryParameters3D = PhysicsLayersScript.make_ray_query(
 						aim_origin,
 						muzzle_pos,
@@ -896,7 +1073,8 @@ func _resolve_projectile_launch(
 					var ob_hit: Dictionary = space_state.intersect_ray(ob_q)
 					if ob_hit.is_empty():
 						break
-					if _is_vehicle_entry_area(ob_hit.get("collider", null)):
+					var ob_col: Object = ob_hit.get("collider", null)
+					if ob_col == null or not is_instance_valid(ob_col) or _is_non_combat_area(ob_col):
 						var ob_rid: Variant = ob_hit.get("rid", RID())
 						if ob_rid is RID and (ob_rid as RID).is_valid():
 							ob_exclude.append(ob_rid as RID)
@@ -1059,17 +1237,32 @@ func _fire_lorentz_railgun(
 	var beam_end: Vector3 = aim_origin + aim_dir * MAX_HITSCAN_RANGE
 	var pm: Node = _get_projectile_manager()
 	if pm != null and pm.has_method(&"fire_hitscan_rail"):
-		var hits_var: Variant = pm.call(
-			&"fire_hitscan_rail",
-			aim_origin,
-			aim_dir,
-			MAX_HITSCAN_RANGE,
-			dmg,
-			_owner_player,
-			spec.pierce_count,
-			true,
-			&"railgun"
-		)
+		var hits_var: Variant
+		if _pm_rail_accepts_visual_origin(pm):
+			hits_var = pm.call(
+				&"fire_hitscan_rail",
+				aim_origin,
+				aim_dir,
+				MAX_HITSCAN_RANGE,
+				dmg,
+				_owner_player,
+				spec.pierce_count,
+				true,
+				&"railgun",
+				muzzle_pos
+			)
+		else:
+			hits_var = pm.call(
+				&"fire_hitscan_rail",
+				aim_origin,
+				aim_dir,
+				MAX_HITSCAN_RANGE,
+				dmg,
+				_owner_player,
+				spec.pierce_count,
+				true,
+				&"railgun"
+			)
 		# ProjectileManager.fire_hitscan_rail already spawns its pooled gold rail trail;
 		# only spawn WeaponRig's fallback beam if a minimal stub PM has no trail spawner.
 		if not pm.has_method(&"_spawn_trail"):
@@ -1093,7 +1286,7 @@ func _fire_lorentz_railgun(
 		var ray_end: Vector3 = aim_origin + aim_dir * MAX_HITSCAN_RANGE
 		var max_pierce: int = maxi(1, spec.pierce_count)
 
-		for _step: int in range(24):
+		for _step: int in range(RAY_PASSTHROUGH_MAX_STEPS):
 			if pierced_count >= max_pierce:
 				break
 			if ray_from.distance_squared_to(ray_end) <= 0.0025:
@@ -1110,7 +1303,7 @@ func _fire_lorentz_railgun(
 				exclude_rids.append(hit_rid as RID)
 
 			var collider: Object = hit.get("collider", null)
-			if _is_vehicle_entry_area(collider):
+			if collider == null or not is_instance_valid(collider) or _is_non_combat_area(collider):
 				continue
 			var resolved: Dictionary = _resolve_hit_target(collider)
 			var target_owner: Node = resolved["owner"]
@@ -1130,7 +1323,7 @@ func _fire_lorentz_railgun(
 					var wp_probe_from: Vector3 = hit_pos - aim_dir * 0.05
 					var wp_probe_to: Vector3 = hit_pos + aim_dir * 1.50
 					var wp_exclude: Array[RID] = _get_owner_exclude_rids()
-					for _wp_step: int in range(8):
+					for _wp_step: int in range(12):
 						var wp_q: PhysicsRayQueryParameters3D = PhysicsLayersScript.make_ray_query(
 							wp_probe_from,
 							wp_probe_to,
@@ -1147,7 +1340,7 @@ func _fire_lorentz_railgun(
 						if wp_rid is RID and (wp_rid as RID).is_valid():
 							wp_exclude.append(wp_rid as RID)
 						var wp_collider: Object = wp_hit.get("collider", null)
-						if _is_vehicle_entry_area(wp_collider):
+						if wp_collider == null or not is_instance_valid(wp_collider) or _is_non_combat_area(wp_collider):
 							continue
 						var wp_res: Dictionary = _resolve_hit_target(wp_collider)
 						var wp_owner: Node = wp_res["owner"]
@@ -1197,7 +1390,7 @@ func _resolve_hit_target(collider: Object) -> Dictionary:
 		"is_weakpoint": false,
 		"weakpoint_multiplier": 2.0,
 	}
-	if collider == null or not (collider is Node) or _is_vehicle_entry_area(collider):
+	if collider == null or not is_instance_valid(collider) or not (collider is Node) or _is_non_combat_area(collider):
 		return result
 
 	var node: Node = collider as Node
@@ -1646,11 +1839,23 @@ func _cancel_transient_actions() -> void:
 	_is_reloading = false
 	_reload_remaining = 0.0
 	_fire_cooldown = 0.0
+	_fire_input_buffer = 0.0
 	_secondary_cooldown = 0.0
 	_spread_heat = 0.0
 	_railgun_charging = false
 	_railgun_charge_sec = 0.0
 	_railgun_charge_from_input = false
+	_is_aiming = false
+	_ads_blend = 0.0
+	if _ads_fov_applied:
+		_ads_fov_applied = false
+		if _aim_camera != null and is_instance_valid(_aim_camera) and _aim_camera.has_method(&"set_fov_modifier"):
+			_aim_camera.call(&"set_fov_modifier", 0.0)
+	_muzzle_flash_timer = 0.0
+	if _muzzle_light != null and is_instance_valid(_muzzle_light):
+		_muzzle_light.visible = false
+	if _muzzle_flash_mesh != null and is_instance_valid(_muzzle_flash_mesh):
+		_muzzle_flash_mesh.visible = false
 	_update_railgun_charge_visuals(0.0)
 
 
@@ -1708,14 +1913,131 @@ func _get_aim_ray_basis() -> Dictionary:
 	if _aim_camera != null and is_instance_valid(_aim_camera) and _aim_camera.is_inside_tree():
 		var origin: Vector3 = _aim_camera.global_position
 		var dir: Vector3 = -_aim_camera.global_transform.basis.z
+		if _aim_camera.has_method(&"get_aim_direction"):
+			var raw_dir: Variant = _aim_camera.call(&"get_aim_direction")
+			if raw_dir is Vector3 and (raw_dir as Vector3).is_finite() and (raw_dir as Vector3).length_squared() > 1e-6:
+				dir = (raw_dir as Vector3).normalized()
+		elif dir.length_squared() > 1e-6:
+			dir = dir.normalized()
 		if dir.length_squared() > 1e-6:
-			return {"origin": origin, "dir": dir.normalized()}
+			return {"origin": origin, "dir": dir}
 	var in_tree: bool = is_inside_tree()
 	var fallback_dir: Vector3 = -global_transform.basis.z if in_tree else -transform.basis.z
 	if fallback_dir.length_squared() <= 1e-6:
 		fallback_dir = Vector3.FORWARD
 	var fallback_origin: Vector3 = global_position if in_tree else position
 	return {"origin": fallback_origin, "dir": fallback_dir.normalized()}
+
+
+func _can_accept_interactive_mouse_fire() -> bool:
+	if DisplayServer.get_name() == "headless":
+		return true
+	if _aim_camera == null or not is_instance_valid(_aim_camera):
+		return true
+	if _aim_camera.has_method(&"is_mouse_captured"):
+		if not bool(_aim_camera.call(&"is_mouse_captured")):
+			return false
+	if _aim_camera.has_method(&"is_recapture_click_guarded"):
+		if bool(_aim_camera.call(&"is_recapture_click_guarded")):
+			return false
+	return true
+
+
+func _supports_aim_focus() -> bool:
+	return WEAPON_ADS_OFFSETS.has(_active_weapon_id)
+
+
+func _pm_rail_accepts_visual_origin(pm: Node) -> bool:
+	if pm == null or not is_instance_valid(pm):
+		return false
+	for m_dict: Dictionary in pm.get_method_list():
+		if String(m_dict.get("name", "")) == "fire_hitscan_rail":
+			var args_v: Variant = m_dict.get("args", [])
+			if args_v is Array:
+				return (args_v as Array).size() >= 9
+			return false
+	return false
+
+
+func _is_same_or_related_to_owner(collider: Object) -> bool:
+	if _owner_player == null or not is_instance_valid(_owner_player):
+		return false
+	if not is_instance_valid(collider) or not (collider is Node):
+		return false
+	var cnode: Node = collider as Node
+	return cnode == _owner_player or _owner_player.is_ancestor_of(cnode)
+
+
+func _find_crosshair_enemy_node(collider: Object) -> Node:
+	if not is_instance_valid(collider) or not (collider is Node):
+		return null
+	var resolved: Dictionary = _resolve_hit_target(collider)
+	var owner_n: Variant = resolved.get("owner", null)
+	if is_instance_valid(owner_n) and owner_n is Node:
+		var onode: Node = owner_n as Node
+		if onode.is_in_group(&"enemies") or onode.is_in_group(&"boss"):
+			return onode
+	var cur: Node = collider as Node
+	for _hop: int in range(6):
+		if cur == null or not is_instance_valid(cur):
+			break
+		if cur.is_in_group(&"enemies") or cur.is_in_group(&"boss"):
+			return cur
+		cur = cur.get_parent()
+	return null
+
+
+func _find_crosshair_ally_node(collider: Object) -> Node:
+	if not is_instance_valid(collider) or not (collider is Node):
+		return null
+	var cur: Node = collider as Node
+	for _hop: int in range(6):
+		if cur == null or not is_instance_valid(cur):
+			break
+		if (
+			cur.is_in_group(&"mentor_npcs")
+			or cur.is_in_group(&"professor_witt_npc")
+			or cur.is_in_group(&"story_ally_npc")
+			or cur.is_in_group(&"allies")
+			or cur.is_in_group(&"friendly_npc")
+		):
+			return cur
+		cur = cur.get_parent()
+	return null
+
+
+func _resolve_entity_display_name(node: Node, is_ally: bool) -> String:
+	if node == null or not is_instance_valid(node):
+		return ""
+	if "boss_display_name" in node:
+		var bname: String = String(node.get("boss_display_name")).strip_edges()
+		if not bname.is_empty():
+			return bname
+	if "display_name" in node:
+		var dname: String = String(node.get("display_name")).strip_edges()
+		if not dname.is_empty():
+			return dname
+	if is_ally:
+		if node.is_in_group(&"professor_witt_npc"):
+			return "PROFESSOR WITT"
+		return String(node.name).to_upper()
+	if "enemy_type" in node:
+		var etype: StringName = StringName(node.get("enemy_type"))
+		match etype:
+			&"enemy_panopticon_drone", &"panopticon_drone":
+				return "PANOPTICON DRONE"
+			&"enemy_star_stalker", &"starship_enforcer":
+				return "MK-IV STAR-STALKER"
+			&"enemy_hotbox_mortar", &"hotbox_mortar":
+				return "HOTBOX MORTAR"
+			&"enemy_boiler_hound", &"heavy_quad_mech":
+				return "BOILER-HOUND ENFORCER"
+			&"boss_pete_omega", &"pete_omega_boss":
+				return "PETE-OMEGA"
+			_:
+				if etype != &"":
+					return String(etype).replace("_", " ").to_upper()
+	return String(node.name).to_upper()
 
 
 func _get_space_state() -> PhysicsDirectSpaceState3D:
@@ -1734,15 +2056,16 @@ func _get_owner_exclude_rids() -> Array[RID]:
 	return out
 
 
-func _is_vehicle_entry_area(collider: Object) -> bool:
-	if collider == null or not (collider is Area3D):
+func _is_non_combat_area(collider: Object) -> bool:
+	if collider == null or not is_instance_valid(collider) or not (collider is Area3D):
 		return false
 	var area_node: Node = collider as Node
 	if area_node.is_in_group(&"weakpoint") or (
 		area_node.has_meta(&"is_weakpoint") and bool(area_node.get_meta(&"is_weakpoint"))
 	):
 		return false
-	return area_node.is_in_group(&"vehicle_entry") or area_node.has_meta(&"vehicle_owner")
+	# Skip all non-weakpoint Area3D triggers (coronas, callboxes, doors, NPCs, vehicle entry).
+	return true
 
 
 func _cast_player_ray(origin: Vector3, dir: Vector3, max_dist: float) -> Dictionary:
@@ -1751,7 +2074,7 @@ func _cast_player_ray(origin: Vector3, dir: Vector3, max_dist: float) -> Diction
 		return {}
 	var exclude_rids: Array[RID] = _get_owner_exclude_rids()
 	var ray_end: Vector3 = origin + dir * max_dist
-	for _step: int in range(8):
+	for _step: int in range(RAY_PASSTHROUGH_MAX_STEPS):
 		var query: PhysicsRayQueryParameters3D = PhysicsLayersScript.make_ray_query(
 			origin,
 			ray_end,
@@ -1760,13 +2083,14 @@ func _cast_player_ray(origin: Vector3, dir: Vector3, max_dist: float) -> Diction
 			true,
 			true
 		)
+		query.hit_from_inside = true
 		var hit: Dictionary = space_state.intersect_ray(query)
 		if hit.is_empty():
 			return {}
 		var collider: Object = hit.get("collider", null)
-		if _is_vehicle_entry_area(collider):
+		if collider == null or not is_instance_valid(collider) or _is_non_combat_area(collider) or _is_same_or_related_to_owner(collider):
 			var hit_rid: Variant = hit.get("rid", RID())
-			if hit_rid is RID and (hit_rid as RID).is_valid():
+			if hit_rid is RID and (hit_rid as RID).is_valid() and not exclude_rids.has(hit_rid as RID):
 				exclude_rids.append(hit_rid as RID)
 				continue
 			return {}
@@ -1778,7 +2102,8 @@ func _apply_bloom_spread(base_dir: Vector3, max_spread_deg: float) -> Vector3:
 	# First aimed shot (zero bloom heat) is dead-center; sustained fire blooms up to max_spread_deg.
 	if max_spread_deg <= 0.001 or _spread_heat <= 0.05:
 		return base_dir
-	var spread_rad: float = deg_to_rad(max_spread_deg * _spread_heat * 0.65)
+	var ads_tighten: float = lerpf(1.0, 0.45, _ads_blend)
+	var spread_rad: float = deg_to_rad(max_spread_deg * _spread_heat * 0.65 * ads_tighten)
 	var angle: float = fmod(float(_shot_seq_id) * 2.3999632, TAU)
 	var basis_frame: Basis = MathGeoScript.compute_up_stabilized_frame(base_dir, Vector3.UP)
 	var offset: Vector3 = (basis_frame.x * cos(angle) + basis_frame.y * sin(angle)) * tan(spread_rad)
@@ -1818,17 +2143,42 @@ func _trigger_weapon_kick(
 
 
 func _flash_muzzle(col: Color, energy: float) -> void:
-	_muzzle_flash_timer = 0.045
+	_muzzle_flash_timer = MUZZLE_FLASH_DURATION_SEC
+	_muzzle_flash_base_color = col
+	_muzzle_flash_base_energy = energy
+	match _active_weapon_id:
+		SchemasScript.WEAPON_LORENTZ_RAILGUN:
+			_muzzle_flash_base_scale = 1.45
+		SchemasScript.WEAPON_CRYO_SCATTER:
+			_muzzle_flash_base_scale = 1.25
+		SchemasScript.WEAPON_ZUCROW_CARBINE:
+			_muzzle_flash_base_scale = 1.05
+		_:
+			_muzzle_flash_base_scale = 0.95
+
+	var muzzle_local: Vector3 = Vector3(0.0, 0.0, -0.45)
+	var muzzle: Marker3D = _weapon_muzzles.get(_active_weapon_id, null) as Marker3D
+	if muzzle != null:
+		if muzzle.is_inside_tree() and _pose_pivot != null and _pose_pivot.is_inside_tree():
+			muzzle_local = _pose_pivot.to_local(muzzle.global_position)
+		else:
+			muzzle_local = muzzle.position
+
 	if _muzzle_light != null:
 		_muzzle_light.light_color = col
 		_muzzle_light.light_energy = energy
+		_muzzle_light.position = muzzle_local
 		_muzzle_light.visible = true
-		var muzzle: Marker3D = _weapon_muzzles.get(_active_weapon_id, null) as Marker3D
-		if muzzle != null:
-			if muzzle.is_inside_tree() and _pose_pivot != null and _pose_pivot.is_inside_tree():
-				_muzzle_light.position = _pose_pivot.to_local(muzzle.global_position)
-			else:
-				_muzzle_light.position = muzzle.position
+
+	if _muzzle_flash_mesh != null:
+		_muzzle_flash_mesh.position = muzzle_local + Vector3(0.0, 0.0, -0.025)
+		_muzzle_flash_mesh.rotation = Vector3(0.0, 0.0, randf_range(0.0, TAU))
+		_muzzle_flash_mesh.scale = Vector3.ONE * _muzzle_flash_base_scale
+		if _muzzle_flash_mat != null:
+			_muzzle_flash_mat.albedo_color = Color(col.r, col.g, col.b, 0.95)
+			_muzzle_flash_mat.emission = col
+			_muzzle_flash_mat.emission_energy_multiplier = energy * 2.4
+		_muzzle_flash_mesh.visible = true
 
 
 func _add_proximity_trauma(blast_pos: Vector3, max_dist: float, max_trauma: float) -> void:
@@ -1866,12 +2216,17 @@ func _update_pose_transform(delta: float) -> void:
 	if _pose_pivot == null:
 		return
 	var rest_pos: Vector3 = WEAPON_REST_OFFSETS.get(_active_weapon_id, Vector3(0.22, -0.20, -0.44))
+	if _ads_blend > 0.0 and WEAPON_ADS_OFFSETS.has(_active_weapon_id):
+		var ads_pos: Vector3 = WEAPON_ADS_OFFSETS[_active_weapon_id] as Vector3
+		rest_pos = rest_pos.lerp(ads_pos, _ads_blend)
+
+	var motion_damp: float = lerpf(1.0, 0.35, _ads_blend)
 
 	# Locomotion weapon bob
 	var bob_pos := Vector3.ZERO
 	if _loco_grounded and not _loco_sliding and _loco_speed_norm > 0.05:
 		_loco_bob_phase = fmod(_loco_bob_phase + delta * lerpf(8.5, 13.5, clampf(_loco_speed_norm, 0.0, 1.0)), TAU * 64.0)
-		var amp: float = clampf(_loco_speed_norm, 0.0, 1.2)
+		var amp: float = clampf(_loco_speed_norm, 0.0, 1.2) * motion_damp
 		bob_pos.x = cos(_loco_bob_phase * 0.5) * 0.012 * amp
 		bob_pos.y = absf(sin(_loco_bob_phase * 0.5)) * -0.014 * amp
 
@@ -1882,16 +2237,16 @@ func _update_pose_transform(delta: float) -> void:
 		var rel_prog: float = 1.0 - clampf(_reload_remaining / maxf(0.01, _reload_total), 0.0, 1.0)
 		reload_dip = sin(rel_prog * PI)
 
-	var slide_roll: float = deg_to_rad(-9.0) if _loco_sliding else 0.0
+	var slide_roll: float = (deg_to_rad(-9.0) if _loco_sliding else 0.0) * motion_damp
 	var target_pos: Vector3 = rest_pos + bob_pos + Vector3(
-		_sway_offset.x,
-		_sway_offset.y - raise_t * 0.18 - reload_dip * 0.14,
+		_sway_offset.x * motion_damp,
+		_sway_offset.y * motion_damp - raise_t * 0.18 - reload_dip * 0.14,
 		_recoil_z + raise_t * 0.08
 	)
 	var target_rot := Vector3(
 		_recoil_pitch - raise_t * 0.55 - reload_dip * 0.42,
-		_sway_offset.x * 1.4,
-		-_sway_offset.x * 2.2 + slide_roll + reload_dip * 0.25
+		_sway_offset.x * 1.4 * motion_damp,
+		-_sway_offset.x * 2.2 * motion_damp + slide_roll + reload_dip * 0.25
 	)
 
 	var alpha: float = 1.0 - exp(-20.0 * delta)
@@ -1964,6 +2319,26 @@ func _build_all_viewmodels() -> void:
 	_muzzle_light.light_volumetric_fog_energy = 0.0
 	_pose_pivot.add_child(_muzzle_light)
 
+	_muzzle_flash_mat = StandardMaterial3D.new()
+	_muzzle_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_muzzle_flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_muzzle_flash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_muzzle_flash_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_muzzle_flash_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	_muzzle_flash_mat.albedo_color = Color(COL_AMBER_LED.r, COL_AMBER_LED.g, COL_AMBER_LED.b, 0.95)
+	_muzzle_flash_mat.emission_enabled = true
+	_muzzle_flash_mat.emission = COL_AMBER_LED
+	_muzzle_flash_mat.emission_energy_multiplier = 4.5
+
+	_muzzle_flash_mesh = MeshInstance3D.new()
+	_muzzle_flash_mesh.name = "MuzzleFlashStar"
+	_muzzle_flash_mesh.mesh = _build_muzzle_flash_mesh()
+	_muzzle_flash_mesh.material_override = _muzzle_flash_mat
+	_muzzle_flash_mesh.layers = VIEWMODEL_LAYER_MASK
+	_muzzle_flash_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_muzzle_flash_mesh.visible = false
+	_pose_pivot.add_child(_muzzle_flash_mesh)
+
 	var weapon_fallbacks: Dictionary = {
 		SchemasScript.WEAPON_COIL_NAILER: Callable(self, &"_build_coil_nailer_model"),
 		SchemasScript.WEAPON_CRYO_SCATTER: Callable(self, &"_build_cryo_scatter_model"),
@@ -1984,6 +2359,51 @@ func _build_all_viewmodels() -> void:
 		_pose_pivot.add_child(model)
 		_stamp_viewmodel_subtree(model)
 		_bind_weapon_parts(wid, model, registry)
+
+
+func _build_muzzle_flash_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	# 3 longitudinal diamond fins spaced at 60 deg around the barrel axis (-Z forward).
+	var fin_len: float = 0.24
+	var fin_mid_z: float = -0.055
+	var fin_half_w: float = 0.062
+	for i: int in range(3):
+		var ang: float = float(i) * (PI / 3.0)
+		var axis: Vector3 = Vector3(cos(ang), sin(ang), 0.0) * fin_half_w
+		var p_base := Vector3(0.0, 0.0, 0.015)
+		var p_tip := Vector3(0.0, 0.0, -fin_len)
+		var p_left: Vector3 = Vector3(0.0, 0.0, fin_mid_z) - axis
+		var p_right: Vector3 = Vector3(0.0, 0.0, fin_mid_z) + axis
+		st.add_vertex(p_base)
+		st.add_vertex(p_right)
+		st.add_vertex(p_tip)
+		st.add_vertex(p_base)
+		st.add_vertex(p_tip)
+		st.add_vertex(p_left)
+
+	# 4-pointed radial star in the XY plane near the muzzle tip for crisp FPS silhouette.
+	var star_z: float = -0.025
+	var star_r: float = 0.095
+	var star_in: float = 0.022
+	for j: int in range(4):
+		var a0: float = float(j) * (PI * 0.5)
+		var a_prev: float = a0 - PI * 0.25
+		var a_next: float = a0 + PI * 0.25
+		var p_center := Vector3(0.0, 0.0, star_z)
+		var p_spike := Vector3(cos(a0) * star_r, sin(a0) * star_r, star_z)
+		var p_side_a := Vector3(cos(a_prev) * star_in, sin(a_prev) * star_in, star_z)
+		var p_side_b := Vector3(cos(a_next) * star_in, sin(a_next) * star_in, star_z)
+		st.add_vertex(p_center)
+		st.add_vertex(p_side_a)
+		st.add_vertex(p_spike)
+		st.add_vertex(p_center)
+		st.add_vertex(p_spike)
+		st.add_vertex(p_side_b)
+
+	st.generate_normals()
+	return st.commit()
 
 
 func _find_weapon_socket(model: Node3D, socket_name: StringName, registry: Node) -> Marker3D:

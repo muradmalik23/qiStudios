@@ -9,6 +9,9 @@ const PhysicsLayersScript = preload("res://core/PhysicsLayers.gd")
 const MaterialLibraryScript = preload("res://materials/MaterialLibrary.gd")
 
 const PROMPT_TEXT: String = "ECE 2k1 Circuit Workbench"
+const PROMPT_TEXT_M01_EQUIP: String = "Faraday Workbench · Equip BoilerBreaker & Coil-Nailer"
+const M01_EQUIP_CONFIRM_TOAST: String = "Faraday Workbench — BoilerBreaker Cyberdeck & Coil-Nailer Equipped!"
+const M01_MISSION_ID: StringName = &"M01_dead_week_wakeup"
 const KEY_HINT_INTERACT: String = "[E]"
 const HUB_ID: String = "circuit_workbench"
 const HUB_LABEL: String = "ECE 2k1 Circuit Workbench"
@@ -79,11 +82,13 @@ func get_key_hint() -> String:
 
 
 func get_interaction_prompt() -> String:
-	return PROMPT_TEXT
+	var prompt: String = PROMPT_TEXT_M01_EQUIP if _is_m01_equip_rig_active() else PROMPT_TEXT
+	set_meta(&"interaction_label", prompt)
+	return prompt
 
 
 func get_prompt_text() -> String:
-	return PROMPT_TEXT
+	return get_interaction_prompt()
 
 
 ## Mandatory CyberDeck friendly immunity: prevents quickhack fallback to interact().
@@ -96,6 +101,21 @@ func apply_quickhack(
 
 
 func interact(_actor: Node = null) -> bool:
+	if _is_m01_equip_rig_active():
+		_play_sfx(&"sfx_brightspace_chime", -3.0, 1.06)
+		var hud_m01: Node = _resolve_hud()
+		if hud_m01 != null and hud_m01.has_method(&"_show_status_toast"):
+			hud_m01.call(&"_show_status_toast", M01_EQUIP_CONFIRM_TOAST, 4.5)
+		else:
+			var bus: Node = get_node_or_null("/root/EventBus") if is_inside_tree() else null
+			if bus != null and bus.has_signal(&"aurelius_broadcast"):
+				bus.emit_signal(&"aurelius_broadcast", "FARADAY WORKBENCH", M01_EQUIP_CONFIRM_TOAST, 1, 4.0)
+		var mm: Node = get_node_or_null("/root/MissionManager") if is_inside_tree() else null
+		if mm != null and is_instance_valid(mm) and mm.has_method(&"advance_objective"):
+			mm.call(&"advance_objective", {"event": &"workbench_equipped", "workbench": self})
+		set_meta(&"interaction_label", PROMPT_TEXT)
+		return true
+
 	_play_sfx(&"sfx_ui_click", -5.0, 1.04)
 	var hud: Node = _resolve_hud()
 	if hud != null and hud.has_method(&"open_minigame"):
@@ -105,6 +125,20 @@ func interact(_actor: Node = null) -> bool:
 			return opened as bool
 		return true
 	return false
+
+
+func _is_m01_equip_rig_active() -> bool:
+	if not is_inside_tree():
+		return false
+	var mm: Node = get_node_or_null("/root/MissionManager")
+	if mm == null or not is_instance_valid(mm):
+		return false
+	if not mm.has_method(&"get_current_mission_id") or not mm.has_method(&"get_current_objective_index"):
+		return false
+	var mid: StringName = StringName(str(mm.call(&"get_current_mission_id")))
+	if mid != M01_MISSION_ID:
+		return false
+	return int(mm.call(&"get_current_objective_index")) == 0
 
 
 func get_hub_id() -> String:

@@ -197,6 +197,7 @@ var _player_in_range: bool = false
 var _prompt_owned: bool = false
 var _last_prompt_emitted: String = ""
 var _last_in_tunnels: bool = false
+var _last_faraday_bypass_active: bool = false
 
 
 func _init() -> void:
@@ -269,6 +270,13 @@ func _physics_process(delta: float) -> void:
 		var now_in_tunnels: bool = (gs_tun != null and bool(gs_tun.get(&"is_in_steam_tunnels")))
 		if now_in_tunnels != _last_in_tunnels:
 			_last_in_tunnels = now_in_tunnels
+			_refresh_prompt_meta()
+			if _player_in_range:
+				_push_owned_prompt()
+	elif is_locked and door_id == &"SecurityDoor_BHEE_007B":
+		var now_bypass: bool = _is_m01_bhee_faraday_bypass_active()
+		if now_bypass != _last_faraday_bypass_active:
+			_last_faraday_bypass_active = now_bypass
 			_refresh_prompt_meta()
 			if _player_in_range:
 				_push_owned_prompt()
@@ -499,11 +507,27 @@ func get_key_hint() -> String:
 	return "[E]"
 
 
+func _is_m01_bhee_faraday_bypass_active() -> bool:
+	if is_tunnel_hatch or door_id != &"SecurityDoor_BHEE_007B":
+		return false
+	var mm: Node = _get_autoload(&"MissionManager")
+	if mm == null or not is_instance_valid(mm):
+		return false
+	if not mm.has_method(&"get_current_mission_id") or not mm.has_method(&"get_current_objective_index"):
+		return false
+	var mid: StringName = StringName(str(mm.call(&"get_current_mission_id")))
+	if mid != SchemasScript.MISSION_M01:
+		return false
+	return int(mm.call(&"get_current_objective_index")) == 1
+
+
 func get_prompt_text() -> String:
 	var label_name: String = _resolve_display_label()
 	var text: String = ""
 	if is_effectively_locked():
-		if is_tunnel_hatch and required_unlock_flag != &"":
+		if _is_m01_bhee_faraday_bypass_active():
+			text = "%s — [Tab]+[Q] Optic Blind OR [E] Faraday Override" % label_name
+		elif is_tunnel_hatch and required_unlock_flag != &"":
 			text = "%s — Locked (Campaign Clearance Required)" % label_name
 		else:
 			text = "%s — BoilerKey 2FA Locked (Use [Q] Optic Blind)" % label_name
@@ -532,7 +556,9 @@ func get_interaction_prompt() -> String:
 func can_interact(_actor: Variant = null) -> bool:
 	if typeof(_actor) != TYPE_NIL and (not is_instance_valid(_actor) or not (_actor is Node)):
 		return false
-	return not is_effectively_locked()
+	if is_effectively_locked():
+		return _is_m01_bhee_faraday_bypass_active()
+	return true
 
 
 func try_open(actor: Variant = null) -> bool:
@@ -541,6 +567,25 @@ func try_open(actor: Variant = null) -> bool:
 
 func interact(actor: Variant = null) -> bool:
 	if is_effectively_locked():
+		if _is_m01_bhee_faraday_bypass_active():
+			unlock(&"faraday_override")
+			var bus_ov: Node = _get_autoload(&"EventBus")
+			if bus_ov != null and bus_ov.has_signal(&"hack_executed"):
+				bus_ov.emit_signal(&"hack_executed", self, SchemasScript.HACK_OPTIC_BLIND)
+			var mm_ov: Node = _get_autoload(&"MissionManager")
+			if (
+				mm_ov != null
+				and is_instance_valid(mm_ov)
+				and mm_ov.has_method(&"get_current_mission_id")
+				and mm_ov.has_method(&"get_current_objective_index")
+				and mm_ov.has_method(&"advance_objective")
+			):
+				if (
+					StringName(str(mm_ov.call(&"get_current_mission_id"))) == SchemasScript.MISSION_M01
+					and int(mm_ov.call(&"get_current_objective_index")) == 1
+				):
+					mm_ov.call(&"advance_objective", {"event": &"faraday_override", "door_id": door_id})
+			return true
 		on_hack_failed(actor)
 		return false
 
@@ -719,6 +764,20 @@ func _teleport_actor_jolt_safe(actor: Node3D, raw_dest: Vector3, entering_tunnel
 
 	_play_sfx_3d(&"sfx_vehicle_enter", -2.0)
 	hatch_traversed.emit(door_id, actor, safe_dest, entering_tunnels)
+	var mm_hatch: Node = _get_autoload(&"MissionManager")
+	if (
+		mm_hatch != null
+		and is_instance_valid(mm_hatch)
+		and mm_hatch.has_method(&"is_mission_active")
+		and bool(mm_hatch.call(&"is_mission_active"))
+		and mm_hatch.has_method(&"advance_objective")
+	):
+		mm_hatch.call(&"advance_objective", {
+			"event": &"tunnel_traversed",
+			"hatch_id": door_id,
+			"destination": safe_dest,
+			"entering_tunnels": entering_tunnels,
+		})
 	_refresh_prompt_meta()
 	return true
 
@@ -1246,7 +1305,9 @@ func _push_owned_prompt() -> void:
 	_last_prompt_emitted = text
 	var bus: Node = _get_autoload(&"EventBus")
 	if bus != null and bus.has_signal(&"interaction_prompt_changed"):
-		var hint: String = "[LOCKED]" if is_effectively_locked() else get_key_hint()
+		var hint: String = get_key_hint()
+		if is_effectively_locked():
+			hint = "[E]/[Q]" if _is_m01_bhee_faraday_bypass_active() else "[LOCKED]"
 		bus.emit_signal(&"interaction_prompt_changed", true, hint, text)
 		_prompt_owned = true
 

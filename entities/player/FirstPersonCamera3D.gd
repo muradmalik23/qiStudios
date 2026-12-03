@@ -36,6 +36,7 @@ const RECOIL_SNAP_RATE: float = 28.0
 const RECOIL_RECOVERY_RATE: float = 9.5
 const RECOIL_MAX_PITCH_RAD: float = deg_to_rad(18.0)
 const RECOIL_MAX_YAW_RAD: float = deg_to_rad(8.0)
+const RECAPTURE_FIRE_GUARD_MSEC: int = 120
 
 @export var mouse_sensitivity: float = 0.0022
 @export var auto_capture_mouse: bool = true
@@ -52,6 +53,7 @@ var _viewmodel_camera: Camera3D = null
 
 var _is_headless: bool = false
 var _mouse_captured_logical: bool = false
+var _mouse_recapture_guard_until_msec: int = 0
 var _viewmodels_visible: bool = true
 var _last_viewmodel_active: int = -1
 
@@ -297,6 +299,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 			if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
 				set_mouse_captured(true)
+				_mouse_recapture_guard_until_msec = Time.get_ticks_msec() + RECAPTURE_FIRE_GUARD_MSEC
+				var vp: Viewport = get_viewport()
+				if vp != null:
+					vp.set_input_as_handled()
 
 
 func _is_mouse_look_active() -> bool:
@@ -307,6 +313,8 @@ func _is_mouse_look_active() -> bool:
 
 func set_mouse_captured(captured: bool) -> void:
 	_mouse_captured_logical = captured
+	if not captured:
+		_mouse_recapture_guard_until_msec = 0
 	if _is_headless:
 		return
 	Input.set_mouse_mode(
@@ -316,6 +324,12 @@ func set_mouse_captured(captured: bool) -> void:
 
 func is_mouse_captured() -> bool:
 	return _is_mouse_look_active()
+
+
+func is_recapture_click_guarded() -> bool:
+	if _is_headless:
+		return false
+	return Time.get_ticks_msec() < _mouse_recapture_guard_until_msec
 
 
 func apply_look_delta(delta_yaw_rad: float, delta_pitch_rad: float) -> void:
@@ -330,7 +344,18 @@ func apply_look_delta(delta_yaw_rad: float, delta_pitch_rad: float) -> void:
 	if _head_pivot != null and is_finite(_head_pivot.rotation.x) and absf(_head_pivot.rotation.x - _last_applied_head_pitch) > 1e-4:
 		_pitch_rad = clampf(_head_pivot.rotation.x - _recoil_pitch, PITCH_MIN_RAD, PITCH_MAX_RAD)
 
-	_pitch_rad = clampf(_pitch_rad + delta_pitch_rad, PITCH_MIN_RAD, PITCH_MAX_RAD)
+	var rem_pitch_delta: float = delta_pitch_rad
+	if rem_pitch_delta < 0.0 and (_recoil_target_pitch > 0.0 or _recoil_pitch > 0.0):
+		var pull_down: float = -rem_pitch_delta
+		if _recoil_target_pitch > 0.0:
+			var bleed_target: float = minf(_recoil_target_pitch, pull_down)
+			_recoil_target_pitch = maxf(0.0, _recoil_target_pitch - bleed_target)
+		if _recoil_pitch > 0.0:
+			var bleed_cur: float = minf(_recoil_pitch, pull_down)
+			_recoil_pitch = maxf(0.0, _recoil_pitch - bleed_cur)
+			rem_pitch_delta += bleed_cur
+
+	_pitch_rad = clampf(_pitch_rad + rem_pitch_delta, PITCH_MIN_RAD, PITCH_MAX_RAD)
 
 	if _weapon_rig == null and _viewmodel_anchor != null:
 		_weapon_rig = _viewmodel_anchor.get_node_or_null("WeaponRig") as Node3D
@@ -560,9 +585,37 @@ func get_aim_origin() -> Vector3:
 	return global_position
 
 
+func get_aim_basis() -> Basis:
+	if is_inside_tree():
+		var ext_cam_rot: bool = (
+			rotation.is_finite()
+			and (
+				absf(rotation.x - _last_applied_cam_rot.x) > 1e-4
+				or absf(rotation.y - _last_applied_cam_rot.y) > 1e-4
+				or absf(rotation.z - _last_applied_cam_rot.z) > 1e-4
+			)
+		)
+		if ext_cam_rot:
+			_apply_head_transform(true)
+		if _head_pivot != null and is_instance_valid(_head_pivot) and _head_pivot.is_inside_tree():
+			var head_basis: Basis = _head_pivot.global_transform.basis.orthonormalized()
+			if head_basis.z.is_finite() and head_basis.z.length_squared() > 1e-6:
+				# Yaw + pitch + recoil without camera trauma _shake_rot or _lean_roll tilt.
+				var fwd: Vector3 = (-head_basis.z).normalized()
+				var up_ref: Vector3 = Vector3.UP if absf(fwd.dot(Vector3.UP)) < 0.995 else head_basis.y.normalized()
+				var right_axis: Vector3 = fwd.cross(up_ref).normalized()
+				var up_axis: Vector3 = right_axis.cross(fwd).normalized()
+				return Basis(right_axis, up_axis, -fwd).orthonormalized()
+		return global_transform.basis.orthonormalized()
+	var pitch_total: float = clampf(_pitch_rad + _recoil_pitch, PITCH_MIN_RAD, PITCH_MAX_RAD)
+	var yaw_total: float = get_yaw_rad() + _recoil_yaw
+	return Basis.from_euler(Vector3(pitch_total, yaw_total, 0.0), EULER_ORDER_YXZ)
+
+
 func get_aim_direction() -> Vector3:
-	var dir: Vector3 = -global_transform.basis.z
-	if dir.length_squared() > 1e-6:
+	var aim_b: Basis = get_aim_basis()
+	var dir: Vector3 = -aim_b.z
+	if dir.is_finite() and dir.length_squared() > 1e-6:
 		return dir.normalized()
 	return Vector3.FORWARD
 

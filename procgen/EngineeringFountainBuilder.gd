@@ -58,6 +58,94 @@ class EngineeringFountainRoot extends Node3D:
 
 
 # ==============================================================================
+# Inner Class: ThermiteChargeMount (Interactive M04 Rim Charge Attachment)
+# ==============================================================================
+
+class ThermiteChargeMount extends Node3D:
+	var pylon_index: int = 0
+	var is_planted: bool = false
+	var _ring_mat: StandardMaterial3D = null
+
+	func _is_m04_waiting_for_drones() -> bool:
+		if not is_inside_tree():
+			return false
+		var mm: Node = get_node_or_null("/root/MissionManager")
+		if mm == null or not is_instance_valid(mm):
+			return false
+		if not mm.has_method(&"get_current_mission_id") or not mm.has_method(&"get_current_objective_index"):
+			return false
+		var mid: StringName = StringName(str(mm.call(&"get_current_mission_id")))
+		if mid != &"M04_midnight_fountain_run":
+			return false
+		return int(mm.call(&"get_current_objective_index")) == 0
+
+	func reset_mount() -> void:
+		is_planted = false
+		if _ring_mat != null:
+			var amber_col := Color(1.0, 0.56, 0.10, 1.0)
+			_ring_mat.albedo_color = amber_col
+			_ring_mat.emission = amber_col
+			_ring_mat.emission_energy_multiplier = 3.2
+		set_meta(&"interaction_label", get_interaction_prompt())
+
+	func can_interact(_actor: Variant = null) -> bool:
+		if is_planted:
+			return false
+		return not _is_m04_waiting_for_drones()
+
+	func get_key_hint() -> String:
+		return "[E]"
+
+	func get_interaction_key_hint() -> String:
+		return "[E]"
+
+	func get_interaction_prompt() -> String:
+		var prompt: String = "Plant Thermite Charge"
+		if is_planted:
+			prompt = "Thermite Charge Armed"
+		elif _is_m04_waiting_for_drones():
+			prompt = "Clear Patrol Drones First"
+		set_meta(&"interaction_label", prompt)
+		return prompt
+
+	func get_prompt_text() -> String:
+		return get_interaction_prompt()
+
+	func apply_quickhack(
+		_hack_id: StringName,
+		_source: Variant = null,
+		_params: Dictionary = {}
+	) -> bool:
+		return false
+
+	func interact(_actor: Variant = null) -> bool:
+		if is_planted or _is_m04_waiting_for_drones():
+			return false
+		if is_inside_tree():
+			var mm: Node = get_node_or_null("/root/MissionManager")
+			if mm != null and is_instance_valid(mm) and mm.has_method(&"advance_objective"):
+				mm.call(&"advance_objective", {
+					"event": &"thermite_planted",
+					"pylon_index": pylon_index,
+				})
+		is_planted = true
+		if _ring_mat != null:
+			var gold_col := Color(1.0, 0.86, 0.24, 1.0)
+			_ring_mat.albedo_color = gold_col
+			_ring_mat.emission = gold_col
+			_ring_mat.emission_energy_multiplier = 5.0
+		set_meta(&"interaction_label", get_interaction_prompt())
+		if is_inside_tree():
+			var synth: Node = get_node_or_null("/root/AudioSynthesizer")
+			if synth != null and is_instance_valid(synth):
+				if synth.has_method(&"play_sfx_3d"):
+					synth.call(&"play_sfx_3d", &"sfx_brightspace_chime", global_position, -2.0, 1.08)
+				elif synth.has_method(&"play_sfx"):
+					synth.call(&"play_sfx", &"sfx_brightspace_chime", -2.0, 1.08)
+		return true
+
+
+# ==============================================================================
 # Inner Class: LN2GeyserValve (Standalone Interactive -196C Valve & Cryo Refill)
 # ==============================================================================
 
@@ -1010,7 +1098,8 @@ static func _build_cryo_regulator_pylons(root: Node3D) -> void:
 		{"tag": "SE", "deg": 30.0, "rot_y": 60.0},
 	]
 	var r_pylon: float = 16.45
-	for pdef: Dictionary in pylon_defs:
+	for pylon_idx: int in range(pylon_defs.size()):
+		var pdef: Dictionary = pylon_defs[pylon_idx]
 		var tag: String = str(pdef["tag"])
 		var th: float = deg_to_rad(float(pdef["deg"]))
 		var pos := Vector3(r_pylon * cos(th), 0.42, r_pylon * sin(th))
@@ -1035,6 +1124,54 @@ static func _build_cryo_regulator_pylons(root: Node3D) -> void:
 			3.90,
 			pylon_socket
 		)
+
+		# Interactive thermite charge mount (strictly omits "pylon"/"regulator"/"valve"/"ln2"/"geyser" names)
+		var charge_mount := ThermiteChargeMount.new()
+		charge_mount.name = "ThermiteChargeMount_%d" % pylon_idx
+		charge_mount.pylon_index = pylon_idx
+		charge_mount.add_to_group(&"interactable")
+		charge_mount.set_meta(&"interaction_label", "Plant Thermite Charge")
+
+		# Glowing amber indicator ring (turns glowing gold once planted)
+		var ring_mesh := TorusMesh.new()
+		ring_mesh.inner_radius = 0.68
+		ring_mesh.outer_radius = 0.78
+		ring_mesh.rings = 16
+		ring_mesh.ring_segments = 10
+		var ring_mat := StandardMaterial3D.new()
+		var amber_col := Color(1.0, 0.56, 0.10, 1.0)
+		ring_mat.albedo_color = amber_col
+		ring_mat.emission_enabled = true
+		ring_mat.emission = amber_col
+		ring_mat.emission_energy_multiplier = 3.2
+		ring_mat.roughness = 0.3
+		charge_mount._ring_mat = ring_mat
+
+		var ring_mi := MeshInstance3D.new()
+		ring_mi.name = "ChargeIndicatorRing_%d" % pylon_idx
+		ring_mi.mesh = ring_mesh
+		ring_mi.material_override = ring_mat
+		ring_mi.position = Vector3(0.0, 0.56, 0.0)
+		ring_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ring_mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		charge_mount.add_child(ring_mi)
+
+		# Snug INTERACT_HACK Area3D (r=0.96m > 0.68m tower, < 1.06m min player center distance)
+		var czone := Area3D.new()
+		czone.name = "ChargeInteractZone_%d" % pylon_idx
+		PhysicsLayersScript.configure_interactable(czone)
+		czone.add_to_group(&"interactable")
+		czone.position = Vector3(0.0, 1.20, 0.0)
+		var ccyl := CylinderShape3D.new()
+		ccyl.radius = 0.96
+		ccyl.height = 2.40
+		var ccol := CollisionShape3D.new()
+		ccol.name = "CollisionShape"
+		ccol.shape = ccyl
+		czone.add_child(ccol)
+		charge_mount.add_child(czone)
+
+		pylon_socket.add_child(charge_mount)
 
 
 static func _build_shared_coolant_tower_mesh() -> ArrayMesh:

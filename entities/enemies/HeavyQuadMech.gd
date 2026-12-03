@@ -812,10 +812,27 @@ func _update_visual_animation(dt: float) -> void:
 	var blend: float = clampf(14.0 * dt, 0.0, 1.0)
 
 	if is_dead:
-		target_pos.y = _base_visual_pos.y - 0.34
-		target_rot.z = _base_visual_rot.z + 0.28
-		leg_offsets = [0.55, 0.55, -0.55, -0.55]
-		blend = clampf(7.0 * dt, 0.0, 1.0)
+		# EnemyBase._dead_physics_tick owns dramatic hull collapse/char/scale-out on visual_root;
+		# splay the 4 hydraulic legs outward cleanly without fighting visual_root's fall transform.
+		var dead_leg_blend: float = clampf(9.0 * dt, 0.0, 1.0)
+		var dead_legs: Array[float] = [0.65, 0.65, -0.65, -0.65]
+		if not is_instance_valid(_leg_fl):
+			_leg_fl = null
+		if not is_instance_valid(_leg_fr):
+			_leg_fr = null
+		if not is_instance_valid(_leg_rl):
+			_leg_rl = null
+		if not is_instance_valid(_leg_rr):
+			_leg_rr = null
+		if _leg_fl != null:
+			_animate_leg(_leg_fl, _base_leg_rot_x[0], dead_legs[0], dead_leg_blend)
+		if _leg_fr != null:
+			_animate_leg(_leg_fr, _base_leg_rot_x[1], dead_legs[1], dead_leg_blend)
+		if _leg_rl != null:
+			_animate_leg(_leg_rl, _base_leg_rot_x[2], dead_legs[2], dead_leg_blend)
+		if _leg_rr != null:
+			_animate_leg(_leg_rr, _base_leg_rot_x[3], dead_legs[3], dead_leg_blend)
+		return
 	elif is_emp_stunned():
 		_emp_twitch_phase = fmod(_emp_twitch_phase + dt * 42.0, TAU)
 		var twitch: float = sin(_emp_twitch_phase) * 0.16

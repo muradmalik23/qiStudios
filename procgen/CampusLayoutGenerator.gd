@@ -158,7 +158,38 @@ const _Y_NW_AVE: float = 0.022
 const _Y_MANHOLE_NW: float = 0.024
 const _Y_CROSSWALK_NW: float = 0.025
 const _Y_GRASS: float = 0.030
+const _Y_MEMORIAL_DIAG: float = 0.036
+const _Y_MEMORIAL_VISTA: float = 0.038
+const _Y_MEMORIAL_COMPASS: float = 0.040
+const _Y_QUAD_LAWN: float = 0.060
+const _Y_QUAD_CURB_TOP: float = 0.095
 const _Y_BOX_BOTTOM: float = -0.020
+
+# 12 Verified raised curbed campus grass quads (turf Y=+0.060m, limestone border curb Y=+0.095m).
+# Strictly zero overlap with roads, landmarks, all 42 infill buildings, callboxes, hatches, and spawns.
+const _CAMPUS_LAWN_QUADS: Array[Dictionary] = [
+	{"name": "QuadLawn_HovdeNorth", "x0": -56.0, "x1": -15.0, "z0": -238.0, "z1": -158.0},
+	{"name": "QuadLawn_HovdeSouth", "x0": -54.0, "x1": -15.0, "z0": -94.0, "z1": -54.0},
+	{"name": "QuadLawn_BellTowerWest", "x0": -96.0, "x1": -58.0, "z0": -46.0, "z1": 38.0},
+	{"name": "QuadLawn_WALCEast", "x0": 144.0, "x1": 160.0, "z0": 16.0, "z1": 98.0},
+	{"name": "QuadLawn_WALCSouth", "x0": 80.0, "x1": 158.0, "z0": 106.0, "z1": 182.0},
+	{"name": "QuadLawn_LawsonSouthGreen", "x0": -292.0, "x1": -206.0, "z0": 226.0, "z1": 264.0},
+	{"name": "QuadLawn_ArmoryDrillField", "x0": -294.0, "x1": -246.0, "z0": -320.0, "z1": -252.0},
+	{"name": "QuadLawn_EngNorthWest", "x0": -52.0, "x1": 42.0, "z0": -324.0, "z1": -302.0},
+	{"name": "QuadLawn_EngNorthEast", "x0": 68.0, "x1": 152.0, "z0": -324.0, "z1": -302.0},
+	{"name": "QuadLawn_MathNorth", "x0": -166.0, "x1": -90.0, "z0": 84.0, "z1": 110.0},
+	{"name": "QuadLawn_MathSouth", "x0": -166.0, "x1": -90.0, "z0": 178.0, "z1": 218.0},
+	{"name": "QuadLawn_EastCampusPark", "x0": 170.0, "x1": 248.0, "z0": -32.0, "z1": 16.0},
+]
+
+# 4 Verified flush Purdue brick courtyard plazas (Y=+0.020m, flush limestone trim Y=+0.022m, 100% drivable).
+const _CAMPUS_BRICK_PLAZAS: Array[Dictionary] = [
+	{"name": "Plaza_ElliottCourtyard", "x0": -164.0, "x1": -104.0, "z0": -26.0, "z1": 14.0},
+	{"name": "Plaza_BHEEKnoyCourtyard", "x0": 86.0, "x1": 162.0, "z0": -139.0, "z1": -74.0},
+	{"name": "Plaza_BHEEKnoyLink", "x0": 162.0, "x1": 180.0, "z0": -174.0, "z1": -86.0},
+	{"name": "Plaza_PMUForecourt", "x0": 76.0, "x1": 246.0, "z0": 188.0, "z1": 210.0},
+	{"name": "Plaza_MemorialSouthPromenade", "x0": -12.0, "x1": 14.0, "z0": 189.0, "z1": 272.0},
+]
 const _Y_TRIM_TOP: float = 0.080
 const _Y_SIDEWALK_TOP: float = 0.120
 const _Y_CURB_TOP: float = 0.140
@@ -542,6 +573,7 @@ static func build_campus_layout() -> Node3D:
 	root.add_child(_build_roads())
 	root.add_child(_build_malls())
 	root.add_child(_build_memorial_mall())
+	root.add_child(_build_campus_quads_and_plazas())
 	_build_sidewalks_and_curbs(root)
 	root.add_child(_build_perimeter_boundaries())
 	root.add_child(_build_distant_skyline_ring())
@@ -1169,7 +1201,182 @@ static func _build_memorial_mall() -> Node3D:
 	var grass_mesh: ArrayMesh = _ArchPrimitives.commit_surface(st, _MaterialLibrary.get_grass_turf(), null, false)
 	_ArchPrimitives.create_mesh_instance("Mall_MemorialGrass", grass_mesh, Vector3.ZERO, mem_root)
 
-	_ArchPrimitives.add_socket(mem_root, "Socket_MemorialMallCenter", Vector3(-20.0, _Y_GRASS, 120.0))
+	# Upgraded Memorial Mall Architecture: crossed brick Purdue diagonal desire-paths,
+	# Bell Tower N-S Vista Brick Promenade under Free-Roam Spawn (0, 82), and Central Stone Compass Plaza at (-17.5, 120).
+	var brick_mat: Material = _MaterialLibrary.get_purdue_brick(&"weathered")
+	var limestone_mat: Material = _MaterialLibrary.get_indiana_limestone(&"trim")
+	var brass_mat: Material = _MaterialLibrary.get_bronze_gold_metal()
+
+	var st_diag_brick: SurfaceTool = _ArchPrimitives.begin_surface()
+	var st_vista_brick: SurfaceTool = _ArchPrimitives.begin_surface()
+	var st_stone: SurfaceTool = _ArchPrimitives.begin_surface()
+	var st_brass: SurfaceTool = _ArchPrimitives.begin_surface()
+
+	var vc_brick: Color = _ArchPrimitives.encode_vcolor(0.90, 0.16, 0.0, 0.10)
+	var vc_stone_bot: Color = _ArchPrimitives.encode_vcolor(0.68, 0.28, 0.0, 0.20)
+	var vc_stone_top: Color = _ArchPrimitives.encode_vcolor(0.95, 0.10, 0.0, 0.20)
+	var vc_brass: Color = _ArchPrimitives.encode_vcolor(0.96, 0.08, 0.0, 0.40)
+
+	var compass_c := Vector2(-17.5, 120.0)
+	var compass_r: float = 12.0
+	var diag_w: float = 4.4
+	var edge_w: float = 0.28
+
+	# 1. Crossed Purdue Brick Diagonal Desire-Paths (4 radial arms stopping cleanly at r = 12.0m compass rim)
+	var corners: Array[Vector2] = [
+		Vector2(-78.0, 57.0),
+		Vector2(43.0, 183.0),
+		Vector2(43.0, 57.0),
+		Vector2(-78.0, 183.0),
+	]
+	for corner: Vector2 in corners:
+		var delta: Vector2 = corner - compass_c
+		var total_len: float = delta.length()
+		var dir2: Vector2 = delta / total_len
+		var right2 := Vector2(-dir2.y, dir2.x)
+		var arm_start: Vector2 = compass_c + dir2 * (compass_r - 0.15)
+		var arm_end: Vector2 = corner
+		var arm_len: float = arm_start.distance_to(arm_end)
+		var segs: int = maxi(4, int(ceil(arm_len / 12.0)))
+		var hw: float = diag_w * 0.5
+		for si: int in range(segs):
+			var s0: float = arm_len * float(si) / float(segs)
+			var s1: float = arm_len * float(si + 1) / float(segs)
+			var p0: Vector2 = arm_start + dir2 * s0
+			var p1: Vector2 = arm_start + dir2 * s1
+			var v00 := Vector3(p0.x - right2.x * hw, _Y_MEMORIAL_DIAG, p0.y - right2.y * hw)
+			var v10 := Vector3(p0.x + right2.x * hw, _Y_MEMORIAL_DIAG, p0.y + right2.y * hw)
+			var v11 := Vector3(p1.x + right2.x * hw, _Y_MEMORIAL_DIAG, p1.y + right2.y * hw)
+			var v01 := Vector3(p1.x - right2.x * hw, _Y_MEMORIAL_DIAG, p1.y - right2.y * hw)
+			_add_quad_oriented(
+				st_diag_brick,
+				v00, Vector2(0.0, s0), vc_brick,
+				v10, Vector2(diag_w, s0), vc_brick,
+				v11, Vector2(diag_w, s1), vc_brick,
+				v01, Vector2(0.0, s1), vc_brick,
+				Vector3.UP
+			)
+		# Flanking 0.28m Indiana limestone border edgers along each diagonal arm
+		var fwd3 := Vector3(dir2.x, 0.0, dir2.y).normalized()
+		var arm_basis: Basis = _MathGeo.compute_up_stabilized_frame(fwd3, Vector3.UP)
+		var arm_mid2: Vector2 = (arm_start + arm_end) * 0.5
+		for side_s: float in [-1.0, 1.0]:
+			var ep2: Vector2 = arm_mid2 + right2 * (side_s * (hw + edge_w * 0.5))
+			_add_box_ex(
+				st_stone,
+				Vector3(ep2.x, 0.034, ep2.y),
+				Vector3(edge_w, 0.020, arm_len),
+				vc_stone_bot, vc_stone_top, 1.0, arm_basis, _OMIT_NEG_Y
+			)
+
+	# 2. North-South Bell Tower Vista Brick Promenade (X in [-3.5, +3.5], Z in [55, 185], Y = +0.038m)
+	#    Runs directly beneath Free-Roam Spawn (0, 82) with a crystal-clear sightline straight to Bell Tower (0, 0).
+	_emit_subdivided_xz_plane(st_vista_brick, -3.5, 3.5, 55.0, 185.0, _Y_MEMORIAL_VISTA, 2, 16, vc_brick, 1.0)
+	# Limestone edging strips broken cleanly across the two diagonal crossings (Z in [96, 108] & [132, 144])
+	var vista_spans: Array[Vector2] = [
+		Vector2(55.0, 96.0),
+		Vector2(108.0, 132.0),
+		Vector2(144.0, 185.0),
+	]
+	for vs: Vector2 in vista_spans:
+		var v_len: float = vs.y - vs.x
+		var v_mid: float = (vs.x + vs.y) * 0.5
+		for ex: float in [-3.64, 3.64]:
+			_add_box_ex(
+				st_stone,
+				Vector3(ex, 0.035, v_mid),
+				Vector3(edge_w, 0.022, v_len),
+				vc_stone_bot, vc_stone_top, 1.0, Basis.IDENTITY, _OMIT_NEG_Y
+			)
+
+	# 3. Central Stone Compass Plaza at (-17.5, 120.0): 16-gon limestone disc (r=12.0m), brick ring, gold compass star
+	var c_segs: int = 16
+	var c_center_top := Vector3(compass_c.x, _Y_MEMORIAL_COMPASS, compass_c.y)
+	for k: int in range(c_segs):
+		var a0: float = TAU * float(k) / float(c_segs)
+		var a1: float = TAU * float((k + 1) % c_segs) / float(c_segs)
+		var c0: float = cos(a0)
+		var s0: float = sin(a0)
+		var c1: float = cos(a1)
+		var s1: float = sin(a1)
+		var p0 := Vector3(compass_c.x + c0 * compass_r, _Y_MEMORIAL_COMPASS, compass_c.y + s0 * compass_r)
+		var p1 := Vector3(compass_c.x + c1 * compass_r, _Y_MEMORIAL_COMPASS, compass_c.y + s1 * compass_r)
+		_add_tri_oriented(
+			st_stone,
+			c_center_top, Vector2(compass_c.x, compass_c.y), vc_stone_top,
+			p0, Vector2(p0.x, p0.z), vc_stone_top,
+			p1, Vector2(p1.x, p1.z), vc_stone_top,
+			Vector3.UP
+		)
+		# Outer stone rim bevel (Y in [0.022, 0.040m])
+		var b0 := Vector3(p0.x, 0.022, p0.z)
+		var b1 := Vector3(p1.x, 0.022, p1.z)
+		var out_n := Vector3((c0 + c1) * 0.5, 0.0, (s0 + s1) * 0.5).normalized()
+		_add_quad_oriented(
+			st_stone,
+			b0, Vector2(float(k), 0.0), vc_stone_bot,
+			b1, Vector2(float(k + 1), 0.0), vc_stone_bot,
+			p1, Vector2(float(k + 1), 0.1), vc_stone_top,
+			p0, Vector2(float(k), 0.1), vc_stone_top,
+			out_n
+		)
+		# Decorative inlaid weathered-brick annulus (r in [8.4, 10.6m], Y = +0.043m)
+		var ri0 := Vector3(compass_c.x + c0 * 8.4, _Y_MEMORIAL_COMPASS + 0.003, compass_c.y + s0 * 8.4)
+		var ri1 := Vector3(compass_c.x + c1 * 8.4, _Y_MEMORIAL_COMPASS + 0.003, compass_c.y + s1 * 8.4)
+		var ro0 := Vector3(compass_c.x + c0 * 10.6, _Y_MEMORIAL_COMPASS + 0.003, compass_c.y + s0 * 10.6)
+		var ro1 := Vector3(compass_c.x + c1 * 10.6, _Y_MEMORIAL_COMPASS + 0.003, compass_c.y + s1 * 10.6)
+		_add_quad_oriented(
+			st_vista_brick,
+			ri0, Vector2(ri0.x, ri0.z), vc_brick,
+			ro0, Vector2(ro0.x, ro0.z), vc_brick,
+			ro1, Vector2(ro1.x, ro1.z), vc_brick,
+			ri1, Vector2(ri1.x, ri1.z), vc_brick,
+			Vector3.UP
+		)
+
+	# 8-point Old-Gold bronze-brass inlaid compass rose medallion (r = 4.6m, Y = +0.046m)
+	var brass_y: float = _Y_MEMORIAL_COMPASS + 0.006
+	var star_center := Vector3(compass_c.x, brass_y, compass_c.y)
+	for pt: int in range(8):
+		var a_tip: float = TAU * float(pt) / 8.0
+		var a_l: float = a_tip - TAU / 16.0
+		var a_r: float = a_tip + TAU / 16.0
+		var r_tip: float = 4.6 if (pt % 2) == 0 else 3.3
+		var r_in: float = 1.25
+		var v_tip := Vector3(compass_c.x + cos(a_tip) * r_tip, brass_y, compass_c.y + sin(a_tip) * r_tip)
+		var v_l := Vector3(compass_c.x + cos(a_l) * r_in, brass_y, compass_c.y + sin(a_l) * r_in)
+		var v_r := Vector3(compass_c.x + cos(a_r) * r_in, brass_y, compass_c.y + sin(a_r) * r_in)
+		_add_tri_oriented(st_brass, star_center, Vector2(0.5, 0.5), vc_brass, v_l, Vector2(0.0, 0.0), vc_brass, v_tip, Vector2(0.5, 1.0), vc_brass, Vector3.UP)
+		_add_tri_oriented(st_brass, star_center, Vector2(0.5, 0.5), vc_brass, v_tip, Vector2(0.5, 1.0), vc_brass, v_r, Vector2(1.0, 0.0), vc_brass, Vector3.UP)
+
+	# 4 Low Indiana limestone rim bench-curbs at cardinal arcs (N/S/E/W, leaving all 4 diagonal approaches open)
+	var cardinal_angles: Array[float] = [0.0, PI * 0.5, PI, -PI * 0.5]
+	for ci: int in range(cardinal_angles.size()):
+		var ang: float = cardinal_angles[ci]
+		var radial := Vector3(cos(ang), 0.0, sin(ang))
+		var curb_pos := Vector3(compass_c.x + radial.x * 11.4, 0.25, compass_c.y + radial.z * 11.4)
+		var curb_basis: Basis = _MathGeo.compute_up_stabilized_frame(radial, Vector3.UP)
+		var curb_size := Vector3(4.8, 0.46, 0.72)
+		_add_box_ex(st_stone, curb_pos, curb_size, vc_stone_bot, vc_stone_top, 1.0, curb_basis, _OMIT_NEG_Y)
+		_ArchPrimitives.create_static_box_collider("MemorialCompassCurbCol_%d" % ci, curb_pos, curb_size, mem_root, curb_basis)
+
+	var diag_mesh: ArrayMesh = _ArchPrimitives.commit_surface(st_diag_brick, brick_mat, null, false)
+	var diag_mi: MeshInstance3D = _ArchPrimitives.create_mesh_instance("Mall_MemorialDiagonalWalks", diag_mesh, Vector3.ZERO, mem_root)
+	diag_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var vista_mesh: ArrayMesh = _ArchPrimitives.commit_surface(st_vista_brick, brick_mat, null, false)
+	var vista_mi: MeshInstance3D = _ArchPrimitives.create_mesh_instance("Mall_MemorialVistaWalk", vista_mesh, Vector3.ZERO, mem_root)
+	vista_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var stone_mesh: ArrayMesh = _ArchPrimitives.commit_surface(st_stone, limestone_mat, null, false)
+	var stone_mi: MeshInstance3D = _ArchPrimitives.create_mesh_instance("Mall_MemorialCompassPlaza", stone_mesh, Vector3.ZERO, mem_root)
+	stone_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var brass_mesh: ArrayMesh = _ArchPrimitives.commit_surface(st_brass, brass_mat, null, false)
+	var brass_mi: MeshInstance3D = _ArchPrimitives.create_mesh_instance("Mall_MemorialCompassRose", brass_mesh, Vector3.ZERO, mem_root)
+	brass_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	_ArchPrimitives.add_socket(mem_root, "Socket_MemorialMallCenter", Vector3(-17.5, _Y_MEMORIAL_COMPASS, 120.0))
 
 	# Area3D trigger zone for Memorial Mall grass violation (layer INTERACT_HACK 0x80, mask 0x06)
 	var zone := Area3D.new()
@@ -1189,6 +1396,107 @@ static func _build_memorial_mall() -> Node3D:
 	mem_root.add_child(zone)
 
 	return mem_root
+
+
+# ==============================================================================
+# 7B. Campus Curbed Grass Quads (12) & Flush Brick Courtyard Plazas (5)
+# ==============================================================================
+
+static func get_campus_lawn_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for q: Dictionary in _CAMPUS_LAWN_QUADS:
+		var x0: float = float(q["x0"])
+		var x1: float = float(q["x1"])
+		var z0: float = float(q["z0"])
+		var z1: float = float(q["z1"])
+		out.append(Rect2(x0, z0, x1 - x0, z1 - z0))
+	return out
+
+
+static func get_campus_plaza_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for p: Dictionary in _CAMPUS_BRICK_PLAZAS:
+		var x0: float = float(p["x0"])
+		var x1: float = float(p["x1"])
+		var z0: float = float(p["z0"])
+		var z1: float = float(p["z1"])
+		out.append(Rect2(x0, z0, x1 - x0, z1 - z0))
+	return out
+
+
+static func _build_campus_quads_and_plazas() -> Node3D:
+	var qp_root := Node3D.new()
+	qp_root.name = "CampusQuadsAndPlazas"
+
+	var st_lawn: SurfaceTool = _ArchPrimitives.begin_surface()
+	var st_curb: SurfaceTool = _ArchPrimitives.begin_surface()
+	var st_plaza_brick: SurfaceTool = _ArchPrimitives.begin_surface()
+	var st_plaza_trim: SurfaceTool = _ArchPrimitives.begin_surface()
+
+	var vc_grass: Color = _ArchPrimitives.encode_vcolor(0.90, 0.14, 0.0, 0.0)
+	var vc_curb_bot: Color = _ArchPrimitives.encode_vcolor(0.62, 0.34, 0.0, 0.20)
+	var vc_curb_top: Color = _ArchPrimitives.encode_vcolor(0.93, 0.12, 0.0, 0.20)
+	var vc_brick: Color = _ArchPrimitives.encode_vcolor(0.88, 0.18, 0.0, 0.10)
+	var vc_trim: Color = _ArchPrimitives.encode_vcolor(0.92, 0.14, 0.0, 0.20)
+
+	var curb_w: float = 0.35
+	var curb_h: float = _Y_QUAD_CURB_TOP - _Y_BOX_BOTTOM
+	var curb_cy: float = (_Y_QUAD_CURB_TOP + _Y_BOX_BOTTOM) * 0.5
+
+	# 1. 12 Raised Curbed Campus Grass Quads (turf Y = +0.060m, limestone border curb Y = +0.095m)
+	for q: Dictionary in _CAMPUS_LAWN_QUADS:
+		var x0: float = float(q["x0"])
+		var x1: float = float(q["x1"])
+		var z0: float = float(q["z0"])
+		var z1: float = float(q["z1"])
+		var sx: int = clampi(int(ceil((x1 - x0) / 14.0)), 2, 10)
+		var sz: int = clampi(int(ceil((z1 - z0) / 14.0)), 2, 10)
+		_emit_subdivided_xz_plane(st_lawn, x0, x1, z0, z1, _Y_QUAD_LAWN, sx, sz, vc_grass, 0.25)
+
+		# Perimeter Indiana limestone curbs strictly outside [x0, x1] x [z0, z1] (0.000 m^2 corner overlap)
+		var span_x: float = (x1 - x0) + 2.0 * curb_w
+		var span_z: float = z1 - z0
+		var mid_x: float = 0.5 * (x0 + x1)
+		var mid_z: float = 0.5 * (z0 + z1)
+		_add_box_ex(st_curb, Vector3(mid_x, curb_cy, z0 - 0.5 * curb_w), Vector3(span_x, curb_h, curb_w), vc_curb_bot, vc_curb_top, 1.0, Basis.IDENTITY, _OMIT_NEG_Y)
+		_add_box_ex(st_curb, Vector3(mid_x, curb_cy, z1 + 0.5 * curb_w), Vector3(span_x, curb_h, curb_w), vc_curb_bot, vc_curb_top, 1.0, Basis.IDENTITY, _OMIT_NEG_Y)
+		_add_box_ex(st_curb, Vector3(x0 - 0.5 * curb_w, curb_cy, mid_z), Vector3(curb_w, curb_h, span_z), vc_curb_bot, vc_curb_top, 1.0, Basis.IDENTITY, _OMIT_NEG_Y | _OMIT_POS_Z | _OMIT_NEG_Z)
+		_add_box_ex(st_curb, Vector3(x1 + 0.5 * curb_w, curb_cy, mid_z), Vector3(curb_w, curb_h, span_z), vc_curb_bot, vc_curb_top, 1.0, Basis.IDENTITY, _OMIT_NEG_Y | _OMIT_POS_Z | _OMIT_NEG_Z)
+
+	# 2. 5 Flush Purdue Brick Courtyard Plazas (Y = +0.020m + flush 0.40m limestone border band Y = +0.022m)
+	var trim_w: float = 0.40
+	var y_trim: float = _Y_MALLS + 0.002
+	for p: Dictionary in _CAMPUS_BRICK_PLAZAS:
+		var x0: float = float(p["x0"])
+		var x1: float = float(p["x1"])
+		var z0: float = float(p["z0"])
+		var z1: float = float(p["z1"])
+		var sx: int = clampi(int(ceil((x1 - x0) / 14.0)), 2, 12)
+		var sz: int = clampi(int(ceil((z1 - z0) / 14.0)), 2, 12)
+		_emit_subdivided_xz_plane(st_plaza_brick, x0, x1, z0, z1, _Y_MALLS, sx, sz, vc_brick, 1.0)
+		# Flush limestone perimeter inlay strips around each brick courtyard
+		_emit_subdivided_xz_plane(st_plaza_trim, x0, x1, z0, z0 + trim_w, y_trim, sx, 1, vc_trim, 1.0)
+		_emit_subdivided_xz_plane(st_plaza_trim, x0, x1, z1 - trim_w, z1, y_trim, sx, 1, vc_trim, 1.0)
+		_emit_subdivided_xz_plane(st_plaza_trim, x0, x0 + trim_w, z0 + trim_w, z1 - trim_w, y_trim, 1, sz, vc_trim, 1.0)
+		_emit_subdivided_xz_plane(st_plaza_trim, x1 - trim_w, x1, z0 + trim_w, z1 - trim_w, y_trim, 1, sz, vc_trim, 1.0)
+
+	var lawn_mesh: ArrayMesh = _ArchPrimitives.commit_surface(st_lawn, _MaterialLibrary.get_grass_turf(), null, false)
+	var lawn_mi: MeshInstance3D = _ArchPrimitives.create_mesh_instance("CampusLawnQuads_Mesh", lawn_mesh, Vector3.ZERO, qp_root)
+	lawn_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var curb_mesh: ArrayMesh = _ArchPrimitives.commit_surface(st_curb, _MaterialLibrary.get_indiana_limestone(&"trim"), null, false)
+	var curb_mi: MeshInstance3D = _ArchPrimitives.create_mesh_instance("CampusLawnCurbs_Mesh", curb_mesh, Vector3.ZERO, qp_root)
+	curb_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var plaza_mesh: ArrayMesh = _ArchPrimitives.commit_surface(st_plaza_brick, _MaterialLibrary.get_purdue_brick(&"weathered"), null, false)
+	var plaza_mi: MeshInstance3D = _ArchPrimitives.create_mesh_instance("CampusBrickPlazas_Mesh", plaza_mesh, Vector3.ZERO, qp_root)
+	plaza_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var ptrim_mesh: ArrayMesh = _ArchPrimitives.commit_surface(st_plaza_trim, _MaterialLibrary.get_indiana_limestone(&"trim"), null, false)
+	var ptrim_mi: MeshInstance3D = _ArchPrimitives.create_mesh_instance("CampusBrickPlazaTrim_Mesh", ptrim_mesh, Vector3.ZERO, qp_root)
+	ptrim_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	return qp_root
 
 
 # ==============================================================================
@@ -1463,8 +1771,9 @@ static func _build_perimeter_boundaries() -> Node3D:
 		false
 	)
 	var chev_mi: MeshInstance3D = _ArchPrimitives.create_mesh_instance("PerimeterChevron_Mesh", chev_mesh, Vector3.ZERO, perim_root)
-	chev_mi.visibility_range_end = 95.0
-	chev_mi.visibility_range_end_margin = 15.0
+	# Spans 800x800m perimeter with AABB center at (0,0); disable visibility_range_end so walls never pop invisible at edge.
+	chev_mi.visibility_range_end = 0.0
+	chev_mi.visibility_range_end_margin = 0.0
 
 	# 4 WORLD_STATIC (0x01 / 0x00) containment walls flush with +-399.20m concrete barrier inner faces (corners overlapped to +-401.0m, Y in [0, 8m])
 	_ArchPrimitives.create_static_box_collider("PerimeterBoundary_East", Vector3(400.1, 4.0, 0.0), Vector3(1.8, 8.0, 802.0), perim_root)
@@ -2558,28 +2867,28 @@ static func _build_road_manholes() -> Node3D:
 		var side_sign: float = 1.0 if (ni % 2 == 0) else -1.0
 		positions.append(nw_p0 + nw_fwd * nw_s_list[ni] + nw_right * (side_sign * 3.4))
 
-	# Partition into 4x4 spatial cells across [-400, +400]
+	# Partition into 8x8 spatial cells (100m x 100m, half-diag 70.7m) across [-400, +400] with vis=155m.
 	var cells: Array[Array] = []
-	cells.resize(16)
-	for ci: int in range(16):
+	cells.resize(64)
+	for ci: int in range(64):
 		cells[ci] = []
 	for p: Vector3 in positions:
-		var cx: int = clampi(int(floor((p.x + CAMPUS_HALF_EXTENT) / 200.0)), 0, 3)
-		var cz: int = clampi(int(floor((p.z + CAMPUS_HALF_EXTENT) / 200.0)), 0, 3)
-		(cells[cz * 4 + cx] as Array).append(p)
+		var cx: int = clampi(int(floor((p.x + CAMPUS_HALF_EXTENT) / 100.0)), 0, 7)
+		var cz: int = clampi(int(floor((p.z + CAMPUS_HALF_EXTENT) / 100.0)), 0, 7)
+		(cells[cz * 8 + cx] as Array).append(p)
 
 	var mh_mesh: ArrayMesh = _get_manhole_cover_mesh()
-	for cz: int in range(4):
-		for cx: int in range(4):
-			var bucket: Array = cells[cz * 4 + cx] as Array
+	for cz: int in range(8):
+		for cx: int in range(8):
+			var bucket: Array = cells[cz * 8 + cx] as Array
 			if bucket.is_empty():
 				continue
 			var mmi := MultiMeshInstance3D.new()
 			mmi.name = "RoadManholeCoversMMI_c%d_%d" % [cx, cz]
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-			mmi.visibility_range_end = 115.0
-			mmi.visibility_range_end_margin = 14.0
+			mmi.visibility_range_end = 155.0
+			mmi.visibility_range_end_margin = 16.0
 			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 
 			var mm := MultiMesh.new()

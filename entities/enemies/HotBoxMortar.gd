@@ -808,10 +808,12 @@ func _on_death(was_weakpoint_kill: bool, source: Node) -> void:
 
 
 func _dead_physics_tick(delta: float) -> void:
-	# Smoothly drop lid toward closed while weakpoint remains permanently disabled (is_dead == true).
+	# Smoothly drop lid toward closed while weakpoint remains permanently disabled (is_dead == true),
+	# and delegate collapse/char/scale-out animation to EnemyBase.
 	if _hatch_angle_rad > HATCH_CLOSED_RAD:
 		_hatch_angle_rad = move_toward(_hatch_angle_rad, HATCH_CLOSED_RAD, HATCH_SWING_SPEED_RAD * delta)
 		_apply_visual_articulation()
+	super._dead_physics_tick(delta)
 
 
 # ==============================================================================

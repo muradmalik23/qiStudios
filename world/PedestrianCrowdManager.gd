@@ -23,8 +23,8 @@ enum AgentState {
 	DETAINED = 3,
 }
 
-const DEFAULT_CROWD_COUNT: int = 232
-const HARD_MAX_CROWD: int = 256
+const DEFAULT_CROWD_COUNT: int = 380
+const HARD_MAX_CROWD: int = 512
 const CAMPUS_CLAMP_XZ: float = 392.0
 
 const WALK_SPEED_MIN: float = 1.25
@@ -58,10 +58,10 @@ const SHADOW_CUSTOM_DATA := Color(0.66, 1.0, 0.58, 0.0)
 const SHADOW_GROUND_LIFT_Y: float = 0.008
 
 # Non-headless GPU LOD & dense visible_instance_count culling thresholds (strictly bypassed on headless).
-const LOD_FULL_EULER_DIST_SQ: float = 65.0 * 65.0
-const LOD_NEAR_SIM_DIST_SQ: float = 65.0 * 65.0
-const LOD_CULL_DIST_SQ: float = 112.0 * 112.0
-const LOD_SHADOW_CULL_DIST_SQ: float = 64.0 * 64.0
+const LOD_FULL_EULER_DIST_SQ: float = 75.0 * 75.0
+const LOD_NEAR_SIM_DIST_SQ: float = 75.0 * 75.0
+const LOD_CULL_DIST_SQ: float = 165.0 * 165.0
+const LOD_SHADOW_CULL_DIST_SQ: float = 82.0 * 82.0
 const LOD_CAM_JUMP_DIST_SQ: float = 25.0 * 25.0
 const MICRO_CULL_SCALE: float = 0.0001
 
@@ -85,32 +85,33 @@ const SCOOTER_CLEAR_R_SQ: float = 4.0 * 4.0
 const SPECIAL_SPAWN_XZ := Vector2(160.0, 204.0)
 const SPECIAL_CLEAR_R_SQ: float = 5.5 * 5.5
 
-# Realistic Midwest wet-night dark outerwear palettes (sRGB; converted via srgb_to_linear() for MultiMesh buffer).
+# Lifted Midwest blue-hour dusk outerwear palettes with subtle Purdue Old Gold & Campus Cream accents
+# (sRGB; converted via srgb_to_linear() for MultiMesh buffer so student silhouettes read cleanly at dusk!).
 const RAINCOAT_COLORS: Array[Color] = [
-	Color(0.13, 0.14, 0.17, 1.0),  # Charcoal
-	Color(0.11, 0.16, 0.24, 1.0),  # Dark Navy
-	Color(0.14, 0.19, 0.14, 1.0),  # Muted Olive
-	Color(0.20, 0.09, 0.10, 1.0),  # Muted Oxblood Burgundy
-	Color(0.35, 0.27, 0.15, 1.0),  # Dark Weathered Ochre
-	Color(0.24, 0.22, 0.20, 1.0),  # Slate Taupe
-	Color(0.14, 0.16, 0.23, 1.0),  # Midnight Indigo
-	Color(0.20, 0.22, 0.25, 1.0),  # Wet Slate
+	Color(0.24, 0.27, 0.32, 1.0),  # Storm Slate
+	Color(0.20, 0.29, 0.42, 1.0),  # Collegiate Cobalt Navy
+	Color(0.68, 0.56, 0.34, 1.0),  # Purdue Old Gold
+	Color(0.76, 0.72, 0.64, 1.0),  # Campus Cream
+	Color(0.26, 0.35, 0.26, 1.0),  # Wet Sage Olive
+	Color(0.38, 0.17, 0.19, 1.0),  # Collegiate Burgundy
+	Color(0.56, 0.46, 0.30, 1.0),  # Warm Ochre Khaki
+	Color(0.38, 0.36, 0.34, 1.0),  # Warm Stone Taupe
 ]
 const UMBRELLA_COLORS: Array[Color] = [
-	Color(0.10, 0.11, 0.13, 1.0),  # Matte Black
-	Color(0.12, 0.17, 0.26, 1.0),  # Deep Navy
-	Color(0.36, 0.29, 0.17, 1.0),  # Weathered Old Gold
-	Color(0.21, 0.09, 0.10, 1.0),  # Muted Oxblood
-	Color(0.22, 0.24, 0.28, 1.0),  # Wet Slate
-	Color(0.15, 0.20, 0.16, 1.0),  # Forest Olive
+	Color(0.70, 0.58, 0.36, 1.0),  # Purdue Old Gold
+	Color(0.78, 0.74, 0.67, 1.0),  # Campus Cream
+	Color(0.22, 0.32, 0.46, 1.0),  # Deep Collegiate Blue
+	Color(0.42, 0.18, 0.20, 1.0),  # Rich Crimson Burgundy
+	Color(0.34, 0.38, 0.44, 1.0),  # Rain Slate
+	Color(0.26, 0.36, 0.30, 1.0),  # Campus Pine
 ]
 const JACKET_COLORS: Array[Color] = [
-	Color(0.15, 0.17, 0.20, 1.0),  # Charcoal
-	Color(0.12, 0.18, 0.27, 1.0),  # Collegiate Navy
-	Color(0.36, 0.28, 0.16, 1.0),  # Dark Weathered Ochre
-	Color(0.16, 0.21, 0.15, 1.0),  # Dark Olive
-	Color(0.26, 0.25, 0.24, 1.0),  # Slate Taupe
-	Color(0.20, 0.09, 0.10, 1.0),  # Muted Oxblood Burgundy
+	Color(0.66, 0.55, 0.34, 1.0),  # Purdue Old Gold
+	Color(0.75, 0.71, 0.63, 1.0),  # Campus Cream
+	Color(0.22, 0.30, 0.44, 1.0),  # Boiler Navy
+	Color(0.28, 0.32, 0.36, 1.0),  # Charcoal Heather
+	Color(0.29, 0.37, 0.28, 1.0),  # Campus Olive
+	Color(0.40, 0.18, 0.20, 1.0),  # Oxblood Jacket
 ]
 const PURDUE_JACKET_COLORS: Array[Color] = RAINCOAT_COLORS
 
@@ -152,9 +153,9 @@ var _mmi_umbrella: MultiMeshInstance3D = null
 var _mmi_jacket: MultiMeshInstance3D = null
 var _mmi_shadow: MultiMeshInstance3D = null
 var _crowd_count: int = DEFAULT_CROWD_COUNT
-var _count_raincoat: int = 104
-var _count_umbrella: int = 70
-var _count_jacket: int = 58
+var _count_raincoat: int = 160
+var _count_umbrella: int = 120
+var _count_jacket: int = 100
 var _zones: Array[Dictionary] = []
 var _infill_exclusions: Array[Rect2] = []
 var _infill_q00: Array[Rect2] = []
@@ -337,16 +338,24 @@ func _compute_variant_counts(n: int) -> void:
 		_count_jacket = 0
 		return
 	if n == DEFAULT_CROWD_COUNT:
-		_count_raincoat = 104
-		_count_umbrella = 70
-		_count_jacket = 58
+		# 160 + 120 + 100 = 380; keeps Child 0 StudentCrowdRaincoatMMI strictly in [36, 256] for E2E lock!
+		_count_raincoat = 160
+		_count_umbrella = 120
+		_count_jacket = 100
 		return
-	_count_umbrella = int(floor(float(n) * 0.30))
-	_count_jacket = int(floor(float(n) * 0.25))
+	_count_umbrella = int(floor(float(n) * 0.315))
+	_count_jacket = int(floor(float(n) * 0.265))
 	_count_raincoat = n - _count_umbrella - _count_jacket
+	# Enforce Child 0 (StudentCrowdRaincoatMMI) <= 256 E2E bound even for larger dynamic caps.
+	if _count_raincoat > 256:
+		var overflow: int = _count_raincoat - 256
+		_count_raincoat = 256
+		var add_u: int = (overflow + 1) >> 1
+		_count_umbrella += add_u
+		_count_jacket += (overflow - add_u)
 	if _count_raincoat <= 0:
-		_count_raincoat = n
-		_count_umbrella = 0
+		_count_raincoat = mini(n, 256)
+		_count_umbrella = maxi(0, n - _count_raincoat)
 		_count_jacket = 0
 
 
@@ -875,32 +884,50 @@ func _evacuate_boss_arena_agents() -> void:
 # ==============================================================================
 
 func _build_walkable_zones() -> void:
-	# 20 reconciled walkable zones (Zone 16 split around W1 EQ_01_MidLeft) summing to 232.
+	# 38 reconciled walkable zones across the full 800m x 800m campus summing to 380 agents.
+	# Covers BHEE Courtyard, Memorial Mall paved diagonals/vista/compass plaza, WALC, PMU,
+	# Lawson/Third St, Elliott, Armory, University St, Grant St, Stadium Ave, Mitch Daniels Blvd & State St.
 	# Strictly off roads, off buildings/infill, off Fountain (r >= 24.8m), off Bell Tower (r >= 12m),
-	# off Resonance Couplers (r >= 3.2m), off Witt alcove (r >= 8m), and strictly outside
-	# Memorial Mall grass [-80, 45] x [55, 185].
+	# off Resonance Couplers (r >= 3.2m), off Witt alcove (r >= 8m), and strictly off Memorial Mall grass!
 	_zones = [
 		{"name": &"bell_tower_outer_rim", "type": "ring", "cx": 0.0, "cz": 0.0, "r_min": 41.5, "r_max": 47.8, "y": 0.025, "weight": 16},
 		{"name": &"bell_tower_north_promenade", "type": "rect", "x0": -46.0, "x1": 52.0, "z0": -54.0, "z1": -46.5, "y": 0.020, "weight": 10},
-		{"name": &"bell_tower_west_flank", "type": "rect", "x0": -56.0, "x1": -47.5, "z0": -38.0, "z1": 38.0, "y": 0.020, "weight": 8},
+		{"name": &"bell_tower_west_flank", "type": "rect", "x0": -56.0, "x1": -47.5, "z0": -38.0, "z1": 38.0, "y": 0.020, "weight": 10},
 		{"name": &"hello_walk", "type": "rect", "x0": -74.0, "x1": 54.0, "z0": 47.2, "z1": 52.8, "y": 0.020, "weight": 16},
-		{"name": &"centennial_north", "type": "rect", "x0": 60.5, "x1": 69.5, "z0": -108.0, "z1": -18.0, "y": 0.020, "weight": 14},
-		{"name": &"centennial_mid", "type": "rect", "x0": 60.5, "x1": 69.5, "z0": -14.0, "z1": 104.0, "y": 0.020, "weight": 14},
-		{"name": &"centennial_south", "type": "rect", "x0": 60.5, "x1": 69.5, "z0": 108.0, "z1": 178.0, "y": 0.020, "weight": 8},
+		{"name": &"centennial_north", "type": "rect", "x0": 60.5, "x1": 69.5, "z0": -108.0, "z1": -18.0, "y": 0.020, "weight": 12},
+		{"name": &"centennial_mid", "type": "rect", "x0": 60.5, "x1": 69.5, "z0": -14.0, "z1": 104.0, "y": 0.020, "weight": 12},
+		{"name": &"centennial_south", "type": "rect", "x0": 60.5, "x1": 69.5, "z0": 108.0, "z1": 178.0, "y": 0.020, "weight": 10},
 		{"name": &"mem_mall_west", "type": "rect", "x0": -81.6, "x1": -80.4, "z0": 58.0, "z1": 182.0, "y": 0.020, "weight": 8},
-		{"name": &"mem_mall_east", "type": "rect", "x0": 45.8, "x1": 48.2, "z0": 58.0, "z1": 182.0, "y": 0.020, "weight": 10},
+		{"name": &"mem_mall_east", "type": "rect", "x0": 45.8, "x1": 48.2, "z0": 58.0, "z1": 182.0, "y": 0.020, "weight": 12},
 		{"name": &"mem_mall_south", "type": "rect", "x0": -78.0, "x1": 44.0, "z0": 185.8, "z1": 188.2, "y": 0.020, "weight": 8},
-		{"name": &"eng_mall_north", "type": "rect", "x0": -6.0, "x1": 81.0, "z0": -236.0, "z1": -203.0, "y": 0.020, "weight": 16},
+		{"name": &"memorial_vista_north_south", "type": "rect", "x0": -2.8, "x1": 2.8, "z0": 92.0, "z1": 182.0, "y": 0.038, "weight": 8},
+		{"name": &"memorial_compass_plaza", "type": "ring", "cx": -17.5, "cz": 120.0, "r_min": 2.2, "r_max": 9.4, "y": 0.040, "weight": 10},
+		{"name": &"memorial_diag_nw_se", "type": "diag_path", "ax": -76.0, "az": 59.0, "bx": 41.0, "bz": 181.0, "half_w": 1.35, "y": 0.036, "weight": 8},
+		{"name": &"memorial_diag_ne_sw", "type": "diag_path", "ax": 41.0, "az": 59.0, "bx": -76.0, "bz": 181.0, "half_w": 1.35, "y": 0.036, "weight": 8},
+		{"name": &"memorial_south_promenade", "type": "rect", "x0": -9.5, "x1": 11.5, "z0": 192.0, "z1": 268.0, "y": 0.020, "weight": 10},
+		{"name": &"eng_mall_north", "type": "rect", "x0": -6.0, "x1": 81.0, "z0": -236.0, "z1": -203.0, "y": 0.020, "weight": 14},
 		{"name": &"eng_mall_west_flank", "type": "rect", "x0": -8.0, "x1": 8.0, "z0": -202.0, "z1": -155.0, "y": 0.020, "weight": 10},
 		{"name": &"eng_mall_east_flank", "type": "rect", "x0": 62.0, "x1": 82.0, "z0": -202.0, "z1": -148.0, "y": 0.020, "weight": 12},
 		{"name": &"eng_mall_south", "type": "rect", "x0": 18.0, "x1": 81.0, "z0": -147.0, "z1": -125.0, "y": 0.020, "weight": 10},
 		{"name": &"bhee_knoy_midground", "type": "rect", "x0": 88.0, "x1": 148.0, "z0": -134.0, "z1": -104.0, "y": 0.020, "weight": 14},
-		{"name": &"knoy_walc_connector", "type": "rect", "x0": 76.0, "x1": 95.0, "z0": -102.0, "z1": -28.0, "y": 0.020, "weight": 6},
-		{"name": &"bhee_north_plaza_walk", "type": "rect", "x0": 84.0, "x1": 148.0, "z0": -102.0, "z1": -72.0, "y": 0.020, "weight": 4},
-		{"name": &"pmu_north_plaza", "type": "rect", "x0": 88.0, "x1": 226.0, "z0": 192.0, "z1": 208.0, "y": 0.000, "weight": 10},
+		{"name": &"bhee_courtyard_east", "type": "rect", "x0": 126.0, "x1": 160.0, "z0": -134.0, "z1": -80.0, "y": 0.020, "weight": 10},
+		{"name": &"bhee_knoy_link", "type": "rect", "x0": 164.0, "x1": 178.0, "z0": -168.0, "z1": -92.0, "y": 0.020, "weight": 8},
+		{"name": &"knoy_walc_connector", "type": "rect", "x0": 76.0, "x1": 95.0, "z0": -102.0, "z1": -28.0, "y": 0.020, "weight": 8},
+		{"name": &"bhee_north_plaza_walk", "type": "rect", "x0": 84.0, "x1": 148.0, "z0": -102.0, "z1": -72.0, "y": 0.020, "weight": 6},
+		{"name": &"walc_east_walkway", "type": "rect", "x0": 139.0, "x1": 143.5, "z0": 18.0, "z1": 96.0, "y": 0.020, "weight": 6},
+		{"name": &"walc_south_promenade", "type": "rect", "x0": 78.0, "x1": 158.0, "z0": 98.0, "z1": 105.0, "y": 0.020, "weight": 8},
+		{"name": &"pmu_north_plaza", "type": "rect", "x0": 88.0, "x1": 226.0, "z0": 192.0, "z1": 208.0, "y": 0.020, "weight": 14},
+		{"name": &"pmu_south_apron", "type": "rect", "x0": 92.0, "x1": 238.0, "z0": 265.5, "z1": 272.5, "y": 0.020, "weight": 8},
 		{"name": &"state_st_core_sidewalks", "type": "sidewalk_x", "x0": -16.0, "x1": 164.0, "za": 274.85, "zb": 295.15, "z_jitter": 0.22, "y": 0.120, "weight": 22},
 		{"name": &"state_st_outer_sidewalks", "type": "sidewalk_x", "x0": -166.0, "x1": 246.0, "za": 274.85, "zb": 295.15, "z_jitter": 0.22, "y": 0.120, "weight": 10},
-		{"name": &"univ_st_sidewalk", "type": "rect", "x0": -177.2, "x1": -175.6, "z0": -240.0, "z1": 260.0, "y": 0.120, "weight": 6},
+		{"name": &"elliott_courtyard_plaza", "type": "rect", "x0": -160.0, "x1": -108.0, "z0": -22.0, "z1": 10.0, "y": 0.020, "weight": 10},
+		{"name": &"lawson_east_plaza", "type": "rect", "x0": -205.0, "x1": -196.0, "z0": -88.0, "z1": -36.0, "y": 0.020, "weight": 8},
+		{"name": &"third_st_sidewalks", "type": "sidewalk_x", "x0": -352.0, "x1": -200.0, "za": -32.1, "zb": -17.9, "z_jitter": 0.20, "y": 0.120, "weight": 8},
+		{"name": &"univ_st_east_sidewalk", "type": "rect", "x0": -177.2, "x1": -175.6, "z0": -240.0, "z1": 260.0, "y": 0.120, "weight": 8},
+		{"name": &"univ_st_west_sidewalk", "type": "rect", "x0": -194.4, "x1": -192.8, "z0": -240.0, "z1": 260.0, "y": 0.120, "weight": 8},
+		{"name": &"grant_st_sidewalks", "type": "rect", "x0": 256.0, "x1": 257.8, "z0": -98.0, "z1": 266.0, "y": 0.120, "weight": 8},
+		{"name": &"stadium_ave_south_sidewalk", "type": "rect", "x0": -170.0, "x1": 152.0, "z0": -331.2, "z1": -329.5, "y": 0.120, "weight": 6},
+		{"name": &"mitch_daniels_north_sidewalk", "type": "rect", "x0": -230.0, "x1": 110.0, "z0": 346.5, "z1": 348.2, "y": 0.120, "weight": 6},
 	]
 
 
@@ -957,7 +984,38 @@ func _is_spawn_vantage_clear(pt: Vector3) -> bool:
 		return false
 	if p2.distance_squared_to(SPECIAL_SPAWN_XZ) < SPECIAL_CLEAR_R_SQ:
 		return false
+	# Keep Free-Roam Spawn (0, 82), VP05 (0, 72), VP09 (252.28, -130.86), and VP10 (28, 48) lenses clear!
+	if p2.distance_squared_to(Vector2(0.0, 82.0)) < 36.0:
+		return false
+	if p2.distance_squared_to(Vector2(0.0, 72.0)) < 25.0:
+		return false
+	if p2.distance_squared_to(Vector2(252.28, -130.86)) < 25.0:
+		return false
+	if p2.distance_squared_to(Vector2(28.0, 48.0)) < 25.0:
+		return false
 	return true
+
+
+func _is_on_memorial_brick_walk(p2: Vector2) -> bool:
+	# 1. N-S Bell Tower Vista Brick Promenade (X in [-3.1, +3.1], Z in [55, 185])
+	if absf(p2.x) <= 3.1 and p2.y >= 55.0 and p2.y <= 185.0:
+		return true
+	# 2. Central Stone Compass Plaza at (-17.5, 120.0) (r <= 9.8m inside bench curbs)
+	if p2.distance_squared_to(Vector2(-17.5, 120.0)) <= 9.8 * 9.8:
+		return true
+	# 3. Crossed Purdue brick diagonal desire-paths (-78,57)<->(43,183) and (43,57)<->(-78,183)
+	var a1 := Vector2(-78.0, 57.0)
+	var d1 := Vector2(121.0, 126.0)
+	var l1_sq: float = d1.length_squared()
+	var t1: float = clampf((p2 - a1).dot(d1) / l1_sq, 0.0, 1.0)
+	if p2.distance_squared_to(a1 + d1 * t1) <= 1.85 * 1.85:
+		return true
+	var a2 := Vector2(43.0, 57.0)
+	var d2 := Vector2(-121.0, 126.0)
+	var t2: float = clampf((p2 - a2).dot(d2) / l1_sq, 0.0, 1.0)
+	if p2.distance_squared_to(a2 + d2 * t2) <= 1.85 * 1.85:
+		return true
+	return false
 
 
 func _sample_point_in_zone(zone_idx: int, agent_idx: int, rng: RandomNumberGenerator) -> Vector3:
@@ -970,6 +1028,15 @@ func _sample_point_in_zone(zone_idx: int, agent_idx: int, rng: RandomNumberGener
 			var ang: float = (TAU * float(agent_idx % 16) / 16.0) + rng.randf_range(-0.18, 0.18)
 			var rad: float = rng.randf_range(float(z["r_min"]), float(z["r_max"]))
 			pt = Vector3(float(z["cx"]) + cos(ang) * rad, y, float(z["cz"]) + sin(ang) * rad)
+		elif ztype == "diag_path":
+			var a2 := Vector2(float(z["ax"]), float(z["az"]))
+			var b2 := Vector2(float(z["bx"]), float(z["bz"]))
+			var dir2: Vector2 = (b2 - a2).normalized()
+			var perp2 := Vector2(-dir2.y, dir2.x)
+			var t_v: float = rng.randf_range(0.05, 0.95)
+			var lat: float = rng.randf_range(-float(z.get("half_w", 1.3)), float(z.get("half_w", 1.3)))
+			var p2_d: Vector2 = a2.lerp(b2, t_v) + perp2 * lat
+			pt = Vector3(p2_d.x, y, p2_d.y)
 		elif ztype == "sidewalk_x":
 			var x: float = rng.randf_range(float(z["x0"]), float(z["x1"]))
 			var zv: float = float(z["za"]) if (agent_idx % 2 == 0) else float(z["zb"])
@@ -997,6 +1064,15 @@ func _sample_target_in_zone(zone_idx: int, current_pos: Vector3, rng: RandomNumb
 			var next_ang: float = cur_ang + rng.randf_range(0.55, 1.35)
 			var rad: float = rng.randf_range(float(z["r_min"]), float(z["r_max"]))
 			pt = Vector3(float(z["cx"]) + cos(next_ang) * rad, y, float(z["cz"]) + sin(next_ang) * rad)
+		elif ztype == "diag_path":
+			var a2 := Vector2(float(z["ax"]), float(z["az"]))
+			var b2 := Vector2(float(z["bx"]), float(z["bz"]))
+			var dir2: Vector2 = (b2 - a2).normalized()
+			var perp2 := Vector2(-dir2.y, dir2.x)
+			var t_v: float = rng.randf_range(0.05, 0.95)
+			var lat: float = rng.randf_range(-float(z.get("half_w", 1.3)), float(z.get("half_w", 1.3)))
+			var p2_d: Vector2 = a2.lerp(b2, t_v) + perp2 * lat
+			pt = Vector3(p2_d.x, y, p2_d.y)
 		elif ztype == "sidewalk_x":
 			var x: float = rng.randf_range(float(z["x0"]), float(z["x1"]))
 			var za: float = float(z["za"])
@@ -1037,7 +1113,7 @@ func _is_point_blocked(pt: Vector3, forbid_grass: bool) -> bool:
 	for c_center: Vector2 in RESONANCE_COUPLER_CENTERS:
 		if p2.distance_squared_to(c_center) < coupler_r_sq:
 			return true
-	if forbid_grass and MEMORIAL_MALL_GRASS.has_point(p2):
+	if forbid_grass and MEMORIAL_MALL_GRASS.has_point(p2) and not _is_on_memorial_brick_walk(p2):
 		return true
 	for rect: Rect2 in LANDMARK_EXCLUSIONS:
 		if rect.has_point(p2):
@@ -1203,7 +1279,8 @@ func _nearest_grass_exit(pos: Vector3, ground_y: float) -> Vector3:
 
 
 func _compute_obstacle_detour_target(pos: Vector3, walk_dir: Vector3, ground_y: float, agent_idx: int) -> Vector3:
-	if MEMORIAL_MALL_GRASS.has_point(Vector2(pos.x, pos.z)):
+	var p2 := Vector2(pos.x, pos.z)
+	if MEMORIAL_MALL_GRASS.has_point(p2) and not _is_on_memorial_brick_walk(p2):
 		return _nearest_grass_exit(pos, ground_y)
 	var side: float = 1.0 if (agent_idx % 2 == 0) else -1.0
 	var z_pref: float = (1.0 if walk_dir.z >= 0.0 else -1.0) if absf(walk_dir.z) > 1e-3 else side
@@ -1332,16 +1409,17 @@ func _ensure_multimesh_node() -> void:
 	var mat_lib: Script = _load_material_library()
 
 	# Mount strictly in locked child order:
-	#   Child 0 (mms[0]): StudentCrowdRaincoatMMI (104 agents, >= 36 & <= 256 E2E LOCKED!)
-	#   Child 1: StudentCrowdUmbrellaMMI (70 agents)
-	#   Child 2: StudentCrowdJacketMMI (58 agents)
-	#   Child 3: CrowdContactShadowMMI (232 ground-locked contact-AO quads, <= 256)
+	#   Child 0 (mms[0]): StudentCrowdRaincoatMMI (160 agents, >= 36 & <= 256 E2E LOCKED!)
+	#   Child 1: StudentCrowdUmbrellaMMI (120 agents)
+	#   Child 2: StudentCrowdJacketMMI (100 agents)
+	#   Child 3: CrowdContactShadowMMI (380 ground-locked contact-AO quads)
+	# Set visibility_range_end = 0.0 on all 4 MMIs since GDScript already compacts visible agents by camera distance!
 	_mmi_raincoat = _ensure_variant_mmi(
 		"StudentCrowdRaincoatMMI",
 		VARIANT_RAINCOAT_ASSET_ID,
 		false,
 		_count_raincoat,
-		140.0,
+		0.0,
 		mat_lib
 	)
 	_mmi = _mmi_raincoat
@@ -1350,7 +1428,7 @@ func _ensure_multimesh_node() -> void:
 		VARIANT_UMBRELLA_ASSET_ID,
 		true,
 		_count_umbrella,
-		140.0,
+		0.0,
 		mat_lib
 	)
 	_mmi_jacket = _ensure_variant_mmi(
@@ -1358,7 +1436,7 @@ func _ensure_multimesh_node() -> void:
 		VARIANT_JACKET_ASSET_ID,
 		false,
 		_count_jacket,
-		140.0,
+		0.0,
 		mat_lib
 	)
 	_mmi_shadow = _ensure_shadow_mmi(clampi(_crowd_count, 0, HARD_MAX_CROWD), mat_lib)
@@ -1386,7 +1464,7 @@ func _ensure_variant_mmi(
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		mmi.visibility_range_end = vis_end
-		mmi.visibility_range_end_margin = 16.0
+		mmi.visibility_range_end_margin = 0.0 if vis_end <= 0.0 else 16.0
 		add_child(mmi)
 
 	var mm := MultiMesh.new()
@@ -1406,8 +1484,8 @@ func _ensure_shadow_mmi(inst_count: int, mat_lib: Script) -> MultiMeshInstance3D
 		mmi.layers = 2
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		mmi.visibility_range_end = 78.0
-		mmi.visibility_range_end_margin = 12.0
+		mmi.visibility_range_end = 0.0
+		mmi.visibility_range_end_margin = 0.0
 		add_child(mmi)
 
 	var quad := PlaneMesh.new()

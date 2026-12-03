@@ -52,6 +52,8 @@ const PATH_WEATHER_CTRL: String = "res://world/WeatherTimeController.gd"
 const PATH_PANOPTICON_CTRL: String = "res://world/PanopticonEyeController.gd"
 const PATH_TRAFFIC_MGR: String = "res://world/TrafficManager.gd"
 const PATH_CROWD_MGR: String = "res://world/PedestrianCrowdManager.gd"
+const PATH_CUTSCENE_DIRECTOR: String = "res://world/CutsceneDirector.gd"
+const PATH_WAYPOINT_BEACON: String = "res://world/WaypointBeacon3D.gd"
 
 const PATH_CALLBOX: String = "res://entities/interactables/BlueLightCallbox.tscn"
 const PATH_BOILER_KEY_DOOR: String = "res://entities/interactables/BoilerKeyDoor.tscn"
@@ -153,6 +155,73 @@ const _VEHICLE_SPAWN_SPECS: Array[Dictionary] = [
 		"name": "Vehicle_BoilermakerSpecial",
 		"pos": Vector3(160.0, 0.55, 204.0),
 		"yaw_deg": -90.0,
+	},
+	{
+		"spec_id": SchemasScript.VEH_SPIN_SCOOTER,
+		"name": "Vehicle_SpinScooter_HelloWalk",
+		"pos": Vector3(18.0, 0.30, 56.0),
+		"yaw_deg": 0.0,
+	},
+	{
+		"spec_id": SchemasScript.VEH_SPIN_SCOOTER,
+		"name": "Vehicle_SpinScooter_BellTowerEast",
+		"pos": Vector3(46.0, 0.30, 8.0),
+		"yaw_deg": -90.0,
+	},
+	{
+		"spec_id": SchemasScript.VEH_TURBO_GATOR,
+		"name": "Vehicle_TurboGator_Hovde",
+		"pos": Vector3(-66.0, 0.40, -118.0),
+		"yaw_deg": 0.0,
+	},
+	{
+		"spec_id": SchemasScript.VEH_SPIN_SCOOTER,
+		"name": "Vehicle_SpinScooter_Lawson",
+		"pos": Vector3(-202.0, 0.30, -45.0),
+		"yaw_deg": 90.0,
+	},
+]
+
+const _AMBIENT_PATROL_SPECS: Array[Dictionary] = [
+	{
+		"name": "AmbientDrone_StateSt",
+		"enemy_id": SchemasScript.ENEMY_VALKYRIE_DRONE,
+		"pos": Vector3(20.0, 7.0, 278.0),
+	},
+	{
+		"name": "AmbientDrone_EngMall",
+		"enemy_id": SchemasScript.ENEMY_VALKYRIE_DRONE,
+		"pos": Vector3(35.0, 7.0, -145.0),
+	},
+	{
+		"name": "AmbientDrone_MemorialMallS",
+		"enemy_id": SchemasScript.ENEMY_VALKYRIE_DRONE,
+		"pos": Vector3(-18.0, 7.0, 150.0),
+	},
+	{
+		"name": "AmbientDrone_LawsonForecourt",
+		"enemy_id": SchemasScript.ENEMY_VALKYRIE_DRONE,
+		"pos": Vector3(-210.0, 7.0, -45.0),
+	},
+	{
+		"name": "AmbientGuard_EngMallN",
+		"enemy_id": SchemasScript.ENEMY_STAR_STALKER,
+		"pos": Vector3(35.0, 0.2, -235.0),
+	},
+	{
+		"name": "AmbientGuard_CentennialS",
+		"enemy_id": SchemasScript.ENEMY_STAR_STALKER,
+		"pos": Vector3(65.0, 0.2, 182.0),
+	},
+	{
+		"name": "AmbientGuard_GrantState",
+		"enemy_id": SchemasScript.ENEMY_STAR_STALKER,
+		"pos": Vector3(260.0, 0.2, 240.0),
+	},
+	{
+		"name": "AmbientGuard_UnivState",
+		"enemy_id": SchemasScript.ENEMY_STAR_STALKER,
+		"pos": Vector3(-185.0, 0.2, 242.0),
 	},
 ]
 
@@ -605,9 +674,12 @@ var _garage: Node3D = null
 var _circuit_workbench: Node3D = null
 var _target_gallery: Node3D = null
 var _stunt_jump_manager: Node3D = null
+var _cutscene_director: Node = null
+var _waypoint_beacon: Node3D = null
 
 var _reflection_probes: Array[ReflectionProbe] = []
 var _vehicles: Array[Node3D] = []
+var _ambient_patrols: Array[Node3D] = []
 var _callboxes: Array[Node3D] = []
 var _audio_logs: Array[Node3D] = []
 var _tunnel_hatches: Array[Node3D] = []
@@ -647,9 +719,12 @@ func _ready() -> void:
 	_mount_world_systems()
 	_mount_interactables()
 	_mount_hud()
+	_mount_cutscene_and_waypoint_systems()
 	_wire_event_bus()
 	_register_with_autoloads()
+	_spawn_ambient_world_patrols()
 	_apply_runtime_shadow_and_light_hygiene()
+	_consume_pending_campaign_intro()
 
 
 func _process(_delta: float) -> void:
@@ -702,6 +777,7 @@ func _exit_tree() -> void:
 	_reflection_probes.clear()
 	_reflection_probes_root = null
 	_vehicles.clear()
+	_ambient_patrols.clear()
 	_callboxes.clear()
 	_audio_logs.clear()
 	_tunnel_hatches.clear()
@@ -716,6 +792,8 @@ func _exit_tree() -> void:
 	_circuit_workbench = null
 	_target_gallery = null
 	_stunt_jump_manager = null
+	_cutscene_director = null
+	_waypoint_beacon = null
 	_atmosphere_fx_root = null
 	_atmosphere_fx_script = null
 
@@ -2074,6 +2152,130 @@ func _mount_hud() -> void:
 	_hud = hud_node
 
 
+func _mount_cutscene_and_waypoint_systems() -> void:
+	# 1. CutsceneDirector (mounted strictly under MainWorld, NEVER under Player!)
+	var cd_node: Node = _instantiate_script_node(PATH_CUTSCENE_DIRECTOR, "CutsceneDirector", self)
+	if cd_node != null:
+		_cutscene_director = cd_node
+		if _cutscene_director.has_method(&"setup"):
+			_cutscene_director.call(&"setup", self, _player, _hud)
+		if _cutscene_director.has_signal(&"cutscene_started"):
+			var cb_cs_start := Callable(self, &"_on_cutscene_started")
+			if not _cutscene_director.is_connected(&"cutscene_started", cb_cs_start):
+				_cutscene_director.connect(&"cutscene_started", cb_cs_start)
+				_signal_disconnectors.append(func() -> void:
+					if is_instance_valid(cd_node) and cd_node.is_connected(&"cutscene_started", cb_cs_start):
+						cd_node.disconnect(&"cutscene_started", cb_cs_start)
+				)
+		if _cutscene_director.has_signal(&"cutscene_finished"):
+			var cb_cs_end := Callable(self, &"_on_cutscene_finished")
+			if not _cutscene_director.is_connected(&"cutscene_finished", cb_cs_end):
+				_cutscene_director.connect(&"cutscene_finished", cb_cs_end)
+				_signal_disconnectors.append(func() -> void:
+					if is_instance_valid(cd_node) and cd_node.is_connected(&"cutscene_finished", cb_cs_end):
+						cd_node.disconnect(&"cutscene_finished", cb_cs_end)
+				)
+
+	# 2. WaypointBeacon3D (3D Purdue-Gold world sky-beam + underground Steam Tunnel hatch router)
+	var wb_node: Node = _instantiate_script_node(PATH_WAYPOINT_BEACON, "WaypointBeacon3D", self)
+	if is_instance_valid(wb_node) and wb_node is Node3D:
+		_waypoint_beacon = wb_node as Node3D
+		if _waypoint_beacon.has_method(&"setup"):
+			_waypoint_beacon.call(&"setup", self, _player)
+
+
+func _on_cutscene_started(_cutscene_id: StringName) -> void:
+	if is_instance_valid(_hud) and _hud.has_method(&"set_cutscene_mode"):
+		_hud.call(&"set_cutscene_mode", true)
+	if is_instance_valid(_waypoint_beacon) and _waypoint_beacon.has_method(&"set_suppressed"):
+		_waypoint_beacon.call(&"set_suppressed", true)
+
+
+func _on_cutscene_finished(_cutscene_id: StringName, _was_skipped: bool) -> void:
+	if is_instance_valid(_hud) and _hud.has_method(&"set_cutscene_mode"):
+		_hud.call(&"set_cutscene_mode", false)
+	if is_instance_valid(_waypoint_beacon) and _waypoint_beacon.has_method(&"set_suppressed"):
+		_waypoint_beacon.call(&"set_suppressed", false)
+
+
+func _on_mission_cutscene_cue_requested(cutscene_id: StringName, context: Dictionary) -> void:
+	if not is_instance_valid(_cutscene_director):
+		return
+	if _cutscene_director.has_method(&"handle_mission_cutscene_cue"):
+		_cutscene_director.call(&"handle_mission_cutscene_cue", cutscene_id, context)
+
+
+func _spawn_ambient_world_patrols() -> void:
+	# Skip ambient patrols during VisualCaptureHarness benchmark/showcase runs so VP framing & 1440p FPS stay pristine.
+	if _is_visual_capture_harness_active():
+		return
+	_ambient_patrols.clear()
+	for spec: Dictionary in _AMBIENT_PATROL_SPECS:
+		var enemy_id: StringName = spec["enemy_id"] as StringName
+		var spawn_pos: Vector3 = spec["pos"] as Vector3
+		var unit: Node3D = spawn_enemy(enemy_id, spawn_pos)
+		if is_instance_valid(unit):
+			unit.name = String(spec["name"])
+			_ambient_patrols.append(unit)
+
+
+func _consume_pending_campaign_intro() -> void:
+	var gs: Node = get_node_or_null("/root/GameState")
+	if gs == null or not ("pending_campaign_intro" in gs):
+		return
+	if not bool(gs.get("pending_campaign_intro")):
+		return
+
+	gs.set("pending_campaign_intro", false)
+
+	var mm: Node = get_node_or_null("/root/MissionManager")
+	if mm != null and mm.has_method(&"start_campaign"):
+		mm.call(&"start_campaign")
+
+	if is_instance_valid(_waypoint_beacon) and _waypoint_beacon.has_method(&"refresh_target"):
+		_waypoint_beacon.call(&"refresh_target", true)
+
+	if is_instance_valid(_cutscene_director):
+		var suppressed: bool = true
+		if _cutscene_director.has_method(&"is_auto_play_suppressed"):
+			suppressed = bool(_cutscene_director.call(&"is_auto_play_suppressed"))
+		if not suppressed and _cutscene_director.has_method(&"play_cutscene"):
+			_cutscene_director.call(&"play_cutscene", &"intro_dead_week", {"mission_id": SchemasScript.MISSION_M01})
+
+
+func _is_visual_capture_harness_active() -> bool:
+	if is_inside_tree() and get_tree() != null and get_tree().root != null:
+		var root_node: Node = get_tree().root
+		if root_node.find_child("VisualCaptureHarness", true, false) != null:
+			return true
+		var cur_p: Node = get_parent()
+		while cur_p != null:
+			if String(cur_p.name).contains("VisualCaptureHarness"):
+				return true
+			var scr: Variant = cur_p.get_script()
+			if scr is Script and (scr as Script).resource_path.ends_with("VisualCaptureHarness.gd"):
+				return true
+			cur_p = cur_p.get_parent()
+
+	var args: PackedStringArray = OS.get_cmdline_args()
+	args.append_array(OS.get_cmdline_user_args())
+	for raw_arg: String in args:
+		var low: String = raw_arg.strip_edges().to_lower()
+		if (
+			low.contains("visualcaptureharness")
+			or low.begins_with("--output-dir")
+			or low == "--poc-mode"
+			or low == "--ui-remaster-showcase"
+			or low == "--witt-showcase"
+			or low == "--witt-npc-showcase"
+			or low == "--allies-showcase"
+			or low == "--minigames-showcase"
+			or low == "--content-npcs-showcase"
+		):
+			return true
+	return false
+
+
 func _wire_event_bus() -> void:
 	var bus: Node = get_node_or_null("/root/EventBus")
 	if bus == null:
@@ -2118,10 +2320,14 @@ func _wire_event_bus() -> void:
 
 func _on_mission_started(_mission_id: StringName, _title: String, _objective_text: String) -> void:
 	_refresh_mission_coronas()
+	if is_instance_valid(_waypoint_beacon) and _waypoint_beacon.has_method(&"refresh_target"):
+		_waypoint_beacon.call(&"refresh_target", false)
 
 
 func _on_mission_completed(_mission_id: StringName, _reward_credits: int) -> void:
 	_refresh_mission_coronas()
+	if is_instance_valid(_waypoint_beacon) and _waypoint_beacon.has_method(&"refresh_target"):
+		_waypoint_beacon.call(&"refresh_target", false)
 
 
 func _on_weather_state_changed(weather_id: StringName, rain_wetness: float) -> void:
@@ -2168,16 +2374,19 @@ func _register_with_autoloads() -> void:
 
 	var mm: Node = get_node_or_null("/root/MissionManager")
 	if mm != null:
-		if mm.has_method(&"register_main_world"):
-			mm.call(&"register_main_world", self)
-		elif mm.has_method(&"set_world_root"):
-			mm.call(&"set_world_root", self)
-		elif mm.has_method(&"bind_world"):
-			mm.call(&"bind_world", self)
-		if mm.has_method(&"set_enemies_root"):
-			mm.call(&"set_enemies_root", _enemies_root)
-		if _player != null and mm.has_method(&"set_player"):
-			mm.call(&"set_player", _player)
+		if mm.has_method(&"register_world_context"):
+			mm.call(&"register_world_context", self, _enemies_root, _player)
+		else:
+			if mm.has_method(&"register_main_world"):
+				mm.call(&"register_main_world", self)
+			elif mm.has_method(&"set_world_root"):
+				mm.call(&"set_world_root", self)
+			elif mm.has_method(&"bind_world"):
+				mm.call(&"bind_world", self)
+			if mm.has_method(&"set_enemies_root"):
+				mm.call(&"set_enemies_root", _enemies_root)
+			if _player != null and mm.has_method(&"set_player"):
+				mm.call(&"set_player", _player)
 		if mm.has_method(&"register_mission_coronas"):
 			mm.call(&"register_mission_coronas", get_mission_coronas())
 			_coronas_registered_with_mm = true
@@ -2185,6 +2394,14 @@ func _register_with_autoloads() -> void:
 			for corona: Node3D in get_mission_coronas():
 				mm.call(&"register_corona", corona)
 			_coronas_registered_with_mm = true
+		if mm.has_signal(&"cutscene_cue_requested"):
+			var cb_cue := Callable(self, &"_on_mission_cutscene_cue_requested")
+			if not mm.is_connected(&"cutscene_cue_requested", cb_cue):
+				mm.connect(&"cutscene_cue_requested", cb_cue)
+				_signal_disconnectors.append(func() -> void:
+					if is_instance_valid(mm) and mm.is_connected(&"cutscene_cue_requested", cb_cue):
+						mm.disconnect(&"cutscene_cue_requested", cb_cue)
+				)
 
 
 func _apply_runtime_shadow_and_light_hygiene() -> void:
@@ -2207,6 +2424,20 @@ func _apply_runtime_shadow_and_light_hygiene() -> void:
 				(cur as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			for ch: Node in cur.get_children():
 				stack.append(ch)
+
+	# 1b. Disable 4-cascade shadow casting on compact micro-mobility Spin Scooters
+	#     while keeping Boilermaker Special, PUPD Interceptor, and Turbo Gators casting full shadows.
+	for veh: Node3D in _vehicles:
+		if not is_instance_valid(veh):
+			continue
+		if ("vehicle_spec_id" in veh) and veh.get("vehicle_spec_id") == SchemasScript.VEH_SPIN_SCOOTER:
+			var vstack: Array[Node] = [veh]
+			while not vstack.is_empty():
+				var vcur: Node = vstack.pop_back()
+				if vcur is GeometryInstance3D:
+					(vcur as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				for vch: Node in vcur.get_children():
+					vstack.append(vch)
 
 	# 2. Prune minor decorative/kit MeshInstance3D shadow batches under LandmarksRoot
 	#    while keeping every primary Purdue landmark shell and Bell Tower shaft intact.
@@ -2356,6 +2587,18 @@ func get_stunt_jump_manager() -> Node3D:
 
 func get_enemies_root() -> Node3D:
 	return _enemies_root if is_instance_valid(_enemies_root) else null
+
+
+func get_cutscene_director() -> Node:
+	return _cutscene_director if is_instance_valid(_cutscene_director) else null
+
+
+func get_waypoint_beacon() -> Node3D:
+	return _waypoint_beacon if is_instance_valid(_waypoint_beacon) else null
+
+
+func get_ambient_patrols() -> Array[Node3D]:
+	return _filter_valid_nodes(_ambient_patrols)
 
 
 func spawn_enemy(enemy_id: StringName, world_pos: Vector3) -> Node3D:

@@ -137,15 +137,18 @@ func start_campaign() -> bool:
 	if witt != null and witt.has_method(&"reset_session_state"):
 		witt.call(&"reset_session_state")
 
+	# Defer MissionManager.start_campaign() until MainWorld._ready() finishes mounting
+	# HUD, Player, EnemiesRoot, and CutsceneDirector so Witt's wakeup audio & Elena's
+	# opening broadcast are never dropped into the void during scene transition.
 	var mm: Node = _mission_manager()
 	var gs: Node = _game_state()
-	if mm != null and mm.has_method(&"start_campaign"):
-		mm.call(&"start_campaign")
-	else:
-		if gs != null and gs.has_method(&"reset_for_campaign"):
-			gs.call(&"reset_for_campaign")
-		if mm != null and mm.has_method(&"start_mission"):
-			mm.call(&"start_mission", SchemasScript.MISSION_M01)
+	if mm != null and mm.has_method(&"reset_campaign"):
+		mm.call(&"reset_campaign")
+	elif gs != null and gs.has_method(&"reset_for_campaign"):
+		gs.call(&"reset_for_campaign")
+
+	if gs != null and "pending_campaign_intro" in gs:
+		gs.set("pending_campaign_intro", true)
 
 	return _transition_to_main_world("Launching Campaign: M01 Dead Week Wakeup...")
 
@@ -167,6 +170,9 @@ func start_free_roam() -> bool:
 		mm.call(&"start_freeroam")
 	elif gs != null and gs.has_method(&"reset_for_freeroam"):
 		gs.call(&"reset_for_freeroam")
+
+	if gs != null and "pending_campaign_intro" in gs:
+		gs.set("pending_campaign_intro", false)
 
 	return _transition_to_main_world("Launching Free-Roam Sandbox...")
 
@@ -239,6 +245,8 @@ func load_save_slot(slot_index: int = 0) -> bool:
 
 	# Re-apply persisted graphics preset after hydration
 	var gs: Node = _game_state()
+	if gs != null and "pending_campaign_intro" in gs:
+		gs.set("pending_campaign_intro", false)
 	var gpm: Node = _graphics_preset_manager()
 	if gs != null and gpm != null:
 		var saved_preset: Variant = gs.get("graphics_preset")

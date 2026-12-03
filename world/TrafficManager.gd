@@ -12,8 +12,9 @@ extends Node3D
 # ==============================================================================
 # 1. Tunables & Bounds Constants
 # ==============================================================================
-const DEFAULT_MAX_VEHICLES: int = 20
-const HARD_MAX_VEHICLES: int = 24
+const DEFAULT_MAX_VEHICLES: int = 32
+const HARD_MAX_VEHICLES: int = 32
+const STARSHIP_FLEET_COUNT: int = 10
 const CAMPUS_CLAMP_XZ: float = 392.0
 
 const FOLLOW_DETECT_DIST: float = 20.0
@@ -190,6 +191,14 @@ class TrafficAgent extends RefCounted:
 	var position: Vector3 = Vector3.ZERO
 	var forward: Vector3 = Vector3.FORWARD
 
+class StarshipAgent extends RefCounted:
+	var route_idx: int = 0
+	var dist: float = 0.0
+	var speed: float = 2.4
+	var emp_timer: float = 0.0
+	var position: Vector3 = Vector3.ZERO
+	var forward: Vector3 = Vector3.FORWARD
+
 # ==============================================================================
 # 3. Runtime State
 # ==============================================================================
@@ -197,6 +206,9 @@ var _corridors: Dictionary = {}
 var _routes: Array[Dictionary] = []
 var _intersections: Array[Dictionary] = []
 var _agents: Array[TrafficAgent] = []
+var _starship_routes: Array[Dictionary] = []
+var _starship_agents: Array[StarshipAgent] = []
+var _starship_mmi: MultiMeshInstance3D = null
 
 var _enabled: bool = true
 var _max_vehicles: int = DEFAULT_MAX_VEHICLES
@@ -321,6 +333,13 @@ func spawn_traffic() -> void:
 				"fallback_len": r_len,
 			}
 		_spawn_agent_from_preset(i, preset)
+	_spawn_starship_fleet()
+
+
+func get_starship_count() -> int:
+	if not _enabled:
+		return 0
+	return _starship_agents.size()
 
 
 func get_active_vehicles() -> Array[Node3D]:
@@ -365,6 +384,8 @@ func set_traffic_enabled(enabled: bool) -> void:
 	for ag: TrafficAgent in _agents:
 		if ag.root != null and is_instance_valid(ag.root):
 			ag.root.visible = enabled
+	if _starship_mmi != null and is_instance_valid(_starship_mmi):
+		_starship_mmi.visible = enabled
 
 
 func is_traffic_enabled() -> bool:
@@ -416,6 +437,8 @@ func set_max_vehicles(cap: int) -> void:
 					"exact_dist": -1.0,
 				}
 			_spawn_agent_from_preset(i, preset)
+		if _starship_mmi == null or not is_instance_valid(_starship_mmi):
+			_spawn_starship_fleet()
 
 
 func get_max_vehicles() -> int:
@@ -639,6 +662,8 @@ func step_simulation(delta: float) -> void:
 			ag.is_braking = braking_now
 			_update_agent_taillight(ag)
 
+	_step_starship_fleet(dt)
+
 
 # ==============================================================================
 # 6. EventBus Handlers
@@ -667,6 +692,9 @@ func _on_emp_detonated(world_pos: Vector3, radius: float) -> void:
 	for ag: TrafficAgent in _agents:
 		if ag.position.distance_squared_to(world_pos) <= r2:
 			ag.emp_timer = maxf(ag.emp_timer, 4.5)
+	for bot: StarshipAgent in _starship_agents:
+		if bot.position.distance_squared_to(world_pos) <= r2:
+			bot.emp_timer = maxf(bot.emp_timer, 4.5)
 
 
 # ==============================================================================
@@ -803,8 +831,17 @@ func _build_routes() -> void:
 	# Route 7: Third Street Starship Strip Loop.
 	_routes.append(_compile_arterial_loop_x(&"third_street", -338.0, -198.0, -22.5, -27.5, yr, 6.5, 16))
 
+	# Route 8: University Street Campus Express Shuttle Loop (N-S Lawson / Elliott / Armory / West Residence).
+	_routes.append(_compile_arterial_loop_z(&"university_street", -316.0, 260.0, -188.4, -181.6, yr, 7.5, 34))
+
+	# Route 9: Inner-Campus Centennial Mall Service Shuttle Loop (stays cleanly between archways Z in [-100, +168],
+	#          centered inside 5.64m mid archway opening X in [62.2, 67.8]).
+	_routes.append(_compile_arterial_loop_z(&"centennial_mall", -100.0, 168.0, 63.8, 66.2, _Y_MALLS, 4.2, 22))
+
 	for r_i: int in range(_routes.size()):
 		_routes[r_i]["crossing_ixs"] = _compute_route_crossing_intersections(_routes[r_i])
+
+	_build_starship_routes()
 
 
 func _compute_route_crossing_intersections(route: Dictionary) -> PackedInt32Array:
@@ -1019,6 +1056,19 @@ func _get_spawn_presets() -> Array[Dictionary]:
 		{"route": 3, "exact_dist": -1.0, "frac": 0.68, "archetype": &"campus_sedan_slate", "speed": 13.0},
 		{"route": 4, "exact_dist": -1.0, "frac": 0.66, "archetype": &"campus_sedan_obsidian", "speed": 12.8},
 		{"route": 5, "exact_dist": -1.0, "frac": 0.72, "archetype": &"campus_van", "speed": 11.8},
+		# Expanded lively campus traffic & inner-campus service/shuttle fleet (vehicles 20..31 -> 32 road + 10 Starship = 42!)
+		{"route": 0, "exact_dist": -1.0, "frac": 0.41, "archetype": &"campus_sedan_slate", "speed": 13.2},
+		{"route": 0, "exact_dist": -1.0, "frac": 0.67, "archetype": &"campus_van", "speed": 11.6},
+		{"route": 1, "exact_dist": -1.0, "frac": 0.21, "archetype": &"silver_loop_bus", "speed": 11.8},
+		{"route": 1, "exact_dist": -1.0, "frac": 0.52, "archetype": &"campus_sedan_obsidian", "speed": 13.1},
+		{"route": 2, "exact_dist": -1.0, "frac": 0.78, "archetype": &"campus_sedan_obsidian", "speed": 13.0},
+		{"route": 3, "exact_dist": -1.0, "frac": 0.46, "archetype": &"pupd_cruiser", "speed": 13.8},
+		{"route": 4, "exact_dist": -1.0, "frac": 0.42, "archetype": &"campus_sedan_gold", "speed": 12.6},
+		{"route": 5, "exact_dist": -1.0, "frac": 0.50, "archetype": &"campus_sedan_slate", "speed": 12.4},
+		{"route": 6, "exact_dist": -1.0, "frac": 0.72, "archetype": &"campus_sedan_gold", "speed": 12.2},
+		{"route": 8, "exact_dist": -1.0, "frac": 0.16, "archetype": &"silver_loop_bus", "speed": 11.5},
+		{"route": 8, "exact_dist": -1.0, "frac": 0.64, "archetype": &"campus_van", "speed": 12.0},
+		{"route": 9, "exact_dist": -1.0, "frac": 0.20, "archetype": &"campus_van", "speed": 7.5},
 	]
 
 
@@ -1163,6 +1213,190 @@ func _clear_agents(immediate_free: bool) -> void:
 			else:
 				ag.root.queue_free()
 	_agents.clear()
+	_starship_agents.clear()
+	if _starship_mmi != null and is_instance_valid(_starship_mmi):
+		if immediate_free or not is_inside_tree():
+			_starship_mmi.free()
+		else:
+			_starship_mmi.queue_free()
+	_starship_mmi = null
+
+
+# ==============================================================================
+# 8B. Autonomous Inner-Campus Purdue Starship Delivery Fleet (10 GPU-Instanced Bots)
+# ==============================================================================
+
+func _build_starship_routes() -> void:
+	_starship_routes.clear()
+	var ym: float = _Y_MALLS
+	# Loop 0: Centennial Mall Pedestrian Delivery Loop (X=61.4 / 68.6, Z in [-96, +168])
+	_starship_routes.append(_compile_arterial_loop_z(&"centennial_mall", -96.0, 168.0, 61.4, 68.6, ym, 3.2, 18))
+	# Loop 1: Engineering Mall East & BHEE Courtyard Loop (clear of Witt r=8m & Fountain r=25m)
+	_starship_routes.append(_compile_closed_bezier_route(&"centennial_mall", [
+		_seg_line(Vector3(73.0, ym, -134.0), Vector3(132.0, ym, -134.0), 10),
+		_seg_fillet(Vector3(132.0, ym, -134.0), Vector3(1.0, 0.0, 0.0), Vector3(154.0, ym, -118.0), Vector3(0.0, 0.0, 1.0), 6),
+		_seg_line(Vector3(154.0, ym, -118.0), Vector3(154.0, ym, -90.0), 8),
+		_seg_fillet(Vector3(154.0, ym, -90.0), Vector3(0.0, 0.0, 1.0), Vector3(134.0, ym, -78.0), Vector3(-1.0, 0.0, 0.0), 6),
+		_seg_line(Vector3(134.0, ym, -78.0), Vector3(84.0, ym, -78.0), 10),
+		_seg_fillet(Vector3(84.0, ym, -78.0), Vector3(-1.0, 0.0, 0.0), Vector3(73.0, ym, -94.0), Vector3(0.0, 0.0, -1.0), 6),
+		_seg_line(Vector3(73.0, ym, -94.0), Vector3(73.0, ym, -134.0), 8),
+	]))
+	# Loop 2: Hello Walk & Memorial Mall East Border Loop (right beside Bell Tower South & Free-Roam Spawn!)
+	_starship_routes.append(_compile_arterial_loop_x(&"hello_walk", -72.0, 52.0, 52.2, 47.8, ym, 2.8, 16))
+	# Loop 3: Third Street Starship Strip Loop (outer curb edges along Third St)
+	_starship_routes.append(_compile_arterial_loop_x(&"third_street", -345.0, -202.0, -20.8, -29.2, _Y_ROADS, 3.2, 16))
+
+
+func _spawn_starship_fleet() -> void:
+	_starship_agents.clear()
+	if _starship_mmi != null and is_instance_valid(_starship_mmi):
+		if is_inside_tree():
+			_starship_mmi.queue_free()
+		else:
+			_starship_mmi.free()
+		_starship_mmi = null
+	if _starship_routes.is_empty():
+		return
+	var presets: Array[Dictionary] = [
+		{"route": 0, "frac": 0.08, "speed": 2.65},
+		{"route": 0, "frac": 0.42, "speed": 2.45},
+		{"route": 0, "frac": 0.76, "speed": 2.55},
+		{"route": 1, "frac": 0.12, "speed": 2.35},
+		{"route": 1, "frac": 0.46, "speed": 2.50},
+		{"route": 1, "frac": 0.80, "speed": 2.40},
+		{"route": 2, "frac": 0.18, "speed": 2.30},
+		{"route": 2, "frac": 0.68, "speed": 2.45},
+		{"route": 3, "frac": 0.22, "speed": 2.55},
+		{"route": 3, "frac": 0.72, "speed": 2.45},
+	]
+	for p: Dictionary in presets:
+		var r_idx: int = clampi(int(p["route"]), 0, _starship_routes.size() - 1)
+		var total_len: float = float(_starship_routes[r_idx]["total_len"])
+		var bot := StarshipAgent.new()
+		bot.route_idx = r_idx
+		bot.dist = clampf(float(p["frac"]), 0.0, 0.99) * total_len
+		bot.speed = float(p["speed"])
+		_starship_agents.append(bot)
+
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "StarshipDeliveryFleetMMI"
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	mmi.visibility_range_end = 0.0
+	mmi.visible = _enabled
+
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _get_or_build_starship_mesh()
+	mm.instance_count = _starship_agents.size()
+	mmi.multimesh = mm
+	add_child(mmi)
+	_starship_mmi = mmi
+	_step_starship_fleet(0.0)
+
+
+func _step_starship_fleet(dt: float) -> void:
+	if _starship_agents.is_empty() or _starship_mmi == null or not is_instance_valid(_starship_mmi):
+		return
+	var mm: MultiMesh = _starship_mmi.multimesh
+	if mm == null:
+		return
+	var mg: Script = _math_geo()
+	for i: int in range(_starship_agents.size()):
+		var bot: StarshipAgent = _starship_agents[i]
+		var route: Dictionary = _starship_routes[bot.route_idx]
+		var total_len: float = float(route["total_len"])
+		if dt > 0.0:
+			if bot.emp_timer > 0.0:
+				bot.emp_timer = maxf(0.0, bot.emp_timer - dt)
+			else:
+				bot.dist = fposmod(bot.dist + bot.speed * dt, total_len)
+		var sample: Dictionary = _sample_route(route, bot.dist)
+		var pos: Vector3 = sample["pos"] as Vector3
+		var tan_v: Vector3 = sample["tangent"] as Vector3
+		pos.x = clampf(pos.x, -CAMPUS_CLAMP_XZ, CAMPUS_CLAMP_XZ)
+		pos.z = clampf(pos.z, -CAMPUS_CLAMP_XZ, CAMPUS_CLAMP_XZ)
+		var b: Basis
+		if mg != null:
+			b = mg.call(&"compute_up_stabilized_frame", tan_v, Vector3.UP) as Basis
+		else:
+			var fwd_fb: Vector3 = tan_v.normalized() if tan_v.length_squared() > 1e-6 else Vector3.FORWARD
+			var right_fb: Vector3 = fwd_fb.cross(Vector3.UP).normalized()
+			b = Basis(right_fb, Vector3.UP, -fwd_fb)
+		if pos.is_finite() and b.is_finite():
+			bot.position = pos
+			bot.forward = -b.z
+			mm.set_instance_transform(i, Transform3D(b, pos))
+
+
+func _get_or_build_starship_mesh() -> ArrayMesh:
+	var cache_key: StringName = &"traffic_starship_bot"
+	if _mesh_cache.has(cache_key):
+		return _mesh_cache[cache_key] as ArrayMesh
+
+	var b_body: Dictionary = _new_buf()
+	var b_trim: Dictionary = _new_buf()
+	var b_flag: Dictionary = _new_buf()
+	var b_led: Dictionary = _new_buf()
+
+	# White insulated delivery cooler hull (0.56W x 0.42H x 0.72L, grounded above 6 tires)
+	_add_chamfer_prism(b_body, -0.28, 0.28, 0.16, 0.56, -0.36, 0.36, 0.06)
+	# Dark lower chassis, 6 compact rubber wheels, sensor bumper & tall flag pole
+	_add_box(b_trim, Vector3(-0.24, 0.08, -0.32), Vector3(0.24, 0.18, 0.32))
+	for wz: float in [-0.24, 0.0, 0.24]:
+		_add_wheel_x(b_trim, Vector3(-0.29, 0.085, wz), 0.085, 0.055, 8)
+		_add_wheel_x(b_trim, Vector3(0.29, 0.085, wz), 0.085, 0.055, 8)
+	_add_cylinder_y(b_trim, Vector3(0.18, 0.54, 0.26), 0.012, 0.72, 6)
+	# High-visibility safety orange pennant flag at Y=1.12..1.26m
+	_add_box(b_flag, Vector3(0.17, 1.10, 0.27), Vector3(0.20, 1.25, 0.46))
+	# Warm front LED safety bar & rear crimson status bar
+	_add_box(b_led, Vector3(-0.20, 0.44, -0.37), Vector3(0.20, 0.49, -0.355))
+
+	var body_mat := _material_cache.get(&"starship_body", null) as StandardMaterial3D
+	if body_mat == null:
+		body_mat = StandardMaterial3D.new()
+		body_mat.albedo_color = Color(0.88, 0.90, 0.92, 1.0)
+		body_mat.roughness = 0.28
+		body_mat.metallic = 0.08
+		body_mat.clearcoat_enabled = true
+		body_mat.clearcoat = 0.65
+		body_mat.clearcoat_roughness = 0.14
+		_material_cache[&"starship_body"] = body_mat
+
+	var trim_mat := _material_cache.get(&"starship_trim", null) as StandardMaterial3D
+	if trim_mat == null:
+		trim_mat = StandardMaterial3D.new()
+		trim_mat.albedo_color = Color(0.10, 0.11, 0.13, 1.0)
+		trim_mat.roughness = 0.58
+		trim_mat.metallic = 0.20
+		_material_cache[&"starship_trim"] = trim_mat
+
+	var flag_mat := _material_cache.get(&"starship_flag", null) as StandardMaterial3D
+	if flag_mat == null:
+		flag_mat = StandardMaterial3D.new()
+		flag_mat.albedo_color = Color(0.98, 0.44, 0.08, 1.0)
+		flag_mat.emission_enabled = true
+		flag_mat.emission = Color(1.0, 0.46, 0.10, 1.0)
+		flag_mat.emission_energy_multiplier = 0.85
+		flag_mat.roughness = 0.45
+		_material_cache[&"starship_flag"] = flag_mat
+
+	var led_mat := _material_cache.get(&"starship_led", null) as StandardMaterial3D
+	if led_mat == null:
+		led_mat = StandardMaterial3D.new()
+		led_mat.albedo_color = Color(1.0, 0.84, 0.48, 1.0)
+		led_mat.emission_enabled = true
+		led_mat.emission = Color(1.0, 0.84, 0.48, 1.0)
+		led_mat.emission_energy_multiplier = 2.0
+		_material_cache[&"starship_led"] = led_mat
+
+	var mesh := ArrayMesh.new()
+	mesh = _commit_mesh(b_body, mesh, body_mat)
+	mesh = _commit_mesh(b_trim, mesh, trim_mat)
+	mesh = _commit_mesh(b_flag, mesh, flag_mat)
+	mesh = _commit_mesh(b_led, mesh, led_mat)
+	_mesh_cache[cache_key] = mesh
+	return mesh
 
 
 # ==============================================================================

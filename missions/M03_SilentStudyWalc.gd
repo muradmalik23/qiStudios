@@ -16,8 +16,9 @@ const REWARD_FLAG_KEY: String = "m03_reward_granted"
 const ACOUSTIC_RELAY_TARGET: int = 3
 const DOWNLOAD_DURATION_SEC: float = 45.0
 const WAVE_2_TRIGGER_REMAINING_SEC: float = 22.5
-const ARRIVAL_RADIUS_M: float = 12.0
-const SAFEHOUSE_ARRIVAL_RADIUS_M: float = 16.0
+const ARRIVAL_RADIUS_M: float = 14.0
+const WALC_ARRIVAL_RADIUS_M: float = 24.0
+const SAFEHOUSE_ARRIVAL_RADIUS_M: float = 22.0
 const HEAT_FLOOR_2_STARS: float = 260.0
 const HEAT_FLOOR_3_STARS: float = 460.0
 
@@ -28,7 +29,7 @@ const STEP_EXFILTRATE_TO_TUNNELS: int = 3
 
 const POS_ENTER_WALC: Vector3 = SchemasScript.POS_WALC  # (105, 0, 55)
 const POS_ACOUSTIC_GRID: Vector3 = Vector3(105.0, 6.0, 48.0)
-const POS_DOWNLOAD_WEIGHTS: Vector3 = Vector3(105.0, 6.0, 64.0)
+const POS_DOWNLOAD_WEIGHTS: Vector3 = Vector3(126.0, 6.0, 55.0)  # Terminal_WALC_WeightVault
 const POS_HATCH_WALC: Vector3 = Vector3(95.0, 0.0, 70.0)  # STEAM_HATCH_POSITIONS[&"HATCH_WALC"]
 
 const LOUD_HOUND_POSITIONS: Array[Vector3] = [
@@ -593,6 +594,23 @@ func update(delta: float) -> void:
 	tick(delta)
 
 
+func on_world_context_ready(ctx: Dictionary) -> void:
+	for k: String in ["world", "spawn_parent", "enemies_root", "player"]:
+		if ctx.has(k):
+			_ctx[k] = ctx[k]
+	if _active and not _completed and _current_step_index == STEP_DOWNLOAD_WEIGHTS and not _wave1_spawned:
+		var parent_node: Node3D = _get_spawn_parent()
+		if parent_node != null:
+			var count: int = _spawn_scene_batch(
+				str(SchemasScript.ENEMY_SCENE_PATHS.get(SchemasScript.ENEMY_STAR_STALKER, "")),
+				WAVE1_STALKER_POSITIONS,
+				"M03_Wave1Stalker",
+				parent_node
+			)
+			if count > 0:
+				_wave1_spawned = true
+
+
 # ==============================================================================
 # M03 Domain Helpers (Acoustic Grid, Stealth/Loud, 45s Download & Vance Reveal)
 # ==============================================================================
@@ -763,6 +781,7 @@ func _trigger_vance_reveal() -> void:
 	_emit_broadcast("SABLE", BROADCAST_SABLE_COMMIT_REVEAL, 2, 7.5)
 	_emit_broadcast("DR. ELENA VANCE", BROADCAST_VANCE_CONFESSION, 2, 7.5)
 	_trigger_witt_cue(SchemasScript.WITT_CUE_M03_VANCE_REVEAL)
+	_emit_cutscene_cue(&"m03_vance_reveal", {"mission_id": MISSION_ID})
 
 
 func _complete_mission_internal() -> void:
@@ -990,6 +1009,18 @@ func _handle_dict_trigger(d: Dictionary) -> bool:
 			return true
 		return false
 
+	if ev_raw == "tunnel_traversed":
+		var hatch_str: String = String(d.get("hatch_id", &"")).strip_edges().to_lower()
+		var entering_tunnels: bool = bool(d.get("entering_tunnels", true))
+		var dest_var: Variant = d.get("destination", Vector3.ZERO)
+		var dest_underground: bool = (dest_var is Vector3 and (dest_var as Vector3).y <= -6.0)
+		if _current_step_index == STEP_ENTER_WALC and hatch_str == "hatch_walc":
+			_stealth_entry_used = true
+			return complete_current_step()
+		if _current_step_index == STEP_EXFILTRATE_TO_TUNNELS and (entering_tunnels or dest_underground or hatch_str.begins_with("hatch_")):
+			return complete_current_step()
+		return false
+
 	if ev_raw == "position_reached":
 		if d.has("stealth"):
 			if not (d["stealth"] is bool):
@@ -1012,7 +1043,7 @@ func _handle_position_trigger(pos: Vector3) -> bool:
 		if pos.distance_to(POS_HATCH_WALC) <= ARRIVAL_RADIUS_M:
 			_stealth_entry_used = true
 			return complete_current_step()
-		if pos.distance_to(POS_ENTER_WALC) <= ARRIVAL_RADIUS_M:
+		if pos.distance_to(POS_ENTER_WALC) <= WALC_ARRIVAL_RADIUS_M:
 			return complete_current_step()
 		return false
 	if _current_step_index == STEP_EXFILTRATE_TO_TUNNELS:
@@ -1396,3 +1427,9 @@ func _campus_director() -> Object:
 
 func _audio() -> Object:
 	return _get_service(&"AudioSynthesizer", "audio_synthesizer")
+
+
+func _emit_cutscene_cue(cutscene_id: StringName, context: Dictionary = {}) -> void:
+	var mm: Object = _get_service(&"MissionManager", "mission_manager")
+	if mm != null and mm.has_method(&"emit_cutscene_cue"):
+		mm.call(&"emit_cutscene_cue", cutscene_id, context)

@@ -1429,8 +1429,9 @@ static func _create_mist_zone_mmi(
 	mmi.multimesh = mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	mmi.visibility_range_end = 110.0
-	mmi.visibility_range_end_margin = 14.0
+	# Shader fades smoothly at 82..108m; disable AABB-center culling so 190m-wide mist zones never pop invisible.
+	mmi.visibility_range_end = 0.0
+	mmi.visibility_range_end_margin = 0.0
 	parent.add_child(mmi)
 
 
@@ -1508,8 +1509,9 @@ static func _build_portico_mist_halos(cone_shader: Shader, aura_shader: Shader) 
 	cones_mmi.multimesh = mm_cones
 	cones_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	cones_mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	cones_mmi.visibility_range_end = 175.0
-	cones_mmi.visibility_range_end_margin = 20.0
+	# Spans Bell Tower..PMU..Knoy (>400m); shaders already fade at 130..172m, so disable AABB-center cull.
+	cones_mmi.visibility_range_end = 0.0
+	cones_mmi.visibility_range_end_margin = 0.0
 	fx.add_child(cones_mmi)
 
 	var auras_mmi := MultiMeshInstance3D.new()
@@ -1517,8 +1519,8 @@ static func _build_portico_mist_halos(cone_shader: Shader, aura_shader: Shader) 
 	auras_mmi.multimesh = mm_auras
 	auras_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	auras_mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	auras_mmi.visibility_range_end = 175.0
-	auras_mmi.visibility_range_end_margin = 20.0
+	auras_mmi.visibility_range_end = 0.0
+	auras_mmi.visibility_range_end_margin = 0.0
 	fx.add_child(auras_mmi)
 
 	return fx

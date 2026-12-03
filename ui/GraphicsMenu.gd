@@ -51,6 +51,8 @@ var _telemetry_timer: float = 0.0
 var _ema_frame_delta: float = 0.0
 var _ema_sample_count: int = 0
 var _prev_mouse_mode: Input.MouseMode = Input.MOUSE_MODE_VISIBLE
+var _suspended_weapon_rig: WeakRef = null
+var _prev_weapon_combat_enabled: bool = true
 var _ui_built: bool = false
 var _tf: GDScript = null
 
@@ -117,6 +119,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_restore_player_combat()
 	_disconnect_event_bus()
 	var vp: Viewport = get_viewport()
 	if vp != null and vp.size_changed.is_connected(_sync_standalone_rect):
@@ -185,6 +188,8 @@ func open_menu() -> void:
 			_prev_mouse_mode = Input.get_mouse_mode()
 		visible = true
 		_sync_standalone_rect()
+		if not _is_title_screen_active():
+			_suspend_player_combat()
 		if manage_pause_and_mouse and not _is_headless():
 			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	else:
@@ -203,6 +208,7 @@ func close_menu() -> void:
 	if not visible:
 		return
 	visible = false
+	_restore_player_combat()
 	if (
 		manage_pause_and_mouse
 		and not _is_headless()
@@ -797,6 +803,45 @@ func _is_sibling_overlay_open() -> bool:
 			if bool(sib.call(&"is_open")):
 				return true
 	return false
+
+
+func _find_player_weapon_rig() -> Node:
+	if not is_inside_tree() or get_tree() == null:
+		return null
+	for player_node: Node in get_tree().get_nodes_in_group(&"player"):
+		if not is_instance_valid(player_node):
+			continue
+		var direct_rig: Node = player_node.get_node_or_null("HeadPivot/FirstPersonCamera3D/ViewmodelAnchor/WeaponRig")
+		if is_instance_valid(direct_rig) and direct_rig.has_method(&"set_combat_enabled"):
+			return direct_rig
+		var found_rig: Node = player_node.find_child("WeaponRig", true, false)
+		if is_instance_valid(found_rig) and found_rig.has_method(&"set_combat_enabled"):
+			return found_rig
+	return null
+
+
+func _suspend_player_combat() -> void:
+	if embedded_mode or _suspended_weapon_rig != null:
+		return
+	var rig: Node = _find_player_weapon_rig()
+	if rig == null:
+		return
+	_prev_weapon_combat_enabled = bool(rig.get("combat_enabled")) if ("combat_enabled" in rig) else true
+	_suspended_weapon_rig = weakref(rig)
+	rig.call(&"set_combat_enabled", false)
+
+
+func _restore_player_combat() -> void:
+	if _suspended_weapon_rig == null:
+		return
+	var rig_var: Variant = _suspended_weapon_rig.get_ref()
+	var restore_flag: bool = _prev_weapon_combat_enabled
+	_suspended_weapon_rig = null
+	_prev_weapon_combat_enabled = true
+	if is_instance_valid(rig_var) and rig_var is Node:
+		var rig_node: Node = rig_var as Node
+		if rig_node.has_method(&"set_combat_enabled"):
+			rig_node.call(&"set_combat_enabled", restore_flag)
 
 
 func _ensure_input_actions() -> void:

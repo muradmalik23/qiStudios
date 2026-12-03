@@ -22,6 +22,7 @@ const STEP_SURVIVE_SCHOOL_SPIRIT: StringName = &"SURVIVE_SCHOOL_SPIRIT"
 
 const FOUNTAIN_CENTER: Vector3 = SchemasScript.POS_ENGINEERING_FOUNTAIN
 const CRYO_FOG_RADIUS_M: float = 55.0
+const FOUNTAIN_ARRIVAL_RADIUS_M: float = 42.0
 const VALKYRIE_REQUIRED_COUNT: int = 4
 const PYLON_REQUIRED_COUNT: int = 3
 
@@ -101,6 +102,7 @@ var _last_boss_hp: float = BOSS_DEFAULT_MAX_HP
 var _last_boss_max_shield: float = BOSS_DEFAULT_MAX_SHIELD
 var _last_boss_phase: int = 1
 var _pylon_planted_flags: Array[bool] = [false, false, false]
+var _fountain_drones_spawned: bool = false
 var _steps: Array[Dictionary] = []
 var _ctx: Dictionary = {}
 var _active_boss: Node = null
@@ -299,6 +301,11 @@ func advance_step(trigger: Variant = null) -> bool:
 				return false
 			notify_ln2_valve_vented(raw_v_idx)
 			return true
+		if payload.has("position"):
+			var pos_var: Variant = payload.get("position")
+			if pos_var is Vector3:
+				return _handle_position_trigger(pos_var as Vector3)
+			return false
 		if payload.has("step_id"):
 			var sid_var: Variant = payload.get("step_id")
 			if sid_var is StringName or sid_var is String:
@@ -312,6 +319,9 @@ func advance_step(trigger: Variant = null) -> bool:
 				return false
 			return advance_step(int(si_var))
 		return false
+
+	if trigger is Vector3:
+		return _handle_position_trigger(trigger as Vector3)
 
 	if trigger != null and not (trigger is int) and not (trigger is String) and not (trigger is StringName):
 		return false
@@ -428,6 +438,7 @@ func set_step(step_index_or_id: Variant) -> bool:
 		pylons_planted = 0
 	if target_idx == 0:
 		_free_spawned_nodes(true)
+		_fountain_drones_spawned = false
 		drones_eliminated = 0
 
 	for i: int in range(target_idx):
@@ -897,6 +908,38 @@ func _build_steps() -> void:
 	]
 
 
+func _handle_position_trigger(pos: Vector3) -> bool:
+	if not _active or _completed or is_failed or not pos.is_finite():
+		return false
+	if _current_step_index == 0 and pos.distance_to(FOUNTAIN_CENTER) <= FOUNTAIN_ARRIVAL_RADIUS_M:
+		return complete_current_step()
+	return false
+
+
+func on_world_context_ready(ctx: Dictionary) -> void:
+	for k: String in ["world", "spawn_parent", "enemies_root", "player"]:
+		if ctx.has(k):
+			_ctx[k] = ctx[k]
+	if not _active or _completed or is_failed:
+		return
+	if _current_step_index == 0 and not _fountain_drones_spawned:
+		_try_spawn_fountain_drones()
+	elif _current_step_index == 2 and (_active_boss == null or not is_instance_valid(_active_boss)):
+		_try_bind_or_spawn_pete_omega()
+
+
+func _reset_fountain_thermite_mounts() -> void:
+	var ml: MainLoop = Engine.get_main_loop()
+	if not (ml is SceneTree):
+		return
+	var tree: SceneTree = ml as SceneTree
+	if tree.root == null:
+		return
+	for node: Node in tree.get_nodes_in_group(&"interactable"):
+		if is_instance_valid(node) and node.name.begins_with("ThermiteChargeMount_") and node.has_method(&"reset_mount"):
+			node.call(&"reset_mount")
+
+
 func _reset_internal_state() -> void:
 	_build_steps()
 	_current_step_index = 0
@@ -913,9 +956,11 @@ func _reset_internal_state() -> void:
 	_last_boss_max_shield = BOSS_DEFAULT_MAX_SHIELD
 	_last_boss_phase = 1
 	_pylon_planted_flags = [false, false, false]
+	_fountain_drones_spawned = false
 	_reward_granted = false
 	_completion_emitted = false
 	_railgun_loaned_temporarily = false
+	_reset_fountain_thermite_mounts()
 
 
 func _ensure_active_without_full_restart() -> void:
@@ -994,6 +1039,11 @@ func _enter_step_survive_school_spirit() -> void:
 	var advisor: Node = _resolve_advisor()
 	if advisor != null and advisor.has_method(&"trigger_cue"):
 		advisor.call(&"trigger_cue", SchemasScript.WITT_CUE_M04_FOUNTAIN_PETE, false)
+
+	_emit_cutscene_cue(&"m04_pete_omega_entrance", {
+		"mission_id": MISSION_ID,
+		"boss_name": BOSS_DISPLAY_NAME,
+	})
 
 
 func _trigger_boss_recall_and_complete() -> void:
@@ -1109,6 +1159,8 @@ func _top_up_railgun_ammo(gs: Node) -> void:
 
 
 func _try_spawn_fountain_drones() -> void:
+	if _fountain_drones_spawned:
+		return
 	var spawn_parent: Node = _resolve_spawn_parent()
 	if spawn_parent == null:
 		return
@@ -1125,6 +1177,7 @@ func _try_spawn_fountain_drones() -> void:
 		Vector3(0.0, 5.5, 22.0),
 		Vector3(-22.0, 6.0, 0.0),
 	]
+	var spawned_count: int = 0
 	for i: int in range(VALKYRIE_REQUIRED_COUNT):
 		var inst: Node = packed.instantiate()
 		if inst == null:
@@ -1138,6 +1191,9 @@ func _try_spawn_fountain_drones() -> void:
 			else:
 				inst_n3.position = spawn_pos
 		_spawned_nodes.append(inst)
+		spawned_count += 1
+	if spawned_count > 0:
+		_fountain_drones_spawned = true
 
 
 func _try_bind_or_spawn_pete_omega() -> void:
@@ -1367,6 +1423,12 @@ func _resolve_game_state() -> Node:
 
 func _resolve_advisor() -> Node:
 	return _resolve_autoload("advisor", &"ProfessorWittAdvisor")
+
+
+func _emit_cutscene_cue(cutscene_id: StringName, context: Dictionary = {}) -> void:
+	var mm: Node = _resolve_autoload("mission_manager", &"MissionManager")
+	if mm != null and mm.has_method(&"emit_cutscene_cue"):
+		mm.call(&"emit_cutscene_cue", cutscene_id, context)
 
 
 func _resolve_player() -> Node:

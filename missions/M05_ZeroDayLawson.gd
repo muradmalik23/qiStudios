@@ -28,12 +28,13 @@ const TRANSFORMER_MAX_HP: float = 100.0
 const SIEGE_DURATION_SEC: float = 90.0
 const SIEGE_TIMER_EPSILON: float = 1e-5
 const BOARDING_MAX_DISTANCE_M: float = 6.0
-const GARAGE_ARRIVAL_RADIUS_M: float = 14.0
+const GARAGE_ARRIVAL_RADIUS_M: float = 28.0
 const EMP_LOCOMOTIVE_PAD_M: float = 4.0
 const LOCOMOTIVE_REBIND_MAX_DIST_M: float = 80.0
 
 const COURTYARD_CENTER: Vector3 = SchemasScript.POS_LAWSON_TRANSFORMERS
 const LOCOMOTIVE_APPROACH_POS: Vector3 = Vector3(-185.0, 0.0, -45.0)
+const POS_KNOY_MOTOR_POOL: Vector3 = Vector3(215.0, 0.0, -140.0)
 const KNOY_GARAGE_POS: Vector3 = SchemasScript.POS_KNOY_GARAGE_DOOR
 
 const TRANSFORMER_POSITIONS: Array[Vector3] = [
@@ -242,13 +243,20 @@ func advance_step(trigger: Variant = null) -> bool:
 						return false
 					notify_barricade_rammed()
 					return true
-				&"garage_reached":
+				&"garage_reached", &"garage_opened":
 					var vid: StringName = SchemasScript.VEH_BOILERMAKER_SPECIAL
 					if payload.has("vehicle_id"):
-						vid = SchemasScript.safe_string_name(payload.get("vehicle_id", null), &"", true)
+						var raw_vid: StringName = SchemasScript.safe_string_name(payload.get("vehicle_id", null), &"", true)
+						if raw_vid != &"":
+							vid = raw_vid
 					return notify_garage_reached(vid)
 				_:
 					return false
+		if payload.has("position"):
+			var pos_var: Variant = payload.get("position")
+			if pos_var is Vector3:
+				return _handle_position_trigger(pos_var as Vector3)
+			return false
 		if payload.has("shunt_index"):
 			return attach_shunt(_parse_transformer_index(payload.get("shunt_index", null), true))
 		if payload.has("destroy_transformer"):
@@ -277,6 +285,9 @@ func advance_step(trigger: Variant = null) -> bool:
 			return advance_step(step_idx_val)
 		return false
 
+	if trigger is Vector3:
+		return _handle_position_trigger(trigger as Vector3)
+
 	if trigger != null and not (trigger is int) and not (trigger is String) and not (trigger is StringName):
 		return false
 	if (trigger is String or trigger is StringName) and String(trigger).strip_edges().is_empty():
@@ -288,7 +299,7 @@ func advance_step(trigger: Variant = null) -> bool:
 		var token: String = String(trigger).strip_edges().to_upper()
 		if token.is_empty():
 			return false
-		if token == "GARAGE_REACHED":
+		if token == "GARAGE_REACHED" or token == "GARAGE_OPENED":
 			return notify_garage_reached(SchemasScript.VEH_BOILERMAKER_SPECIAL)
 		if token == "BARRICADE_RAMMED":
 			if not _active or is_failed:
@@ -467,6 +478,28 @@ func tick(delta: float) -> void:
 
 func update(delta: float) -> void:
 	step_mission(delta)
+
+
+func _handle_position_trigger(pos: Vector3) -> bool:
+	if not _active or _completed or is_failed or not pos.is_finite():
+		return false
+	if _current_step_index == 3:
+		if (
+			pos.distance_to(POS_KNOY_MOTOR_POOL) <= GARAGE_ARRIVAL_RADIUS_M
+			or pos.distance_to(KNOY_GARAGE_POS) <= GARAGE_ARRIVAL_RADIUS_M
+		):
+			return notify_garage_reached(SchemasScript.VEH_BOILERMAKER_SPECIAL)
+	return false
+
+
+func on_world_context_ready(ctx: Dictionary) -> void:
+	for k: String in ["world", "spawn_parent", "enemies_root", "player"]:
+		if ctx.has(k):
+			_ctx[k] = ctx[k]
+	if not _active or _completed or is_failed:
+		return
+	if _current_step_index == 2 and (_locomotive == null or not is_instance_valid(_locomotive)):
+		_try_bind_or_spawn_locomotive()
 
 
 func fail_mission(reason: String = "") -> void:
@@ -1060,6 +1093,10 @@ func _enter_step(step_index: int) -> void:
 						bind_locomotive(ctx_loco)
 			_emit_objective_updated(3)
 			_trigger_sable_radio_hype()
+			_emit_cutscene_cue(&"m05_locomotive_heist", {
+				"mission_id": MISSION_ID,
+				"vehicle_id": SchemasScript.VEH_BOILERMAKER_SPECIAL,
+			})
 
 
 func _enter_step_board_the_special() -> void:
@@ -1278,7 +1315,10 @@ func _poll_locomotive_extraction() -> void:
 	if _locomotive is Node3D:
 		var loco_n3: Node3D = _locomotive as Node3D
 		var loco_pos: Vector3 = loco_n3.global_position if loco_n3.is_inside_tree() else loco_n3.position
-		if loco_pos.distance_to(KNOY_GARAGE_POS) <= GARAGE_ARRIVAL_RADIUS_M:
+		if (
+			loco_pos.distance_to(KNOY_GARAGE_POS) <= GARAGE_ARRIVAL_RADIUS_M
+			or loco_pos.distance_to(POS_KNOY_MOTOR_POOL) <= GARAGE_ARRIVAL_RADIUS_M
+		):
 			notify_garage_reached(SchemasScript.VEH_BOILERMAKER_SPECIAL)
 
 
@@ -1317,6 +1357,7 @@ func _connect_mission_signals() -> void:
 	_connect_signal_once(bus, &"emp_detonated", Callable(self, &"_on_eventbus_emp_detonated"))
 	_connect_signal_once(bus, &"hack_executed", Callable(self, &"_on_eventbus_hack_executed"))
 	_connect_signal_once(bus, &"vehicle_entered", Callable(self, &"_on_eventbus_vehicle_entered"))
+	_connect_signal_once(bus, &"garage_opened", Callable(self, &"_on_eventbus_garage_opened"))
 	_connect_signal_once(bus, &"player_health_changed", Callable(self, &"_on_eventbus_player_health_changed"))
 	_connect_signal_once(bus, &"mission_completed", Callable(self, &"_on_eventbus_mission_completed"))
 
@@ -1377,6 +1418,16 @@ func _on_eventbus_vehicle_entered(vehicle: Node3D, vehicle_spec_id: StringName) 
 	if _is_delegated_by_mission_manager():
 		return
 	on_vehicle_entered(vehicle, vehicle_spec_id)
+
+
+func _on_eventbus_garage_opened(_vehicle_id: StringName) -> void:
+	if not _active or _completed or is_failed or _current_step_index != 3:
+		return
+	_signal_callback_depth += 1
+	_in_signal_callback = true
+	notify_garage_reached(SchemasScript.VEH_BOILERMAKER_SPECIAL)
+	_signal_callback_depth = maxi(0, _signal_callback_depth - 1)
+	_in_signal_callback = _signal_callback_depth > 0
 
 
 func _on_eventbus_player_health_changed(current: float, maximum: float, _armor: float) -> void:
@@ -1471,6 +1522,12 @@ func _resolve_advisor() -> Node:
 
 func _resolve_audio_synthesizer() -> Node:
 	return _resolve_autoload("audio_synthesizer", &"AudioSynthesizer")
+
+
+func _emit_cutscene_cue(cutscene_id: StringName, context: Dictionary = {}) -> void:
+	var mm: Node = _resolve_autoload("mission_manager", &"MissionManager")
+	if mm != null and mm.has_method(&"emit_cutscene_cue"):
+		mm.call(&"emit_cutscene_cue", cutscene_id, context)
 
 
 func _resolve_spawn_parent() -> Node:

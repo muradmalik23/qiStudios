@@ -101,6 +101,9 @@ var custom_waypoint_active: bool = false
 var custom_waypoint_pos: Vector3 = Vector3.ZERO
 var custom_waypoint_label: String = ""
 
+var pending_campaign_intro: bool = false
+var cutscenes_watched: Dictionary = {}
+
 
 func _ready() -> void:
 	if unlocked_weapons.is_empty():
@@ -778,6 +781,18 @@ func set_custom_waypoint(pos: Vector3, label: String) -> void:
 		bus.custom_waypoint_changed.emit(true, custom_waypoint_pos, custom_waypoint_label)
 
 
+func mark_cutscene_watched(cutscene_id: StringName) -> void:
+	if cutscene_id == &"":
+		return
+	cutscenes_watched[cutscene_id] = true
+
+
+func has_watched_cutscene(cutscene_id: StringName) -> bool:
+	if cutscene_id == &"":
+		return false
+	return bool(cutscenes_watched.get(cutscene_id, false))
+
+
 func clear_custom_waypoint(emit_signal: bool = true) -> void:
 	custom_waypoint_active = false
 	custom_waypoint_pos = Vector3.ZERO
@@ -879,6 +894,8 @@ func reset_for_campaign() -> void:
 	radio_enabled = false
 	advisor_cues_seen.clear()
 	play_time_sec = 0.0
+	pending_campaign_intro = false
+	cutscenes_watched.clear()
 	clear_runtime_buffs()
 	clear_custom_waypoint(custom_waypoint_active)
 
@@ -1198,5 +1215,7 @@ func from_dict(data: Dictionary) -> void:
 	radio_enabled = SchemasScript.safe_bool(data.get("radio_enabled", null), false)
 	advisor_cues_seen = _json_to_string_name_array(data.get("advisor_cues_seen", []))
 	play_time_sec = maxf(0.0, SchemasScript.safe_float(data.get("play_time_sec", null), 0.0))
+	pending_campaign_intro = false
+	cutscenes_watched.clear()
 	clear_runtime_buffs()
 	clear_custom_waypoint(custom_waypoint_active)

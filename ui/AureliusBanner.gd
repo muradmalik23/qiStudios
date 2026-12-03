@@ -294,28 +294,37 @@ func _on_radio_station_changed(station_name: String, track_or_line: String) -> v
 func _submit_item(item: Dictionary) -> void:
 	_ensure_ui_built()
 	var incoming_prio: int = int(item.get("priority", 0))
-	var incoming_radio: bool = bool(item.get("is_radio", false))
 
 	if not _is_showing:
 		_activate_item(item)
 		return
 
-	var should_preempt: bool = false
-	if incoming_prio > _active_priority:
-		should_preempt = true
-	elif incoming_prio == _active_priority:
-		if not incoming_radio:
-			should_preempt = true
-		elif _active_is_radio:
-			should_preempt = true
+	if _is_duplicate_item(item):
+		return
 
-	if should_preempt:
+	# Only strictly higher priority preempts the currently playing broadcast.
+	# Equal-priority story lines (e.g. M03 Vance reveal, M06 dual pleas) queue
+	# sequentially so same-frame narrative dialogues never overwrite one another.
+	if incoming_prio > _active_priority:
 		_activate_item(item)
 	else:
 		_enqueue_item(item)
 
 
+func _is_duplicate_item(item: Dictionary) -> bool:
+	var incoming_speaker: String = String(item.get("speaker", ""))
+	var incoming_text: String = String(item.get("line_text", ""))
+	if _is_showing and _current_speaker == incoming_speaker and current_text == incoming_text:
+		return true
+	for queued: Dictionary in _queue:
+		if String(queued.get("speaker", "")) == incoming_speaker and String(queued.get("line_text", "")) == incoming_text:
+			return true
+	return false
+
+
 func _enqueue_item(item: Dictionary) -> void:
+	if _is_duplicate_item(item):
+		return
 	var incoming_prio: int = int(item.get("priority", 0))
 	var insert_idx: int = _queue.size()
 	for i: int in range(_queue.size()):

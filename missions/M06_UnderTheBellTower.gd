@@ -33,6 +33,10 @@ const BOSS_PHASE_3_RATIO: float = 0.30
 const BOSS_SPAWN_POS: Vector3 = Vector3(0.0, 0.0, 34.0)
 const NEXUS_ARCH_POS: Vector3 = SchemasScript.POS_BELL_TOWER
 const NEXUS_CORE_POS: Vector3 = Vector3(0.0, -12.0, 0.0)
+const HATCH_ANVIL_POS: Vector3 = Vector3(-45.0, -12.0, 45.0)
+const NEXUS_DESCENT_LANDING_POS: Vector3 = Vector3(0.0, -11.5, 16.0)
+const NEXUS_ARCH_ARRIVAL_RADIUS_M: float = 10.0
+const HATCH_ANVIL_ARRIVAL_RADIUS_M: float = 12.0
 
 const PA_TORQUE_DISTRACTION_TEXT: String = (
 	"ALL ABOARD THE VICTORY LAP, YOU TIN-PLATED BASTARDS! I got both Boilermaker Specials "
@@ -242,10 +246,27 @@ func advance_step(trigger: Variant = null) -> bool:
 					return notify_coupler_destroyed(c_idx_ev)
 				&"boss_defeated", &"pete_defeated":
 					return notify_pete_omega_defeated()
+				&"tunnel_traversed":
+					if _current_step_index == 2:
+						var hatch_str: String = String(payload.get("hatch_id", &"")).strip_edges().to_lower()
+						var dest_var: Variant = payload.get("destination", Vector3.ZERO)
+						var dest_ug: bool = (dest_var is Vector3 and (dest_var as Vector3).y <= -6.0)
+						if hatch_str == "hatch_anvil" or dest_ug:
+							return enter_bell_tower_nexus()
+					return false
+				&"nexus_entered":
+					if _current_step_index == 2:
+						return enter_bell_tower_nexus()
+					return false
 				&"ending_selected", &"select_ending":
 					return select_ending(SchemasScript.safe_string_name(payload.get("ending_id", &""), &"", true))
 				_:
 					return false
+		if payload.has("position"):
+			var pos_var: Variant = payload.get("position")
+			if pos_var is Vector3:
+				return _handle_position_trigger(pos_var as Vector3)
+			return false
 		if payload.has("ending_id"):
 			return select_ending(SchemasScript.safe_string_name(payload.get("ending_id", &""), &"", true))
 		if payload.has("coupler_index"):
@@ -285,6 +306,9 @@ func advance_step(trigger: Variant = null) -> bool:
 			return advance_step(int(si_var))
 		return false
 
+	if trigger is Vector3:
+		return _handle_position_trigger(trigger as Vector3)
+
 	if trigger != null and not (trigger is int) and not (trigger is String) and not (trigger is StringName):
 		return false
 	if (trigger is String or trigger is StringName) and String(trigger).strip_edges().is_empty():
@@ -304,6 +328,8 @@ func advance_step(trigger: Variant = null) -> bool:
 			return notify_pete_omega_defeated()
 		if token == "COUPLER_DESTROYED":
 			return notify_coupler_destroyed(-1)
+		if token == "NEXUS_ENTERED" and _current_step_index == 2:
+			return enter_bell_tower_nexus()
 		if token == String(MISSION_ID).to_upper():
 			if not _active:
 				start_mission(_ctx)
@@ -453,6 +479,71 @@ func tick(delta: float) -> void:
 
 func update(delta: float) -> void:
 	step_mission(delta)
+
+
+func _handle_position_trigger(pos: Vector3) -> bool:
+	if not _active or _completed or is_failed or not pos.is_finite():
+		return false
+	if _current_step_index == 2:
+		if pos.distance_to(NEXUS_ARCH_POS) <= NEXUS_ARCH_ARRIVAL_RADIUS_M:
+			_teleport_player_to_nexus_if_on_surface()
+			return enter_bell_tower_nexus()
+		if (
+			pos.distance_to(HATCH_ANVIL_POS) <= HATCH_ANVIL_ARRIVAL_RADIUS_M
+			or pos.distance_to(NEXUS_CORE_POS) <= 18.0
+		):
+			return enter_bell_tower_nexus()
+	return false
+
+
+func on_world_context_ready(ctx: Dictionary) -> void:
+	for k: String in ["world", "spawn_parent", "enemies_root", "player"]:
+		if ctx.has(k):
+			_ctx[k] = ctx[k]
+	if not _active or _completed or is_failed:
+		return
+	if _current_step_index == 1 and (_active_boss == null or not is_instance_valid(_active_boss)):
+		_try_bind_or_spawn_pete_omega()
+
+
+func _teleport_player_to_nexus_if_on_surface() -> void:
+	var player_node: Node = _resolve_player()
+	if player_node == null or not is_instance_valid(player_node) or not (player_node is Node3D):
+		return
+	var actor: Node3D = player_node as Node3D
+	if not actor.is_inside_tree() or actor.global_position.y <= -6.0:
+		return
+	var safe_dest: Vector3 = NEXUS_DESCENT_LANDING_POS
+	if actor is CharacterBody3D:
+		var body: CharacterBody3D = actor as CharacterBody3D
+		body.velocity = Vector3.ZERO
+		var rid: RID = body.get_rid()
+		if rid.is_valid():
+			PhysicsServer3D.body_set_mode(rid, PhysicsServer3D.BODY_MODE_STATIC)
+		body.global_position = safe_dest
+		body.force_update_transform()
+		if rid.is_valid():
+			PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_TRANSFORM, body.global_transform)
+			PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, Vector3.ZERO)
+			PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, Vector3.ZERO)
+			PhysicsServer3D.body_set_mode(rid, PhysicsServer3D.BODY_MODE_KINEMATIC)
+		body.reset_physics_interpolation()
+	else:
+		actor.global_position = safe_dest
+
+	var gs: Node = _resolve_game_state()
+	if gs != null:
+		gs.set(&"is_in_steam_tunnels", true)
+		gs.set(&"player_position", safe_dest)
+		gs.set(&"panopticon_lock_progress", 0.0)
+	var director: Node = _resolve_campus_director()
+	if director != null:
+		if director.has_method(&"set_panopticon_lock"):
+			director.call(&"set_panopticon_lock", false, 0.0)
+		if director.has_method(&"set_in_steam_tunnel"):
+			director.call(&"set_in_steam_tunnel", true)
+		if director.has_method(&"set_player_position"):
+			director.call(&"set_player_position", safe_dest)
 
 
 func fail_mission(reason: String = "") -> void:
@@ -884,11 +975,13 @@ func select_ending(ending_id: StringName) -> bool:
 	if not gs_will_emit_ending and bus != null and bus.has_signal(&"ending_triggered"):
 		bus.emit_signal(&"ending_triggered", ending_id)
 
-	# 7. Ending narrative PA broadcast.
+	# 7. Ending narrative PA broadcast & cutscene cue.
 	if ending_id == SchemasScript.ENDING_A_HARD_RESET:
 		_broadcast_pa("AURELIUS", PA_ENDING_A_FAREWELL_TEXT, 3, 7.0)
+		_emit_cutscene_cue(&"ending_hard_reset", {"mission_id": MISSION_ID, "ending_id": ending_id})
 	else:
 		_broadcast_pa("AURELIUS", PA_ENDING_B_PROVOST_TEXT, 3, 7.0)
+		_emit_cutscene_cue(&"ending_root_access", {"mission_id": MISSION_ID, "ending_id": ending_id})
 
 	# 8. Emit mission_completed(M06, 0) once.
 	var defer_emit: bool = SchemasScript.safe_bool(_ctx.get("defer_completion_emit", false), false)
@@ -1045,6 +1138,10 @@ func _enter_step(step_index: int) -> void:
 			_cleanup_boss_and_summons(true)
 			_try_bind_or_spawn_pete_omega()
 			_emit_objective_updated(1)
+			_emit_cutscene_cue(&"m06_bell_tower_climax", {
+				"mission_id": MISSION_ID,
+				"boss_name": BOSS_DISPLAY_NAME,
+			})
 		2:
 			# CRITICAL: Disable Bell Tower Curse across all 3 layers immediately on DESCEND_INTO_NEXUS!
 			disable_bell_tower_curse()
@@ -1058,6 +1155,7 @@ func _enter_step(step_index: int) -> void:
 			_broadcast_pa("AURELIUS", PA_ORAL_DEFENSE_TEXT, 3, 6.0)
 			_broadcast_pa("DR. ELENA VANCE", PA_VANCE_PLEA_TEXT, 2, 5.5)
 			_broadcast_pa("SABLE", PA_SABLE_PLEA_TEXT, 2, 5.5)
+			_emit_cutscene_cue(&"m06_nexus_choice", {"mission_id": MISSION_ID})
 
 
 func _apply_ending_a_extinguish_and_clear_heat(director: Node, gs: Node) -> void:
@@ -1429,6 +1527,27 @@ func _resolve_campus_director() -> Node:
 
 func _resolve_advisor() -> Node:
 	return _resolve_autoload("advisor", &"ProfessorWittAdvisor")
+
+
+func _resolve_player() -> Node:
+	if _ctx.has("player"):
+		var p_var: Variant = _ctx.get("player", null)
+		if is_instance_valid(p_var) and p_var is Node:
+			return p_var as Node
+	var ml: MainLoop = Engine.get_main_loop()
+	if ml is SceneTree:
+		var tree: SceneTree = ml as SceneTree
+		var players: Array[Node] = tree.get_nodes_in_group(&"player")
+		for p: Node in players:
+			if is_instance_valid(p):
+				return p
+	return null
+
+
+func _emit_cutscene_cue(cutscene_id: StringName, context: Dictionary = {}) -> void:
+	var mm: Node = _resolve_autoload("mission_manager", &"MissionManager")
+	if mm != null and mm.has_method(&"emit_cutscene_cue"):
+		mm.call(&"emit_cutscene_cue", cutscene_id, context)
 
 
 func _resolve_spawn_parent() -> Node:

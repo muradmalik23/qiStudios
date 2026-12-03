@@ -1364,18 +1364,118 @@ func _instantiate_dynamic_unit(
 
 
 func _compute_safe_spawn_position(origin: Vector3, index: int, is_vehicle: bool) -> Vector3:
-	var angle: float = float(index) * 1.178097 + 0.45
-	var radius: float = 34.0 if is_vehicle else lerpf(PURSUIT_SPAWN_MIN_RADIUS, PURSUIT_SPAWN_MAX_RADIUS, float(index % 4) / 3.0)
-	var sx: float = clampf(origin.x + cos(angle) * radius, -PURSUIT_SPAWN_CLAMP_XZ, PURSUIT_SPAWN_CLAMP_XZ)
-	var sz: float = clampf(origin.z + sin(angle) * radius, -PURSUIT_SPAWN_CLAMP_XZ, PURSUIT_SPAWN_CLAMP_XZ)
-	# Keep clear of Bell Tower central arches (r >= 16m).
-	var tower_vec: Vector2 = Vector2(sx, sz)
-	if tower_vec.length() < 16.0:
-		var pushed: Vector2 = tower_vec.normalized() * 18.0 if tower_vec.length_squared() > 1e-4 else Vector2(18.0, 0.0)
-		sx = pushed.x
-		sz = pushed.y
-	var sy: float = origin.y if (origin.y < STEAM_TUNNEL_Y_THRESHOLD and not is_vehicle) else 0.25
-	return Vector3(sx, sy, sz)
+	var base_angle: float = float(index) * 1.178097 + 0.45
+	var base_radius: float = (
+		34.0
+		if is_vehicle
+		else lerpf(PURSUIT_SPAWN_MIN_RADIUS, PURSUIT_SPAWN_MAX_RADIUS, float(index % 4) / 3.0)
+	)
+	var is_subterranean: bool = origin.y < STEAM_TUNNEL_Y_THRESHOLD and not is_vehicle
+	var fallback_x: float = clampf(origin.x + cos(base_angle) * base_radius, -PURSUIT_SPAWN_CLAMP_XZ, PURSUIT_SPAWN_CLAMP_XZ)
+	var fallback_z: float = clampf(origin.z + sin(base_angle) * base_radius, -PURSUIT_SPAWN_CLAMP_XZ, PURSUIT_SPAWN_CLAMP_XZ)
+	var fallback_tower_vec: Vector2 = Vector2(fallback_x, fallback_z)
+	if fallback_tower_vec.length() < 16.0:
+		var pushed_fb: Vector2 = (
+			fallback_tower_vec.normalized() * 18.0
+			if fallback_tower_vec.length_squared() > 1e-4
+			else Vector2(18.0, 0.0)
+		)
+		fallback_x = pushed_fb.x
+		fallback_z = pushed_fb.y
+	if is_subterranean:
+		return Vector3(fallback_x, origin.y, fallback_z)
+
+	var space_state: PhysicsDirectSpaceState3D = _get_surface_space_state()
+	if space_state == null:
+		return Vector3(fallback_x, 0.25, fallback_z)
+
+	var footprint_pad: float = 2.4 if is_vehicle else 0.9
+	for attempt: int in range(16):
+		var angle_offset: float = float(attempt % 8) * (TAU / 8.0) + (0.392699 if attempt >= 8 else 0.0)
+		var radius_offset: float = 0.0
+		if attempt >= 12:
+			radius_offset = -6.0
+		elif attempt >= 8:
+			radius_offset = 10.0
+		var radius: float = maxf(14.0, base_radius + radius_offset)
+		var angle: float = base_angle + angle_offset
+		var sx: float = clampf(origin.x + cos(angle) * radius, -PURSUIT_SPAWN_CLAMP_XZ, PURSUIT_SPAWN_CLAMP_XZ)
+		var sz: float = clampf(origin.z + sin(angle) * radius, -PURSUIT_SPAWN_CLAMP_XZ, PURSUIT_SPAWN_CLAMP_XZ)
+		var tower_vec: Vector2 = Vector2(sx, sz)
+		if tower_vec.length() < 16.0:
+			var pushed: Vector2 = (
+				tower_vec.normalized() * 18.0
+				if tower_vec.length_squared() > 1e-4
+				else Vector2(18.0, 0.0)
+			)
+			sx = pushed.x
+			sz = pushed.y
+
+		var ground_y: float = _probe_open_surface_spawn_y(space_state, sx, sz, footprint_pad)
+		if is_finite(ground_y):
+			return Vector3(sx, ground_y + 0.25, sz)
+
+	return Vector3(fallback_x, 0.25, fallback_z)
+
+
+func _get_surface_space_state() -> PhysicsDirectSpaceState3D:
+	var live_player: Node3D = _find_live_player()
+	if is_instance_valid(live_player) and live_player.is_inside_tree():
+		var w3d: World3D = live_player.get_world_3d()
+		if w3d != null:
+			return w3d.direct_space_state
+	if is_inside_tree():
+		var tree: SceneTree = get_tree()
+		if tree != null and is_instance_valid(tree.root):
+			var w3d: World3D = tree.root.get_world_3d()
+			if w3d != null:
+				return w3d.direct_space_state
+	return null
+
+
+func _probe_open_surface_spawn_y(
+	space_state: PhysicsDirectSpaceState3D,
+	sx: float,
+	sz: float,
+	footprint_pad: float
+) -> float:
+	# Downward clearance raycast: reject candidates hitting roofs, building walls, or canopies above y=1.5m.
+	var center_query := PhysicsRayQueryParameters3D.create(
+		Vector3(sx, 48.0, sz),
+		Vector3(sx, -2.0, sz),
+		0x01
+	)
+	center_query.collide_with_areas = false
+	center_query.collide_with_bodies = true
+	var center_hit: Dictionary = space_state.intersect_ray(center_query)
+	if center_hit.is_empty():
+		return NAN
+	var hit_pos: Vector3 = center_hit.get("position", Vector3(0.0, 999.0, 0.0)) as Vector3
+	if not hit_pos.is_finite() or hit_pos.y > 1.5 or hit_pos.y < -0.5:
+		return NAN
+
+	var offsets: Array[Vector2] = [
+		Vector2(footprint_pad, 0.0),
+		Vector2(-footprint_pad, 0.0),
+		Vector2(0.0, footprint_pad),
+		Vector2(0.0, -footprint_pad),
+	]
+	for off: Vector2 in offsets:
+		var q := PhysicsRayQueryParameters3D.create(
+			Vector3(sx + off.x, 48.0, sz + off.y),
+			Vector3(sx + off.x, -2.0, sz + off.y),
+			0x01
+		)
+		q.collide_with_areas = false
+		q.collide_with_bodies = true
+		var h: Dictionary = space_state.intersect_ray(q)
+		if h.is_empty():
+			return NAN
+		var hp: Vector3 = h.get("position", Vector3(0.0, 999.0, 0.0)) as Vector3
+		if not hp.is_finite() or hp.y > 1.5 or hp.y < -0.5:
+			return NAN
+
+	return hit_pos.y
 
 
 func _despawn_director_units() -> void:

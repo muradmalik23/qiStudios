@@ -13,8 +13,8 @@ const REWARD_CREDITS: int = 250
 const REWARD_FLAG_KEY: String = "m01_reward_granted"
 
 const COURTYARD_KILL_TARGET: int = 4
-const ARRIVAL_RADIUS_M: float = 12.0
-const GARAGE_ARRIVAL_RADIUS_M: float = 16.0
+const ARRIVAL_RADIUS_M: float = 14.0
+const GARAGE_ARRIVAL_RADIUS_M: float = 28.0
 const HEAT_FLOOR_1_STAR: float = 110.0
 
 const STEP_EQUIP_RIG: int = 0
@@ -24,16 +24,17 @@ const STEP_HACK_BLUELIGHT: int = 3
 const STEP_REACH_MOTOR_POOL: int = 4
 
 const POS_EQUIP_RIG: Vector3 = SchemasScript.POS_BHEE_SPAWN  # (145, 0, -155)
-const POS_BREACH_DOOR: Vector3 = Vector3(152.0, 0.0, -150.0)
-const POS_CLEAR_COURTYARD: Vector3 = Vector3(164.0, 0.0, -148.0)
+const POS_BREACH_DOOR: Vector3 = Vector3(145.0, 0.0, -143.0)  # SecurityDoor_BHEE_007B
+const POS_CLEAR_COURTYARD: Vector3 = Vector3(146.0, 0.0, -133.0)
 const POS_HACK_BLUELIGHT: Vector3 = Vector3(175.0, 0.0, -145.0)  # CALLBOX_POSITIONS[0]
+const POS_KNOY_MOTOR_POOL: Vector3 = Vector3(215.0, 0.0, -140.0)
 const POS_REACH_MOTOR_POOL: Vector3 = SchemasScript.POS_KNOY_GARAGE_DOOR  # (250, 0, -140)
 
 const COURTYARD_SPAWN_OFFSETS: Array[Vector3] = [
-	Vector3(160.0, 0.2, -152.0),
-	Vector3(164.0, 0.2, -150.0),
-	Vector3(167.0, 0.2, -147.0),
-	Vector3(162.0, 0.2, -144.0),
+	Vector3(140.0, 0.2, -135.0),
+	Vector3(145.5, 0.2, -132.0),
+	Vector3(151.0, 0.2, -134.5),
+	Vector3(147.0, 0.2, -128.5),
 ]
 
 const BROADCAST_VANCE_WAKEUP: String = "Whoever just tripped a hardware fault in BHEE sub-basement without registering a PUID—do not step onto Northwestern Avenue! Keep your head below the limestone window sills! I'm Dr. Elena Vance, Lawson CS. PAL-9000 has sealed the Wabash bridges and is calling you BOILER-0; passive Wi-Fi sweeps look right past you until optical cameras lock your face."
@@ -495,6 +496,14 @@ func update(delta: float) -> void:
 	tick(delta)
 
 
+func on_world_context_ready(ctx: Dictionary) -> void:
+	for k: String in ["world", "spawn_parent", "enemies_root", "player"]:
+		if ctx.has(k):
+			_ctx[k] = ctx[k]
+	if _active and not _completed and _current_step_index == STEP_CLEAR_COURTYARD and not _courtyard_spawned:
+		_spawn_courtyard_squad_if_enabled()
+
+
 # ==============================================================================
 # M01 Domain Helpers
 # ==============================================================================
@@ -622,6 +631,7 @@ func _complete_mission_internal() -> void:
 			_completing_internally = false
 
 	_trigger_witt_cue(SchemasScript.WITT_CUE_M01_COMPLETE)
+	_emit_cutscene_cue(&"m01_torque_handoff", {"mission_id": MISSION_ID, "title": MISSION_TITLE})
 
 
 # ==============================================================================
@@ -643,10 +653,10 @@ func _handle_string_trigger(raw: String) -> bool:
 
 	match _current_step_index:
 		STEP_EQUIP_RIG:
-			if lower in ["equip", "workbench", "boilerbreaker", "pick_up_rig", "faraday_workbench"]:
+			if lower in ["equip", "workbench", "workbench_equipped", "boilerbreaker", "pick_up_rig", "faraday_workbench"]:
 				return complete_current_step()
 		STEP_BREACH_DOOR:
-			if lower in ["hack_executed", "door_breached", "door_unlocked", "boilerkey_door", "hack_short_circuit"]:
+			if lower in ["hack_executed", "door_breached", "door_unlocked", "boilerkey_door", "hack_short_circuit", "faraday_override"]:
 				return complete_current_step()
 		STEP_CLEAR_COURTYARD:
 			if lower in ["enemy_eliminated", "star_stalker_eliminated", "courtyard_kill", "enemy_star_stalker"]:
@@ -745,6 +755,16 @@ func _handle_dict_trigger(d: Dictionary) -> bool:
 					return false
 		return complete_current_step()
 
+	if ev_raw == "workbench_equipped":
+		if _current_step_index == STEP_EQUIP_RIG:
+			return complete_current_step()
+		return false
+
+	if ev_raw == "faraday_override":
+		if _current_step_index == STEP_BREACH_DOOR:
+			return complete_current_step()
+		return false
+
 	if ev_raw == "callbox_hacked" or ev_raw == "heat_cleared":
 		if _current_step_index == STEP_HACK_BLUELIGHT:
 			return complete_current_step()
@@ -767,7 +787,10 @@ func _handle_position_trigger(pos: Vector3) -> bool:
 	if not pos.is_finite():
 		return false
 	if _current_step_index == STEP_REACH_MOTOR_POOL:
-		if pos.distance_to(POS_REACH_MOTOR_POOL) <= GARAGE_ARRIVAL_RADIUS_M:
+		if (
+			pos.distance_to(POS_KNOY_MOTOR_POOL) <= GARAGE_ARRIVAL_RADIUS_M
+			or pos.distance_to(POS_REACH_MOTOR_POOL) <= GARAGE_ARRIVAL_RADIUS_M
+		):
 			return complete_current_step()
 		return false
 	if _current_step_index == STEP_EQUIP_RIG:
@@ -1189,3 +1212,9 @@ func _campus_director() -> Object:
 
 func _audio() -> Object:
 	return _get_service(&"AudioSynthesizer", "audio_synthesizer")
+
+
+func _emit_cutscene_cue(cutscene_id: StringName, context: Dictionary = {}) -> void:
+	var mm: Object = _get_service(&"MissionManager", "mission_manager")
+	if mm != null and mm.has_method(&"emit_cutscene_cue"):
+		mm.call(&"emit_cutscene_cue", cutscene_id, context)
