@@ -7,8 +7,8 @@ extends Node
 
 const SAMPLE_RATE: float = 44100.0
 const INV_SR: float = 1.0 / 44100.0
-const BUFFER_LENGTH_SEC: float = 0.045
-const MAX_PUSH_FRAMES_PER_TICK: int = 2048
+const BUFFER_LENGTH_SEC: float = 0.20
+const MAX_PUSH_FRAMES_PER_TICK: int = 4096
 const MAX_BUFFER_FRAMES: int = 262144
 const BUS_MUSIC: StringName = &"Music_Synthwave"
 
@@ -134,6 +134,12 @@ func start() -> void:
 	_playing_logical = true
 	if _should_call_native_play() and _player != null and _player.is_inside_tree() and not _player.playing:
 		_player.play()
+		if _player.has_stream_playback():
+			var pb := _player.get_stream_playback() as AudioStreamGeneratorPlayback
+			if pb != null:
+				var avail: int = mini(pb.get_frames_available(), MAX_PUSH_FRAMES_PER_TICK)
+				if avail > 0:
+					pb.push_buffer(_render_live_chunk(avail))
 
 
 func stop() -> void:

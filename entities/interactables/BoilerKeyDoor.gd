@@ -1094,6 +1094,18 @@ func _try_mount_imported_hatch_glb() -> void:
 	glb_node.scale = Vector3.ONE
 	_bind_hatch_glb_status_trim(glb_node)
 	_sanitize_hatch_descendant_names(glb_node)
+	var grate_stack: Array[Node] = [glb_node]
+	while not grate_stack.is_empty():
+		var gcur: Node = grate_stack.pop_back()
+		if gcur is MeshInstance3D:
+			var gmi: MeshInstance3D = gcur as MeshInstance3D
+			gmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			gmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			gmi.visibility_range_end = 115.0
+			gmi.visibility_range_end_margin = 12.0
+			gmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+		for gch: Node in gcur.get_children():
+			grate_stack.append(gch)
 	_hatch_visual_root.add_child(glb_node)
 	_glb_hatch_visual = glb_node
 	if _hatch_collar_mesh != null:

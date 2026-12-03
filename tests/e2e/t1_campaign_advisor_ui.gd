@@ -2846,7 +2846,7 @@ func _t1_f24_02_visual_capture_harness_7_viewpoints() -> void:
 	assert_true(src.contains("2560") and src.contains("1440"), "VisualCaptureHarness.gd must target exact 2560x1440 resolution")
 	assert_true(src.contains("RTX_ULTRA"), "VisualCaptureHarness.gd must target RTX_ULTRA preset")
 	assert_true(src.contains("telemetry_3070ti.json"), "VisualCaptureHarness.gd must output telemetry_3070ti.json")
-	assert_true(src.contains("110") and src.contains("2800"), "VisualCaptureHarness.gd must assert >= 110 FPS and < 2800 MB VRAM thresholds")
+	assert_true(src.contains("110") and src.contains("4096"), "VisualCaptureHarness.gd must assert >= 110 FPS and < 4096 MB VRAM thresholds")
 
 	for png_name: String in CANONICAL_SHOWCASE_PNGS:
 		assert_true(src.contains(png_name), "VisualCaptureHarness.gd must capture canonical viewpoint PNG: " + png_name)

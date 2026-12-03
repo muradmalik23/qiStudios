@@ -57,11 +57,11 @@ const SHADOW_QUAD_SIZE := Vector2(0.95, 0.95)
 const SHADOW_CUSTOM_DATA := Color(0.66, 1.0, 0.58, 0.0)
 const SHADOW_GROUND_LIFT_Y: float = 0.008
 
-# Non-headless GPU LOD & micro-scale culling thresholds (strictly bypassed on headless).
+# Non-headless GPU LOD & dense visible_instance_count culling thresholds (strictly bypassed on headless).
 const LOD_FULL_EULER_DIST_SQ: float = 65.0 * 65.0
 const LOD_NEAR_SIM_DIST_SQ: float = 65.0 * 65.0
-const LOD_CULL_DIST_SQ: float = 130.0 * 130.0
-const LOD_SHADOW_CULL_DIST_SQ: float = 68.0 * 68.0
+const LOD_CULL_DIST_SQ: float = 112.0 * 112.0
+const LOD_SHADOW_CULL_DIST_SQ: float = 64.0 * 64.0
 const LOD_CAM_JUMP_DIST_SQ: float = 25.0 * 25.0
 const MICRO_CULL_SCALE: float = 0.0001
 
@@ -1382,6 +1382,7 @@ func _ensure_variant_mmi(
 	if mmi == null:
 		mmi = MultiMeshInstance3D.new()
 		mmi.name = node_name
+		mmi.layers = 2
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		mmi.visibility_range_end = vis_end
@@ -1402,6 +1403,7 @@ func _ensure_shadow_mmi(inst_count: int, mat_lib: Script) -> MultiMeshInstance3D
 	if mmi == null:
 		mmi = MultiMeshInstance3D.new()
 		mmi.name = "CrowdContactShadowMMI"
+		mmi.layers = 2
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		mmi.visibility_range_end = 78.0
@@ -1566,17 +1568,33 @@ func _update_multimesh_transforms_internal(
 
 	var u_start: int = _count_raincoat
 	var j_start: int = _count_raincoat + _count_umbrella
+	var use_compact_gpu: bool = (not is_headless) and use_cam_lod
+	var vis_r: int = 0
+	var vis_u: int = 0
+	var vis_j: int = 0
+	var vis_s: int = 0
 
 	for i: int in range(_crowd_count):
 		var c_dist_sq: float = _cam_dist_sq[i] if use_cam_lod else 0.0
 		var want_micro: bool = use_cam_lod and (c_dist_sq > LOD_CULL_DIST_SQ)
 		var want_shadow_micro: bool = use_cam_lod and (c_dist_sq > LOD_SHADOW_CULL_DIST_SQ)
 		var dirty: bool = (_dirty_mask[i] == 1)
-		var need_agent_write: bool = force_full or dirty or (want_micro != (_was_micro_culled[i] == 1))
-		var need_shadow_write: bool = force_full or dirty or (want_shadow_micro != (_was_shadow_culled[i] == 1))
-		if not need_agent_write and not need_shadow_write:
-			continue
-		_dirty_mask[i] = 0
+		var need_agent_write: bool
+		var need_shadow_write: bool
+		if use_compact_gpu:
+			_was_micro_culled[i] = 1 if want_micro else 0
+			_was_shadow_culled[i] = 1 if want_shadow_micro else 0
+			_dirty_mask[i] = 0
+			need_agent_write = not want_micro
+			need_shadow_write = not want_shadow_micro
+			if not need_agent_write and not need_shadow_write:
+				continue
+		else:
+			need_agent_write = force_full or dirty or (want_micro != (_was_micro_culled[i] == 1))
+			need_shadow_write = force_full or dirty or (want_shadow_micro != (_was_shadow_culled[i] == 1))
+			if not need_agent_write and not need_shadow_write:
+				continue
+			_dirty_mask[i] = 0
 
 		var pos: Vector3 = _positions[i]
 		if not pos.is_finite():
@@ -1673,14 +1691,15 @@ func _update_multimesh_transforms_internal(
 			if is_finite(m00) and is_finite(m11) and is_finite(m22) and is_finite(ty):
 				var col: Color = _jacket_colors[i]
 				if i < u_start:
-					if i < nr:
+					var slot_r: int = vis_r if use_compact_gpu else i
+					if slot_r < nr:
 						if is_headless:
 							var xf_r := Transform3D(
 								Basis(Vector3(m00, m10, m20), Vector3(m01, m11, m21), Vector3(m02, m12, m22)),
 								Vector3(tx, ty, tz)
 							)
-							mm_r.set_instance_transform(i, xf_r)
-						var base_r: int = i * 16
+							mm_r.set_instance_transform(slot_r, xf_r)
+						var base_r: int = slot_r * 16
 						_mm_buf_raincoat[base_r + 0] = m00
 						_mm_buf_raincoat[base_r + 1] = m01
 						_mm_buf_raincoat[base_r + 2] = m02
@@ -1697,8 +1716,10 @@ func _update_multimesh_transforms_internal(
 						_mm_buf_raincoat[base_r + 13] = col.g
 						_mm_buf_raincoat[base_r + 14] = col.b
 						_mm_buf_raincoat[base_r + 15] = col.a
+						if use_compact_gpu:
+							vis_r += 1
 				elif i < j_start:
-					var ui: int = i - u_start
+					var ui: int = vis_u if use_compact_gpu else (i - u_start)
 					if ui < nu:
 						if is_headless:
 							var xf_u := Transform3D(
@@ -1723,8 +1744,10 @@ func _update_multimesh_transforms_internal(
 						_mm_buf_umbrella[base_u + 13] = col.g
 						_mm_buf_umbrella[base_u + 14] = col.b
 						_mm_buf_umbrella[base_u + 15] = col.a
+						if use_compact_gpu:
+							vis_u += 1
 				else:
-					var ji: int = i - j_start
+					var ji: int = vis_j if use_compact_gpu else (i - j_start)
 					if ji < nj:
 						if is_headless:
 							var xf_j := Transform3D(
@@ -1749,12 +1772,15 @@ func _update_multimesh_transforms_internal(
 						_mm_buf_jacket[base_j + 13] = col.g
 						_mm_buf_jacket[base_j + 14] = col.b
 						_mm_buf_jacket[base_j + 15] = col.a
+						if use_compact_gpu:
+							vis_j += 1
 
 		# Ground-locked contact AO shadow (pos.y + 0.008, strictly NO y_bob!).
-		if need_shadow_write and i < ns:
+		var slot_s: int = vis_s if use_compact_gpu else i
+		if need_shadow_write and slot_s < ns:
 			_was_shadow_culled[i] = 1 if want_shadow_micro else 0
 			var sh_y: float = pos.y + SHADOW_GROUND_LIFT_Y
-			var base_s: int = i * 16
+			var base_s: int = slot_s * 16
 			if want_shadow_micro:
 				_mm_buf_shadow[base_s + 0] = MICRO_CULL_SCALE
 				_mm_buf_shadow[base_s + 1] = 0.0
@@ -1779,8 +1805,8 @@ func _update_multimesh_transforms_internal(
 						Basis(Vector3(sh_scale, 0.0, 0.0), Vector3(0.0, 1.0, 0.0), Vector3(0.0, 0.0, sh_scale)),
 						Vector3(pos.x, sh_y, pos.z)
 					)
-					mm_s.set_instance_transform(i, sh_xf)
-					mm_s.set_instance_custom_data(i, SHADOW_CUSTOM_DATA)
+					mm_s.set_instance_transform(slot_s, sh_xf)
+					mm_s.set_instance_custom_data(slot_s, SHADOW_CUSTOM_DATA)
 				_mm_buf_shadow[base_s + 0] = sh_scale
 				_mm_buf_shadow[base_s + 1] = 0.0
 				_mm_buf_shadow[base_s + 2] = 0.0
@@ -1797,15 +1823,21 @@ func _update_multimesh_transforms_internal(
 				_mm_buf_shadow[base_s + 13] = SHADOW_CUSTOM_DATA.g
 				_mm_buf_shadow[base_s + 14] = SHADOW_CUSTOM_DATA.b
 				_mm_buf_shadow[base_s + 15] = SHADOW_CUSTOM_DATA.a
+				if use_compact_gpu:
+					vis_s += 1
 
 	if nr > 0:
 		mm_r.buffer = _mm_buf_raincoat
+		mm_r.visible_instance_count = vis_r if use_compact_gpu else -1
 	if nu > 0:
 		mm_u.buffer = _mm_buf_umbrella
+		mm_u.visible_instance_count = vis_u if use_compact_gpu else -1
 	if nj > 0:
 		mm_j.buffer = _mm_buf_jacket
+		mm_j.visible_instance_count = vis_j if use_compact_gpu else -1
 	if ns > 0:
 		mm_s.buffer = _mm_buf_shadow
+		mm_s.visible_instance_count = vis_s if use_compact_gpu else -1
 
 
 static func _math_geo() -> Script:

@@ -55,9 +55,9 @@ const _STEAM_HATCH_POSITIONS: Dictionary = {
 const _RAIN_STREAK_SHADER_CODE: String = """shader_type spatial;
 render_mode blend_add, depth_draw_never, cull_disabled, unshaded;
 
-uniform vec3 cool_tint : source_color = vec3(0.62, 0.80, 1.00);
-uniform vec3 warm_tint : source_color = vec3(1.00, 0.78, 0.42);
-uniform float streak_energy : hint_range(0.1, 4.0) = 1.35;
+uniform vec3 cool_tint : source_color = vec3(0.70, 0.82, 0.96);
+uniform vec3 warm_tint : source_color = vec3(1.00, 0.80, 0.50);
+uniform float streak_energy : hint_range(0.1, 4.0) = 1.15;
 uniform float streak_opacity : hint_range(0.01, 1.0) = 0.34;
 
 varying vec3 v_world_origin;
@@ -119,8 +119,8 @@ render_mode blend_add, depth_draw_never, cull_disabled, unshaded;
 
 uniform vec3 ripple_cool : source_color = vec3(0.68, 0.84, 1.00);
 uniform vec3 ripple_warm : source_color = vec3(1.00, 0.80, 0.48);
-uniform float ripple_energy : hint_range(0.1, 4.0) = 1.25;
-uniform float ripple_opacity : hint_range(0.01, 1.0) = 0.44;
+uniform float ripple_energy : hint_range(0.1, 4.0) = 0.92;
+uniform float ripple_opacity : hint_range(0.01, 1.0) = 0.22;
 
 varying float v_age;
 varying float v_tint_mix;
@@ -276,8 +276,8 @@ uniform float core_radius_m : hint_range(8.0, 30.0) = 20.0;
 uniform float outer_radius_m : hint_range(35.0, 60.0) = 54.0;
 uniform float billow_speed : hint_range(0.0, 1.5) = 0.26;
 uniform vec3 albedo_core : source_color = vec3(0.76, 0.93, 1.00);
-uniform vec3 albedo_outer : source_color = vec3(0.56, 0.76, 0.90);
-uniform vec3 emission_core : source_color = vec3(0.038, 0.21, 0.34);
+uniform vec3 albedo_outer : source_color = vec3(0.62, 0.80, 0.94);
+uniform vec3 emission_core : source_color = vec3(0.032, 0.19, 0.31);
 
 float _hash13_f(vec3 p3) {
 	p3 = fract(p3 * 0.1031);
@@ -367,9 +367,9 @@ void fog() {
 const _CURB_STEAM_SHADER_CODE: String = """shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
 
-uniform vec3 core_color : source_color = vec3(0.40, 0.45, 0.54);
-uniform vec3 rim_color : source_color = vec3(0.98, 0.78, 0.48);
-uniform float steam_opacity : hint_range(0.01, 0.6) = 0.24;
+uniform vec3 core_color : source_color = vec3(0.52, 0.58, 0.68);
+uniform vec3 rim_color : source_color = vec3(0.96, 0.82, 0.58);
+uniform float steam_opacity : hint_range(0.01, 0.6) = 0.22;
 
 varying float v_seed;
 varying float v_world_y;
@@ -428,8 +428,8 @@ const _GROUND_MIST_SHADER_CODE: String = """shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
 
 global uniform float global_rain_wetness;
-uniform vec3 mist_color : source_color = vec3(0.28, 0.35, 0.44);
-uniform float max_opacity : hint_range(0.01, 0.20) = 0.095;
+uniform vec3 mist_color : source_color = vec3(0.42, 0.50, 0.62);
+uniform float max_opacity : hint_range(0.01, 0.20) = 0.085;
 
 varying vec3 v_world_pos;
 
@@ -481,9 +481,9 @@ const _PORTICO_MIE_CONE_SHADER_CODE: String = """shader_type spatial;
 render_mode blend_add, depth_draw_never, cull_back, unshaded;
 
 global uniform float global_rain_wetness;
-uniform vec3 cone_color : source_color = vec3(1.00, 0.76, 0.44);
-uniform float cone_energy : hint_range(0.1, 1.5) = 0.46;
-uniform float peak_alpha : hint_range(0.01, 0.14) = 0.10;
+uniform vec3 cone_color : source_color = vec3(1.00, 0.78, 0.48);
+uniform float cone_energy : hint_range(0.1, 1.5) = 0.48;
+uniform float peak_alpha : hint_range(0.01, 0.14) = 0.095;
 
 varying vec3 v_world_pos;
 varying vec3 v_apex_world;
@@ -534,9 +534,9 @@ const _PORTICO_AURA_SHADER_CODE: String = """shader_type spatial;
 render_mode blend_add, depth_draw_never, cull_disabled, unshaded;
 
 global uniform float global_rain_wetness;
-uniform vec3 aura_color : source_color = vec3(1.00, 0.77, 0.45);
-uniform float aura_energy : hint_range(0.1, 1.2) = 0.44;
-uniform float peak_alpha : hint_range(0.01, 0.14) = 0.10;
+uniform vec3 aura_color : source_color = vec3(1.00, 0.80, 0.52);
+uniform float aura_energy : hint_range(0.1, 1.2) = 0.42;
+uniform float peak_alpha : hint_range(0.01, 0.14) = 0.095;
 
 void vertex() {
 	vec3 wp = MODEL_MATRIX[3].xyz;
@@ -660,8 +660,8 @@ static func upgrade_fountain_cryo_fog_volume(scene_root: Node) -> int:
 			fog_mat.set_shader_parameter(&"outer_radius_m", 54.0)
 			fog_mat.set_shader_parameter(&"billow_speed", 0.26)
 			fog_mat.set_shader_parameter(&"albedo_core", Color(0.76, 0.93, 1.00, 1.0))
-			fog_mat.set_shader_parameter(&"albedo_outer", Color(0.56, 0.76, 0.90, 1.0))
-			fog_mat.set_shader_parameter(&"emission_core", Color(0.038, 0.21, 0.34, 1.0))
+			fog_mat.set_shader_parameter(&"albedo_outer", Color(0.62, 0.80, 0.94, 1.0))
+			fog_mat.set_shader_parameter(&"emission_core", Color(0.032, 0.19, 0.31, 1.0))
 			fv.material = fog_mat
 			upgraded_count += 1
 		elif current is OmniLight3D and current.name == "CryoBasinUplight":
@@ -834,9 +834,9 @@ static func _build_lighting_rig(include_directional_lights: bool) -> Node3D:
 		# Tamed volumetric_fog_energy (0.42) prevents forward-Mie blue fog washout when looking South
 		var moon := DirectionalLight3D.new()
 		moon.name = "HeroMoonLight"
-		moon.rotation_degrees = Vector3(-38.0, -32.0, 0.0)
-		moon.light_color = Color(0.74, 0.81, 0.94, 1.0)
-		moon.light_energy = 1.05
+		moon.rotation_degrees = Vector3(-30.5, -50.0, 0.0)
+		moon.light_color = Color(0.74, 0.82, 0.95, 1.0)
+		moon.light_energy = 0.90
 		moon.light_volumetric_fog_energy = 0.42
 		moon.shadow_enabled = true
 		moon.shadow_bias = 0.06
@@ -866,8 +866,8 @@ static func _build_lighting_rig(include_directional_lights: bool) -> Node3D:
 	var approach_warm := Color(1.00, 0.79, 0.48, 1.0)
 
 	# Hovde Hall limestone portico architectural uplight + Engineering Mall warm framing lamp
-	_add_noir_accent_light(accents, "HovdePorticoWarmWash", Vector3(-8.0, 5.8, -135.0), portico_warm, 1.65, 0.55, 22.0, 1.65)
-	_add_noir_accent_light(accents, "EngMallWarmApproach", Vector3(20.0, 5.4, -128.0), approach_warm, 1.50, 0.50, 20.0, 1.65)
+	_add_noir_accent_light(accents, "HovdePorticoWarmWash", Vector3(-8.0, 5.8, -135.0), portico_warm, 1.80, 0.55, 22.0, 1.65)
+	_add_noir_accent_light(accents, "EngMallWarmApproach", Vector3(20.0, 5.4, -128.0), approach_warm, 1.65, 0.50, 20.0, 1.65)
 
 	rig.add_child(accents)
 	return rig
@@ -912,7 +912,8 @@ static func _apply_moon_light_preset(moon: DirectionalLight3D, preset: int) -> v
 			moon.directional_shadow_split_1 = 0.08
 			moon.directional_shadow_split_2 = 0.22
 			moon.directional_shadow_split_3 = 0.52
-			moon.shadow_blur = 1.25
+			moon.shadow_blur = 2.15
+			moon.light_angular_distance = 1.8
 			moon.light_volumetric_fog_energy = base_vf
 		PRESET_HIGH:
 			moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
@@ -922,7 +923,8 @@ static func _apply_moon_light_preset(moon: DirectionalLight3D, preset: int) -> v
 			moon.directional_shadow_split_1 = 0.10
 			moon.directional_shadow_split_2 = 0.25
 			moon.directional_shadow_split_3 = 0.55
-			moon.shadow_blur = 1.0
+			moon.shadow_blur = 1.75
+			moon.light_angular_distance = 1.4
 			moon.light_volumetric_fog_energy = base_vf * 0.78
 		PRESET_LAPTOP:
 			moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -930,7 +932,8 @@ static func _apply_moon_light_preset(moon: DirectionalLight3D, preset: int) -> v
 			moon.directional_shadow_blend_splits = false
 			moon.directional_shadow_fade_start = 0.75
 			moon.directional_shadow_split_1 = 0.25
-			moon.shadow_blur = 0.8
+			moon.shadow_blur = 1.20
+			moon.light_angular_distance = 0.8
 			moon.light_volumetric_fog_energy = 0.0
 
 
@@ -969,10 +972,10 @@ static func _build_rain_rig(rain_shader: Shader, splash_shader: Shader) -> Node3
 
 	var streak_mat := ShaderMaterial.new()
 	streak_mat.shader = rain_shader
-	streak_mat.set_shader_parameter(&"cool_tint", Color(0.62, 0.80, 1.00, 1.0))
-	streak_mat.set_shader_parameter(&"warm_tint", Color(1.00, 0.78, 0.42, 1.0))
-	streak_mat.set_shader_parameter(&"streak_energy", 1.38)
-	streak_mat.set_shader_parameter(&"streak_opacity", 0.40)
+	streak_mat.set_shader_parameter(&"cool_tint", Color(0.70, 0.82, 0.96, 1.0))
+	streak_mat.set_shader_parameter(&"warm_tint", Color(1.00, 0.80, 0.50, 1.0))
+	streak_mat.set_shader_parameter(&"streak_energy", 1.15)
+	streak_mat.set_shader_parameter(&"streak_opacity", 0.34)
 
 	var streak_quad := QuadMesh.new()
 	streak_quad.size = Vector2(0.028, 1.15)
@@ -1009,8 +1012,8 @@ static func _build_rain_rig(rain_shader: Shader, splash_shader: Shader) -> Node3
 	splash_mat.shader = splash_shader
 	splash_mat.set_shader_parameter(&"ripple_cool", Color(0.68, 0.84, 1.00, 1.0))
 	splash_mat.set_shader_parameter(&"ripple_warm", Color(1.00, 0.80, 0.48, 1.0))
-	splash_mat.set_shader_parameter(&"ripple_energy", 1.05)
-	splash_mat.set_shader_parameter(&"ripple_opacity", 0.24)
+	splash_mat.set_shader_parameter(&"ripple_energy", 0.92)
+	splash_mat.set_shader_parameter(&"ripple_opacity", 0.22)
 
 	var splash_plane := PlaneMesh.new()
 	splash_plane.size = Vector2(0.42, 0.42)
@@ -1187,9 +1190,9 @@ static func _build_steam_tunnel_grate_fx(vapor_shader: Shader) -> Node3D:
 
 	var surface_mat: ShaderMaterial = _make_vapor_material(
 		vapor_shader,
-		Color(0.42, 0.48, 0.56, 1.0),
-		Color(0.76, 0.80, 0.86, 1.0),
-		0.32,
+		Color(0.52, 0.58, 0.68, 1.0),
+		Color(0.96, 0.82, 0.58, 1.0),
+		0.22,
 		1.06,
 		0.95,
 		0.34
@@ -1272,9 +1275,9 @@ static func _build_storm_drain_steam_fx(curb_steam_shader: Shader) -> Node3D:
 
 	var steam_mat := ShaderMaterial.new()
 	steam_mat.shader = curb_steam_shader
-	steam_mat.set_shader_parameter(&"core_color", Color(0.40, 0.45, 0.54, 1.0))
-	steam_mat.set_shader_parameter(&"rim_color", Color(0.98, 0.78, 0.48, 1.0))
-	steam_mat.set_shader_parameter(&"steam_opacity", 0.24)
+	steam_mat.set_shader_parameter(&"core_color", Color(0.52, 0.58, 0.68, 1.0))
+	steam_mat.set_shader_parameter(&"rim_color", Color(0.96, 0.82, 0.58, 1.0))
+	steam_mat.set_shader_parameter(&"steam_opacity", 0.22)
 
 	var steam_quad := QuadMesh.new()
 	steam_quad.size = Vector2(1.30, 1.30)
@@ -1339,8 +1342,8 @@ static func _build_ground_mist_wisps_fx(ground_mist_shader: Shader) -> Node3D:
 
 	var mist_mat := ShaderMaterial.new()
 	mist_mat.shader = ground_mist_shader
-	mist_mat.set_shader_parameter(&"mist_color", Color(0.28, 0.35, 0.44, 1.0))
-	mist_mat.set_shader_parameter(&"max_opacity", 0.095)
+	mist_mat.set_shader_parameter(&"mist_color", Color(0.42, 0.50, 0.62, 1.0))
+	mist_mat.set_shader_parameter(&"max_opacity", 0.085)
 
 	var mist_quad := QuadMesh.new()
 	mist_quad.size = Vector2(10.5, 2.2)
@@ -1462,17 +1465,17 @@ static func _build_portico_mist_halos(cone_shader: Shader, aura_shader: Shader) 
 
 	var cone_mat := ShaderMaterial.new()
 	cone_mat.shader = cone_shader
-	cone_mat.set_shader_parameter(&"cone_color", Color(1.00, 0.76, 0.44, 1.0))
-	cone_mat.set_shader_parameter(&"cone_energy", 0.46)
-	cone_mat.set_shader_parameter(&"peak_alpha", 0.10)
+	cone_mat.set_shader_parameter(&"cone_color", Color(1.00, 0.78, 0.48, 1.0))
+	cone_mat.set_shader_parameter(&"cone_energy", 0.48)
+	cone_mat.set_shader_parameter(&"peak_alpha", 0.095)
 
 	var cone_mesh: ArrayMesh = _build_portico_frustum_mesh(cone_mat)
 
 	var aura_mat := ShaderMaterial.new()
 	aura_mat.shader = aura_shader
-	aura_mat.set_shader_parameter(&"aura_color", Color(1.00, 0.77, 0.45, 1.0))
-	aura_mat.set_shader_parameter(&"aura_energy", 0.44)
-	aura_mat.set_shader_parameter(&"peak_alpha", 0.10)
+	aura_mat.set_shader_parameter(&"aura_color", Color(1.00, 0.80, 0.52, 1.0))
+	aura_mat.set_shader_parameter(&"aura_energy", 0.42)
+	aura_mat.set_shader_parameter(&"peak_alpha", 0.095)
 
 	var aura_quad := QuadMesh.new()
 	aura_quad.size = Vector2(2.6, 2.6)

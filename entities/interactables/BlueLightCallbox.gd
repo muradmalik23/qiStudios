@@ -559,6 +559,7 @@ func _try_mount_imported_glb_override() -> void:
 	# Capture and bind emissive beacon dome & OLED screen BEFORE sanitizing descendant names.
 	_bind_glb_accent_meshes(glb_node)
 	_sanitize_descendant_names(glb_node)
+	_configure_glb_render_budget(glb_node)
 	_visual_root.add_child(glb_node)
 	if _stanchion_mesh != null:
 		_stanchion_mesh.visible = false
@@ -577,6 +578,21 @@ func _sanitize_descendant_names(root: Node) -> void:
 		if lower_name.contains("callbox") or lower_name.contains("bluelight"):
 			cur.name = "StanchionPart_%d" % counter
 			counter += 1
+		for child: Node in cur.get_children():
+			stack.append(child)
+
+
+func _configure_glb_render_budget(root: Node) -> void:
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			mi.visibility_range_end = 135.0
+			mi.visibility_range_end_margin = 14.0
+			mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 		for child: Node in cur.get_children():
 			stack.append(child)
 

@@ -136,7 +136,7 @@ static func _resolve_material(mat_key: StringName) -> Material:
 		&"limestone_weathered":
 			return MaterialLibraryScript.get_indiana_limestone(&"weathered")
 		&"dark_metal":
-			return MaterialLibraryScript.get_dark_metal()
+			return _get_landmark_dark_metal_material()
 		&"bronze":
 			return MaterialLibraryScript.get_bronze_gold_metal()
 		&"concrete":
@@ -146,17 +146,17 @@ static func _resolve_material(mat_key: StringName) -> Material:
 		&"cyber_high":
 			return MaterialLibraryScript.get_cyber_corruption(0.88, 8.2)
 		&"win_gold":
-			return MaterialLibraryScript.get_window_lit(true)
+			return _get_landmark_window_material(true)
 		&"win_cyan":
-			return MaterialLibraryScript.get_window_lit(false)
+			return _get_landmark_window_material(false)
 		&"clock_glow":
 			return MaterialLibraryScript.get_clock_face_glow()
 		&"cryo_ice":
 			return MaterialLibraryScript.get_cryo_ice()
 		&"glass_lit":
-			return MaterialLibraryScript.get_glass_atrium(true)
+			return _get_landmark_glass_material(true)
 		&"glass_dark":
-			return MaterialLibraryScript.get_glass_atrium(false)
+			return _get_landmark_glass_material(false)
 		&"holo_gold":
 			return MaterialLibraryScript.get_hologram_gold()
 		&"holo_cyan":
@@ -171,6 +171,93 @@ static func _resolve_material(mat_key: StringName) -> Material:
 			return MaterialLibraryScript.get_emissive_accent(Color(1.0, 0.16, 0.18), 5.5)
 		_:
 			return MaterialLibraryScript.get_dark_metal()
+
+
+static func _get_landmark_window_no_ssr_shader(base_shader: Shader) -> Shader:
+	var cache_key: StringName = &"landmark_window_no_ssr_shader"
+	if _mesh_cache.has(cache_key):
+		var cached: Shader = _mesh_cache[cache_key] as Shader
+		if cached != null:
+			return cached
+	if base_shader == null:
+		return null
+	var src: String = base_shader.code
+	if src.is_empty():
+		return base_shader
+	var target_a: String = "float wet_rough = clamp(glass_roughness * mix(1.0, 0.68, rain_w) - rain_streak * 0.025, 0.03, 0.40);"
+	var target_b: String = "ROUGHNESS = mix(mix(wet_rough, 0.36, mullion_mask), 0.24, flat_fallback);"
+	if src.contains(target_a) and src.contains(target_b):
+		var patched: String = src.replace(
+			target_a,
+			"float wet_rough = clamp(glass_roughness * mix(1.0, 0.68, rain_w) - rain_streak * 0.025, 0.58, 0.76);"
+		).replace(
+			target_b,
+			"ROUGHNESS = mix(mix(wet_rough, 0.60, mullion_mask), 0.60, flat_fallback);"
+		).replace(
+			"float fresnel = 0.04 + 0.96 * pow(max(1.0 - ndotv, 1e-5), 5.0);",
+			"float _f1 = max(1.0 - ndotv, 0.0); float _f2 = _f1 * _f1; float fresnel = 0.04 + 0.96 * (_f2 * _f2 * _f1);"
+		).replace(
+			"pow(max(r_up, 1e-5), 0.55)",
+			"sqrt(max(r_up, 1e-5))"
+		).replace(
+			"exp(-abs(R_w.y) * 8.5)",
+			"(1.0 / (1.0 + abs(R_w.y) * 8.5))"
+		)
+		if patched != src:
+			var sh := Shader.new()
+			sh.code = patched
+			_mesh_cache[cache_key] = sh
+			return sh
+	return base_shader
+
+
+static func _get_landmark_window_material(warm_gold: bool) -> Material:
+	var cache_key: StringName = &"landmark_win_gold_nossr" if warm_gold else &"landmark_win_cyan_nossr"
+	if _mesh_cache.has(cache_key):
+		var cached: Material = _mesh_cache[cache_key] as Material
+		if cached != null:
+			return cached
+	var base_mat: Material = MaterialLibraryScript.get_window_lit(warm_gold)
+	if base_mat is ShaderMaterial:
+		var smat: ShaderMaterial = (base_mat as ShaderMaterial).duplicate(false) as ShaderMaterial
+		smat.shader = _get_landmark_window_no_ssr_shader(smat.shader)
+		smat.set_shader_parameter(&"glass_roughness", 0.85)
+		_mesh_cache[cache_key] = smat
+		return smat
+	return base_mat
+
+
+static func _get_landmark_dark_metal_material() -> Material:
+	var cache_key: StringName = &"landmark_dark_metal_anodized"
+	if _mesh_cache.has(cache_key):
+		var cached: Material = _mesh_cache[cache_key] as Material
+		if cached != null:
+			return cached
+	var base_mat: StandardMaterial3D = MaterialLibraryScript.get_dark_metal()
+	if base_mat != null:
+		var dup: StandardMaterial3D = base_mat.duplicate(false) as StandardMaterial3D
+		dup.roughness_texture = null
+		dup.roughness = 0.62
+		dup.clearcoat_enabled = false
+		_mesh_cache[cache_key] = dup
+		return dup
+	return base_mat
+
+
+static func _get_landmark_glass_material(emissive_interior: bool) -> Material:
+	var cache_key: StringName = &"landmark_glass_lit_cullback" if emissive_interior else &"landmark_glass_dark_cullback"
+	if _mesh_cache.has(cache_key):
+		var cached: Material = _mesh_cache[cache_key] as Material
+		if cached != null:
+			return cached
+	var base_mat: StandardMaterial3D = MaterialLibraryScript.get_glass_atrium(emissive_interior)
+	if base_mat != null:
+		var dup: StandardMaterial3D = base_mat.duplicate(false) as StandardMaterial3D
+		dup.cull_mode = BaseMaterial3D.CULL_BACK
+		dup.roughness = 0.58
+		_mesh_cache[cache_key] = dup
+		return dup
+	return base_mat
 
 
 static func _commit_batch(cache_key: StringName, batch: Dictionary) -> Dictionary:
@@ -2136,6 +2223,34 @@ static func _mount_hero_glb(
 	glb_node.rotation_degrees = Vector3(0.0, rot_y_deg, 0.0)
 	glb_node.scale = Vector3.ONE
 	_sanitize_hero_glb(glb_node, anchor_prefix, mesh_prefix)
+	var hero_vis_end: float = 0.0
+	var hero_disable_shadow: bool = false
+	if node_name.contains("Hvac"):
+		hero_vis_end = 135.0
+		hero_disable_shadow = true
+	elif node_name.contains("Archway"):
+		hero_vis_end = 210.0
+		hero_disable_shadow = true
+	elif node_name.contains("CheckpointGate"):
+		hero_vis_end = 220.0
+		hero_disable_shadow = true
+	elif node_name.contains("PmuSpireRoost"):
+		hero_vis_end = 240.0
+		hero_disable_shadow = true
+	if hero_vis_end > 0.0:
+		var hero_stack: Array[Node] = [glb_node]
+		while not hero_stack.is_empty():
+			var hcur: Node = hero_stack.pop_back()
+			if hcur is MeshInstance3D:
+				var hmi: MeshInstance3D = hcur as MeshInstance3D
+				if hero_disable_shadow:
+					hmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				hmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+				hmi.visibility_range_end = hero_vis_end
+				hmi.visibility_range_end_margin = 16.0
+				hmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+			for hch: Node in hcur.get_children():
+				hero_stack.append(hch)
 	parent.add_child(glb_node)
 
 

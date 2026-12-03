@@ -920,6 +920,7 @@ static func _get_or_build_limestone_textures() -> Dictionary:
 
 ## Cached wet-night PBR Purdue brick StandardMaterial3D (roughness = 0.62 -> early-exits 96-step SSR
 ## and replaces ~60-hash/px masonry ALU on secondary infill sectors & retaining walls).
+## Prefers shared 4K CC0 photogrammetry maps from MaterialLibrary (0 MB extra VRAM) with procedural fallback.
 static func _get_infill_brick_material(brick_variant: StringName = &"default") -> StandardMaterial3D:
 	var is_weathered: bool = (brick_variant == &"weathered")
 	var cache_key: StringName = &"infill_brick_mat:weathered" if is_weathered else &"infill_brick_mat:default"
@@ -928,21 +929,37 @@ static func _get_infill_brick_material(brick_variant: StringName = &"default") -
 		if cached != null:
 			return cached
 
-	var texs: Dictionary = _get_or_build_brick_textures()
 	var mat := StandardMaterial3D.new()
 	mat.resource_name = "Mat_infill_purdue_brick_weathered" if is_weathered else "Mat_infill_purdue_brick"
-	mat.albedo_color = Color(0.84, 0.83, 0.82, 1.0) if is_weathered else Color(1.0, 1.0, 1.0, 1.0)
-	mat.albedo_texture = texs["albedo"] as Texture2D
-	mat.normal_enabled = true
-	mat.normal_texture = texs["normal"] as Texture2D
-	mat.normal_scale = 1.15
+	var cc0_set: Dictionary = MaterialLibraryScript.get_cc0_pbr_texture_set(&"purdue_brick")
+	var cc0_alb: Texture2D = cc0_set.get("albedo", null) as Texture2D
+	var cc0_nrm: Texture2D = cc0_set.get("normal_gl", null) as Texture2D
+	var cc0_arm: Texture2D = cc0_set.get("arm", null) as Texture2D
+	if cc0_alb != null and cc0_nrm != null and cc0_arm != null:
+		mat.albedo_color = Color(0.76, 0.75, 0.74, 1.0) if is_weathered else Color(0.88, 0.87, 0.86, 1.0)
+		mat.albedo_texture = cc0_alb
+		mat.normal_enabled = true
+		mat.normal_texture = cc0_nrm
+		mat.normal_scale = 1.15
+		mat.ao_enabled = true
+		mat.ao_texture = cc0_arm
+		mat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+		mat.ao_light_affect = 0.55
+		mat.uv1_scale = Vector3(1.0 / 1.50, 1.0 / 1.50, 1.0)
+	else:
+		var texs: Dictionary = _get_or_build_brick_textures()
+		mat.albedo_color = Color(0.84, 0.83, 0.82, 1.0) if is_weathered else Color(1.0, 1.0, 1.0, 1.0)
+		mat.albedo_texture = texs["albedo"] as Texture2D
+		mat.normal_enabled = true
+		mat.normal_texture = texs["normal"] as Texture2D
+		mat.normal_scale = 1.15
+		mat.uv1_scale = Vector3(0.25, 0.5, 1.0)
 	mat.metallic = 0.0
 	mat.roughness = 0.62
 	mat.metallic_specular = 0.36
 	mat.clearcoat_enabled = false
 	mat.uv1_triplanar = false
 	mat.uv1_world_triplanar = false
-	mat.uv1_scale = Vector3(0.25, 0.5, 1.0)
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
 	mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
@@ -953,6 +970,7 @@ static func _get_infill_brick_material(brick_variant: StringName = &"default") -
 
 ## Cached wet-night PBR Bedford Indiana limestone StandardMaterial3D (roughness = 0.58 -> early-exits
 ## 96-step SSR and replaces ~45-hash/px limestone ALU on secondary infill trim & retaining coping).
+## Prefers shared 2K CC0 photogrammetry maps from MaterialLibrary (0 MB extra VRAM) with procedural fallback.
 static func _get_infill_limestone_material() -> StandardMaterial3D:
 	var cache_key: StringName = &"infill_limestone_mat"
 	if _mesh_cache.has(cache_key):
@@ -960,21 +978,37 @@ static func _get_infill_limestone_material() -> StandardMaterial3D:
 		if cached != null:
 			return cached
 
-	var texs: Dictionary = _get_or_build_limestone_textures()
 	var mat := StandardMaterial3D.new()
 	mat.resource_name = "Mat_infill_indiana_limestone"
-	mat.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
-	mat.albedo_texture = texs["albedo"] as Texture2D
-	mat.normal_enabled = true
-	mat.normal_texture = texs["normal"] as Texture2D
-	mat.normal_scale = 1.05
+	var cc0_set: Dictionary = MaterialLibraryScript.get_cc0_pbr_texture_set(&"indiana_limestone")
+	var cc0_alb: Texture2D = cc0_set.get("albedo", null) as Texture2D
+	var cc0_nrm: Texture2D = cc0_set.get("normal_gl", null) as Texture2D
+	var cc0_arm: Texture2D = cc0_set.get("arm", null) as Texture2D
+	if cc0_alb != null and cc0_nrm != null and cc0_arm != null:
+		mat.albedo_color = Color(0.92, 0.89, 0.84, 1.0)
+		mat.albedo_texture = cc0_alb
+		mat.normal_enabled = true
+		mat.normal_texture = cc0_nrm
+		mat.normal_scale = 1.05
+		mat.ao_enabled = true
+		mat.ao_texture = cc0_arm
+		mat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+		mat.ao_light_affect = 0.48
+		mat.uv1_scale = Vector3(1.0 / 3.50, 1.0 / 3.50, 1.0)
+	else:
+		var texs: Dictionary = _get_or_build_limestone_textures()
+		mat.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
+		mat.albedo_texture = texs["albedo"] as Texture2D
+		mat.normal_enabled = true
+		mat.normal_texture = texs["normal"] as Texture2D
+		mat.normal_scale = 1.05
+		mat.uv1_scale = Vector3(0.5, 0.5, 1.0)
 	mat.metallic = 0.0
 	mat.roughness = 0.58
 	mat.metallic_specular = 0.35
 	mat.clearcoat_enabled = false
 	mat.uv1_triplanar = false
 	mat.uv1_world_triplanar = false
-	mat.uv1_scale = Vector3(0.5, 0.5, 1.0)
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
 	mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX

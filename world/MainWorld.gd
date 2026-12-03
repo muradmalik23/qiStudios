@@ -640,6 +640,7 @@ func _ready() -> void:
 	_mount_reflection_probes()
 	_initialize_shader_globals()
 	_mount_procedural_campus()
+	_mount_landmark_occluders()
 	_mount_projectile_manager()
 	_mount_player()
 	_mount_vehicles()
@@ -899,6 +900,52 @@ func _mount_reflection_probes() -> void:
 		probe.max_distance = 100.0
 		probe.cull_mask = _REFLECTION_PROBE_CULL_MASK
 		_reflection_probes.append(probe)
+
+
+func _mount_landmark_occluders() -> void:
+	if _landmarks_root == null or not is_instance_valid(_landmarks_root):
+		return
+	if _landmarks_root.get_node_or_null("LandmarkOccluders") != null:
+		return
+	var occ_root := Node3D.new()
+	occ_root.name = "LandmarkOccluders"
+	_landmarks_root.add_child(occ_root)
+	# Inset solid-masonry BoxOccluder3Ds (>=0.60m inset on all 6 faces inside opaque Jolt colliders & masonry;
+	# zero courtyard, vestibule, alcove, glass-atrium, gameplay-node, or sky overlap; WALC intentionally omitted).
+	var specs: Array[Array] = [
+		["Occ_BIDC_SouthShop", Vector3(240.05, 7.15, -123.80), Vector3(13.3, 13.3, 22.0)],
+		["Occ_MSEE_NW", Vector3(203.00, 9.25, -157.00), Vector3(31.0, 17.5, 27.0)],
+		["Occ_Knoy_SW", Vector3(208.00, 8.00, -118.00), Vector3(37.0, 15.0, 21.0)],
+		["Occ_BHEE_NorthWing", Vector3(145.00, 8.00, -170.00), Vector3(37.0, 15.0, 11.0)],
+		["Occ_BHEE_WestWing", Vector3(129.00, 7.00, -157.00), Vector3(5.0, 13.0, 11.0)],
+		["Occ_BHEE_EastWing", Vector3(161.00, 7.00, -153.50), Vector3(5.0, 13.0, 18.0)],
+		["Occ_Hovde_Main", Vector3(-25.00, 8.00, -135.00), Vector3(62.0, 15.0, 23.6)],
+		["Occ_Elliott_FlyTower", Vector3(-149.75, 11.25, -55.00), Vector3(15.5, 21.5, 37.0)],
+		["Occ_Elliott_NorthFlank", Vector3(-124.25, 8.00, -67.75), Vector3(31.5, 15.0, 11.5)],
+		["Occ_Elliott_SouthFlank", Vector3(-124.25, 8.00, -42.25), Vector3(31.5, 15.0, 11.5)],
+		["Occ_Elliott_UpperBridge", Vector3(-124.25, 10.55, -55.00), Vector3(31.5, 8.1, 10.0)],
+		["Occ_Math_Podium", Vector3(-105.00, 3.65, 145.00), Vector3(37.0, 6.3, 41.0)],
+		["Occ_Math_Tower", Vector3(-105.00, 18.90, 145.00), Vector3(21.0, 24.2, 36.0)],
+		["Occ_Lawson_NorthWing", Vector3(-233.50, 8.85, -73.00), Vector3(43.0, 16.7, 26.0)],
+		["Occ_Lawson_Commons1F", Vector3(-244.50, 2.50, -47.00), Vector3(21.0, 4.0, 22.0)],
+		["Occ_Armory_DrillHall", Vector3(-216.00, 5.85, -291.50), Vector3(36.0, 10.7, 31.0)],
+		["Occ_Armory_ReamerWest", Vector3(-212.75, 3.45, -269.25), Vector3(20.5, 5.9, 9.5)],
+		["Occ_BellTower_Shaft", Vector3(0.00, 21.40, 0.00), Vector3(6.8, 22.8, 6.8)],
+		["Occ_Stewart_Main", Vector3(115.50, 8.15, 236.00), Vector3(51.0, 15.3, 36.0)],
+		["Occ_PMU_Concourse", Vector3(158.00, 6.50, 237.00), Vector3(30.0, 12.0, 26.0)],
+		["Occ_PMU_MainHall", Vector3(205.50, 8.50, 240.75), Vector3(61.0, 16.0, 38.5)],
+		["Occ_Birck_Spine", Vector3(-275.00, 7.85, 319.50), Vector3(65.0, 14.7, 15.0)],
+		["Occ_Birck_WestWing", Vector3(-295.75, 7.00, 336.25), Vector3(23.5, 13.0, 14.5)],
+		["Occ_Birck_EastWing", Vector3(-254.25, 7.00, 336.25), Vector3(23.5, 13.0, 14.5)],
+	]
+	for spec: Array in specs:
+		var occ_inst := OccluderInstance3D.new()
+		occ_inst.name = str(spec[0])
+		var box_occ := BoxOccluder3D.new()
+		box_occ.size = spec[2] as Vector3
+		occ_inst.occluder = box_occ
+		occ_inst.position = spec[1] as Vector3
+		occ_root.add_child(occ_inst)
 
 
 func _schedule_reflection_probe_rebake() -> void:

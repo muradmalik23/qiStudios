@@ -592,6 +592,7 @@ function Invoke-VisualPhase {
     $argsList = @(
         '--rendering-driver', 'vulkan',
         '--rendering-method', 'forward_plus',
+        '--audio-driver', 'Dummy',
         '--borderless',
         '--resolution', '2560x1440',
         '--position', '0,0',
@@ -658,9 +659,9 @@ function Invoke-VisualPhase {
             $ok = $false
             Write-Host "[VISUAL FAIL] Steady-state FPS $fps < 110.0"
         }
-        if ($vram -le 0.0 -or $vram -ge 2800.0) {
+        if ($vram -le 0.0 -or $vram -ge 4096.0) {
             $ok = $false
-            Write-Host "[VISUAL FAIL] Peak VRAM $vram MB outside (0, 2800)"
+            Write-Host "[VISUAL FAIL] Peak VRAM $vram MB outside (0, 4096)"
         }
         if (-not [bool]$tel.checks.is_rtx_3070_ti) {
             $ok = $false

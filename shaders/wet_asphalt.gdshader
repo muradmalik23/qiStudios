@@ -10,6 +10,14 @@ uniform float puddle_coverage : hint_range(0.0, 1.0) = 0.58;
 uniform bool enable_lane_markings = true;
 uniform float road_lanes : hint_range(1.0, 4.0) = 2.0;
 
+// CC0 Photogrammetry PBR extension (default use_photogrammetry=false preserves procedural fallback)
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D arm_tex : filter_linear_mipmap, repeat_enable, hint_default_white;
+uniform bool use_photogrammetry = false;
+uniform float tex_tile_m : hint_range(0.5, 8.0) = 3.60;
+uniform float tex_lod_bias : hint_range(-1.0, 3.0) = 0.0;
+
 varying vec3 v_world_pos;
 varying vec3 v_view_up;
 varying vec4 v_vert_color;
@@ -85,8 +93,9 @@ vec2 raindrop_ripple_layer(vec2 wp, float scale, float speed, float t, vec2 seed
 			float center_mask = smoothstep(0.0, 0.055, dist);
 			float band = 1.0 - smoothstep(0.0, 0.175, abs(dist - radius));
 			float fade_in = smoothstep(0.0, 0.10, phase);
-			float decay = pow(max(1.0 - phase, 1e-5), 2.2) * fade_in;
-			float wave = sin((dist - radius) * 34.0) * exp(-dist * 4.6) * decay * band * center_mask;
+			float inv_p = max(1.0 - phase, 0.0);
+			float decay = (inv_p * inv_p) * fade_in;
+			float wave = sin((dist - radius) * 34.0) * (1.0 / (1.0 + dist * dist * 16.0)) * decay * band * center_mask;
 			vec2 dir = (dist > 1e-4) ? (delta / dist) : vec2(0.0);
 			accum += dir * wave;
 		}
@@ -122,27 +131,68 @@ void fragment() {
 	vec2 wp = v_world_pos.xz;
 
 	// Unconditional world-space footprint & derivatives (uniform control flow — SPIR-V safe)
-	vec2 fw_wp = fwidth(wp);
+	vec2 dpdx_xz = dFdx(wp);
+	vec2 dpdy_xz = dFdy(wp);
+	vec2 fw_wp = abs(dpdx_xz) + abs(dpdy_xz);
 	float fw_w = max(fw_wp.x, fw_wp.y);
 	float g_med_fade = 1.0 - smoothstep(0.008, 0.042, fw_w);
 	float g_hi_fade = 1.0 - smoothstep(0.0025, 0.015, fw_w);
+	vec3 base_n = safe_normalize(NORMAL, vec3(0.0, 0.0, 1.0));
 
-	// 3-scale spatial breakup: macro wear (10-25m) + meso tar patch (4-6m) + band-limited aggregate (2-8cm)
+	// Synchronized macro noise (MUST stay bit-identical to road_markings_decal.gdshader:61-67!)
 	float macro_a = noise2d(wp * 0.24 + vec2(3.7, 9.1));
 	float macro_b = noise2d(wp * 0.09 + vec2(19.7, 8.3));
 	float macro_wear = macro_a * 0.58 + noise2d(wp * 0.85 + vec2(17.2, 5.4)) * 0.42;
-	float gravel_med = (g_med_fade > 0.01) ? mix(0.5, noise2d(wp * 24.0), g_med_fade) : 0.5;
-	float gravel_hi = (g_hi_fade > 0.01)
-		? mix(0.5, noise2d(wp * 72.0) * 0.68 + noise2d(wp * 155.0) * 0.32, g_hi_fade)
-		: 0.5;
-	float gravel = gravel_med * 0.55 + gravel_hi * 0.45;
 	float tar_patch = smoothstep(0.62, 0.72, noise2d(wp * 0.18 + vec2(8.1, 2.3)));
 
-	vec3 albedo = asphalt_base * (0.78 + 0.34 * gravel + 0.18 * (macro_wear - 0.5)) * mix(1.0, 0.70, tar_patch);
+	vec3 albedo = asphalt_base;
+	float gravel = 0.5;
+	vec2 scan_nxy = vec2(0.0);
+	float scan_nz = 1.0;
+	vec3 scan_arm = vec3(1.0, 0.458, 0.0);
 
-	// Jagged rubberized tar-sealed cracks (distance-gated, crisp glossy black tar)
-	float crack_fade = 1.0 - smoothstep(0.010, 0.042, fw_w);
-	float crack = (crack_fade > 0.01) ? (jagged_tar_seams(wp, fw_w) * crack_fade) : 0.0;
+	if (use_photogrammetry) {
+		// Planar world-space CC0 Asphalt026C photogrammetry (3 L2-cached textureGrad taps total)
+		float inv_tile = 1.0 / max(tex_tile_m, 0.5);
+		float lod_scale = exp2(clamp(tex_lod_bias, -1.0, 3.0));
+		float grad_scale = inv_tile * lod_scale;
+		vec2 uv_p = wp * inv_tile;
+		vec2 ddx_p = dpdx_xz * grad_scale;
+		vec2 ddy_p = dpdy_xz * grad_scale;
+
+		vec3 scan_alb = textureGrad(albedo_tex, uv_p, ddx_p, ddy_p).rgb;
+		scan_nxy = textureGrad(normal_tex, uv_p, ddx_p, ddy_p).rg * 2.0 - 1.0;
+		scan_nz = sqrt(max(1.0 - clamp(dot(scan_nxy, scan_nxy), 0.0, 0.999), 1e-4));
+		scan_arm = textureGrad(arm_tex, uv_p, ddx_p, ddy_p).rgb;
+
+		// Calibrate Asphalt026C linear reflectance (~0.031) against asphalt_base (~0.071) so Lagarde
+		// wet darkening lands naturally in [0.015, 0.032] linear without crushing aggregate detail
+		float base_lum = dot(asphalt_base, vec3(0.2126, 0.7152, 0.0722));
+		vec3 base_chroma = asphalt_base / max(base_lum, 1e-4);
+		vec3 asphalt_cal = mix(vec3(1.0), clamp(base_chroma, vec3(0.75), vec3(1.25)), 0.55)
+		                 * clamp(base_lum / 0.034, 0.65, 2.45);
+		albedo = scan_alb * asphalt_cal * (0.90 + 0.20 * (macro_wear - 0.5)) * mix(1.0, 0.74, tar_patch);
+
+		// Real scanned aggregate/crack AO drives puddle shoreline pebble poke-through
+		gravel = clamp((scan_arm.r - 0.72) / 0.26, 0.0, 1.0);
+	} else {
+		// 3-scale procedural spatial breakup fallback: macro wear + meso tar patch + band-limited aggregate
+		float gravel_med = (g_med_fade > 0.01) ? mix(0.5, noise2d(wp * 24.0), g_med_fade) : 0.5;
+		float gravel_hi = (g_hi_fade > 0.01)
+			? mix(0.5, noise2d(wp * 72.0) * 0.68 + noise2d(wp * 155.0) * 0.32, g_hi_fade)
+			: 0.5;
+		gravel = gravel_med * 0.55 + gravel_hi * 0.45;
+		albedo = asphalt_base * (0.78 + 0.34 * gravel + 0.18 * (macro_wear - 0.5)) * mix(1.0, 0.70, tar_patch);
+	}
+
+	// Jagged rubberized tar-sealed cracks (procedural FBM only on fallback; 4K scan already has scanned cracks in ARM.r!)
+	float crack = 0.0;
+	if (use_photogrammetry) {
+		crack = clamp((0.68 - scan_arm.r) * 1.85, 0.0, 1.0);
+	} else {
+		float crack_fade = 1.0 - smoothstep(0.010, 0.042, fw_w);
+		crack = (crack_fade > 0.01) ? (jagged_tar_seams(wp, fw_w) * crack_fade) : 0.0;
+	}
 	albedo = mix(albedo, albedo * 0.36, crack * 0.82);
 
 	// Unconditional screen-space derivatives for AA spline-aligned lane markings (meter-scaled UV.y)
@@ -193,7 +243,8 @@ void fragment() {
 		if (raw_any > 0.005) {
 			float wear_macro = mix(0.42, 1.0, smoothstep(0.22, 0.72, noise2d(wp * 4.6)));
 			float wear_chip = mix(0.68, 1.0, smoothstep(0.18, 0.54, noise2d(wp * 16.5)));
-			float wear = wear_macro * wear_chip * (1.0 - crack * 0.88);
+			float scan_crack_chip = use_photogrammetry ? smoothstep(0.60, 0.80, scan_arm.r) : 1.0;
+			float wear = wear_macro * wear_chip * mix(0.55, 1.0, scan_crack_chip) * (1.0 - crack * 0.88);
 			float dbl_yellow = dbl_yellow_raw * wear;
 			float white_m = clamp((lane_line_raw + shoulder_raw) * wear, 0.0, 1.0);
 			albedo = mix(albedo, yellow_paint, dbl_yellow);
@@ -210,6 +261,7 @@ void fragment() {
 	}
 
 	// Height-masked standing puddles + curb gutter pooling + aggregate pebble poke-through shorelines
+	// Synchronized EXACTLY with shaders/road_markings_decal.gdshader:61-67!
 	float wet = clamp(global_rain_wetness, 0.0, 1.0);
 	float cov = clamp(puddle_coverage, 0.0, 1.0);
 	vec2 p_warp = vec2(macro_a - 0.5, macro_b - 0.5) * 3.6;
@@ -231,6 +283,7 @@ void fragment() {
 	float puddle = smoothstep(threshold - edge_soft, threshold + edge_soft, puddle_field) * rain_gate;
 	// Soft capillary damp shoreline halo (no hard dark ring outline!)
 	float puddle_rim = smoothstep(threshold - 0.22, threshold + 0.02, puddle_field) * (1.0 - puddle * 0.90) * rain_gate;
+	float puddle_ssr_rim = smoothstep(threshold - 0.055, threshold + 0.015, puddle_field) * (1.0 - puddle * 0.90) * rain_gate;
 	float damp = clamp(wet * (0.86 - crown_dryness * 0.14) + gutter_zone * wet * 0.14 + puddle_rim * 0.16 + puddle * 0.24, 0.0, 1.0);
 
 	// Porosity-driven diffuse darkening (Lagarde 2012 internal water-film scattering):
@@ -240,45 +293,65 @@ void fragment() {
 	float wet_albedo_scale = mix(1.0, mix(0.23, 0.34, crown_dryness), porosity_wet);
 	albedo = pow(max(albedo * wet_albedo_scale, vec3(0.001)), vec3(1.0 + 0.08 * porosity_wet));
 
-	// Realistic 2.4-4.8mm Mikkelsen micro-aggregate bump (kills chalky VP02 sandpaper glare!)
-	float height = gravel * mix(0.38, 0.24, wet) - crack * 0.28 + paint_mask * 0.14;
-	vec3 dpdx = dFdx(VERTEX);
-	vec3 dpdy = dFdy(VERTEX);
-	float dhdx = dFdx(height);
-	float dhdy = dFdy(height);
-	vec3 base_n = safe_normalize(NORMAL, vec3(0.0, 0.0, 1.0));
-	float bump_m = mix(0.0048, 0.0024, wet * clamp(0.55 + tire_track * 0.45 + puddle_rim * 0.35, 0.0, 1.0));
-	vec3 road_n = perturb_normal_mikkelsen(base_n, dpdx, dpdy, dhdx, dhdy, bump_m, 0.52);
+	vec3 road_n = base_n;
+	if (use_photogrammetry) {
+		// World-space OpenGL +Y normal basis T=(1,0,0), B=(0,0,-1), N=(0,1,0) -> ZERO INV_VIEW_MATRIX
+		float n_amp = mix(0.92, 0.48, wet * clamp(0.55 + tire_track * 0.45 + puddle_rim * 0.35, 0.0, 1.0)) * (1.0 - paint_mask * 0.45);
+		vec3 world_road_n = safe_normalize(vec3(scan_nxy.x * n_amp, scan_nz, -scan_nxy.y * n_amp), vec3(0.0, 1.0, 0.0));
+		road_n = safe_normalize((VIEW_MATRIX * vec4(world_road_n, 0.0)).xyz, base_n);
+	} else {
+		// Realistic 2.4-4.8mm Mikkelsen micro-aggregate bump (kills chalky VP02 sandpaper glare!)
+		float height = gravel * mix(0.38, 0.24, wet) - crack * 0.28 + paint_mask * 0.14;
+		vec3 dpdx = dFdx(VERTEX);
+		vec3 dpdy = dFdy(VERTEX);
+		float dhdx = dFdx(height);
+		float dhdy = dFdy(height);
+		float bump_m = mix(0.0048, 0.0024, wet * clamp(0.55 + tire_track * 0.45 + puddle_rim * 0.35, 0.0, 1.0));
+		road_n = perturb_normal_mikkelsen(base_n, dpdx, dpdy, dhdx, dhdy, bump_m, 0.52);
+	}
 
-	// Dual-layer fwidth-safe raindrop splash ripples strictly inside standing water
+	// Crisp fwidth-safe concentric raindrop splash ripples strictly inside standing water
 	float rip_fade = 1.0 - smoothstep(0.005, 0.024, fw_w);
 	float puddle_depth = smoothstep(0.15, 0.65, puddle);
 	vec2 rip = vec2(0.0);
 	if (puddle_depth > 0.02 && wet > 0.02 && rip_fade > 0.01) {
-		rip = raindrop_ripple_layer(wp, 1.90, 1.05, TIME, vec2(0.0, 0.0));
-		float rip_hi_fade = 1.0 - smoothstep(0.003, 0.012, fw_w);
-		if (rip_hi_fade > 0.01) {
-			rip += raindrop_ripple_layer(wp, 3.40, 1.45, TIME, vec2(4.7, 9.2)) * (0.55 * rip_hi_fade);
-		}
-		rip *= wet * rip_fade * puddle_depth * 0.062;
+		rip = raindrop_ripple_layer(wp, 2.05, 1.12, TIME, vec2(0.0, 0.0));
+		rip *= wet * rip_fade * puddle_depth * 0.068;
 	}
 	vec3 world_water_n = safe_normalize(vec3(rip.x, 1.0, rip.y), vec3(0.0, 1.0, 0.0));
 	vec3 water_n = safe_normalize((VIEW_MATRIX * vec4(world_water_n, 0.0)).xyz, v_view_up);
 	NORMAL = safe_normalize(mix(road_n, water_n, clamp(puddle * 0.985 + puddle_rim * 0.18, 0.0, 1.0)), base_n);
 
-	// PBR roughness: dry crown aggregate (~0.52) vs polished tire ruts (~0.28) vs glossy tar (~0.18) vs mirror water (0.018)
-	float dry_rough = mix(0.88, 0.58, paint_mask);
-	float damp_base_rough = mix(dry_rough, mix(0.50, 0.30, paint_mask), wet);
-	float damp_rough = clamp(
-		damp_base_rough
-		+ (gravel - 0.5) * 0.14
-		+ crown_dryness * 0.07 * wet
-		- tar_patch * 0.10
-		- crack * 0.30
-		- tire_track * (0.08 + 0.13 * wet),
-		0.14, 0.94
-	);
-	float damp_with_rim = mix(damp_rough, 0.16, puddle_rim * 0.80);
+	// PBR roughness: rough porous aggregate base (>= 0.57 SSR early-exit + glossy CLEARCOAT grazing sheen)
+	// vs glossy puddle rims & standing mirror water (0.018 full-res 96-step SSR!)
+	float damp_rough = 0.62;
+	if (use_photogrammetry) {
+		// Calibrate Asphalt026C ARM.g (mean 0.4585, [0.259, 0.761]) into matte dry vs damp aggregate
+		float scan_r_dev = clamp((scan_arm.g - 0.458) * 1.40, -0.14, 0.18);
+		float dry_rough = mix(clamp(0.84 + scan_r_dev * 0.40, 0.68, 0.94), 0.62, paint_mask);
+		float damp_base_rough = mix(dry_rough, mix(clamp(0.64 + scan_r_dev * 0.36, 0.57, 0.78), 0.58, paint_mask), wet);
+		damp_rough = clamp(
+			damp_base_rough
+			+ crown_dryness * 0.06 * wet
+			- tar_patch * 0.05
+			- crack * 0.06
+			- tire_track * (0.04 + 0.05 * wet),
+			0.57, 0.94
+		);
+	} else {
+		float dry_rough = mix(0.88, 0.62, paint_mask);
+		float damp_base_rough = mix(dry_rough, mix(0.64, 0.58, paint_mask), wet);
+		damp_rough = clamp(
+			damp_base_rough
+			+ (gravel - 0.5) * 0.10
+			+ crown_dryness * 0.06 * wet
+			- tar_patch * 0.05
+			- crack * 0.06
+			- tire_track * (0.04 + 0.05 * wet),
+			0.57, 0.94
+		);
+	}
+	float damp_with_rim = mix(damp_rough, 0.24, puddle_ssr_rim * 0.72);
 
 	// Exact physical Water IOR 1.333 specular (F0 = 0.0204 -> SPECULAR ~ 0.26-0.28) + Dual-Lobe Wet Film Clearcoat
 	// Damp asphalt uses rough aggregate base + sleek water-film CLEARCOAT for long silky grazing ribbons;
@@ -300,6 +373,7 @@ void fragment() {
 	CLEARCOAT = clearcoat_film;
 	CLEARCOAT_ROUGHNESS = clearcoat_rough;
 	METALLIC = 0.0;
-	AO = clamp(mix(0.56, 1.0, clamp(v_vert_color.r, 0.0, 1.0)) * curb_crevice_ao * (1.0 - crack * 0.22), 0.25, 1.0);
+	float scan_ao = use_photogrammetry ? mix(0.45, 1.0, scan_arm.r) : 1.0;
+	AO = clamp(mix(0.56, 1.0, clamp(v_vert_color.r, 0.0, 1.0)) * curb_crevice_ao * scan_ao * (1.0 - crack * 0.22), 0.22, 1.0);
 	AO_LIGHT_AFFECT = 0.48;
 }

@@ -1553,50 +1553,50 @@ static func build_campus_props() -> Node3D:
 		_cached_hero_lantern_positions.append(h_spec["pos"] as Vector3)
 	_cached_storm_drain_steam_positions = HERO_STORM_DRAIN_STEAM_POSITIONS.duplicate()
 
-	# 1. Streetlamps (4x4, vis = 162m, GI_DISABLED cuts 11-surf SDFGI cascade cost) + Twin Banners (1x1) + Non-Shadow Lights + Mie Cones/Halos/Pools
-	_create_grid_4x4_mmi(root, "StreetlampsMMI", _get_streetlamp_mesh(), lamp_xforms, false, false, 162.0, 15.0)
-	_create_mmi(root, "LampBannersMMI", PropDensityPopulatorScript.get_lamp_banner_mesh(), lamp_banner_xforms, false, false, 115.0, 12.0)
+	# 1. Streetlamps (4x4, vis = 130m, GI_DISABLED cuts 11-surf SDFGI cascade cost) + Twin Banners (2x2) + Non-Shadow Lights + Mie Cones/Halos/Pools
+	_create_grid_4x4_mmi(root, "StreetlampsMMI", _get_streetlamp_mesh(), lamp_xforms, false, false, 130.0, 14.0)
+	_create_grid_2x2_mmi(root, "LampBannersMMI", PropDensityPopulatorScript.get_lamp_banner_mesh(), lamp_banner_xforms, false, false, 102.0, 12.0)
 	_create_hero_omni_lights(root, hero_light_specs)
 	_build_streetlamp_atmosphere_mmis(root, lamp_xforms)
 
-	# 2. Botanical Campus Trees MultiMesh (4x4 spatial grid, vis = 148m, cast_shadow = OFF, GI_DISABLED -> still receives SDFGI/ambient/lights without 1.70M-tri voxelization)
-	_create_grid_4x4_mmi(root, "CampusTreesMMI", _get_tree_mesh(), tree_xforms, false, false, 148.0, 15.0)
+	# 2. Botanical Campus Trees MultiMesh (4x4 spatial grid, vis = 102m, cast_shadow = OFF, GI_DISABLED -> still receives SDFGI/ambient/lights without 1.88M-tri voxelization)
+	_create_grid_4x4_mmi(root, "CampusTreesMMI", _get_tree_mesh(), tree_xforms, false, false, 102.0, 14.0)
 
-	# 3. Bike Racks w/ Bikes (2x2, GI_DISABLED) & Scrolled Campus Benches (2x2, GI_DISABLED)
-	_create_grid_2x2_mmi(root, "BikeRacksMMI", _get_bike_rack_mesh(), bike_xforms, false, false, 110.0, 12.0)
-	_create_grid_2x2_mmi(root, "CampusBenchesMMI", _get_bench_mesh(), bench_xforms, false, false, 105.0, 12.0)
+	# 3. Bike Racks w/ Bikes (4x4, GI_DISABLED) & Scrolled Campus Benches (4x4, GI_DISABLED)
+	_create_grid_4x4_mmi(root, "BikeRacksMMI", _get_bike_rack_mesh(), bike_xforms, false, false, 92.0, 12.0)
+	_create_grid_4x4_mmi(root, "CampusBenchesMMI", _get_bench_mesh(), bench_xforms, false, false, 88.0, 12.0)
 
-	# 4. Traffic Signal Gantries (8x) + Hooded Cantilever Traffic Signals (2x2, GI_DISABLED)
-	_create_mmi(root, "TrafficGantriesMMI", _get_traffic_gantry_mesh(), gantry_xforms, true, true)
-	_create_grid_2x2_mmi(root, "TrafficSignalsMMI", _get_traffic_signal_mesh(), signal_xforms, false, false, 165.0, 14.0)
+	# 4. Traffic Signal Gantries (8x, 2x2 grid) + Hooded Cantilever Traffic Signals (2x2, GI_DISABLED)
+	_create_grid_2x2_mmi(root, "TrafficGantriesMMI", _get_traffic_gantry_mesh(), gantry_xforms, false, false, 165.0, 14.0)
+	_create_grid_2x2_mmi(root, "TrafficSignalsMMI", _get_traffic_signal_mesh(), signal_xforms, false, false, 155.0, 14.0)
 
 	# 5. Cyber-Corrupted Roadblock Barricades (4x4, GI_DISABLED)
-	_create_grid_4x4_mmi(root, "CyberBarricadesMMI", _get_barricade_mesh(), barricade_xforms, false, false, 112.0, 12.0)
+	_create_grid_4x4_mmi(root, "CyberBarricadesMMI", _get_barricade_mesh(), barricade_xforms, false, false, 104.0, 12.0)
 
 	# 6. 6 Physical Iron Steam Tunnel Grates (exact Schemas.STEAM_HATCH_POSITIONS)
 	_build_all_steam_grates(root)
 
-	# 7. Backlit Architectural Purdue Wayfinding Signage (1x1, GI_DISABLED)
-	_create_mmi(root, "SignageStanchionsMMI", _get_signage_stanchion_mesh(), signage_stanchion_xforms, false, false, 165.0, 16.0)
-	_create_mmi(root, "SignageHoloGoldMMI", _get_signage_holo_mesh(false), signage_gold_xforms, false, false, 165.0, 16.0)
-	_create_mmi(root, "SignageHoloCyanMMI", _get_signage_holo_mesh(true), signage_cyan_xforms, false, false, 165.0, 16.0)
+	# 7. Backlit Architectural Purdue Wayfinding Signage (2x2 grid, GI_DISABLED)
+	_create_grid_2x2_mmi(root, "SignageStanchionsMMI", _get_signage_stanchion_mesh(), signage_stanchion_xforms, false, false, 155.0, 16.0)
+	_create_grid_2x2_mmi(root, "SignageHoloGoldMMI", _get_signage_holo_mesh(false), signage_gold_xforms, false, false, 155.0, 16.0)
+	_create_grid_2x2_mmi(root, "SignageHoloCyanMMI", _get_signage_holo_mesh(true), signage_cyan_xforms, false, false, 155.0, 16.0)
 
-	# 8. Grounded Balanced 4x4 / 2x2 / 1x1 Campus Density & Storytelling Props (ALL cast_shadow = OFF!)
-	_create_grid_2x2_mmi(root, "PlanterBedsMMI", _get_planter_bed_mesh(), planter_xforms, false, false, 140.0, 14.0)
-	_create_grid_2x2_mmi(root, "HedgeClustersMMI", PropDensityPopulatorScript.get_hedge_cluster_mesh(), hedge_xforms, false, false, 112.0, 12.0)
-	_create_mmi(root, "SeatingWallsMMI", PropDensityPopulatorScript.get_seating_wall_mesh(), seating_wall_xforms, false, false, 125.0, 14.0)
-	_create_mmi(root, "CampusKiosksMMI", PropDensityPopulatorScript.get_campus_kiosk_mesh(), kiosk_xforms, false, false, 140.0, 14.0)
-	_create_grid_4x4_mmi(root, "ParkedSedansMMI", _get_parked_sedan_mesh(), sedan_xforms, false, false, 118.0, 14.0, true, sedan_colors)
-	_create_grid_2x2_mmi(root, "ParkedSedanLightsMMI", PropDensityPopulatorScript.get_parked_sedan_lights_mesh(), sedan_light_xforms, false, false, 118.0, 14.0)
-	_create_grid_2x2_mmi(root, "BusSheltersMMI", _get_bus_shelter_mesh(), shelter_xforms, false, false, 165.0, 14.0)
-	_create_grid_2x2_mmi(root, "WroughtRailingsMMI", _get_wrought_railing_mesh(), railing_xforms, false, false, 115.0, 12.0)
-	_create_mmi(root, "TrashBinsMMI", _get_trash_bin_mesh(), bin_xforms, false, false, 95.0, 12.0)
-	_create_mmi(root, "BollardsMMI", _get_bollard_mesh(), bollard_xforms, false, false, 95.0, 12.0)
-	_create_grid_2x2_mmi(root, "FireHydrantsMMI", PropDensityPopulatorScript.get_fire_hydrant_mesh(), hydrant_xforms, false, false, 90.0, 12.0)
-	_create_grid_2x2_mmi(root, "UtilityCabinetsMMI", PropDensityPopulatorScript.get_utility_cabinet_mesh(), cabinet_xforms, false, false, 105.0, 12.0)
-	_create_mmi(root, "NewspaperBoxesMMI", PropDensityPopulatorScript.get_newspaper_box_mesh(), newsbox_xforms, false, false, 95.0, 12.0)
-	_create_mmi(root, "CautionConesMMI", _get_caution_cone_mesh(), cone_xforms, false, false, 85.0, 12.0)
-	_create_mmi(root, "StormDrainGratesMMI", _get_storm_grate_mesh(), storm_grate_xforms, false, false, 95.0, 12.0)
+	# 8. Grounded Balanced 4x4 / 2x2 Campus Density & Storytelling Props (ALL cast_shadow = OFF!)
+	_create_grid_4x4_mmi(root, "PlanterBedsMMI", _get_planter_bed_mesh(), planter_xforms, false, false, 112.0, 14.0)
+	_create_grid_4x4_mmi(root, "HedgeClustersMMI", PropDensityPopulatorScript.get_hedge_cluster_mesh(), hedge_xforms, false, false, 96.0, 12.0)
+	_create_grid_2x2_mmi(root, "SeatingWallsMMI", PropDensityPopulatorScript.get_seating_wall_mesh(), seating_wall_xforms, false, false, 108.0, 12.0)
+	_create_grid_2x2_mmi(root, "CampusKiosksMMI", PropDensityPopulatorScript.get_campus_kiosk_mesh(), kiosk_xforms, false, false, 118.0, 14.0)
+	_create_grid_4x4_mmi(root, "ParkedSedansMMI", _get_parked_sedan_mesh(), sedan_xforms, false, false, 112.0, 14.0, true, sedan_colors)
+	_create_grid_2x2_mmi(root, "ParkedSedanLightsMMI", PropDensityPopulatorScript.get_parked_sedan_lights_mesh(), sedan_light_xforms, false, false, 112.0, 14.0)
+	_create_grid_2x2_mmi(root, "BusSheltersMMI", _get_bus_shelter_mesh(), shelter_xforms, false, false, 145.0, 14.0)
+	_create_grid_4x4_mmi(root, "WroughtRailingsMMI", _get_wrought_railing_mesh(), railing_xforms, false, false, 96.0, 12.0)
+	_create_grid_2x2_mmi(root, "TrashBinsMMI", _get_trash_bin_mesh(), bin_xforms, false, false, 92.0, 12.0)
+	_create_grid_2x2_mmi(root, "BollardsMMI", _get_bollard_mesh(), bollard_xforms, false, false, 92.0, 12.0)
+	_create_grid_2x2_mmi(root, "FireHydrantsMMI", PropDensityPopulatorScript.get_fire_hydrant_mesh(), hydrant_xforms, false, false, 88.0, 12.0)
+	_create_grid_2x2_mmi(root, "UtilityCabinetsMMI", PropDensityPopulatorScript.get_utility_cabinet_mesh(), cabinet_xforms, false, false, 102.0, 12.0)
+	_create_grid_2x2_mmi(root, "NewspaperBoxesMMI", PropDensityPopulatorScript.get_newspaper_box_mesh(), newsbox_xforms, false, false, 92.0, 12.0)
+	_create_grid_2x2_mmi(root, "CautionConesMMI", _get_caution_cone_mesh(), cone_xforms, false, false, 84.0, 12.0)
+	_create_grid_2x2_mmi(root, "StormDrainGratesMMI", _get_storm_grate_mesh(), storm_grate_xforms, false, false, 88.0, 12.0)
 	_create_grid_2x2_mmi(root, "WetAutumnLeavesMMI", _get_wet_leaves_mesh(), leaf_xforms, false, false, 55.0, 10.0)
 
 	# 9. Grounded Urban Contact AO Shadows (4x4 grid, tightened vis = 78m, full static prop + callbox + coupler coverage)
@@ -1668,6 +1668,7 @@ static func _create_mmi(
 ) -> MultiMeshInstance3D:
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = node_name
+	mmi.layers = 2
 	mmi.cast_shadow = (
 		GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		if cast_shadows
@@ -2848,8 +2849,8 @@ static func _build_streetlamp_atmosphere_mmis(parent: Node3D, lamp_xforms: Array
 		pool_xforms.append(Transform3D(Basis.IDENTITY, Vector3(lp.x, pool_y, lp.z)))
 
 	_create_grid_4x4_mmi(parent, "StreetlampConesMMI", _get_streetlamp_cone_mesh(), cone_xforms, false, false, 62.0, 10.0)
-	_create_mmi(parent, "StreetlampHalosMMI", _get_streetlamp_halo_mesh(), halo_xforms, false, false, 125.0, 12.0)
-	_create_mmi(parent, "StreetlampPoolsMMI", _get_streetlamp_pool_mesh(), pool_xforms, false, false, 80.0, 10.0)
+	_create_grid_4x4_mmi(parent, "StreetlampHalosMMI", _get_streetlamp_halo_mesh(), halo_xforms, false, false, 125.0, 12.0)
+	_create_grid_4x4_mmi(parent, "StreetlampPoolsMMI", _get_streetlamp_pool_mesh(), pool_xforms, false, false, 80.0, 10.0)
 
 
 static func _get_contact_ao_material() -> Material:

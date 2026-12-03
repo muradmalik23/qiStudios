@@ -12,7 +12,7 @@ const GLOBAL_RAIN_WETNESS_PARAM: StringName = &"global_rain_wetness"
 const GLOBAL_RAIN_WETNESS_NAME: String = "global_rain_wetness"
 const _CAMPUS_LAYOUT_SCRIPT_PATH: String = "res://procgen/CampusLayoutGenerator.gd"
 
-const DEFAULT_TIME_OF_DAY_HOURS: float = 22.5
+const DEFAULT_TIME_OF_DAY_HOURS: float = 19.75
 const DEFAULT_RAIN_WETNESS: float = 0.65
 const DEFAULT_TIME_SCALE_HOURS_PER_SEC: float = 1.0 / 180.0
 const DEFAULT_TRANSITION_DURATION_SEC: float = 0.8
@@ -36,7 +36,7 @@ const WEATHER_PRESETS: Dictionary = {
 		"vol_fog_ultra": 0.0145,
 		"vol_fog_high": 0.0142,
 		"anal_fog_laptop": 0.0042,
-		"anisotropy": 0.50,
+		"anisotropy": 0.52,
 		"cloud_coverage": 0.30,
 		"cloud_speed": 0.010,
 		"rain_ratio": 0.0,
@@ -44,46 +44,46 @@ const WEATHER_PRESETS: Dictionary = {
 		"lightning_min": 0.0,
 		"lightning_max": 0.0,
 		"lightning_strength": 0.0,
-		"sky_top": Color(0.032, 0.044, 0.068, 1.0),
-		"sky_horizon": Color(0.115, 0.132, 0.162, 1.0),
-		"ground_horizon": Color(0.075, 0.086, 0.108, 1.0),
-		"fog_albedo": Color(0.46, 0.52, 0.60, 1.0),
-		"fog_emission": Color(0.008, 0.010, 0.014, 1.0),
-		"fog_emission_energy": 0.015,
-		"ambient_color": Color(0.24, 0.29, 0.38, 1.0),
-		"ambient_energy": 0.64,
-		"light_color": Color(0.76, 0.83, 0.94, 1.0),
-		"light_energy_mul": 1.00,
+		"sky_top": Color(0.105, 0.155, 0.255, 1.0),
+		"sky_horizon": Color(0.285, 0.345, 0.435, 1.0),
+		"ground_horizon": Color(0.16, 0.19, 0.24, 1.0),
+		"fog_albedo": Color(0.54, 0.62, 0.74, 1.0),
+		"fog_emission": Color(0.016, 0.022, 0.034, 1.0),
+		"fog_emission_energy": 0.014,
+		"ambient_color": Color(0.34, 0.42, 0.56, 1.0),
+		"ambient_energy": 0.88,
+		"light_color": Color(0.76, 0.84, 0.96, 1.0),
+		"light_energy_mul": 0.98,
 	},
 	&"light_rain": {
 		"wetness": 0.65,
-		"vol_fog_ultra": 0.0165,
+		"vol_fog_ultra": 0.0164,
 		"vol_fog_high": 0.0160,
 		"anal_fog_laptop": 0.0048,
-		"anisotropy": 0.54,
-		"cloud_coverage": 0.72,
+		"anisotropy": 0.55,
+		"cloud_coverage": 0.78,
 		"cloud_speed": 0.016,
 		"rain_ratio": 0.55,
 		"splash_ratio": 0.50,
 		"lightning_min": 32.0,
 		"lightning_max": 48.0,
 		"lightning_strength": 0.45,
-		"sky_top": Color(0.032, 0.044, 0.068, 1.0),
-		"sky_horizon": Color(0.115, 0.132, 0.162, 1.0),
-		"ground_horizon": Color(0.078, 0.090, 0.112, 1.0),
-		"fog_albedo": Color(0.44, 0.50, 0.58, 1.0),
-		"fog_emission": Color(0.010, 0.013, 0.018, 1.0),
-		"fog_emission_energy": 0.020,
-		"ambient_color": Color(0.24, 0.29, 0.38, 1.0),
-		"ambient_energy": 0.62,
-		"light_color": Color(0.74, 0.81, 0.94, 1.0),
-		"light_energy_mul": 0.96,
+		"sky_top": Color(0.105, 0.155, 0.255, 1.0),
+		"sky_horizon": Color(0.285, 0.345, 0.435, 1.0),
+		"ground_horizon": Color(0.16, 0.19, 0.24, 1.0),
+		"fog_albedo": Color(0.55, 0.63, 0.74, 1.0),
+		"fog_emission": Color(0.018, 0.024, 0.036, 1.0),
+		"fog_emission_energy": 0.018,
+		"ambient_color": Color(0.36, 0.44, 0.58, 1.0),
+		"ambient_energy": 0.94,
+		"light_color": Color(0.74, 0.82, 0.95, 1.0),
+		"light_energy_mul": 0.92,
 	},
 	&"wabash_storm": {
 		"wetness": 0.95,
-		"vol_fog_ultra": 0.0195,
-		"vol_fog_high": 0.0185,
-		"anal_fog_laptop": 0.0085,
+		"vol_fog_ultra": 0.0184,
+		"vol_fog_high": 0.0178,
+		"anal_fog_laptop": 0.0078,
 		"anisotropy": 0.58,
 		"cloud_coverage": 0.88,
 		"cloud_speed": 0.030,
@@ -92,40 +92,40 @@ const WEATHER_PRESETS: Dictionary = {
 		"lightning_min": 11.0,
 		"lightning_max": 22.0,
 		"lightning_strength": 1.0,
-		"sky_top": Color(0.026, 0.036, 0.056, 1.0),
-		"sky_horizon": Color(0.105, 0.120, 0.150, 1.0),
-		"ground_horizon": Color(0.068, 0.078, 0.098, 1.0),
-		"fog_albedo": Color(0.42, 0.48, 0.56, 1.0),
-		"fog_emission": Color(0.010, 0.014, 0.020, 1.0),
-		"fog_emission_energy": 0.025,
-		"ambient_color": Color(0.22, 0.27, 0.36, 1.0),
-		"ambient_energy": 0.58,
+		"sky_top": Color(0.090, 0.135, 0.225, 1.0),
+		"sky_horizon": Color(0.255, 0.312, 0.400, 1.0),
+		"ground_horizon": Color(0.145, 0.175, 0.225, 1.0),
+		"fog_albedo": Color(0.52, 0.60, 0.71, 1.0),
+		"fog_emission": Color(0.018, 0.024, 0.036, 1.0),
+		"fog_emission_energy": 0.020,
+		"ambient_color": Color(0.34, 0.42, 0.56, 1.0),
+		"ambient_energy": 0.90,
 		"light_color": Color(0.72, 0.80, 0.94, 1.0),
-		"light_energy_mul": 0.92,
+		"light_energy_mul": 0.88,
 	},
 	&"cryo_fog": {
 		"wetness": 0.34,
-		"vol_fog_ultra": 0.0235,
-		"vol_fog_high": 0.0220,
-		"anal_fog_laptop": 0.0082,
+		"vol_fog_ultra": 0.0225,
+		"vol_fog_high": 0.0212,
+		"anal_fog_laptop": 0.0078,
 		"anisotropy": 0.56,
-		"cloud_coverage": 0.58,
+		"cloud_coverage": 0.62,
 		"cloud_speed": 0.012,
 		"rain_ratio": 0.18,
 		"splash_ratio": 0.15,
 		"lightning_min": 0.0,
 		"lightning_max": 0.0,
 		"lightning_strength": 0.0,
-		"sky_top": Color(0.024, 0.042, 0.066, 1.0),
-		"sky_horizon": Color(0.108, 0.148, 0.186, 1.0),
-		"ground_horizon": Color(0.072, 0.098, 0.124, 1.0),
-		"fog_albedo": Color(0.42, 0.50, 0.60, 1.0),
-		"fog_emission": Color(0.012, 0.022, 0.030, 1.0),
-		"fog_emission_energy": 0.028,
-		"ambient_color": Color(0.22, 0.28, 0.38, 1.0),
-		"ambient_energy": 0.60,
-		"light_color": Color(0.72, 0.82, 0.94, 1.0),
-		"light_energy_mul": 0.92,
+		"sky_top": Color(0.088, 0.145, 0.235, 1.0),
+		"sky_horizon": Color(0.245, 0.335, 0.435, 1.0),
+		"ground_horizon": Color(0.140, 0.185, 0.240, 1.0),
+		"fog_albedo": Color(0.50, 0.62, 0.74, 1.0),
+		"fog_emission": Color(0.018, 0.032, 0.044, 1.0),
+		"fog_emission_energy": 0.024,
+		"ambient_color": Color(0.32, 0.43, 0.58, 1.0),
+		"ambient_energy": 0.90,
+		"light_color": Color(0.72, 0.83, 0.95, 1.0),
+		"light_energy_mul": 0.88,
 	},
 }
 
@@ -154,37 +154,37 @@ var _last_applied_clock_hours: float = DEFAULT_TIME_OF_DAY_HOURS
 var _has_explicit_wetness_override: bool = false
 
 var _active_preset: StringName = SchemasScript.PRESET_RTX_ULTRA
-var _current_fog_density: float = 0.0165
-var _target_fog_density: float = 0.0165
+var _current_fog_density: float = 0.0164
+var _target_fog_density: float = 0.0164
 var _current_analytical_fog_density: float = 0.0048
 var _target_analytical_fog_density: float = 0.0048
-var _current_anisotropy: float = 0.54
-var _target_anisotropy: float = 0.54
-var _current_cloud_coverage: float = 0.72
-var _target_cloud_coverage: float = 0.72
+var _current_anisotropy: float = 0.55
+var _target_anisotropy: float = 0.55
+var _current_cloud_coverage: float = 0.78
+var _target_cloud_coverage: float = 0.78
 var _current_cloud_speed: float = 0.016
 var _target_cloud_speed: float = 0.016
 
-var _current_sky_top: Color = Color(0.032, 0.044, 0.068, 1.0)
-var _target_sky_top: Color = Color(0.032, 0.044, 0.068, 1.0)
-var _current_sky_horizon: Color = Color(0.115, 0.132, 0.162, 1.0)
-var _target_sky_horizon: Color = Color(0.115, 0.132, 0.162, 1.0)
-var _current_ground_horizon: Color = Color(0.078, 0.090, 0.112, 1.0)
-var _target_ground_horizon: Color = Color(0.078, 0.090, 0.112, 1.0)
-var _current_fog_albedo: Color = Color(0.44, 0.50, 0.58, 1.0)
-var _target_fog_albedo: Color = Color(0.44, 0.50, 0.58, 1.0)
-var _current_fog_emission: Color = Color(0.010, 0.013, 0.018, 1.0)
-var _target_fog_emission: Color = Color(0.010, 0.013, 0.018, 1.0)
-var _current_fog_emission_energy: float = 0.020
-var _target_fog_emission_energy: float = 0.020
-var _current_ambient_color: Color = Color(0.24, 0.29, 0.38, 1.0)
-var _target_ambient_color: Color = Color(0.24, 0.29, 0.38, 1.0)
-var _current_ambient_energy: float = 0.62
-var _target_ambient_energy: float = 0.62
-var _current_light_color: Color = Color(0.74, 0.81, 0.94, 1.0)
-var _target_light_color: Color = Color(0.74, 0.81, 0.94, 1.0)
-var _current_light_energy_mul: float = 0.96
-var _target_light_energy_mul: float = 0.96
+var _current_sky_top: Color = Color(0.105, 0.155, 0.255, 1.0)
+var _target_sky_top: Color = Color(0.105, 0.155, 0.255, 1.0)
+var _current_sky_horizon: Color = Color(0.285, 0.345, 0.435, 1.0)
+var _target_sky_horizon: Color = Color(0.285, 0.345, 0.435, 1.0)
+var _current_ground_horizon: Color = Color(0.16, 0.19, 0.24, 1.0)
+var _target_ground_horizon: Color = Color(0.16, 0.19, 0.24, 1.0)
+var _current_fog_albedo: Color = Color(0.55, 0.63, 0.74, 1.0)
+var _target_fog_albedo: Color = Color(0.55, 0.63, 0.74, 1.0)
+var _current_fog_emission: Color = Color(0.018, 0.024, 0.036, 1.0)
+var _target_fog_emission: Color = Color(0.018, 0.024, 0.036, 1.0)
+var _current_fog_emission_energy: float = 0.018
+var _target_fog_emission_energy: float = 0.018
+var _current_ambient_color: Color = Color(0.36, 0.44, 0.58, 1.0)
+var _target_ambient_color: Color = Color(0.36, 0.44, 0.58, 1.0)
+var _current_ambient_energy: float = 0.94
+var _target_ambient_energy: float = 0.94
+var _current_light_color: Color = Color(0.74, 0.82, 0.95, 1.0)
+var _target_light_color: Color = Color(0.74, 0.82, 0.95, 1.0)
+var _current_light_energy_mul: float = 0.92
+var _target_light_energy_mul: float = 0.92
 
 var _current_rain_ratio: float = 0.55
 var _target_rain_ratio: float = 0.55
@@ -198,23 +198,23 @@ var _is_transitioning: bool = false
 var _transition_elapsed: float = 0.0
 var _transition_total: float = DEFAULT_TRANSITION_DURATION_SEC
 var _start_rain_wetness: float = DEFAULT_RAIN_WETNESS
-var _start_fog_density: float = 0.0165
+var _start_fog_density: float = 0.0164
 var _start_analytical_fog_density: float = 0.0048
-var _start_anisotropy: float = 0.54
-var _start_cloud_coverage: float = 0.72
+var _start_anisotropy: float = 0.55
+var _start_cloud_coverage: float = 0.78
 var _start_cloud_speed: float = 0.016
 var _start_rain_ratio: float = 0.55
 var _start_splash_ratio: float = 0.50
-var _start_sky_top: Color = Color(0.032, 0.044, 0.068, 1.0)
-var _start_sky_horizon: Color = Color(0.115, 0.132, 0.162, 1.0)
-var _start_ground_horizon: Color = Color(0.078, 0.090, 0.112, 1.0)
-var _start_fog_albedo: Color = Color(0.44, 0.50, 0.58, 1.0)
-var _start_fog_emission: Color = Color(0.010, 0.013, 0.018, 1.0)
-var _start_fog_emission_energy: float = 0.020
-var _start_ambient_color: Color = Color(0.24, 0.29, 0.38, 1.0)
-var _start_ambient_energy: float = 0.62
-var _start_light_color: Color = Color(0.74, 0.81, 0.94, 1.0)
-var _start_light_energy_mul: float = 0.96
+var _start_sky_top: Color = Color(0.105, 0.155, 0.255, 1.0)
+var _start_sky_horizon: Color = Color(0.285, 0.345, 0.435, 1.0)
+var _start_ground_horizon: Color = Color(0.16, 0.19, 0.24, 1.0)
+var _start_fog_albedo: Color = Color(0.55, 0.63, 0.74, 1.0)
+var _start_fog_emission: Color = Color(0.018, 0.024, 0.036, 1.0)
+var _start_fog_emission_energy: float = 0.018
+var _start_ambient_color: Color = Color(0.36, 0.44, 0.58, 1.0)
+var _start_ambient_energy: float = 0.94
+var _start_light_color: Color = Color(0.74, 0.82, 0.95, 1.0)
+var _start_light_energy_mul: float = 0.92
 
 var _lightning_intensity: float = 0.0
 var _lightning_flash_age: float = -1.0
@@ -825,11 +825,12 @@ func _apply_environment_atmosphere() -> void:
 
 	# Always maintain analytical fog values for LAPTOP preset and fallback readers.
 	env.fog_density = clamped_anal_fog
-	env.fog_light_color = Color(fog_albedo.r * 0.31, fog_albedo.g * 0.31, fog_albedo.b * 0.36, 1.0).lerp(fog_emission, 0.40)
-	env.fog_light_energy = maxf(0.0, 0.75 + daylight * 0.35 + flash * 0.60)
+	var anal_fog_col := Color(fog_albedo.r * 0.48, fog_albedo.g * 0.50, fog_albedo.b * 0.56, 1.0)
+	env.fog_light_color = anal_fog_col.lerp(fog_emission, clampf(0.08 + heat_blend * 0.40 + flash * 0.45, 0.0, 0.70))
+	env.fog_light_energy = maxf(0.0, 0.88 + daylight * 0.30 + flash * 0.55)
 
-	# Modulate ambient light gently while preserving noir shadow depth.
-	var amb_col: Color = _current_ambient_color.lerp(Color(0.32, 0.36, 0.44, 1.0), daylight * 0.38)
+	# Modulate ambient light gently while preserving luminous blue-hour shadow fill.
+	var amb_col: Color = _current_ambient_color.lerp(Color(0.46, 0.52, 0.62, 1.0), daylight * 0.38)
 	amb_col = amb_col.lerp(_heat_tint_color, heat_blend * 0.25)
 	if flash > 0.001:
 		amb_col = amb_col.lerp(Color(0.75, 0.85, 1.0, 1.0), minf(1.0, flash * 0.50))
@@ -837,19 +838,19 @@ func _apply_environment_atmosphere() -> void:
 	env.ambient_light_energy = maxf(0.0, _current_ambient_energy + daylight * 0.25 + flash * 0.45)
 
 	# Modulate ProceduralSkyMaterial or storm_sky.gdshader ShaderMaterial only when values
-	# actually differ (> 0.0005) so idle night frames never trigger unnecessary cubemap churn.
+	# actually differ (> 0.0005) so idle frames never trigger unnecessary cubemap churn.
 	if env.sky != null and env.sky.sky_material is ProceduralSkyMaterial:
 		var sky_mat: ProceduralSkyMaterial = env.sky.sky_material as ProceduralSkyMaterial
-		var top_col: Color = _current_sky_top.lerp(Color(0.11, 0.20, 0.38, 1.0), daylight * 0.55)
-		var hor_col: Color = _current_sky_horizon.lerp(Color(0.36, 0.44, 0.58, 1.0), daylight * 0.45)
-		hor_col = hor_col.lerp(Color(0.46, 0.26, 0.16, 1.0), dusk_warmth * 0.42)
+		var top_col: Color = _current_sky_top.lerp(Color(0.18, 0.30, 0.52, 1.0), daylight * 0.55)
+		var hor_col: Color = _current_sky_horizon.lerp(Color(0.44, 0.52, 0.64, 1.0), daylight * 0.45)
+		hor_col = hor_col.lerp(Color(0.46, 0.28, 0.18, 1.0), dusk_warmth * 0.32)
 		hor_col = hor_col.lerp(_heat_tint_color, heat_blend * 0.60)
 		var gnd_col: Color = _current_ground_horizon.lerp(_heat_tint_color * 0.55, heat_blend * 0.35)
 		if flash > 0.001:
 			var flash_col := Color(0.62, 0.76, 1.0, 1.0)
 			top_col = top_col.lerp(flash_col, minf(1.0, flash * 0.38))
 			hor_col = hor_col.lerp(flash_col, minf(1.0, flash * 0.55))
-		var new_sky_energy: float = maxf(0.2, 0.88 + daylight * 0.45 + flash * 0.65)
+		var new_sky_energy: float = maxf(0.2, 1.05 + daylight * 0.35 + flash * 0.65)
 		if _colors_differ(sky_mat.sky_top_color, top_col, 0.0005):
 			sky_mat.sky_top_color = top_col
 		if _colors_differ(sky_mat.sky_horizon_color, hor_col, 0.0005):
@@ -862,13 +863,13 @@ func _apply_environment_atmosphere() -> void:
 		var sky_smat: ShaderMaterial = env.sky.sky_material as ShaderMaterial
 		if sky_smat.shader != null and sky_smat.shader.resource_path.ends_with("storm_sky.gdshader"):
 			var preset_cov_scale: float = 1.0
-			var base_sky_energy: float = 1.00
+			var base_sky_energy: float = 1.05
 			if _active_preset == SchemasScript.PRESET_HIGH:
-				preset_cov_scale = 0.66 / 0.72
-				base_sky_energy = 0.98
+				preset_cov_scale = 0.72 / 0.78
+				base_sky_energy = 1.02
 			elif _active_preset == SchemasScript.PRESET_LAPTOP:
-				preset_cov_scale = 0.58 / 0.72
-				base_sky_energy = 0.95
+				preset_cov_scale = 0.64 / 0.78
+				base_sky_energy = 0.98
 			var target_flash: float = clampf(flash * 1.25, 0.0, 2.0)
 			var target_heat: float = clampf(heat_blend / 0.45, 0.0, 1.0)
 			var target_cov: float = clampf(_current_cloud_coverage * preset_cov_scale, 0.0, 1.0)
@@ -880,11 +881,15 @@ func _apply_environment_atmosphere() -> void:
 			_set_sky_shader_float_if_changed(sky_smat, &"cloud_speed", target_speed)
 			_set_sky_shader_float_if_changed(sky_smat, &"sky_energy", target_energy)
 
-	# Sync distant 360-deg aerial-perspective skyline material (when present) without new globals
+	# Sync distant 360-deg aerial-perspective skyline material (when present) to blue-hour palette
 	var skyline_mat: ShaderMaterial = _get_skyline_aerial_material()
 	if skyline_mat != null:
 		var sky_flash: float = clampf(flash * 1.25, 0.0, 2.0)
 		var sky_heat: float = clampf(heat_blend / 0.45, 0.0, 1.0)
+		_set_sky_shader_color_if_changed(skyline_mat, &"base_silhouette_color", Color(0.085, 0.108, 0.148, 1.0))
+		_set_sky_shader_color_if_changed(skyline_mat, &"rim_moon_color", Color(0.21, 0.26, 0.35, 1.0))
+		_set_sky_shader_color_if_changed(skyline_mat, &"haze_slate_color", Color(0.22, 0.27, 0.36, 1.0))
+		_set_sky_shader_color_if_changed(skyline_mat, &"urban_glow_color", Color(0.38, 0.28, 0.20, 1.0))
 		_set_sky_shader_float_if_changed(skyline_mat, &"lightning_flash", sky_flash)
 		_set_sky_shader_float_if_changed(skyline_mat, &"heat_crimson_tint", sky_heat)
 
@@ -923,6 +928,17 @@ func _set_sky_shader_float_if_changed(
 		smat.set_shader_parameter(param, val)
 
 
+func _set_sky_shader_color_if_changed(
+	smat: ShaderMaterial,
+	param: StringName,
+	val: Color,
+	eps: float = 0.0005
+) -> void:
+	var cur: Variant = smat.get_shader_parameter(param)
+	if not (cur is Color) or _colors_differ(cur as Color, val, eps):
+		smat.set_shader_parameter(param, val)
+
+
 func _apply_directional_light() -> void:
 	var light: DirectionalLight3D = _get_bound_directional_light()
 	if light == null:
@@ -934,9 +950,9 @@ func _apply_directional_light() -> void:
 	var sun_sin: float = sin(day_phase)
 	var is_day: bool = hours >= 6.0 and hours < 18.0
 
-	var pitch_deg: float = -44.0
-	var yaw_deg: float = -30.5
-	var base_energy: float = 1.05
+	var pitch_deg: float = -30.2
+	var yaw_deg: float = -50.6
+	var base_energy: float = 0.90
 	var celestial_color: Color = _current_light_color
 
 	if is_day:
@@ -946,14 +962,14 @@ func _apply_directional_light() -> void:
 		base_energy = lerpf(0.55, 1.45, elev) * _current_light_energy_mul
 		celestial_color = Color(1.0, 0.86, 0.72, 1.0).lerp(_current_light_color, 0.35)
 	else:
-		# Night moonlight arc stays smoothly elevated (-44.0 deg pitch, -30.5 deg yaw at 22.5h)
-		# for crisp Bell Tower shadows aligned with storm_sky moon_dir.
+		# Soft overcast blue-hour twilight raking arc (~-30.2 deg pitch, -50.6 deg yaw at 19.75h)
+		# sculpting brick relief, limestone flutes, and faces aligned with storm_sky moon_dir.
 		var night_h: float = hours - 18.0 if hours >= 18.0 else hours + 6.0
 		var night_t: float = clampf(night_h / 12.0, 0.0, 1.0)
 		var moon_arc: float = sin(night_t * PI)
-		pitch_deg = -lerpf(26.0, 45.5, moon_arc)
-		yaw_deg = lerpf(-68.0, 32.0, night_t)
-		base_energy = lerpf(0.95, 1.18, moon_arc) * _current_light_energy_mul
+		pitch_deg = -lerpf(24.0, 38.0, moon_arc)
+		yaw_deg = lerpf(-64.0, 28.0, night_t)
+		base_energy = lerpf(0.84, 0.98, moon_arc) * _current_light_energy_mul
 		celestial_color = _current_light_color
 
 	var flash: float = clampf(_lightning_intensity, 0.0, 1.5)

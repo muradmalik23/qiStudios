@@ -1,9 +1,9 @@
 extends Control
-## Live 3D Cyberpunk Noir Title Screen for Protocol: Boilermaker — The Bell Tower Singularity.
-## Mounts the 49m procedural Purdue Bell Tower + 90x90m wet-asphalt Boss Plaza,
-## sweeping Old Gold <-> Panopticon Crimson volumetric searchlight, glowing Purdue
-## streetlamps & holo-signage, GPU rain streaks, orbital Camera3D, 5-button command menu,
-## 0-save-safe Load Slot drawer, and dynamic [F2] GraphicsMenu overlay.
+## Editorial Minimalism Live 3D Title Screen for Protocol: Boilermaker — The Bell Tower Singularity.
+## Mounts the 49m procedural Purdue Bell Tower + 90x90m wet-asphalt Boss Plaza under rainy
+## blue-hour twilight, sweeping Old Gold <-> Panopticon Crimson volumetric searchlight,
+## GPU rain streaks, orbital Camera3D, frameless 5-button editorial menu column,
+## responsive 0-save-safe Load Slot drawer, and dynamic [F2] GraphicsMenu overlay.
 
 const SchemasScript = preload("res://core/Schemas.gd")
 
@@ -17,13 +17,13 @@ const INPUT_BOOTSTRAP_PATH: String = "res://core/InputBootstrap.gd"
 const SAVE_SLOT_COUNT: int = 3
 
 # Orbital camera & Panopticon animation tuning
-const CAM_ORBIT_RADIUS: float = 54.0
-const CAM_BASE_HEIGHT: float = 13.5
+const CAM_ORBIT_RADIUS: float = 68.0
+const CAM_BASE_HEIGHT: float = 14.5
 const CAM_BOB_AMPLITUDE: float = 1.8
 const CAM_ORBIT_SPEED_RAD: float = 0.05585  # ~3.2 deg/s
 const CAM_INITIAL_ANGLE_RAD: float = 0.48869  # ~28 deg
-const CAM_LOOK_HEIGHT: float = 21.5
-const CAM_LATERAL_OFFSET: float = -5.5  # Frames Bell Tower cleanly right-of-center
+const CAM_LOOK_HEIGHT: float = 26.8
+const CAM_LATERAL_OFFSET: float = -7.0  # Frames full 49m Bell Tower + crown right-of-center with sky headroom
 
 const BEAM_SWEEP_SPEED_RAD: float = 0.23562  # ~13.5 deg/s
 const BEAM_PITCH_DEG: float = -17.0
@@ -32,25 +32,21 @@ const COLOR_CRIMSON_BEAM: Color = Color(1.0, 0.14, 0.22, 0.42)
 const COLOR_OLD_GOLD_LIGHT: Color = Color(1.0, 0.76, 0.24, 1.0)
 const COLOR_CRIMSON_LIGHT: Color = Color(1.0, 0.16, 0.24, 1.0)
 
-# Unified AAA Design System Palette (SCOPE.md — Purdue Old Gold & Dark Glass)
-const COL_GLASS_TOP: Color = Color(0.039, 0.063, 0.094, 0.84)
-const COL_GLASS_BOT: Color = Color(0.020, 0.031, 0.051, 0.90)
-const COL_SURFACE_WELL: Color = Color(0.051, 0.078, 0.122, 0.92)
-const COL_OBSIDIAN: Color = COL_GLASS_BOT
-const COL_OBSIDIAN_CARD: Color = COL_GLASS_TOP
-const COL_BTN_NORMAL: Color = COL_SURFACE_WELL
-const COL_BTN_HOVER: Color = Color(0.086, 0.118, 0.165, 0.96)
-const COL_BTN_PRESSED: Color = Color(0.118, 0.098, 0.059, 0.96)
-const COL_BTN_DISABLED: Color = Color(0.039, 0.055, 0.078, 0.62)
-const COL_GOLD_PURDUE: Color = Color(0.847, 0.710, 0.416, 1.00)
-const COL_GOLD_BRIGHT: Color = Color(0.941, 0.769, 0.318, 1.00)
-const COL_GOLD_OLD: Color = COL_GOLD_PURDUE
-const COL_GOLD_DIM: Color = Color(0.420, 0.353, 0.212, 0.88)
-const COL_CYAN: Color = Color(0.306, 0.886, 1.000, 1.00)
-const COL_CRIMSON: Color = Color(1.000, 0.231, 0.306, 1.00)
-const COL_EMERALD: Color = Color(0.235, 0.878, 0.608, 1.00)
-const COL_TEXT_PRIMARY: Color = Color(0.957, 0.949, 0.925, 1.00)
-const COL_TEXT_MUTED: Color = Color(0.561, 0.608, 0.682, 1.00)
+# Frozen Editorial Minimalism Palette (Control x GTA VI — UIThemeFactory.gd)
+const COL_MATTE_PRIMARY: Color = Color(0.055, 0.067, 0.086, 0.78)
+const COL_MATTE_ELEVATED: Color = Color(0.071, 0.086, 0.110, 0.86)
+const COL_MATTE_DEEP: Color = Color(0.043, 0.055, 0.075, 0.86)
+const COL_MATTE_SUBTLE: Color = Color(0.055, 0.067, 0.086, 0.62)
+const COL_SURFACE_HOVER: Color = Color(0.118, 0.141, 0.180, 0.92)
+const COL_HAIRLINE_SUBTLE: Color = Color(1.000, 1.000, 1.000, 0.12)
+const COL_HAIRLINE_STRONG: Color = Color(1.000, 1.000, 1.000, 0.22)
+const COL_GOLD_MATTE: Color = Color(0.812, 0.655, 0.322, 1.00)
+const COL_GOLD_SUBTLE_FILL: Color = Color(0.812, 0.655, 0.322, 0.14)
+const COL_CRIMSON: Color = Color(0.788, 0.275, 0.275, 1.00)
+const COL_SAGE_OK: Color = Color(0.420, 0.690, 0.565, 1.00)
+const COL_OFF_WHITE: Color = Color(0.953, 0.941, 0.918, 1.00)
+const COL_SLATE_MUTED: Color = Color(0.608, 0.639, 0.686, 1.00)
+const COL_TEXT_SHADOW_SOFT: Color = Color(0.020, 0.024, 0.032, 0.84)
 
 var _elapsed: float = 0.0
 var _backdrop_built: bool = false
@@ -181,9 +177,9 @@ func open_load_panel() -> void:
 	if _load_panel != null:
 		_load_panel.visible = true
 	if _count_occupied_save_slots() == 0:
-		_set_status("NO SAVED CAMPAIGN DATA FOUND — START A NEW SESSION.", COL_GOLD_OLD)
+		_set_status("No saved campaign data found — start a new session.", COL_GOLD_MATTE)
 	else:
-		_set_status("Select a save slot to resume West Lafayette operations.", COL_CYAN)
+		_set_status("Select a save slot to resume West Lafayette operations.", COL_OFF_WHITE)
 
 
 func close_load_panel() -> void:
@@ -207,11 +203,11 @@ func refresh_save_slots() -> void:
 			if slot_exists:
 				btn.disabled = false
 				btn.text = _format_slot_label(idx, meta)
-				_style_menu_button(btn, COL_CYAN, false, 13)
+				_style_drawer_button(btn, COL_GOLD_MATTE, false, 13)
 			else:
 				btn.disabled = true
-				btn.text = "SLOT %d  —  [EMPTY SLOT]" % (idx + 1)
-				_style_menu_button(btn, COL_GOLD_DIM, true, 13)
+				btn.text = "Slot %d  ·  Empty" % (idx + 1)
+				_style_drawer_button(btn, COL_GOLD_MATTE, true, 13)
 
 	if _load_empty_notice != null:
 		_load_empty_notice.visible = (occupied == 0)
@@ -225,7 +221,7 @@ func load_save_slot(slot_index: int = 0) -> bool:
 
 	if not _has_save_in_slot(slot_index):
 		_play_ui_sfx(&"hack_error")
-		_set_status("Slot %d is empty — no saved data available." % (slot_index + 1), COL_GOLD_OLD)
+		_set_status("Slot %d is empty — no saved data available." % (slot_index + 1), COL_GOLD_MATTE)
 		return false
 
 	var sm: Node = _save_manager()
@@ -318,8 +314,8 @@ func _resolve_scene_nodes() -> void:
 	if _moon_light == null:
 		_moon_light = DirectionalLight3D.new()
 		_moon_light.name = "MoonDirectionalLight"
-		_moon_light.light_color = Color(0.58, 0.70, 0.96, 1.0)
-		_moon_light.light_energy = 0.85
+		_moon_light.light_color = Color(0.56, 0.66, 0.84, 1.0)
+		_moon_light.light_energy = 0.82
 		_moon_light.shadow_enabled = true
 		backdrop.add_child(_moon_light)
 
@@ -465,11 +461,11 @@ func _build_3d_backdrop() -> void:
 							var glow := OmniLight3D.new()
 							glow.name = "PlazaLanternPool_%d" % idx
 							glow.position = lamp_pos + Vector3(0.0, 5.1, 0.0)
-							glow.light_color = Color(1.0, 0.78, 0.34, 1.0)
-							glow.light_energy = 4.2
+							glow.light_color = Color(1.0, 0.76, 0.42, 1.0)
+							glow.light_energy = 3.2
 							glow.omni_range = 24.0
 							glow.omni_attenuation = 1.4
-							glow.light_volumetric_fog_energy = 1.4
+							glow.light_volumetric_fog_energy = 1.1
 							glow.shadow_enabled = false
 							_plaza_root.add_child(glow)
 
@@ -481,21 +477,14 @@ func _build_3d_backdrop() -> void:
 					hg.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(22.0)), Vector3(-14.0, 0.0, 26.0))
 					_plaza_root.add_child(hg)
 
-				var holo_cyan_var: Variant = prop_res.call(&"build_holo_signage", true)
-				if holo_cyan_var is Node3D:
-					var hc: Node3D = holo_cyan_var as Node3D
-					hc.name = "TitleHoloSignCyan"
-					hc.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(-22.0)), Vector3(14.0, 0.0, 26.0))
-					_plaza_root.add_child(hc)
-
-	# 4. Cool cyan architectural rim light separating Bell Tower masonry from midnight sky
+	# 4. Soft blue-hour twilight fill separating Bell Tower masonry from rainy dusk sky
 	var rim_light := OmniLight3D.new()
-	rim_light.name = "TowerCyanRimLight"
+	rim_light.name = "TowerBlueHourFillLight"
 	rim_light.position = Vector3(-22.0, 14.0, -24.0)
-	rim_light.light_color = Color(0.18, 0.76, 1.0, 1.0)
-	rim_light.light_energy = 2.6
-	rim_light.omni_range = 34.0
-	rim_light.light_volumetric_fog_energy = 1.1
+	rim_light.light_color = Color(0.45, 0.58, 0.76, 1.0)
+	rim_light.light_energy = 1.8
+	rim_light.omni_range = 38.0
+	rim_light.light_volumetric_fog_energy = 0.85
 	rim_light.shadow_enabled = false
 	_plaza_root.add_child(rim_light)
 
@@ -578,19 +567,19 @@ func _update_panopticon_sweep(delta: float) -> void:
 
 
 # ==============================================================================
-# Unified AAA Chamfered Dark-Glass & Purdue Old Gold Title UI
+# Editorial Minimalism Title UI (Control x GTA VI)
 # ==============================================================================
 
 func _apply_atmospheric_scrim_texture() -> void:
 	if _scrim_rect == null:
 		return
 	var grad := Gradient.new()
-	grad.offsets = PackedFloat32Array([0.0, 0.34, 0.62, 1.0])
+	grad.offsets = PackedFloat32Array([0.0, 0.36, 0.62, 1.0])
 	grad.colors = PackedColorArray([
-		Color(0.020, 0.031, 0.051, 0.76),
-		Color(0.020, 0.031, 0.051, 0.42),
-		Color(0.020, 0.031, 0.051, 0.00),
-		Color(0.020, 0.031, 0.051, 0.22),
+		Color(0.039, 0.051, 0.071, 0.82),
+		Color(0.039, 0.051, 0.071, 0.52),
+		Color(0.039, 0.051, 0.071, 0.00),
+		Color(0.039, 0.051, 0.071, 0.14),
 	])
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
@@ -606,146 +595,150 @@ func _build_ui() -> void:
 	if _ui_root == null:
 		return
 
-	# Left-third architectural panel
+	# Full-viewport margin hosting the frameless left editorial column + docked Load drawer (0 overlap at 1080p & 1440p)
 	var left_margin := MarginContainer.new()
 	left_margin.name = "LeftMenuMargin"
 	left_margin.anchor_left = 0.0
 	left_margin.anchor_top = 0.0
-	left_margin.anchor_right = 0.50
+	left_margin.anchor_right = 1.0
 	left_margin.anchor_bottom = 1.0
-	left_margin.add_theme_constant_override("margin_left", 64)
-	left_margin.add_theme_constant_override("margin_top", 56)
-	left_margin.add_theme_constant_override("margin_right", 32)
-	left_margin.add_theme_constant_override("margin_bottom", 56)
+	left_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left_margin.add_theme_constant_override("margin_left", 88)
+	left_margin.add_theme_constant_override("margin_top", 64)
+	left_margin.add_theme_constant_override("margin_right", 64)
+	left_margin.add_theme_constant_override("margin_bottom", 64)
 	_ui_root.add_child(left_margin)
+
+	var workspace_hbox := HBoxContainer.new()
+	workspace_hbox.name = "TitleWorkspaceHBox"
+	workspace_hbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	workspace_hbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	workspace_hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	workspace_hbox.add_theme_constant_override("separation", 48)
+	left_margin.add_child(workspace_hbox)
 
 	var left_align := VBoxContainer.new()
 	left_align.name = "LeftColumnAlign"
 	left_align.alignment = BoxContainer.ALIGNMENT_CENTER
 	left_align.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left_margin.add_child(left_align)
+	left_align.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	left_align.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	workspace_hbox.add_child(left_align)
 
+	# Frameless transparent container preserving canonical node name TitleMenuCard (width <= 420px)
 	var menu_card := PanelContainer.new()
 	menu_card.name = "TitleMenuCard"
-	menu_card.custom_minimum_size = Vector2(540.0, 0.0)
+	menu_card.custom_minimum_size = Vector2(396.0, 0.0)
 	menu_card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_apply_glass_panel(menu_card, COL_GOLD_BRIGHT, {
-		"chamfer_tl": 18.0,
-		"chamfer_tr": 6.0,
-		"chamfer_bl": 6.0,
-		"chamfer_br": 18.0,
-		"border_color": Color(COL_GOLD_PURDUE.r, COL_GOLD_PURDUE.g, COL_GOLD_PURDUE.b, 0.85),
-		"bg_top_color": COL_GLASS_TOP,
-		"bg_bottom_color": COL_GLASS_BOT,
-		"bracket_length": 18.0,
-		"top_accent_width": 0.36,
-		"glow_intensity": 0.28,
-		"pad_left": 30.0,
-		"pad_right": 30.0,
-		"pad_top": 28.0,
-		"pad_bottom": 24.0,
-	})
+	_apply_frameless_panel(menu_card)
 	left_align.add_child(menu_card)
 
 	var card_vbox := VBoxContainer.new()
 	card_vbox.name = "TitleCardVBox"
-	card_vbox.add_theme_constant_override("separation", 10)
+	card_vbox.custom_minimum_size = Vector2(396.0, 0.0)
+	card_vbox.add_theme_constant_override("separation", 8)
 	menu_card.add_child(card_vbox)
 
 	var kicker_lbl := Label.new()
 	kicker_lbl.name = "KickerLabel"
-	kicker_lbl.text = "WEST LAFAYETTE // DEAD WEEK 02:47 AM // AURELIUS LOCKDOWN"
-	_style_label(kicker_lbl, &"micro", 11, COL_CYAN, true)
+	kicker_lbl.text = "WEST LAFAYETTE  ·  DEAD WEEK  ·  02:47 AM"
+	_style_floating_label(kicker_lbl, &"micro", 11, COL_SLATE_MUTED)
 	card_vbox.add_child(kicker_lbl)
 
 	var main_title := Label.new()
 	main_title.name = "MainTitleLabel"
-	main_title.text = "PROTOCOL: BOILERMAKER"
-	_style_label(main_title, &"display_bold", 40, COL_GOLD_BRIGHT, true)
+	main_title.text = "PROTOCOL:\nBOILERMAKER"
+	main_title.add_theme_constant_override(&"line_spacing", -4)
+	_style_floating_label(main_title, &"display_bold", 48, COL_OFF_WHITE)
 	card_vbox.add_child(main_title)
 
 	var sub_title := Label.new()
 	sub_title.name = "SubtitleLabel"
 	sub_title.text = "THE BELL TOWER SINGULARITY"
-	_style_label(sub_title, &"display_semibold", 18, COL_TEXT_PRIMARY, true)
+	_style_floating_label(sub_title, &"display_semibold", 15, COL_GOLD_MATTE)
 	card_vbox.add_child(sub_title)
 
-	var gold_bar := _make_accent_divider("GoldAccentBar", COL_GOLD_BRIGHT, COL_CYAN)
+	var title_gap := Control.new()
+	title_gap.custom_minimum_size = Vector2(0.0, 4.0)
+	card_vbox.add_child(title_gap)
+
+	var gold_bar := _make_editorial_lead_divider("GoldAccentBar")
 	card_vbox.add_child(gold_bar)
 
 	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0.0, 6.0)
+	spacer.custom_minimum_size = Vector2(0.0, 12.0)
 	card_vbox.add_child(spacer)
 
-	# 5 Canonical Interactive Buttons
+	# 5 Canonical Interactive Editorial Menu Items
 	var btn_box := VBoxContainer.new()
 	btn_box.name = "MenuButtonsVBox"
-	btn_box.add_theme_constant_override("separation", 10)
+	btn_box.custom_minimum_size = Vector2(360.0, 0.0)
+	btn_box.add_theme_constant_override("separation", 6)
 	card_vbox.add_child(btn_box)
 
-	_campaign_btn = _create_menu_button(btn_box, "CampaignButton", "START CAMPAIGN", COL_GOLD_BRIGHT, 50.0, 16)
+	_campaign_btn = _create_menu_button(btn_box, "CampaignButton", "Start Campaign", COL_GOLD_MATTE, 46.0, 18, true, false)
 	_campaign_btn.pressed.connect(start_campaign)
 
-	_free_roam_btn = _create_menu_button(btn_box, "FreeRoamButton", "FREE-ROAM SANDBOX", COL_CYAN, 48.0, 16)
+	_free_roam_btn = _create_menu_button(btn_box, "FreeRoamButton", "Free-Roam Sandbox", COL_GOLD_MATTE, 44.0, 17, false, false)
 	_free_roam_btn.pressed.connect(start_free_roam)
 
-	_load_btn = _create_menu_button(btn_box, "LoadButton", "LOAD SAVE", COL_GOLD_PURDUE, 46.0, 15)
+	_load_btn = _create_menu_button(btn_box, "LoadButton", "Load Save", COL_GOLD_MATTE, 44.0, 17, false, false)
 	_load_btn.pressed.connect(open_load_panel)
 
-	_graphics_btn = _create_menu_button(btn_box, "GraphicsButton", "GRAPHICS PRESETS [F2]", COL_GOLD_PURDUE, 46.0, 15)
+	_graphics_btn = _create_menu_button(btn_box, "GraphicsButton", "Graphics Presets  [F2]", COL_GOLD_MATTE, 44.0, 17, false, false)
 	_graphics_btn.pressed.connect(open_graphics_menu)
 
-	_quit_btn = _create_menu_button(btn_box, "QuitButton", "QUIT GAME", COL_CRIMSON, 44.0, 15)
+	_quit_btn = _create_menu_button(btn_box, "QuitButton", "Quit Game", COL_CRIMSON, 42.0, 16, false, true)
 	_quit_btn.pressed.connect(quit_game)
 
 	var footer_spacer := Control.new()
-	footer_spacer.custom_minimum_size = Vector2(0.0, 4.0)
+	footer_spacer.custom_minimum_size = Vector2(0.0, 14.0)
 	card_vbox.add_child(footer_spacer)
 
-	# Status feedback bar
+	card_vbox.add_child(_make_hairline_divider("FooterHairline"))
+
+	# Clean editorial status & build footer
 	_status_label = Label.new()
 	_status_label.name = "StatusLabel"
-	_status_label.text = "Purdue Campus Panopticon Live Feed Active."
+	_status_label.text = "Purdue Campus Panopticon feed active."
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status_label.custom_minimum_size = Vector2(460.0, 32.0)
-	_style_label(_status_label, &"mono_regular", 12, COL_TEXT_MUTED, false)
+	_status_label.custom_minimum_size = Vector2(380.0, 24.0)
+	_style_floating_label(_status_label, &"body_regular", 12, COL_SLATE_MUTED)
 	card_vbox.add_child(_status_label)
 
 	var build_meta := Label.new()
 	build_meta.name = "TelemetryMetaLabel"
-	build_meta.text = "PURDUE CAMPUS // VULKAN 1.3 FORWARD+ // JOLT 120 HZ"
-	_style_label(build_meta, &"micro", 10, Color(COL_TEXT_MUTED.r, COL_TEXT_MUTED.g, COL_TEXT_MUTED.b, 0.80), false)
+	var api_ver: String = RenderingServer.get_video_adapter_api_version().strip_edges()
+	var vulkan_tag: String = ("VULKAN %s" % api_ver) if (not api_ver.is_empty() and not _is_headless()) else "VULKAN FORWARD+"
+	build_meta.text = "PURDUE WEST LAFAYETTE  ·  %s  ·  JOLT 120 HZ" % vulkan_tag
+	_style_floating_label(build_meta, &"micro", 10, Color(COL_SLATE_MUTED.r, COL_SLATE_MUTED.g, COL_SLATE_MUTED.b, 0.72))
 	card_vbox.add_child(build_meta)
 
-	# Inline Load Save Slot Drawer (docked beside menu card; 0-save safe!)
-	_build_load_slot_panel()
+	# Responsive Load Save Slot Drawer docked beside TitleMenuCard (guaranteed 0 overlap at 1080p & 1440p)
+	_build_load_slot_panel(workspace_hbox)
 
-	# Bottom-right live renderer & preset badge
+	# Bottom-right minimal matte preset strip
 	var badge_panel := PanelContainer.new()
 	badge_panel.name = "PresetTelemetryBadge"
 	badge_panel.anchor_left = 1.0
 	badge_panel.anchor_top = 1.0
 	badge_panel.anchor_right = 1.0
 	badge_panel.anchor_bottom = 1.0
-	badge_panel.offset_left = -430.0
-	badge_panel.offset_top = -64.0
+	badge_panel.offset_left = -332.0
+	badge_panel.offset_top = -54.0
 	badge_panel.offset_right = -28.0
 	badge_panel.offset_bottom = -20.0
-	_apply_glass_panel(badge_panel, COL_GOLD_PURDUE, {
-		"chamfer_tl": 10.0,
-		"chamfer_tr": 4.0,
-		"chamfer_bl": 4.0,
-		"chamfer_br": 10.0,
-		"border_color": Color(COL_GOLD_PURDUE.r, COL_GOLD_PURDUE.g, COL_GOLD_PURDUE.b, 0.72),
-		"bg_top_color": COL_GLASS_TOP,
-		"bg_bottom_color": COL_GLASS_BOT,
-		"bracket_length": 10.0,
-		"top_accent_width": 0.24,
-		"glow_intensity": 0.18,
-		"pad_left": 16.0,
-		"pad_right": 16.0,
-		"pad_top": 10.0,
-		"pad_bottom": 10.0,
+	_apply_glass_panel(badge_panel, COL_GOLD_MATTE, {
+		"bg_top": COL_MATTE_SUBTLE,
+		"bg_bot": COL_MATTE_PRIMARY,
+		"border_color": COL_HAIRLINE_SUBTLE,
+		"border_thickness": 1.0,
+		"corner_radius": 2.0,
+		"left_accent_width": 2.0,
+		"pad_left": 14.0,
+		"pad_right": 14.0,
+		"pad_top": 8.0,
+		"pad_bottom": 8.0,
 	})
 	_ui_root.add_child(badge_panel)
 
@@ -753,42 +746,40 @@ func _build_ui() -> void:
 	_preset_badge_label.name = "PresetBadgeLabel"
 	_preset_badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_preset_badge_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_style_label(_preset_badge_label, &"mono_bold", 12, COL_GOLD_PURDUE, true)
+	_style_label(_preset_badge_label, &"mono_regular", 11, COL_SLATE_MUTED, false)
 	badge_panel.add_child(_preset_badge_label)
 
 	# Dynamically mount GraphicsMenu.gd (NO static preload!)
 	_mount_graphics_menu()
 
 
-func _build_load_slot_panel() -> void:
+func _build_load_slot_panel(workspace_hbox: HBoxContainer) -> void:
+	var drawer_align := VBoxContainer.new()
+	drawer_align.name = "LoadDrawerAlign"
+	drawer_align.alignment = BoxContainer.ALIGNMENT_CENTER
+	drawer_align.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	drawer_align.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	drawer_align.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	workspace_hbox.add_child(drawer_align)
+
 	_load_panel = PanelContainer.new()
 	_load_panel.name = "LoadSlotPanel"
 	_load_panel.visible = false
-	_load_panel.anchor_left = 0.0
-	_load_panel.anchor_top = 0.5
-	_load_panel.anchor_right = 0.0
-	_load_panel.anchor_bottom = 0.5
-	_load_panel.offset_left = 636.0
-	_load_panel.offset_top = -185.0
-	_load_panel.offset_right = 1126.0
-	_load_panel.offset_bottom = 185.0
-	_apply_glass_panel(_load_panel, COL_GOLD_PURDUE, {
-		"chamfer_tl": 14.0,
-		"chamfer_tr": 6.0,
-		"chamfer_bl": 6.0,
-		"chamfer_br": 14.0,
-		"border_color": Color(COL_GOLD_PURDUE.r, COL_GOLD_PURDUE.g, COL_GOLD_PURDUE.b, 0.82),
-		"bg_top_color": COL_GLASS_TOP,
-		"bg_bottom_color": COL_GLASS_BOT,
-		"bracket_length": 16.0,
-		"top_accent_width": 0.30,
-		"glow_intensity": 0.24,
+	_load_panel.custom_minimum_size = Vector2(440.0, 0.0)
+	_load_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_apply_glass_panel(_load_panel, COL_GOLD_MATTE, {
+		"bg_top": COL_MATTE_PRIMARY,
+		"bg_bot": COL_MATTE_DEEP,
+		"border_color": COL_HAIRLINE_SUBTLE,
+		"border_thickness": 1.0,
+		"corner_radius": 2.0,
+		"left_accent_width": 2.0,
 		"pad_left": 24.0,
 		"pad_right": 24.0,
 		"pad_top": 22.0,
 		"pad_bottom": 22.0,
 	})
-	_ui_root.add_child(_load_panel)
+	drawer_align.add_child(_load_panel)
 
 	var lvbox := VBoxContainer.new()
 	lvbox.name = "LoadSlotVBox"
@@ -797,37 +788,39 @@ func _build_load_slot_panel() -> void:
 
 	var ltitle := Label.new()
 	ltitle.name = "LoadPanelTitle"
-	ltitle.text = "LOAD SAVED CAMPAIGN / FREE-ROAM"
-	_style_label(ltitle, &"display_bold", 18, COL_GOLD_BRIGHT, true)
+	ltitle.text = "LOAD SAVED SESSION"
+	_style_label(ltitle, &"display_bold", 17, COL_OFF_WHITE, false)
 	lvbox.add_child(ltitle)
 
-	lvbox.add_child(_make_accent_divider("LoadDivider", COL_GOLD_PURDUE, COL_CYAN))
+	lvbox.add_child(_make_hairline_divider("LoadDivider"))
 
 	_load_empty_notice = Label.new()
 	_load_empty_notice.name = "EmptySavesNotice"
-	_load_empty_notice.text = "NO SAVED CAMPAIGN DATA FOUND — START A NEW SESSION."
+	_load_empty_notice.text = "No saved campaign data found — start a new session."
 	_load_empty_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_label(_load_empty_notice, &"mono_regular", 12, COL_GOLD_PURDUE, false)
+	_style_label(_load_empty_notice, &"body_regular", 12, COL_SLATE_MUTED, false)
 	lvbox.add_child(_load_empty_notice)
 
 	_load_slot_buttons.clear()
 	for idx: int in range(SAVE_SLOT_COUNT):
 		var sbtn := Button.new()
 		sbtn.name = "SaveSlotRow_%d" % idx
-		sbtn.text = "SLOT %d  —  [EMPTY SLOT]" % (idx + 1)
+		sbtn.text = "Slot %d  ·  Empty" % (idx + 1)
 		sbtn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		sbtn.custom_minimum_size = Vector2(0.0, 48.0)
+		sbtn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sbtn.custom_minimum_size = Vector2(392.0, 48.0)
+		sbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sbtn.disabled = true
 		sbtn.pressed.connect(load_save_slot.bind(idx))
-		_style_menu_button(sbtn, COL_GOLD_DIM, true, 13)
+		_style_drawer_button(sbtn, COL_GOLD_MATTE, true, 13)
 		lvbox.add_child(sbtn)
 		_load_slot_buttons.append(sbtn)
 
 	var back_btn := Button.new()
 	back_btn.name = "DrawerCloseButton"
-	back_btn.text = "BACK"
-	back_btn.custom_minimum_size = Vector2(0.0, 40.0)
-	_style_menu_button(back_btn, COL_GOLD_PURDUE, false, 14)
+	back_btn.text = "Back"
+	back_btn.custom_minimum_size = Vector2(0.0, 38.0)
+	_style_drawer_button(back_btn, COL_GOLD_MATTE, false, 13)
 	back_btn.pressed.connect(close_load_panel)
 	lvbox.add_child(back_btn)
 
@@ -851,44 +844,78 @@ func _create_menu_button(
 	parent: Control,
 	node_name: String,
 	label_text: String,
-	accent: Color,
-	min_height: float = 46.0,
-	font_px: int = 16
+	hover_accent: Color,
+	min_height: float = 44.0,
+	font_px: int = 17,
+	is_primary: bool = false,
+	is_destructive: bool = false
 ) -> Button:
 	var btn := Button.new()
 	btn.name = node_name
 	btn.text = label_text
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	btn.custom_minimum_size = Vector2(460.0, min_height)
+	btn.custom_minimum_size = Vector2(360.0, min_height)
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_style_menu_button(btn, accent, false, font_px)
+	_style_editorial_menu_item(btn, hover_accent, is_primary, is_destructive, font_px)
 	parent.add_child(btn)
 	return btn
 
 
-func _make_accent_divider(node_name: String, primary: Color, secondary: Color) -> HBoxContainer:
+func _make_editorial_lead_divider(node_name: String) -> HBoxContainer:
 	var bar := HBoxContainer.new()
 	bar.name = node_name
-	bar.add_theme_constant_override("separation", 4)
+	bar.add_theme_constant_override("separation", 0)
 	bar.custom_minimum_size = Vector2(0.0, 2.0)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	var main_rail := ColorRect.new()
-	main_rail.custom_minimum_size = Vector2(0.0, 2.0)
-	main_rail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	main_rail.color = primary
-	bar.add_child(main_rail)
+	var lead := ColorRect.new()
+	lead.name = "GoldLeadSegment"
+	lead.custom_minimum_size = Vector2(48.0, 2.0)
+	lead.color = COL_GOLD_MATTE
+	lead.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(lead)
 
-	var tip := ColorRect.new()
-	tip.custom_minimum_size = Vector2(42.0, 2.0)
-	tip.color = secondary
-	bar.add_child(tip)
+	var rule := ColorRect.new()
+	rule.name = "HairlineSegment"
+	rule.custom_minimum_size = Vector2(0.0, 1.0)
+	rule.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rule.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rule.color = COL_HAIRLINE_SUBTLE
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(rule)
 	return bar
+
+
+func _make_hairline_divider(node_name: String) -> ColorRect:
+	var tf: GDScript = _get_theme_factory()
+	if tf != null and tf.has_method(&"make_hairline_divider"):
+		var res: Variant = tf.call(&"make_hairline_divider", node_name, COL_HAIRLINE_SUBTLE, 1.0, false)
+		if res is ColorRect:
+			return res as ColorRect
+	var rect := ColorRect.new()
+	rect.name = node_name
+	rect.color = COL_HAIRLINE_SUBTLE
+	rect.custom_minimum_size = Vector2(0.0, 1.0)
+	rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return rect
 
 
 func _get_theme_factory() -> GDScript:
 	if _tf == null and ResourceLoader.exists(UI_THEME_FACTORY_PATH):
 		_tf = ResourceLoader.load(UI_THEME_FACTORY_PATH) as GDScript
 	return _tf
+
+
+func _apply_frameless_panel(panel: Control) -> void:
+	if panel == null:
+		return
+	var tf: GDScript = _get_theme_factory()
+	if tf != null and tf.has_method(&"apply_frameless_panel"):
+		tf.call(&"apply_frameless_panel", panel)
+		return
+	panel.material = null
+	panel.add_theme_stylebox_override(&"panel", StyleBoxEmpty.new())
 
 
 func _apply_glass_panel(panel: Control, accent: Color, opts: Dictionary = {}) -> void:
@@ -902,13 +929,11 @@ func _apply_glass_panel(panel: Control, accent: Color, opts: Dictionary = {}) ->
 	var pad_r: float = float(opts.get("pad_right", opts.get("pad_h", 20.0)))
 	var pad_t: float = float(opts.get("pad_top", opts.get("pad_v", 18.0)))
 	var pad_b: float = float(opts.get("pad_bottom", opts.get("pad_v", 18.0)))
-	var border_col: Color = opts.get("border_color", accent) as Color if opts.get("border_color", null) is Color else accent
-	var bg_col: Color = opts.get("bg_bottom_color", COL_GLASS_BOT) as Color if opts.get("bg_bottom_color", null) is Color else COL_GLASS_BOT
-	var chamfer_px: int = int(opts.get("chamfer_tl", 10.0))
-	var sb: StyleBoxFlat = _make_chamfered_stylebox(bg_col, border_col, 1, 3, chamfer_px, pad_l, pad_t)
-	sb.content_margin_left = pad_l
+	var border_col: Color = opts.get("border_color", COL_HAIRLINE_SUBTLE) as Color if opts.get("border_color", null) is Color else COL_HAIRLINE_SUBTLE
+	var bg_col: Color = opts.get("bg_bot", COL_MATTE_DEEP) as Color if opts.get("bg_bot", null) is Color else COL_MATTE_DEEP
+	var left_w: int = int(roundf(float(opts.get("left_accent_width", 0.0))))
+	var sb: StyleBoxFlat = _make_editorial_box(bg_col, border_col, accent if left_w > 0 else Color(0, 0, 0, 0), left_w, 2, pad_l, pad_t)
 	sb.content_margin_right = pad_r
-	sb.content_margin_top = pad_t
 	sb.content_margin_bottom = pad_b
 	panel.add_theme_stylebox_override(&"panel", sb)
 
@@ -923,58 +948,110 @@ func _style_label(lbl: Control, role: StringName, font_px: int, color: Color, sh
 	lbl.add_theme_font_size_override(&"font_size", font_px)
 	lbl.add_theme_color_override(&"font_color", color)
 	if shadow:
-		lbl.add_theme_color_override(&"font_shadow_color", Color(0.0, 0.0, 0.0, 0.80))
-		lbl.add_theme_constant_override(&"shadow_offset_x", 1)
+		lbl.add_theme_color_override(&"font_shadow_color", COL_TEXT_SHADOW_SOFT)
+		lbl.add_theme_constant_override(&"shadow_offset_x", 0)
 		lbl.add_theme_constant_override(&"shadow_offset_y", 2)
 		lbl.add_theme_constant_override(&"shadow_outline_size", 4)
 
 
-func _style_menu_button(btn: Button, accent: Color, is_disabled_style: bool, font_px: int = 15) -> void:
+func _style_floating_label(lbl: Control, role: StringName, font_px: int, color: Color) -> void:
+	if lbl == null:
+		return
+	var tf: GDScript = _get_theme_factory()
+	if tf != null and tf.has_method(&"style_floating_label"):
+		tf.call(&"style_floating_label", lbl, role, font_px, color)
+		return
+	_style_label(lbl, role, font_px, color, true)
+
+
+func _style_editorial_menu_item(
+	btn: Button,
+	hover_accent: Color,
+	is_primary: bool,
+	is_destructive: bool,
+	font_px: int = 17
+) -> void:
+	if btn == null:
+		return
+	var tf: GDScript = _get_theme_factory()
+	if tf != null and tf.has_method(&"get_font"):
+		var f_res: Variant = tf.call(&"get_font", &"display_semibold")
+		if f_res is Font:
+			btn.add_theme_font_override(&"font", f_res as Font)
+	btn.add_theme_font_size_override(&"font_size", maxi(font_px, 1))
+
+	var rest_rule: Color = COL_GOLD_MATTE if is_primary else Color(1.0, 1.0, 1.0, 0.14 if not is_destructive else 0.10)
+	var rest_bg: Color = Color(0.055, 0.067, 0.086, 0.0)
+	var hover_bg: Color = Color(1.0, 1.0, 1.0, 0.07)
+	var pressed_bg: Color = Color(hover_accent.r, hover_accent.g, hover_accent.b, 0.16)
+
+	btn.add_theme_stylebox_override(&"normal", _make_editorial_box(rest_bg, Color(0, 0, 0, 0), rest_rule, 2, 0, 16.0, 8.0))
+	btn.add_theme_stylebox_override(&"hover", _make_editorial_box(hover_bg, Color(0, 0, 0, 0), hover_accent, 2, 0, 16.0, 8.0))
+	btn.add_theme_stylebox_override(&"pressed", _make_editorial_box(pressed_bg, Color(0, 0, 0, 0), hover_accent, 2, 0, 16.0, 8.0))
+	btn.add_theme_stylebox_override(&"focus", _make_editorial_box(hover_bg, Color(0, 0, 0, 0), hover_accent, 2, 0, 16.0, 8.0))
+	btn.add_theme_stylebox_override(&"disabled", _make_editorial_box(rest_bg, Color(0, 0, 0, 0), Color(1.0, 1.0, 1.0, 0.06), 2, 0, 16.0, 8.0))
+
+	var base_text: Color = COL_SLATE_MUTED.lerp(COL_OFF_WHITE, 0.55) if is_destructive else COL_OFF_WHITE
+	var hover_text: Color = COL_CRIMSON.lightened(0.18) if is_destructive else Color(1.0, 0.992, 0.976, 1.0)
+	btn.add_theme_color_override(&"font_color", base_text)
+	btn.add_theme_color_override(&"font_hover_color", hover_text)
+	btn.add_theme_color_override(&"font_pressed_color", hover_accent)
+	btn.add_theme_color_override(&"font_focus_color", hover_text)
+	btn.add_theme_color_override(&"font_disabled_color", Color(COL_SLATE_MUTED.r, COL_SLATE_MUTED.g, COL_SLATE_MUTED.b, 0.55))
+
+
+func _style_drawer_button(btn: Button, accent: Color, is_disabled_style: bool, font_px: int = 13) -> void:
 	if btn == null:
 		return
 	var tf: GDScript = _get_theme_factory()
 	if tf != null and tf.has_method(&"style_button"):
 		tf.call(&"style_button", btn, accent, false, is_disabled_style, font_px)
 		return
-	var bg: Color = COL_BTN_DISABLED if is_disabled_style else COL_BTN_NORMAL
-	var border: Color = COL_GOLD_DIM if is_disabled_style else Color(accent.r, accent.g, accent.b, 0.72)
-	var left_w: int = 2 if is_disabled_style else 4
-	btn.add_theme_stylebox_override(&"normal", _make_chamfered_stylebox(bg, border, 1, left_w, 6, 16.0, 10.0))
-	btn.add_theme_stylebox_override(&"hover", _make_chamfered_stylebox(COL_BTN_HOVER, accent, 1, 5, 6, 16.0, 10.0))
-	btn.add_theme_stylebox_override(&"pressed", _make_chamfered_stylebox(COL_BTN_PRESSED, accent, 2, 5, 6, 16.0, 10.0))
-	btn.add_theme_stylebox_override(&"focus", _make_chamfered_stylebox(COL_BTN_HOVER, accent, 2, 5, 6, 16.0, 10.0))
-	btn.add_theme_stylebox_override(&"disabled", _make_chamfered_stylebox(COL_BTN_DISABLED, COL_GOLD_DIM, 1, 2, 6, 16.0, 10.0))
+	var bg: Color = Color(COL_MATTE_SUBTLE.r, COL_MATTE_SUBTLE.g, COL_MATTE_SUBTLE.b, 0.56) if is_disabled_style else COL_MATTE_ELEVATED
+	var border: Color = Color(1.0, 1.0, 1.0, 0.06) if is_disabled_style else COL_HAIRLINE_SUBTLE
+	btn.add_theme_stylebox_override(&"normal", _make_editorial_box(bg, border, Color(0, 0, 0, 0), 0, 2, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"hover", _make_editorial_box(COL_SURFACE_HOVER, COL_HAIRLINE_STRONG, accent, 2, 2, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"pressed", _make_editorial_box(COL_GOLD_SUBTLE_FILL, COL_HAIRLINE_STRONG, accent, 2, 2, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"focus", _make_editorial_box(COL_SURFACE_HOVER, COL_HAIRLINE_STRONG, accent, 2, 2, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"disabled", _make_editorial_box(bg, border, Color(0, 0, 0, 0), 0, 2, 14.0, 8.0))
 	btn.add_theme_font_size_override(&"font_size", font_px)
-	btn.add_theme_color_override(&"font_color", COL_TEXT_MUTED if is_disabled_style else COL_TEXT_PRIMARY)
-	btn.add_theme_color_override(&"font_hover_color", COL_GOLD_BRIGHT)
-	btn.add_theme_color_override(&"font_pressed_color", COL_GOLD_BRIGHT)
-	btn.add_theme_color_override(&"font_focus_color", COL_GOLD_BRIGHT)
-	btn.add_theme_color_override(&"font_disabled_color", Color(COL_TEXT_MUTED.r, COL_TEXT_MUTED.g, COL_TEXT_MUTED.b, 0.72))
+	btn.add_theme_color_override(&"font_color", COL_SLATE_MUTED if is_disabled_style else COL_OFF_WHITE)
+	btn.add_theme_color_override(&"font_hover_color", COL_OFF_WHITE)
+	btn.add_theme_color_override(&"font_pressed_color", COL_OFF_WHITE)
+	btn.add_theme_color_override(&"font_focus_color", COL_OFF_WHITE)
+	btn.add_theme_color_override(&"font_disabled_color", Color(COL_SLATE_MUTED.r, COL_SLATE_MUTED.g, COL_SLATE_MUTED.b, 0.55))
 
 
-func _make_chamfered_stylebox(
+func _make_editorial_box(
 	bg: Color,
 	border: Color,
-	border_w: int = 1,
-	left_w: int = 2,
-	chamfer_px: int = 6,
+	left_accent: Color = Color(0.0, 0.0, 0.0, 0.0),
+	left_w: int = 0,
+	radius_px: int = 2,
 	pad_h: float = 12.0,
 	pad_v: float = 8.0
 ) -> StyleBoxFlat:
 	var tf: GDScript = _get_theme_factory()
-	if tf != null and tf.has_method(&"make_chamfered_stylebox"):
-		var res: Variant = tf.call(&"make_chamfered_stylebox", bg, border, border_w, left_w, chamfer_px, pad_h, pad_v)
+	if tf != null and tf.has_method(&"make_editorial_panel_stylebox"):
+		var res: Variant = tf.call(&"make_editorial_panel_stylebox", bg, border, left_accent, left_w, radius_px, pad_h, pad_v)
 		if res is StyleBoxFlat:
 			return res as StyleBoxFlat
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
-	sb.border_color = border
-	sb.border_width_left = maxi(border_w, left_w)
-	sb.border_width_top = border_w
-	sb.border_width_right = border_w
-	sb.border_width_bottom = border_w
-	sb.corner_detail = 1
-	sb.set_corner_radius_all(chamfer_px)
+	if left_w > 0 and left_accent.a > 0.005:
+		sb.border_color = left_accent
+		sb.border_width_left = maxi(left_w, 1)
+		sb.border_width_top = 0
+		sb.border_width_right = 0
+		sb.border_width_bottom = 0
+	elif border.a > 0.005:
+		sb.border_color = border
+		sb.border_width_left = 1
+		sb.border_width_top = 1
+		sb.border_width_right = 1
+		sb.border_width_bottom = 1
+	sb.corner_detail = 4
+	sb.set_corner_radius_all(clampi(radius_px, 0, 8))
 	sb.content_margin_left = pad_h
 	sb.content_margin_right = pad_h
 	sb.content_margin_top = pad_v
@@ -982,18 +1059,14 @@ func _make_chamfered_stylebox(
 	return sb
 
 
-func _make_stylebox(bg: Color, border: Color, border_w: int, radius: int, pad: int) -> StyleBoxFlat:
-	return _make_chamfered_stylebox(bg, border, border_w, maxi(border_w, 3), radius, float(pad), float(pad))
-
-
 # ==============================================================================
 # SaveManager Dual-Signature Adapter & Scene Transition Helpers
 # ==============================================================================
 
 func _transition_to_main_world(status_msg: String) -> bool:
-	_set_status(status_msg, COL_GOLD_BRIGHT)
+	_set_status(status_msg, COL_GOLD_MATTE)
 	if not ResourceLoader.exists(MAIN_WORLD_SCENE_PATH):
-		_set_status("MainWorld.tscn not yet available on disk.", COL_GOLD_OLD)
+		_set_status("MainWorld.tscn not yet available on disk.", COL_GOLD_MATTE)
 		return false
 	if not is_inside_tree() or get_tree() == null:
 		return false
@@ -1069,13 +1142,13 @@ func _is_save_call_ok(res: Variant) -> bool:
 
 
 func _format_slot_label(slot_index: int, meta: Dictionary) -> String:
-	var mode_str: String = "FREE-ROAM" if bool(meta.get("is_freeroam", false)) else "CAMPAIGN"
+	var mode_str: String = "Free-Roam" if bool(meta.get("is_freeroam", false)) else "Campaign"
 	var mission_str: String = str(meta.get("current_mission_id", meta.get("mission_id", "")))
 	if mission_str.is_empty():
 		mission_str = "Campus Open World"
 	var grit_val: int = int(meta.get("grit_tokens", 0))
 	var logs_val: int = int(meta.get("audio_logs_count", meta.get("collected_logs_count", 0)))
-	return "SLOT %d  |  %s (%s)  |  %d Grit  |  %d/10 Logs" % [
+	return "Slot %d  ·  %s (%s)  ·  %d Grit  ·  %d/10 Logs" % [
 		slot_index + 1, mode_str, mission_str, grit_val, logs_val
 	]
 
@@ -1097,7 +1170,7 @@ func _refresh_preset_badge() -> void:
 		var raw_name: String = str(gpm.call(&"get_preset_name")).strip_edges()
 		if not raw_name.is_empty():
 			preset_txt = raw_name
-	_preset_badge_label.text = "PRESET: %s  //  [F2] GRAPHICS" % preset_txt
+	_preset_badge_label.text = "%s  ·  [F2] GRAPHICS" % preset_txt
 
 
 func _set_status(msg: String, color: Color) -> void:

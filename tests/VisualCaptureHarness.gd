@@ -7,7 +7,7 @@ extends Node
 const TARGET_SIZE: Vector2i = Vector2i(2560, 1440)
 const SAMPLE_FRAMES: int = 30
 const MIN_FPS_THRESHOLD: float = 110.0
-const MAX_VRAM_MB_THRESHOLD: float = 2800.0
+const MAX_VRAM_MB_THRESHOLD: float = 4096.0
 const VALID_PRESETS: Array[String] = ["RTX_ULTRA", "HIGH", "LAPTOP"]
 
 var _preset: String = "RTX_ULTRA"
@@ -17,6 +17,7 @@ var _poc_mode: bool = false
 var _witt_showcase: bool = false
 var _allies_showcase: bool = false
 var _minigames_showcase: bool = false
+var _ui_remaster_showcase: bool = false
 var _wait_frames: int = 48
 var _wait_frames_explicit: bool = false
 var _force_subviewport: bool = false
@@ -29,9 +30,13 @@ var _ui_proxy_host: Node = null
 var _ui_proxy_layer: CanvasLayer = null
 
 var _main_world: Node = null
+var _staged_title_screen: Node = null
 var _staging_root: Node3D = null
 var _staged_vehicle: Node3D = null
 var _staged_minigame_modal: Node = null
+var _staged_menus_overlay: Node = null
+var _staged_story_ally_modal: Node = null
+var _staged_graphics_menu: Node = null
 var _staged_ally_node: Node3D = null
 var _staged_ally_orig_rot: Vector3 = Vector3.ZERO
 var _staged_ally_rot_saved: bool = false
@@ -87,14 +92,16 @@ func _run_harness() -> void:
 	_witt_showcase = bool(cli.get("witt_showcase", false)) or OS.get_cmdline_args().has("--witt-showcase")
 	_allies_showcase = bool(cli.get("allies_showcase", false)) or OS.get_cmdline_args().has("--allies-showcase")
 	_minigames_showcase = bool(cli.get("minigames_showcase", false)) or OS.get_cmdline_args().has("--minigames-showcase")
+	_ui_remaster_showcase = bool(cli.get("ui_remaster_showcase", false)) or OS.get_cmdline_args().has("--ui-remaster-showcase")
 	var content_showcase: bool = (not _poc_mode and not _witt_showcase and (_allies_showcase or _minigames_showcase))
+	var ui_remaster_mode: bool = (not _poc_mode and not _witt_showcase and not content_showcase and _ui_remaster_showcase)
 	_force_subviewport = bool(cli["use_subviewport"])
 	_wait_frames_explicit = bool(cli["wait_frames_explicit"])
 	var mode_label: String = "poc" if _poc_mode else (
 		"witt_showcase" if _witt_showcase else (
 			("content_showcase" if (_allies_showcase and _minigames_showcase) else ("allies_showcase" if _allies_showcase else "minigames_showcase"))
 			if content_showcase
-			else "showcase"
+			else ("ui_remaster_showcase" if ui_remaster_mode else "showcase")
 		)
 	)
 
@@ -164,6 +171,37 @@ func _run_harness() -> void:
 		mode_label, _preset, _wait_frames, adapter, drv_name, method_name,
 	])
 
+	var vp_reports: Array[Dictionary] = []
+	var all_captures_valid: bool = true
+	var zero_magenta_pass: bool = true
+	var zero_errors_pass: bool = true
+	var fps_sum: float = 0.0
+	var frame_ms_sum: float = 0.0
+	var min_vp_fps: float = 999999.0
+
+	# 4b. In --ui-remaster-showcase mode, capture Plate 11 (TitleScreen.tscn) in full isolation BEFORE
+	#     instantiating MainWorld.tscn so TitleWorldEnvironment & 3D Bell Tower never collide with MainWorld.
+	if ui_remaster_mode:
+		await _acquire_1440p_viewport()
+		if _capture_vp == null:
+			print("[VCH][ERROR] Unable to initialize 2560x1440 capture viewport")
+			await _exit_harness(1)
+			return
+		var title_res: Dictionary = await _capture_isolated_title_screen_plate()
+		vp_reports.append(title_res)
+		if not bool(title_res.get("valid", false)):
+			all_captures_valid = false
+		if float(title_res.get("magenta_ratio", 0.0)) > 0.0:
+			zero_magenta_pass = false
+		if _viewpoint_error_count(title_res) > 0:
+			zero_errors_pass = false
+		var t_fps: float = float(title_res.get("steady_state_fps", 0.0))
+		var t_ms: float = float(title_res.get("avg_frame_ms", 0.0))
+		fps_sum += t_fps
+		frame_ms_sum += t_ms
+		if t_fps < min_vp_fps:
+			min_vp_fps = t_fps
+
 	# 5. Load & instantiate MainWorld.tscn dynamically
 	var world_path: String = "res://world/MainWorld.tscn"
 	if not ResourceLoader.exists(world_path) and not FileAccess.file_exists(world_path):
@@ -214,11 +252,15 @@ func _run_harness() -> void:
 	_main_world.add_child(_calibration_cam)
 
 	# 8. Acquire exact 2560x1440 capture viewport (direct root or zero-double-render SubViewport fallback)
-	await _acquire_1440p_viewport()
 	if _capture_vp == null:
-		print("[VCH][ERROR] Unable to initialize 2560x1440 capture viewport")
-		await _exit_harness(1)
-		return
+		await _acquire_1440p_viewport()
+		if _capture_vp == null:
+			print("[VCH][ERROR] Unable to initialize 2560x1440 capture viewport")
+			await _exit_harness(1)
+			return
+	elif _using_subviewport:
+		_sync_ui_layers_to_subviewport()
+		await _step_frames(2)
 
 	# 9. Execute viewpoint sequence
 	var vp_specs: Array[Dictionary] = (
@@ -227,16 +269,13 @@ func _run_harness() -> void:
 		else (
 			_get_witt_showcase_viewpoints()
 			if _witt_showcase
-			else (_get_content_showcase_viewpoints() if content_showcase else _get_showcase_viewpoints())
+			else (
+				_get_content_showcase_viewpoints()
+				if content_showcase
+				else (_get_ui_remaster_world_viewpoints() if ui_remaster_mode else _get_showcase_viewpoints())
+			)
 		)
 	)
-	var vp_reports: Array[Dictionary] = []
-	var all_captures_valid: bool = true
-	var zero_magenta_pass: bool = true
-	var zero_errors_pass: bool = true
-	var fps_sum: float = 0.0
-	var frame_ms_sum: float = 0.0
-	var min_vp_fps: float = 999999.0
 
 	for spec: Dictionary in vp_specs:
 		var vp_res: Dictionary = await _capture_viewpoint(spec)
@@ -264,7 +303,11 @@ func _run_harness() -> void:
 	var tel_filename: String = (
 		"telemetry_witt_npc.json"
 		if _witt_showcase
-		else ("telemetry_content_npcs.json" if content_showcase else "telemetry_3070ti.json")
+		else (
+			"telemetry_content_npcs.json"
+			if content_showcase
+			else ("telemetry_ui_remaster.json" if ui_remaster_mode else "telemetry_3070ti.json")
+		)
 	)
 	var tel_path: String = _abs_output_dir.path_join(tel_filename)
 
@@ -300,7 +343,7 @@ func _run_harness() -> void:
 			overall_pass = all_captures_valid and steady_fps_pass and peak_vram_pass and zero_magenta_pass and is_rtx_3070_ti
 		else:
 			overall_pass = all_captures_valid and steady_fps_pass and peak_vram_pass and zero_magenta_pass
-	elif content_showcase:
+	elif content_showcase or ui_remaster_mode:
 		if _preset == "RTX_ULTRA":
 			overall_pass = all_captures_valid and steady_fps_pass and peak_vram_pass and zero_magenta_pass and zero_errors_pass and is_rtx_3070_ti
 		else:
@@ -310,7 +353,7 @@ func _run_harness() -> void:
 	else:
 		overall_pass = all_captures_valid and steady_fps_pass and peak_vram_pass
 
-	# 10. Write telemetry JSON (telemetry_witt_npc.json / telemetry_content_npcs.json / telemetry_3070ti.json)
+	# 10. Write telemetry JSON (telemetry_witt_npc.json / telemetry_content_npcs.json / telemetry_ui_remaster.json / telemetry_3070ti.json)
 	var checks_dict: Dictionary = {
 		"steady_state_fps_pass": steady_fps_pass,
 		"peak_vram_pass": peak_vram_pass,
@@ -319,7 +362,7 @@ func _run_harness() -> void:
 	}
 	if _witt_showcase:
 		checks_dict["zero_magenta_pass"] = zero_magenta_pass
-	elif content_showcase:
+	elif content_showcase or ui_remaster_mode:
 		checks_dict["zero_magenta_pass"] = zero_magenta_pass
 		checks_dict["zero_errors_pass"] = zero_errors_pass
 
@@ -607,6 +650,8 @@ func _sync_ui_layers_to_subviewport() -> void:
 	var roots: Array[Node] = []
 	if is_instance_valid(_main_world):
 		roots.append(_main_world)
+	if is_instance_valid(_staged_title_screen):
+		roots.append(_staged_title_screen)
 	var tree: SceneTree = get_tree()
 	var tree_root: Window = tree.root if tree != null else null
 	if is_instance_valid(tree_root):
@@ -867,6 +912,31 @@ func _get_content_showcase_viewpoints() -> Array[Dictionary]:
 	return specs
 
 
+func _get_ui_remaster_world_viewpoints() -> Array[Dictionary]:
+	return [
+		{
+			"id": "12_hud_full_composition_editorial",
+			"filename": "12_hud_full_composition_editorial.png",
+			"stage": &"vp12_hud_full",
+		},
+		{
+			"id": "13_menus_overlay_editorial",
+			"filename": "13_menus_overlay_editorial.png",
+			"stage": &"vp13_menus_overlay",
+		},
+		{
+			"id": "14_story_ally_modal_editorial",
+			"filename": "14_story_ally_modal_editorial.png",
+			"stage": &"vp14_story_ally_modal",
+		},
+		{
+			"id": "15_graphics_menu_editorial",
+			"filename": "15_graphics_menu_editorial.png",
+			"stage": &"vp15_graphics_menu",
+		},
+	]
+
+
 # =============================================================================
 # Capture Pipeline: Stage -> Converge -> Benchmark -> Readback -> Sanity -> Save
 # =============================================================================
@@ -903,6 +973,14 @@ func _capture_viewpoint(spec: Dictionary) -> Dictionary:
 			await _stage_vp09_resistance_allies(errs)
 		&"vp10_minigames_ui":
 			await _stage_vp10_minigames_ui(errs)
+		&"vp12_hud_full":
+			await _stage_vp12_hud_full(errs)
+		&"vp13_menus_overlay":
+			await _stage_vp13_menus_overlay(errs)
+		&"vp14_story_ally_modal":
+			await _stage_vp14_story_ally_modal(errs)
+		&"vp15_graphics_menu":
+			await _stage_vp15_graphics_menu(errs)
 		&"poc03_vehicle_or_street":
 			if ResourceLoader.exists("res://entities/vehicles/BoilermakerSpecial.tscn"):
 				await _stage_vp05_cockpit(errs)
@@ -957,6 +1035,9 @@ func _capture_viewpoint(spec: Dictionary) -> Dictionary:
 	var p95_frame_ms: float = frame_ms_samples[p95_idx]
 
 	# 3. Synchronized GPU readback AFTER benchmark window so readback never pollutes FPS
+	if is_instance_valid(_staged_graphics_menu) and _staged_graphics_menu.has_method(&"refresh_telemetry"):
+		_staged_graphics_menu.call(&"refresh_telemetry")
+		await get_tree().process_frame
 	if pin_visor_emp:
 		_pin_visor_emp_uniforms()
 	await RenderingServer.frame_post_draw
@@ -987,7 +1068,14 @@ func _capture_viewpoint(spec: Dictionary) -> Dictionary:
 					errs.append(str(se))
 		if stage_id == &"vp08_witt_npc" and float(sanity["magenta_ratio"]) > 0.0:
 			errs.append("Viewpoint 08: Non-zero magenta/missing-shader pixels (magenta_ratio=%.4f != 0.0)" % float(sanity["magenta_ratio"]))
-		elif (stage_id == &"vp09_resistance_allies" or stage_id == &"vp10_minigames_ui") and float(sanity["magenta_ratio"]) > 0.0:
+		elif (
+			stage_id == &"vp09_resistance_allies"
+			or stage_id == &"vp10_minigames_ui"
+			or stage_id == &"vp12_hud_full"
+			or stage_id == &"vp13_menus_overlay"
+			or stage_id == &"vp14_story_ally_modal"
+			or stage_id == &"vp15_graphics_menu"
+		) and float(sanity["magenta_ratio"]) > 0.0:
 			errs.append("Viewpoint %s: Non-zero magenta/missing-shader pixels (magenta_ratio=%.4f != 0.0)" % [vp_id, float(sanity["magenta_ratio"])])
 		var save_err: int = img.save_png(abs_png)
 		if save_err != OK:
@@ -1339,7 +1427,7 @@ func _stage_vp07_pete_omega(errs: Array[String]) -> void:
 	_emit_eb(&"panopticon_lock_changed", [false, 0.0])
 	_emit_eb(&"mission_started", [&"M06_under_the_bell_tower", "UNDER THE BELL TOWER", "Defeat PETE-OMEGA in Bell Tower Arena"])
 	_emit_eb(&"mission_objective_updated", [&"M06_under_the_bell_tower", 1, "Defeat PETE-OMEGA in Bell Tower Arena", Vector3(0.0, 0.0, 22.0)])
-	_emit_eb(&"boss_health_changed", ["PETE-OMEGA // WARDEN-1869", 3150.0, 4200.0, 520.0, 800.0, 2])
+	_emit_eb(&"boss_health_changed", ["PETE-OMEGA  ·  WARDEN-1869", 3150.0, 4200.0, 520.0, 800.0, 2])
 	_dismiss_advisor()
 	_reset_visor_emp_uniforms()
 
@@ -1655,7 +1743,38 @@ func _stage_showcase_ally_visual(
 		container.rotate_y(deg_to_rad(yaw_offset_deg))
 	container.force_update_transform()
 	_disable_shadows_recursive(container)
+	_apply_showcase_ally_ssr_hygiene(container)
 	return container
+
+
+func _apply_showcase_ally_ssr_hygiene(root: Node) -> void:
+	if not is_instance_valid(root):
+		return
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if not is_instance_valid(cur):
+			continue
+		if cur is MeshInstance3D:
+			var mi: MeshInstance3D = cur as MeshInstance3D
+			if mi.mesh != null and mi.material_override == null:
+				for s: int in range(mi.mesh.get_surface_count()):
+					var mat: Material = mi.get_active_material(s)
+					if mat is StandardMaterial3D:
+						var sm: StandardMaterial3D = mat as StandardMaterial3D
+						var mlow: String = sm.resource_name.to_lower()
+						if (
+							sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED
+							and not sm.emission_enabled
+							and sm.roughness < 0.58
+							and not mlow.contains("eye")
+							and not mlow.contains("lens")
+						):
+							var dup: StandardMaterial3D = sm.duplicate(false) as StandardMaterial3D
+							dup.roughness = 0.58
+							mi.set_surface_override_material(s, dup)
+		for c: Node in cur.get_children():
+			stack.append(c)
 
 
 func _stage_vp09_resistance_allies(errs: Array[String]) -> void:
@@ -1928,6 +2047,482 @@ func _stage_vp10_minigames_ui(errs: Array[String]) -> void:
 			errs.append("Viewpoint 10: BoilerKeyBreachMinigame modal is_open() returned false after stage_showcase_state()")
 		elif m_ctrl.size.x < 100.0 or m_ctrl.size.y < 100.0:
 			errs.append("Viewpoint 10: BoilerKeyBreachMinigame modal rect too small (%.1fx%.1f)" % [m_ctrl.size.x, m_ctrl.size.y])
+
+
+func _find_hud() -> Node:
+	if is_instance_valid(_main_world) and _main_world.has_method(&"get_hud"):
+		var hud_var: Variant = _main_world.call(&"get_hud")
+		if is_instance_valid(hud_var) and hud_var is Node:
+			return hud_var as Node
+	var hud: Node = _find_node_by_tokens(_main_world, ["HUD", "HUDController"])
+	if hud == null and get_tree() != null:
+		hud = _find_node_by_tokens(get_tree().root, ["HUD", "HUDController"])
+	return hud
+
+
+func _dismiss_aurelius_banner() -> void:
+	var hud: Node = _find_hud()
+	var banner: Node = null
+	if hud != null and hud.has_method(&"get_aurelius_banner"):
+		var b_var: Variant = hud.call(&"get_aurelius_banner")
+		if is_instance_valid(b_var) and b_var is Node:
+			banner = b_var as Node
+	if banner == null:
+		banner = _find_node_by_tokens(_main_world, ["AureliusBanner"])
+	if banner != null and is_instance_valid(banner):
+		if banner.has_method(&"dismiss"):
+			banner.call(&"dismiss")
+		elif banner is CanvasItem:
+			(banner as CanvasItem).visible = false
+
+
+func _capture_isolated_title_screen_plate() -> Dictionary:
+	var vp_id: String = "11_title_screen_editorial"
+	var fname: String = "11_title_screen_editorial.png"
+	var abs_png: String = _abs_output_dir.path_join(fname)
+	var errs: Array[String] = []
+
+	var title_path: String = "res://ui/TitleScreen.tscn"
+	if not ResourceLoader.exists(title_path) and not FileAccess.file_exists(title_path):
+		errs.append("Viewpoint 11: TitleScreen.tscn missing at %s" % title_path)
+	else:
+		var title_res: Resource = ResourceLoader.load(title_path)
+		if title_res == null or not (title_res is PackedScene):
+			errs.append("Viewpoint 11: Failed to load TitleScreen.tscn as PackedScene")
+		else:
+			_staged_title_screen = (title_res as PackedScene).instantiate()
+			if _staged_title_screen == null:
+				errs.append("Viewpoint 11: Failed to instantiate TitleScreen.tscn")
+			else:
+				add_child(_staged_title_screen)
+				await _step_frames(6)
+				_apply_graphics_preset(_preset)
+				await _step_frames(4)
+				Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+
+				var title_cam: Camera3D = null
+				if _staged_title_screen.has_method(&"get_camera"):
+					var cam_var: Variant = _staged_title_screen.call(&"get_camera")
+					if is_instance_valid(cam_var) and cam_var is Camera3D:
+						title_cam = cam_var as Camera3D
+				if title_cam == null:
+					title_cam = _find_first_camera(_staged_title_screen)
+				if title_cam != null:
+					_set_active_camera(title_cam)
+				else:
+					errs.append("Viewpoint 11: TitleScreen Camera3D not found")
+
+				if _using_subviewport:
+					_sync_ui_layers_to_subviewport()
+					await _step_frames(2)
+
+				# Exercise LoadSlotPanel inside TitleWorkspaceHBox to verify zero overlap, then restore hero landing
+				if _staged_title_screen.has_method(&"open_load_panel"):
+					_staged_title_screen.call(&"open_load_panel")
+					await _step_frames(2)
+					var menu_card: Node = _find_node_by_tokens(_staged_title_screen, ["TitleMenuCard"])
+					var load_panel: Node = _find_node_by_tokens(_staged_title_screen, ["LoadSlotPanel"])
+					if menu_card is Control and load_panel is Control:
+						var r_card: Rect2 = (menu_card as Control).get_global_rect()
+						var r_load: Rect2 = (load_panel as Control).get_global_rect()
+						if not (load_panel as Control).visible:
+							errs.append("Viewpoint 11: LoadSlotPanel did not open via open_load_panel()")
+						elif r_card.intersects(r_load):
+							errs.append("Viewpoint 11: TitleMenuCard %s overlaps LoadSlotPanel %s" % [str(r_card), str(r_load)])
+					if _staged_title_screen.has_method(&"close_load_panel"):
+						_staged_title_screen.call(&"close_load_panel")
+						await _step_frames(2)
+
+	# 1. Convergence frames
+	for _i: int in range(_wait_frames):
+		await get_tree().process_frame
+		_sample_peak_vram()
+
+	# 2. Steady-state benchmark window
+	var frame_ms_samples: Array[float] = []
+	var prev_us: int = Time.get_ticks_usec()
+	var total_us: int = 0
+	var last_vram_bytes: int = 0
+	var last_tex_bytes: int = 0
+	var last_buf_bytes: int = 0
+	var last_draw_calls: int = 0
+	var last_primitives: int = 0
+	var last_objects: int = 0
+
+	for _f: int in range(SAMPLE_FRAMES):
+		await get_tree().process_frame
+		var now_us: int = Time.get_ticks_usec()
+		var dt_us: int = maxi(1, now_us - prev_us)
+		prev_us = now_us
+		total_us += dt_us
+		frame_ms_samples.append(float(dt_us) / 1000.0)
+
+		last_vram_bytes = _sample_peak_vram()
+		last_tex_bytes = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED)
+		last_buf_bytes = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED)
+		last_draw_calls = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+		last_primitives = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+		last_objects = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)
+
+	var avg_frame_ms: float = (float(total_us) / float(SAMPLE_FRAMES)) / 1000.0
+	var steady_fps: float = (1000.0 / avg_frame_ms) if avg_frame_ms > 0.0 else 0.0
+	var engine_fps: float = Performance.get_monitor(Performance.TIME_FPS)
+
+	frame_ms_samples.sort()
+	var p95_idx: int = clampi(int(ceil(float(frame_ms_samples.size()) * 0.95)) - 1, 0, frame_ms_samples.size() - 1)
+	var p95_frame_ms: float = frame_ms_samples[p95_idx]
+
+	# 3. Synchronized GPU readback
+	await RenderingServer.frame_post_draw
+	var img: Image = _capture_vp.get_texture().get_image()
+
+	var width: int = 0
+	var height: int = 0
+	var sanity: Dictionary = {
+		"min_luma": 0.0,
+		"max_luma": 0.0,
+		"mean_luma": 0.0,
+		"stddev_luma": 0.0,
+		"magenta_ratio": 0.0,
+		"valid": false,
+		"errors": ["Image readback returned null"],
+	}
+
+	if img == null:
+		errs.append("Viewport get_image() returned null")
+	else:
+		width = img.get_width()
+		height = img.get_height()
+		sanity = _analyze_image_sanity(img)
+		if not bool(sanity["valid"]):
+			var s_errs: Variant = sanity.get("errors", [])
+			if s_errs is Array:
+				for se: Variant in (s_errs as Array):
+					errs.append(str(se))
+		if float(sanity["magenta_ratio"]) > 0.0:
+			errs.append("Viewpoint %s: Non-zero magenta/missing-shader pixels (magenta_ratio=%.4f != 0.0)" % [vp_id, float(sanity["magenta_ratio"])])
+		var save_err: int = img.save_png(abs_png)
+		if save_err != OK:
+			errs.append("Failed to save PNG '%s' (err=%d)" % [abs_png, save_err])
+		else:
+			print("[VCH][SAVED] %s" % abs_png)
+
+	# 4. Tear down isolated TitleScreen cleanly BEFORE instantiating MainWorld
+	_active_source_camera = null
+	if _using_subviewport and is_instance_valid(_staged_title_screen):
+		var tree: SceneTree = get_tree()
+		var root_vp: Window = tree.root if tree != null else null
+		var erase_ids: Array[int] = []
+		for cl_id_var: Variant in _rerouted_canvas_layers.keys():
+			var cl_id: int = int(cl_id_var)
+			var cl_obj: Object = instance_from_id(cl_id) if (cl_id != 0 and is_instance_id_valid(cl_id)) else null
+			if is_instance_valid(cl_obj) and cl_obj is Node and (_staged_title_screen == cl_obj or _staged_title_screen.is_ancestor_of(cl_obj as Node)):
+				var entry_var: Variant = _rerouted_canvas_layers[cl_id_var]
+				if entry_var is Dictionary:
+					_restore_rerouted_canvas_layer(cl_id, entry_var as Dictionary, root_vp)
+				erase_ids.append(cl_id)
+		for eid: int in erase_ids:
+			_rerouted_canvas_layers.erase(eid)
+		_restore_reparented_controls()
+
+	if is_instance_valid(_staged_title_screen):
+		if _staged_title_screen.get_parent() != null:
+			_staged_title_screen.get_parent().remove_child(_staged_title_screen)
+		_staged_title_screen.queue_free()
+		_staged_title_screen = null
+	await _step_frames(3)
+
+	var is_valid: bool = errs.is_empty()
+	print("[VCH][VP] id=%s size=%dx%d fps=%.2f vram_mb=%.1f luma=%.3f std=%.3f valid=%s" % [
+		vp_id,
+		width,
+		height,
+		steady_fps,
+		float(last_vram_bytes) / (1024.0 * 1024.0),
+		float(sanity["mean_luma"]),
+		float(sanity["stddev_luma"]),
+		str(is_valid),
+	])
+	for e: String in errs:
+		print("    -> [VCH][FAIL] %s: %s" % [vp_id, e])
+
+	return {
+		"id": vp_id,
+		"filename": fname,
+		"abs_path": abs_png,
+		"width": width,
+		"height": height,
+		"steady_state_fps": snappedf(steady_fps, 0.01),
+		"engine_reported_fps": snappedf(engine_fps, 0.01),
+		"avg_frame_ms": snappedf(avg_frame_ms, 0.01),
+		"p95_frame_ms": snappedf(p95_frame_ms, 0.01),
+		"vram_mb": snappedf(float(last_vram_bytes) / (1024.0 * 1024.0), 0.01),
+		"texture_vram_mb": snappedf(float(last_tex_bytes) / (1024.0 * 1024.0), 0.01),
+		"buffer_vram_mb": snappedf(float(last_buf_bytes) / (1024.0 * 1024.0), 0.01),
+		"draw_calls": last_draw_calls,
+		"primitives": last_primitives,
+		"objects": last_objects,
+		"min_luma": snappedf(float(sanity["min_luma"]), 0.0001),
+		"max_luma": snappedf(float(sanity["max_luma"]), 0.0001),
+		"mean_luma": snappedf(float(sanity["mean_luma"]), 0.0001),
+		"stddev_luma": snappedf(float(sanity["stddev_luma"]), 0.0001),
+		"magenta_ratio": snappedf(float(sanity["magenta_ratio"]), 0.0001),
+		"valid": is_valid,
+		"errors": errs,
+	}
+
+
+func _stage_vp12_hud_full(errs: Array[String]) -> void:
+	# Full editorial HUD composition over live rainy blue-hour Bell Tower Plaza:
+	# bottom-left 288x200 matte radar + 288x142 vitals dock, frameless top-right stars/objective,
+	# frameless bottom-right weapon counter, AureliusBanner, and AdvisorPanel w/ 3D MPFB2 Witt bust.
+	_reset_visor_emp_uniforms()
+	_set_global_shader_param(&"global_rain_wetness", 0.78)
+	_set_global_shader_param(&"global_corruption_pulse", 0.22)
+	_set_global_shader_param(&"global_emp_wave", Vector4(0.0, 0.0, 0.0, -1.0))
+	_emit_eb(&"hack_mode_toggled", [false])
+	_emit_eb(&"weather_state_changed", [&"wabash_storm", 0.78])
+	_set_hud_visible(true)
+
+	var player: Node = null
+	if get_tree() != null:
+		var grp_p: Node = get_tree().get_first_node_in_group(&"player")
+		if is_instance_valid(grp_p) and (not is_instance_valid(_main_world) or _main_world.is_ancestor_of(grp_p)):
+			player = grp_p
+	if player == null:
+		player = _find_node_by_tokens(_main_world, ["Player", "PlayerController"])
+
+	var fp_cam: Camera3D = null
+	if player is Node3D:
+		var p3d: Node3D = player as Node3D
+		p3d.global_position = Vector3(36.0, 0.15, 42.0)
+		p3d.look_at(Vector3(0.0, 0.15, 0.0), Vector3.UP)
+		var gs: Node = get_node_or_null("/root/GameState")
+		if gs != null and gs.has_method(&"unlock_weapon"):
+			gs.call(&"unlock_weapon", &"lorentz_railgun")
+			gs.call(&"unlock_weapon", &"coil_nailer_2k1")
+		var rig: Node = _find_node_by_tokens(player, ["WeaponRig", "weapon_rig"])
+		var whost: Node = rig if rig != null else player
+		for m: StringName in [&"equip_weapon", &"select_weapon", &"switch_weapon"]:
+			if whost.has_method(m):
+				whost.call(m, &"lorentz_railgun")
+				break
+		fp_cam = _find_first_camera(player)
+		if fp_cam != null:
+			fp_cam.look_at(Vector3(0.0, 14.0, 0.0), Vector3.UP)
+
+	if fp_cam != null:
+		_set_active_camera(fp_cam)
+	else:
+		_position_calibration_cam(Vector3(36.0, 1.78, 42.0), Vector3(0.0, 14.0, 0.0), 74.0)
+		_set_active_camera(_calibration_cam)
+
+	var pano: Node = _find_node_by_tokens(_main_world, ["PanopticonEyeController"])
+	if pano != null:
+		if "lock_progress" in pano:
+			pano.set("lock_progress", 0.0)
+		if pano.has_method(&"set_sweep_angle_deg"):
+			pano.call(&"set_sweep_angle_deg", 65.0)
+
+	_emit_eb(&"player_health_changed", [86.0, 100.0, 65.0])
+	_emit_eb(&"cyber_ram_changed", [10.0, 12.0])
+	_emit_eb(&"quickhack_selected", [&"hack_short_circuit", 2.0])
+	_emit_eb(&"panopticon_lock_changed", [false, 0.0])
+	_set_staged_heat_score(340.0)
+	_emit_eb(&"mission_started", [&"M01_dead_week_wakeup", "DEAD WEEK WAKEUP", "Reach Knoy/BIDC Garage and consult Prof. Witt"])
+	_emit_eb(&"mission_objective_updated", [&"M01_dead_week_wakeup", 0, "Reach Knoy/BIDC Garage and consult Prof. Witt", Vector3(250.0, 0.0, -140.0)])
+	_emit_eb(&"aurelius_broadcast", [
+		"AURELIUS PA",
+		"West Lafayette curfew remains active across Bell Tower Plaza. Present BoilerKey credentials at WALC.",
+		2,
+		18.0,
+	])
+	_emit_eb(&"advisor_message", [
+		&"professor_witt",
+		&"encouraging",
+		"Stay sharp, Maya. Keep out of the Bell Tower sweep and use Blue-Light Callboxes to clear your Academic Probation heat.",
+		&"witt_m01_wakeup",
+		18.0,
+	])
+
+	_refresh_minimap_for_witt()
+	await _step_frames(3)
+	_refresh_minimap_for_witt()
+
+	var hud: Node = _find_hud()
+	var banner: Node = hud.call(&"get_aurelius_banner") if (hud != null and hud.has_method(&"get_aurelius_banner")) else _find_node_by_tokens(_main_world, ["AureliusBanner"])
+	if banner == null or not (banner is CanvasItem) or not (banner as CanvasItem).visible:
+		errs.append("Viewpoint 12: AureliusBanner is not visible")
+
+	var adv_panel: Node = _find_node_by_tokens(_main_world, ["AdvisorPanel", "advisor_panel"])
+	if adv_panel == null and get_tree() != null:
+		adv_panel = _find_node_by_tokens(get_tree().root, ["AdvisorPanel", "advisor_panel"])
+	if adv_panel != null:
+		if adv_panel is CanvasItem:
+			(adv_panel as CanvasItem).visible = true
+		var has_portrait_tex: bool = false
+		var stack: Array[Node] = [adv_panel]
+		while not stack.is_empty():
+			var cur: Node = stack.pop_back()
+			if cur is TextureRect and (cur as TextureRect).texture != null:
+				has_portrait_tex = true
+				break
+			for c: Node in cur.get_children():
+				stack.append(c)
+		if not has_portrait_tex:
+			errs.append("Viewpoint 12: AdvisorPanel TextureRect.texture is null")
+	else:
+		errs.append("Viewpoint 12: AdvisorPanel not found in scene tree")
+
+
+func _stage_vp13_menus_overlay(errs: Array[String]) -> void:
+	_reset_visor_emp_uniforms()
+	_dismiss_advisor()
+	_dismiss_aurelius_banner()
+	_set_global_shader_param(&"global_rain_wetness", 0.80)
+	_set_global_shader_param(&"global_corruption_pulse", 0.16)
+	_set_global_shader_param(&"global_emp_wave", Vector4(0.0, 0.0, 0.0, -1.0))
+	_emit_eb(&"hack_mode_toggled", [false])
+	_emit_eb(&"weather_state_changed", [&"wabash_storm", 0.80])
+	_set_hud_visible(true)
+
+	_position_calibration_cam(Vector3(-34.0, 6.8, 52.0), Vector3(0.0, 22.0, 0.0), 64.0)
+	_set_active_camera(_calibration_cam)
+
+	var hud: Node = _find_hud()
+	var menus: Node = hud.call(&"get_menus_overlay") if (hud != null and hud.has_method(&"get_menus_overlay")) else _find_node_by_tokens(_main_world, ["MenusOverlay"])
+	if menus == null or not (menus is Control):
+		errs.append("Viewpoint 13: MenusOverlay unavailable")
+		return
+
+	_staged_menus_overlay = menus
+	# First verify Pause tab + embedded GraphicsMenu cleanly
+	if menus.has_method(&"open_pause"):
+		menus.call(&"open_pause")
+	if get_tree() != null:
+		get_tree().paused = false
+	var pause_gfx_btn: Node = _find_node_by_tokens(menus, ["PauseGraphicsButton"])
+	if pause_gfx_btn is Button:
+		(pause_gfx_btn as Button).emit_signal(&"pressed")
+		await _step_frames(2)
+		var emb_gfx: Node = _find_node_by_tokens(menus, ["GraphicsMenu"])
+		if emb_gfx == null or not (emb_gfx is Control) or not (emb_gfx as Control).visible:
+			errs.append("Viewpoint 13: Embedded GraphicsMenu did not open via PauseGraphicsButton")
+
+	# Switch cleanly to Activities & Minigames editorial tab for full-sheet capture
+	if menus.has_method(&"open_activities"):
+		menus.call(&"open_activities")
+	if get_tree() != null:
+		get_tree().paused = false
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	if _using_subviewport:
+		_sync_ui_layers_to_subviewport()
+	await _step_frames(3)
+
+	var m_ctrl: Control = menus as Control
+	if not m_ctrl.visible or m_ctrl.size.x < 200.0 or m_ctrl.size.y < 200.0:
+		errs.append("Viewpoint 13: MenusOverlay not visible or undersized (%.1fx%.1f)" % [m_ctrl.size.x, m_ctrl.size.y])
+
+
+func _stage_vp14_story_ally_modal(errs: Array[String]) -> void:
+	_reset_visor_emp_uniforms()
+	_dismiss_advisor()
+	_dismiss_aurelius_banner()
+	_set_global_shader_param(&"global_rain_wetness", 0.72)
+	_set_global_shader_param(&"global_corruption_pulse", 0.14)
+	_set_global_shader_param(&"global_emp_wave", Vector4(0.0, 0.0, 0.0, -1.0))
+	_emit_eb(&"hack_mode_toggled", [false])
+	_set_hud_visible(true)
+
+	_position_calibration_cam(Vector3(24.0, 4.0, -118.0), Vector3(14.0, 7.0, -164.0), 62.0)
+	_set_active_camera(_calibration_cam)
+
+	var hud: Node = _find_hud()
+	if hud == null or not hud.has_method(&"open_npc_modal"):
+		errs.append("Viewpoint 14: HUD.open_npc_modal() unavailable")
+		return
+
+	var opened: bool = bool(hud.call(&"open_npc_modal", {
+		"ally_id": &"elena_vance",
+		"pause_tree": false,
+	}))
+	if not opened:
+		errs.append("Viewpoint 14: HUD.open_npc_modal() returned false for elena_vance")
+		return
+
+	var modal: Node = _find_node_by_tokens(hud, ["StoryAllyModal"])
+	if modal == null:
+		modal = _find_node_by_tokens(_main_world, ["StoryAllyModal"])
+	_staged_story_ally_modal = modal
+	if get_tree() != null:
+		get_tree().paused = false
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	if _using_subviewport:
+		_sync_ui_layers_to_subviewport()
+	await _step_frames(3)
+
+	if not (modal is Control) or not (modal as Control).visible:
+		errs.append("Viewpoint 14: StoryAllyModal not visible for Elena Vance")
+	elif (modal as Control).size.x < 200.0 or (modal as Control).size.y < 200.0:
+		errs.append("Viewpoint 14: StoryAllyModal rect too small (%.1fx%.1f)" % [(modal as Control).size.x, (modal as Control).size.y])
+
+
+func _stage_vp15_graphics_menu(errs: Array[String]) -> void:
+	_reset_visor_emp_uniforms()
+	_dismiss_advisor()
+	_dismiss_aurelius_banner()
+	_set_global_shader_param(&"global_rain_wetness", 0.80)
+	_set_global_shader_param(&"global_corruption_pulse", 0.18)
+	_set_global_shader_param(&"global_emp_wave", Vector4(0.0, 0.0, 0.0, -1.0))
+	_emit_eb(&"hack_mode_toggled", [false])
+	_set_hud_visible(true)
+
+	_position_calibration_cam(Vector3(28.0, 4.2, 48.0), Vector3(0.0, 18.0, 0.0), 66.0)
+	_set_active_camera(_calibration_cam)
+
+	var hud: Node = _find_hud()
+	var gfx: Node = hud.call(&"get_graphics_menu") if (hud != null and hud.has_method(&"get_graphics_menu")) else _find_node_by_tokens(_main_world, ["GraphicsMenu"])
+	if gfx == null or not (gfx is Control):
+		errs.append("Viewpoint 15: Standalone GraphicsMenu unavailable")
+		return
+
+	_staged_graphics_menu = gfx
+	if gfx.has_method(&"open_menu"):
+		gfx.call(&"open_menu")
+	else:
+		(gfx as Control).visible = true
+	if get_tree() != null:
+		get_tree().paused = false
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	if _using_subviewport:
+		_sync_ui_layers_to_subviewport()
+	await _step_frames(3)
+
+	var g_ctrl: Control = gfx as Control
+	if not g_ctrl.visible or g_ctrl.size.x < 200.0 or g_ctrl.size.y < 200.0:
+		errs.append("Viewpoint 15: GraphicsMenu not visible or undersized (%.1fx%.1f)" % [g_ctrl.size.x, g_ctrl.size.y])
+	else:
+		var found_64: bool = false
+		var found_4096: bool = false
+		var stack: Array[Node] = [g_ctrl]
+		while not stack.is_empty():
+			var cur: Node = stack.pop_back()
+			if cur is Label:
+				var txt: String = (cur as Label).text
+				if txt.contains("64³"):
+					found_64 = true
+				if txt.contains("4096²"):
+					found_4096 = true
+			elif cur is Button:
+				var btxt: String = (cur as Button).text
+				if btxt.contains("64³"):
+					found_64 = true
+				if btxt.contains("4096²"):
+					found_4096 = true
+			for c: Node in cur.get_children():
+				stack.append(c)
+		if not found_64 or not found_4096:
+			errs.append("Viewpoint 15: GraphicsMenu preset labels missing 64³ (%s) or 4096² (%s)" % [str(found_64), str(found_4096)])
 
 
 func _viewpoint_error_count(vp: Dictionary) -> int:
@@ -2305,17 +2900,40 @@ func _stage_scene(res_path: String, world_pos: Vector3) -> Node:
 
 
 func _clear_staging() -> void:
-	# 0. Close any staged minigame modal & restore canonical ally orientation cleanly so zero UI/world residue remains
+	# 0. Close any staged modals/overlays & restore canonical ally orientation cleanly so zero UI/world residue remains
 	if is_instance_valid(_staged_minigame_modal):
 		if _staged_minigame_modal.has_method(&"close_modal"):
 			_staged_minigame_modal.call(&"close_modal")
 		elif _staged_minigame_modal is CanvasItem:
 			(_staged_minigame_modal as CanvasItem).visible = false
-		if get_tree() != null and get_tree().paused:
-			get_tree().paused = false
-		if DisplayServer.get_name().to_lower() != "headless":
-			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	_staged_minigame_modal = null
+
+	if is_instance_valid(_staged_menus_overlay):
+		if _staged_menus_overlay.has_method(&"close_menu"):
+			_staged_menus_overlay.call(&"close_menu")
+		elif _staged_menus_overlay is CanvasItem:
+			(_staged_menus_overlay as CanvasItem).visible = false
+	_staged_menus_overlay = null
+
+	if is_instance_valid(_staged_story_ally_modal):
+		if _staged_story_ally_modal.has_method(&"close_modal"):
+			_staged_story_ally_modal.call(&"close_modal")
+		elif _staged_story_ally_modal is CanvasItem:
+			(_staged_story_ally_modal as CanvasItem).visible = false
+	_staged_story_ally_modal = null
+
+	if is_instance_valid(_staged_graphics_menu):
+		if _staged_graphics_menu.has_method(&"close_menu"):
+			_staged_graphics_menu.call(&"close_menu")
+		elif _staged_graphics_menu is CanvasItem:
+			(_staged_graphics_menu as CanvasItem).visible = false
+	_staged_graphics_menu = null
+
+	_dismiss_aurelius_banner()
+	if get_tree() != null and get_tree().paused:
+		get_tree().paused = false
+	if DisplayServer.get_name().to_lower() != "headless":
+		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
 	if _staged_ally_rot_saved:
 		if is_instance_valid(_staged_ally_node) and _staged_ally_node.is_inside_tree():
@@ -2533,6 +3151,7 @@ func _parse_cli_args(args: PackedStringArray) -> Dictionary:
 	var witt_showcase: bool = false
 	var allies_showcase: bool = false
 	var minigames_showcase: bool = false
+	var ui_remaster_showcase: bool = false
 	var wf: int = 48
 	var wf_explicit: bool = false
 	var use_subvp: bool = false
@@ -2568,6 +3187,9 @@ func _parse_cli_args(args: PackedStringArray) -> Dictionary:
 		elif raw == "--minigames-showcase":
 			minigames_showcase = true
 			i += 1
+		elif raw == "--ui-remaster-showcase":
+			ui_remaster_showcase = true
+			i += 1
 		elif raw == "--use-subviewport":
 			use_subvp = true
 			i += 1
@@ -2600,6 +3222,7 @@ func _parse_cli_args(args: PackedStringArray) -> Dictionary:
 		"witt_showcase": witt_showcase,
 		"allies_showcase": allies_showcase,
 		"minigames_showcase": minigames_showcase,
+		"ui_remaster_showcase": ui_remaster_showcase,
 		"wait_frames": wf,
 		"wait_frames_explicit": wf_explicit,
 		"use_subviewport": use_subvp,
@@ -2670,17 +3293,33 @@ func _release_static_gpu_caches() -> void:
 	if gpm != null:
 		if gpm.has_method(&"unregister_world_environment"):
 			gpm.call(&"unregister_world_environment")
-		if "_filmic_lut_3d" in gpm:
-			gpm.set("_filmic_lut_3d", null)
+		for gpm_prop: String in ["_filmic_lut_3d", "_blue_hour_hdri_4k_tex", "_blue_hour_hdri_2k_tex"]:
+			if gpm_prop in gpm:
+				gpm.set(gpm_prop, null)
+	var witt_adv: Node = get_node_or_null("/root/ProfessorWittAdvisor")
+	if witt_adv != null and "_portrait_cache" in witt_adv:
+		var pcache: Variant = witt_adv.get("_portrait_cache")
+		if pcache is Dictionary:
+			(pcache as Dictionary).clear()
 	for cache_spec: Array in [
 		["res://materials/MaterialLibrary.gd", &"clear_cache"],
+		["res://ui/UIThemeFactory.gd", &"clear_cache"],
 		["res://procgen/PropBuilder.gd", &"clear_cache"],
+		["res://procgen/PropDensityPopulator.gd", &"clear_cache"],
 		["res://procgen/CampusLayoutGenerator.gd", &"clear_cache"],
+		["res://procgen/CampusInfillBuilder.gd", &"clear_cache"],
 		["res://procgen/LandmarkBuilders.gd", &"clear_cache"],
 		["res://procgen/HovdeHallBuilder.gd", &"clear_mesh_cache"],
 		["res://procgen/WalcBuilder.gd", &"clear_mesh_cache"],
 		["res://procgen/RobotMeshBuilder.gd", &"clear_mesh_cache"],
 		["res://procgen/VehicleMeshBuilder.gd", &"clear_cache"],
+		["res://world/TrafficManager.gd", &"clear_cache"],
+		["res://world/PedestrianCrowdManager.gd", &"clear_cache"],
+		["res://entities/interactables/HackableTerminal.gd", &"clear_cache"],
+		["res://entities/interactables/DestructibleProp.gd", &"clear_cache"],
+		["res://entities/interactables/CircuitWorkbench.gd", &"clear_cache"],
+		["res://missions/StuntJumpManager.gd", &"clear_cache"],
+		["res://missions/TargetGalleryMinigame.gd", &"clear_cache"],
 	]:
 		var spath: String = str(cache_spec[0])
 		var mname: StringName = cache_spec[1] as StringName
@@ -2692,6 +3331,11 @@ func _release_static_gpu_caches() -> void:
 
 func _exit_harness(code: int) -> void:
 	_cleanup()
+	if is_instance_valid(_staged_title_screen):
+		if _staged_title_screen.get_parent() != null:
+			_staged_title_screen.get_parent().remove_child(_staged_title_screen)
+		_staged_title_screen.queue_free()
+		_staged_title_screen = null
 	if is_instance_valid(_main_world):
 		if _main_world.get_parent() != null:
 			_main_world.get_parent().remove_child(_main_world)

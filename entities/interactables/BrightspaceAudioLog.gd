@@ -600,6 +600,18 @@ func _build_visuals() -> void:
 			var built_node: Node3D = built_var as Node3D
 			if _node_contains_mesh(built_node):
 				built_node.name = "TabletAssetVisual"
+				var tab_stack: Array[Node] = [built_node]
+				while not tab_stack.is_empty():
+					var tcur: Node = tab_stack.pop_back()
+					if tcur is MeshInstance3D:
+						var tmi: MeshInstance3D = tcur as MeshInstance3D
+						tmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						tmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+						tmi.visibility_range_end = 80.0
+						tmi.visibility_range_end_margin = 10.0
+						tmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+					for tch: Node in tcur.get_children():
+						tab_stack.append(tch)
 				_tablet_pivot.add_child(built_node)
 				if _tablet_chassis_mesh != null:
 					_tablet_chassis_mesh.visible = false

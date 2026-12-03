@@ -45,27 +45,27 @@ const SAVE_SLOT_COUNT: int = 3
 const MAX_GARAGE_CLEARABLE_STARS: int = 2
 const PROVOST_FALLBACK_STALKER_COUNT: int = 4
 
-# Unified AAA Design System Palette (SCOPE.md — Purdue Old Gold & Dark Glass)
-const COL_SCRIM: Color = Color(0.016, 0.024, 0.040, 0.82)
-const COL_GLASS_TOP: Color = Color(0.039, 0.063, 0.094, 0.86)
-const COL_GLASS_BOT: Color = Color(0.020, 0.031, 0.051, 0.92)
-const COL_SURFACE_WELL: Color = Color(0.051, 0.078, 0.122, 0.92)
-const COL_OBSIDIAN: Color = COL_GLASS_BOT
-const COL_CARD: Color = COL_SURFACE_WELL
-const COL_CARD_ACTIVE: Color = Color(0.118, 0.098, 0.059, 0.96)
-const COL_CARD_HOVER: Color = Color(0.086, 0.118, 0.165, 0.96)
-const COL_DISABLED_BG: Color = Color(0.039, 0.055, 0.078, 0.62)
-const COL_GOLD_PURDUE: Color = Color(0.847, 0.710, 0.416, 1.00)
-const COL_GOLD_BRIGHT: Color = Color(0.941, 0.769, 0.318, 1.00)
-const COL_GOLD_OLD: Color = COL_GOLD_PURDUE
-const COL_GOLD_DIM: Color = Color(0.420, 0.353, 0.212, 0.88)
-const COL_CYAN: Color = Color(0.306, 0.886, 1.000, 1.00)
-const COL_CRIMSON: Color = Color(1.000, 0.231, 0.306, 1.00)
-const COL_OK_GREEN: Color = Color(0.235, 0.878, 0.608, 1.00)
-const COL_SILVER: Color = Color(0.780, 0.835, 0.902, 1.00)
-const COL_BRONZE: Color = Color(0.831, 0.561, 0.341, 1.00)
-const COL_TEXT_PRIMARY: Color = Color(0.957, 0.949, 0.925, 1.00)
-const COL_TEXT_MUTED: Color = Color(0.561, 0.608, 0.682, 1.00)
+# Editorial Minimalism Palette (Control x GTA VI — mirrors UIThemeFactory.gd, zero neon cyan)
+const COL_SCRIM: Color = Color(0.031, 0.039, 0.055, 0.68)
+const COL_MATTE_BG_TOP: Color = Color(0.055, 0.067, 0.086, 0.82)
+const COL_MATTE_BG_BOT: Color = Color(0.043, 0.055, 0.075, 0.88)
+const COL_MATTE_ELEVATED: Color = Color(0.071, 0.086, 0.110, 0.86)
+const COL_MATTE_DEEP: Color = Color(0.043, 0.055, 0.075, 0.86)
+const COL_MATTE_SUBTLE: Color = Color(0.055, 0.067, 0.086, 0.62)
+const COL_SURFACE_HOVER: Color = Color(0.118, 0.141, 0.180, 0.92)
+const COL_DISABLED_BG: Color = Color(0.055, 0.067, 0.086, 0.54)
+const COL_HAIRLINE: Color = Color(1.000, 1.000, 1.000, 0.12)
+const COL_HAIRLINE_STRONG: Color = Color(1.000, 1.000, 1.000, 0.22)
+const COL_GOLD_MATTE: Color = Color(0.812, 0.655, 0.322, 1.00)
+const COL_GOLD_SUBTLE: Color = Color(0.812, 0.655, 0.322, 0.14)
+const COL_GOLD_DIM: Color = Color(0.490, 0.408, 0.224, 0.65)
+const COL_STEEL: Color = Color(0.569, 0.635, 0.710, 1.00)
+const COL_CRIMSON: Color = Color(0.788, 0.275, 0.275, 1.00)
+const COL_SAGE_OK: Color = Color(0.420, 0.690, 0.565, 1.00)
+const COL_SILVER: Color = Color(0.753, 0.784, 0.824, 1.00)
+const COL_BRONZE: Color = Color(0.745, 0.533, 0.365, 1.00)
+const COL_TEXT_PRIMARY: Color = Color(0.953, 0.941, 0.918, 1.00)
+const COL_TEXT_MUTED: Color = Color(0.608, 0.639, 0.686, 1.00)
 
 # Locked M_CONTENT_NPCS Minigame, Stunt Jump & Campus NPC Hub Specifications (SCOPE.md)
 # Zero Brightspace audio-log ID tokens anywhere in TAB_ACTIVITIES (t3_22 shield).
@@ -74,7 +74,7 @@ const MINIGAME_ACTIVITY_SPECS: Array[Dictionary] = [
 		"id": &"boilerkey_breach",
 		"title": "BOILERKEY 2FA BREACH",
 		"subtitle": "Hex-matrix buffer hack + Duo Push timing — +50% Cyber-RAM regen buff.",
-		"accent": COL_CYAN,
+		"accent": COL_GOLD_MATTE,
 		"is_ui": true,
 		"selector_key": "tier",
 		"options": [
@@ -89,7 +89,7 @@ const MINIGAME_ACTIVITY_SPECS: Array[Dictionary] = [
 		"id": &"circuit_overclock",
 		"title": "ECE 2K1 CIRCUIT OVERCLOCK",
 		"subtitle": "Kirchhoff KCL PCB trace-tile puzzle — +25% Weapon Overcharge buff.",
-		"accent": COL_GOLD_BRIGHT,
+		"accent": COL_GOLD_MATTE,
 		"is_ui": true,
 		"selector_key": "board",
 		"options": [
@@ -107,7 +107,7 @@ const MINIGAME_ACTIVITY_SPECS: Array[Dictionary] = [
 		"id": &"target_gallery",
 		"title": "KNOY / BIDC RAILGUN TARGET GALLERY",
 		"subtitle": "30s 3-wave live 3D shooting range — 2x weakpoints & rail pierce streaks.",
-		"accent": COL_GOLD_PURDUE,
+		"accent": COL_GOLD_MATTE,
 		"is_ui": false,
 		"has_pin": true,
 		"pin_id": "target_gallery",
@@ -118,7 +118,7 @@ const MINIGAME_ACTIVITY_SPECS: Array[Dictionary] = [
 		"id": &"boilermaker_trivia",
 		"title": "99.9 FM BOILERMAKER TRIVIA",
 		"subtitle": "Sable's rapid-fire Purdue history & campus intel broadcast quiz.",
-		"accent": COL_CYAN,
+		"accent": COL_GOLD_MATTE,
 		"is_ui": true,
 		"selector_key": "question_count",
 		"options": [
@@ -178,7 +178,7 @@ const CAMPUS_NPC_HUB_SPECS: Array[Dictionary] = [
 		"location": "BHEE Courtyard Alcove",
 		"group": &"professor_witt_npc",
 		"fallback_pos": Vector3(141.0, 0.04, -149.2),
-		"accent": COL_CYAN,
+		"accent": COL_GOLD_MATTE,
 	},
 	{
 		"id": &"elena_vance",
@@ -187,7 +187,7 @@ const CAMPUS_NPC_HUB_SPECS: Array[Dictionary] = [
 		"location": "Junction 4B Steam Tunnel (-12m)",
 		"group": &"story_ally_npc",
 		"fallback_pos": Vector3(-4.6, -12.0, 181.2),
-		"accent": COL_OK_GREEN,
+		"accent": COL_GOLD_MATTE,
 	},
 	{
 		"id": &"torque_kowski",
@@ -196,7 +196,7 @@ const CAMPUS_NPC_HUB_SPECS: Array[Dictionary] = [
 		"location": "Knoy / BIDC South Apron",
 		"group": &"story_ally_npc",
 		"fallback_pos": Vector3(249.6, 0.0, -129.0),
-		"accent": COL_GOLD_BRIGHT,
+		"accent": COL_GOLD_MATTE,
 	},
 	{
 		"id": &"sable_dj",
@@ -205,7 +205,7 @@ const CAMPUS_NPC_HUB_SPECS: Array[Dictionary] = [
 		"location": "PMU North Plaza",
 		"group": &"story_ally_npc",
 		"fallback_pos": Vector3(200.5, 0.0, 217.2),
-		"accent": COL_CYAN,
+		"accent": COL_GOLD_MATTE,
 	},
 	{
 		"id": &"bhee_ta",
@@ -214,7 +214,7 @@ const CAMPUS_NPC_HUB_SPECS: Array[Dictionary] = [
 		"location": "BHEE Courtyard NE",
 		"group": &"story_ally_npc",
 		"fallback_pos": Vector3(152.2, 0.04, -156.5),
-		"accent": COL_GOLD_PURDUE,
+		"accent": COL_GOLD_MATTE,
 	},
 	{
 		"id": &"walc_scout",
@@ -223,7 +223,7 @@ const CAMPUS_NPC_HUB_SPECS: Array[Dictionary] = [
 		"location": "WALC South Forecourt",
 		"group": &"story_ally_npc",
 		"fallback_pos": Vector3(97.5, 0.0, 94.8),
-		"accent": COL_GOLD_PURDUE,
+		"accent": COL_GOLD_MATTE,
 	},
 ]
 
@@ -336,6 +336,7 @@ var _provost_log_label: Label = null
 
 # Activities & Minigames Tab UI (Tab 5 — M_CONTENT_NPCS)
 var _activities_status_label: Label = null
+var _activities_pin_card: PanelContainer = null
 var _activities_pin_status_label: Label = null
 var _activities_pin_clear_btn: Button = null
 var _activities_minigame_widgets: Dictionary = {}  # StringName -> Dictionary
@@ -366,7 +367,6 @@ func _ready() -> void:
 	add_to_group(&"blocking_ui_modal")
 	_ensure_input_actions()
 	visible = false
-	_sync_standalone_rect()
 
 	var vp: Viewport = get_viewport()
 	if vp != null and not vp.size_changed.is_connected(_sync_standalone_rect):
@@ -375,6 +375,7 @@ func _ready() -> void:
 	if not _ui_built:
 		_build_ui()
 
+	_sync_standalone_rect()
 	_connect_event_bus()
 	_refresh_all_views()
 
@@ -588,10 +589,10 @@ func save_to_slot(slot_index: int) -> bool:
 	var ok: bool = _is_save_call_ok(res)
 	if ok:
 		_play_ui_sfx(&"sfx_brightspace_chime")
-		_set_pause_status("Saved campaign state to Slot %d." % (slot_index + 1), COL_OK_GREEN)
+		_set_pause_status("Saved campaign state to Slot %d." % (slot_index + 1), COL_SAGE_OK)
 	else:
 		_play_ui_sfx(&"hack_error")
-		_set_pause_status("Save system unavailable or failed for Slot %d." % (slot_index + 1), COL_GOLD_OLD)
+		_set_pause_status("Save system unavailable or failed for Slot %d." % (slot_index + 1), COL_GOLD_MATTE)
 	_refresh_pause_tab()
 	return ok
 
@@ -604,7 +605,7 @@ func load_from_slot(slot_index: int) -> bool:
 
 	if not _has_save_in_slot(slot_index):
 		_play_ui_sfx(&"hack_error")
-		_set_pause_status("Slot %d is empty — nothing to load." % (slot_index + 1), COL_GOLD_OLD)
+		_set_pause_status("Slot %d is empty — nothing to load." % (slot_index + 1), COL_GOLD_MATTE)
 		return false
 
 	var sm: Node = _save_manager()
@@ -617,7 +618,7 @@ func load_from_slot(slot_index: int) -> bool:
 	var ok: bool = _is_save_call_ok(res)
 	if ok:
 		_play_ui_sfx(&"sfx_brightspace_chime")
-		_set_pause_status("Loaded Slot %d successfully." % (slot_index + 1), COL_OK_GREEN)
+		_set_pause_status("Loaded Slot %d successfully." % (slot_index + 1), COL_SAGE_OK)
 		var gs: Node = _game_state()
 		var gpm: Node = _graphics_preset_manager()
 		if gs != null and gpm != null:
@@ -726,17 +727,17 @@ func garage_repair_vehicle(veh: Node = null) -> bool:
 			return false
 		if _repair_vehicle_node(veh):
 			_play_ui_sfx(&"sfx_brightspace_chime")
-			_set_garage_status("Vehicle hull & systems restored to 100%.", COL_OK_GREEN)
+			_set_garage_status("Vehicle hull & systems restored to 100%.", COL_SAGE_OK)
 			_refresh_garage_tab()
 			return true
 		if live_garage != null and live_garage.has_method(&"repair_vehicle"):
 			var explicit_res: Variant = live_garage.call(&"repair_vehicle", veh)
 			if typeof(explicit_res) == TYPE_BOOL and bool(explicit_res):
 				_play_ui_sfx(&"sfx_brightspace_chime")
-				_set_garage_status("Knoy Garage completed bay vehicle service.", COL_OK_GREEN)
+				_set_garage_status("Knoy Garage completed bay vehicle service.", COL_SAGE_OK)
 				_refresh_garage_tab()
 				return true
-		_set_garage_status("Target object could not be repaired in Knoy Garage Bay.", COL_GOLD_OLD)
+		_set_garage_status("Target object could not be repaired in Knoy Garage Bay.", COL_GOLD_MATTE)
 		return false
 
 	# Priority 1: Delegate to live KnoyGarageBay FIRST (honors _bay_vehicle -> driven -> nearby bay vehicle)
@@ -744,7 +745,7 @@ func garage_repair_vehicle(veh: Node = null) -> bool:
 		var rep_res: Variant = live_garage.call(&"repair_vehicle", null)
 		if (typeof(rep_res) == TYPE_BOOL and bool(rep_res)) or (typeof(rep_res) == TYPE_INT and int(rep_res) == OK):
 			_play_ui_sfx(&"sfx_brightspace_chime")
-			_set_garage_status("Knoy Garage completed bay vehicle service.", COL_OK_GREEN)
+			_set_garage_status("Knoy Garage completed bay vehicle service.", COL_SAGE_OK)
 			_refresh_garage_tab()
 			return true
 
@@ -753,7 +754,7 @@ func garage_repair_vehicle(veh: Node = null) -> bool:
 	if target != null and is_instance_valid(target):
 		if _repair_vehicle_node(target):
 			_play_ui_sfx(&"sfx_brightspace_chime")
-			_set_garage_status("Vehicle hull & systems restored to 100%.", COL_OK_GREEN)
+			_set_garage_status("Vehicle hull & systems restored to 100%.", COL_SAGE_OK)
 			_refresh_garage_tab()
 			return true
 
@@ -765,11 +766,11 @@ func garage_repair_vehicle(veh: Node = null) -> bool:
 		if cur_armor < max_arm:
 			gs.call(&"heal_player", 0.0, max_arm - cur_armor)
 			_play_ui_sfx(&"sfx_brightspace_chime")
-			_set_garage_status("No vehicle in bay — ballistic armor topped off to 100%.", COL_CYAN)
+			_set_garage_status("No vehicle in bay — ballistic armor topped off to 100%.", COL_SAGE_OK)
 			_refresh_garage_tab()
 			return true
 
-	_set_garage_status("No damaged vehicle detected in Knoy Garage Bay.", COL_GOLD_OLD)
+	_set_garage_status("No damaged vehicle detected in Knoy Garage Bay.", COL_GOLD_MATTE)
 	return false
 
 
@@ -814,7 +815,7 @@ func garage_clear_heat() -> bool:
 			gs.call(&"set_heat_score", 0.0)
 
 	_play_ui_sfx(&"sfx_brightspace_chime")
-	_set_garage_status("Transponder spoofed — 1–2★ Academic Probation cleared to 0★.", COL_OK_GREEN)
+	_set_garage_status("Transponder spoofed — 1–2★ Academic Probation cleared to 0★.", COL_SAGE_OK)
 	_refresh_all_views()
 	return true
 
@@ -846,7 +847,7 @@ func garage_call_vehicle(vehicle_id: StringName) -> bool:
 		gs.call(&"set_mission_flag", "garage_called_vehicle", String(vehicle_id))
 
 	_play_ui_sfx(&"sfx_brightspace_chime")
-	_set_garage_status("Dispatched %s to Knoy Garage Bay." % _vehicle_display_name(vehicle_id), COL_OK_GREEN)
+	_set_garage_status("Dispatched %s to Knoy Garage Bay." % _vehicle_display_name(vehicle_id), COL_SAGE_OK)
 	_refresh_garage_tab()
 	return true
 
@@ -1046,7 +1047,7 @@ func garage_purchase_upgrade(upgrade_id: Variant) -> bool:
 		var live_ok: bool = bool(live_garage.call(&"purchase_upgrade", StringName(id_str)))
 		if live_ok:
 			_play_ui_sfx(&"sfx_brightspace_chime")
-			_set_garage_status("Installed upgrade: %s." % id_str, COL_OK_GREEN)
+			_set_garage_status("Installed upgrade: %s." % id_str, COL_SAGE_OK)
 		else:
 			_play_ui_sfx(&"hack_error")
 			_set_garage_status("Unable to purchase upgrade '%s' (already owned or insufficient Grit)." % id_str, COL_CRIMSON)
@@ -1067,7 +1068,7 @@ func garage_purchase_upgrade(upgrade_id: Variant) -> bool:
 
 	if bool(spec.get("maxed", false)):
 		_play_ui_sfx(&"hack_error")
-		_set_garage_status("%s is already installed / max tier." % str(spec["name"]), COL_GOLD_OLD)
+		_set_garage_status("%s is already installed / max tier." % str(spec["name"]), COL_GOLD_MATTE)
 		_refresh_garage_tab()
 		return false
 
@@ -1103,7 +1104,7 @@ func garage_purchase_upgrade(upgrade_id: Variant) -> bool:
 	gs.set("upgrades", ups)
 
 	_play_ui_sfx(&"sfx_brightspace_chime")
-	_set_garage_status("Installed %s (-%d Grit Tokens)." % [str(spec["name"]), cost], COL_OK_GREEN)
+	_set_garage_status("Installed %s (-%d Grit Tokens)." % [str(spec["name"]), cost], COL_SAGE_OK)
 	_refresh_all_views()
 	return true
 
@@ -1173,7 +1174,7 @@ func refresh_archive() -> void:
 
 	var unlocked_ids: Array[StringName] = get_displayed_audio_logs()
 	if _archive_count_label != null:
-		_archive_count_label.text = "BRIGHTSPACE RECOVERED LOGS:  %d / %d" % [
+		_archive_count_label.text = "BRIGHTSPACE ARCHIVE  ·  %d / %d RECOVERED" % [
 			unlocked_ids.size(),
 			SchemasScript.ALL_AUDIO_LOG_IDS.size(),
 		]
@@ -1195,21 +1196,22 @@ func refresh_archive() -> void:
 		row_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		row_btn.custom_minimum_size = Vector2(0.0, 38.0)
 		row_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row_btn.clip_text = true
 
 		if is_found:
 			var entry: Dictionary = get_audio_log_entry(log_id)
 			row_btn.name = "ArchiveLog_%s" % String(log_id)
-			row_btn.text = "%s  |  %s" % [String(log_id), str(entry["course"])]
+			row_btn.text = "%s  ·  %s" % [String(log_id), str(entry["course"])]
 			row_btn.disabled = false
 			var is_sel: bool = (log_id == _selected_log_id)
-			_style_button(row_btn, is_sel, COL_GOLD_BRIGHT if is_sel else COL_CYAN, false, 13)
+			_style_button(row_btn, is_sel, COL_GOLD_MATTE if is_sel else COL_STEEL, false, 13)
 			row_btn.pressed.connect(_on_archive_log_selected.bind(log_id))
 		else:
 			# Do NOT leak uncollected LOG_BS_XX ID strings on locked slots!
 			row_btn.name = "ArchiveEncrypted_%02d" % (idx + 1)
-			row_btn.text = "[SIGNAL #%02d // ENCRYPTED — UNDISCOVERED]" % (idx + 1)
+			row_btn.text = "RECORDING #%02d  ·  ENCRYPTED" % (idx + 1)
 			row_btn.disabled = true
-			_style_button(row_btn, false, COL_GOLD_DIM, true, 12)
+			_style_button(row_btn, false, COL_STEEL, true, 12)
 
 		_archive_list_vbox.add_child(row_btn)
 
@@ -1379,7 +1381,7 @@ func launch_minigame(minigame_id: StringName, config: Dictionary = {}) -> bool:
 				return true
 		var gallery_pos: Vector3 = _resolve_activity_hub_position("target_gallery", POS_TARGET_GALLERY_FALLBACK)
 		pin_activity_waypoint(gallery_pos, "RAILGUN TARGET GALLERY")
-		_set_activities_status("Pinned GPS to Knoy / BIDC Railgun Target Gallery — walk up to the range console or visit Torque.", COL_CYAN)
+		_set_activities_status("Pinned GPS to Knoy / BIDC Railgun Target Gallery — walk up to the range console or visit Torque.", COL_GOLD_MATTE)
 		return false
 
 	# Try HUDController facade first (keeps MenusOverlay open & paused underneath at z_index=20)
@@ -1388,7 +1390,7 @@ func launch_minigame(minigame_id: StringName, config: Dictionary = {}) -> bool:
 		var opened: bool = bool(hud.call(&"open_minigame", canonical, merged_cfg))
 		if opened:
 			_play_ui_sfx(&"sfx_ui_click")
-			_set_activities_status("Launched %s." % _minigame_title(canonical), COL_OK_GREEN)
+			_set_activities_status("Launched %s." % _minigame_title(canonical), COL_SAGE_OK)
 			return true
 
 	# Standalone fallback (e.g. MenusOverlay instantiated without HUDController)
@@ -1401,7 +1403,7 @@ func launch_minigame(minigame_id: StringName, config: Dictionary = {}) -> bool:
 			modal.call(&"open_modal", merged_cfg)
 		else:
 			modal.visible = true
-		_set_activities_status("Launched %s." % _minigame_title(canonical), COL_OK_GREEN)
+		_set_activities_status("Launched %s." % _minigame_title(canonical), COL_SAGE_OK)
 		return true
 
 	_play_ui_sfx(&"hack_error")
@@ -1442,7 +1444,7 @@ func pin_activity_waypoint(world_pos: Vector3, label: String) -> void:
 			mm.call(&"set_custom_waypoint", clamped_pos, clean_lbl)
 
 	_play_ui_sfx(&"sfx_ui_click")
-	_set_activities_status("GPS Pinned: %s (%.0f, %.0f)" % [clean_lbl, clamped_pos.x, clamped_pos.z], COL_CYAN)
+	_set_activities_status("GPS Pinned: %s (%.0f, %.0f)" % [clean_lbl, clamped_pos.x, clamped_pos.z], COL_GOLD_MATTE)
 	refresh_activities()
 
 
@@ -1496,32 +1498,26 @@ func refresh_activities() -> void:
 		if medal_lbl != null:
 			medal_lbl.text = medal_up
 			var mcol: Color = _medal_color(medal_up)
+			var has_medal: bool = (medal_up != "NONE")
 			medal_lbl.add_theme_color_override(&"font_color", mcol)
-			var mbox: StyleBoxFlat = _make_chamfered_stylebox(
-				Color(mcol.r * 0.14, mcol.g * 0.14, mcol.b * 0.14, 0.90),
-				Color(mcol.r, mcol.g, mcol.b, 0.78),
-				1,
-				2,
-				4,
-				8.0,
-				2.0
-			)
+			var mbg: Color = Color(mcol.r, mcol.g, mcol.b, 0.14) if has_medal else COL_MATTE_DEEP
+			var mborder: Color = Color(mcol.r, mcol.g, mcol.b, 0.48) if has_medal else COL_HAIRLINE
+			var mbox: StyleBoxFlat = _make_editorial_panel(mbg, mborder, Color(0.0, 0.0, 0.0, 0.0), 0, 2, 8.0, 2.0)
 			medal_lbl.add_theme_stylebox_override(&"normal", mbox)
 
 		var stats_lbl: Label = w.get("stats_lbl", null) as Label
 		if stats_lbl != null:
-			stats_lbl.text = "BEST: %d  |  PLAYS/WINS: %d/%d  |  STREAK: %d" % [
+			stats_lbl.text = "BEST %d  ·  PLAYS %d/%d  ·  STREAK %d" % [
 				best_score, plays, wins, best_streak
 			]
 
 		var opt_btns: Dictionary = w.get("option_btns", {}) as Dictionary
 		if not opt_btns.is_empty():
 			var sel_val: int = int(_activities_minigame_selections.get(mid, spec.get("default_value", 1)))
-			var card_accent: Color = spec.get("accent", COL_GOLD_BRIGHT) as Color
 			for oval: Variant in opt_btns.keys():
 				var obtn: Button = opt_btns[oval] as Button
 				if obtn != null:
-					_style_button(obtn, int(oval) == sel_val, card_accent, false, 11)
+					_style_button(obtn, int(oval) == sel_val, COL_GOLD_MATTE, false, 11)
 
 	# 2. Refresh Stunt Jumps Header & 6 Named Jump Rows
 	var stunt_info: Dictionary = _read_stunt_jump_summary(gs)
@@ -1544,7 +1540,7 @@ func refresh_activities() -> void:
 	var total_jumps: int = maxi(6, jump_defs.size())
 	var cleared_count: int = clampi(completed_ids.size(), 0, total_jumps)
 	if _activities_stunt_header_label != null:
-		_activities_stunt_header_label.text = "STUNT JUMPS: %d / %d  |  BEST: %.1fm" % [
+		_activities_stunt_header_label.text = "STUNT JUMPS  ·  %d / %d  ·  BEST %.1fm" % [
 			cleared_count, total_jumps, best_overall_m
 		]
 
@@ -1571,10 +1567,17 @@ func refresh_activities() -> void:
 
 			var row_panel := PanelContainer.new()
 			row_panel.name = "ActivityJumpRow_%d" % j_idx
-			var rborder: Color = Color(COL_OK_GREEN.r, COL_OK_GREEN.g, COL_OK_GREEN.b, 0.52) if is_cleared else Color(COL_GOLD_DIM.r, COL_GOLD_DIM.g, COL_GOLD_DIM.b, 0.55)
 			row_panel.add_theme_stylebox_override(
 				&"panel",
-				_make_chamfered_stylebox(COL_CARD, rborder, 1, 3 if is_cleared else 2, 5, 10.0, 6.0)
+				_make_editorial_panel(
+					COL_MATTE_DEEP,
+					COL_HAIRLINE,
+					COL_SAGE_OK if is_cleared else Color(0.0, 0.0, 0.0, 0.0),
+					2 if is_cleared else 0,
+					2,
+					10.0,
+					6.0
+				)
 			)
 			_activities_stunt_list_vbox.add_child(row_panel)
 
@@ -1596,14 +1599,14 @@ func refresh_activities() -> void:
 			var status_lbl := Label.new()
 			status_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			status_lbl.text = "CLEARED" if is_cleared else "UNCLAIMED"
-			_style_label(status_lbl, &"mono_bold", 11, COL_OK_GREEN if is_cleared else COL_TEXT_MUTED, false)
+			_style_label(status_lbl, &"mono_regular", 11, COL_SAGE_OK if is_cleared else COL_TEXT_MUTED, false)
 			hbox.add_child(status_lbl)
 
 			var pin_btn := Button.new()
 			pin_btn.name = "ActivityJumpPinBtn_%d" % j_idx
 			pin_btn.text = "PIN GPS"
-			pin_btn.custom_minimum_size = Vector2(78.0, 28.0)
-			_style_button(pin_btn, false, COL_CYAN, false, 11)
+			pin_btn.custom_minimum_size = Vector2(76.0, 28.0)
+			_style_button(pin_btn, false, COL_STEEL, false, 11)
 			pin_btn.pressed.connect(pin_activity_waypoint.bind(jpos, jname.to_upper()))
 			hbox.add_child(pin_btn)
 
@@ -1612,22 +1615,35 @@ func refresh_activities() -> void:
 	var pin_active: bool = bool(pin_state.get("active", false))
 	var pin_pos: Vector3 = pin_state.get("pos", Vector3.ZERO) as Vector3
 	var pin_label: String = str(pin_state.get("label", "")).strip_edges()
+	if _activities_pin_card != null:
+		_activities_pin_card.add_theme_stylebox_override(
+			&"panel",
+			_make_editorial_panel(
+				COL_MATTE_ELEVATED,
+				COL_HAIRLINE,
+				COL_GOLD_MATTE if pin_active else Color(0.0, 0.0, 0.0, 0.0),
+				2 if pin_active else 0,
+				2,
+				14.0,
+				10.0
+			)
+		)
 	if _activities_pin_status_label != null:
 		if pin_active and pin_pos.is_finite():
 			var pdist: float = Vector2(player_pos.x - pin_pos.x, player_pos.z - pin_pos.z).length()
 			if not is_finite(pdist):
 				pdist = 0.0
-			_activities_pin_status_label.text = "ACTIVE PIN: %s (%.0fm)" % [
+			_activities_pin_status_label.text = "ACTIVE PIN  ·  %s (%.0fm)" % [
 				pin_label if not pin_label.is_empty() else "CUSTOM GPS",
 				pdist,
 			]
-			_activities_pin_status_label.add_theme_color_override(&"font_color", COL_CYAN)
+			_activities_pin_status_label.add_theme_color_override(&"font_color", COL_GOLD_MATTE)
 		else:
 			_activities_pin_status_label.text = "NO CUSTOM GPS PIN ACTIVE"
 			_activities_pin_status_label.add_theme_color_override(&"font_color", COL_TEXT_MUTED)
 	if _activities_pin_clear_btn != null:
 		_activities_pin_clear_btn.disabled = not pin_active
-		_style_button(_activities_pin_clear_btn, false, COL_CRIMSON if pin_active else COL_GOLD_DIM, not pin_active, 11)
+		_style_button(_activities_pin_clear_btn, false, COL_CRIMSON if pin_active else COL_STEEL, not pin_active, 11)
 
 	# 4. Refresh 6 Campus NPC Hubs Directory
 	if _activities_hubs_list_vbox != null:
@@ -1641,7 +1657,6 @@ func refresh_activities() -> void:
 			var hname: String = str(hspec["name"])
 			var hrole: String = str(hspec["role"])
 			var hloc: String = str(hspec["location"])
-			var haccent: Color = hspec.get("accent", COL_GOLD_PURDUE) as Color
 			var hpos: Vector3 = _resolve_npc_hub_position(hspec, player_pos)
 			var met_count: int = _read_npc_interaction_count(gs, hid)
 			var is_met: bool = met_count > 0
@@ -1650,20 +1665,20 @@ func refresh_activities() -> void:
 			hcard.name = "ActivityHubCard_%d" % h_idx
 			hcard.add_theme_stylebox_override(
 				&"panel",
-				_make_chamfered_stylebox(
-					COL_CARD,
-					Color(haccent.r, haccent.g, haccent.b, 0.56 if is_met else 0.36),
-					1,
-					3,
-					6,
-					10.0,
-					8.0
+				_make_editorial_panel(
+					COL_MATTE_ELEVATED,
+					COL_HAIRLINE,
+					COL_GOLD_MATTE if is_met else Color(0.0, 0.0, 0.0, 0.0),
+					2 if is_met else 0,
+					2,
+					12.0,
+					10.0
 				)
 			)
 			_activities_hubs_list_vbox.add_child(hcard)
 
 			var hrow := HBoxContainer.new()
-			hrow.add_theme_constant_override("separation", 8)
+			hrow.add_theme_constant_override("separation", 10)
 			hcard.add_child(hrow)
 
 			var info_v := VBoxContainer.new()
@@ -1678,40 +1693,40 @@ func refresh_activities() -> void:
 			var nm_lbl := Label.new()
 			nm_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			nm_lbl.text = hname
-			_style_label(nm_lbl, &"display_semibold", 13, haccent, true)
+			_style_label(nm_lbl, &"display_semibold", 13, COL_TEXT_PRIMARY, false)
 			top_line.add_child(nm_lbl)
 
 			var met_lbl := Label.new()
 			met_lbl.text = ("MET (%d)" % met_count) if is_met else "UNVISITED"
-			_style_label(met_lbl, &"mono_bold", 11, COL_OK_GREEN if is_met else COL_TEXT_MUTED, false)
+			_style_label(met_lbl, &"mono_regular", 11, COL_SAGE_OK if is_met else COL_TEXT_MUTED, false)
 			top_line.add_child(met_lbl)
 
 			var role_lbl := Label.new()
 			role_lbl.text = hrole
 			role_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			_style_label(role_lbl, &"body_medium", 11, COL_TEXT_PRIMARY, false)
+			_style_label(role_lbl, &"body_regular", 11, COL_TEXT_MUTED, false)
 			info_v.add_child(role_lbl)
 
 			var dist_m: float = Vector2(player_pos.x - hpos.x, player_pos.z - hpos.z).length()
 			if not is_finite(dist_m):
 				dist_m = 0.0
 			var loc_lbl := Label.new()
-			loc_lbl.text = "%s  (%.0fm)" % [hloc, dist_m]
+			loc_lbl.text = "%s  ·  %.0fm" % [hloc, dist_m]
 			_style_label(loc_lbl, &"mono_regular", 10, COL_TEXT_MUTED, false)
 			info_v.add_child(loc_lbl)
 
 			var hpin_btn := Button.new()
 			hpin_btn.name = "ActivityHubPinBtn_%d" % h_idx
 			hpin_btn.text = "PIN GPS"
-			hpin_btn.custom_minimum_size = Vector2(78.0, 32.0)
+			hpin_btn.custom_minimum_size = Vector2(76.0, 30.0)
 			hpin_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			_style_button(hpin_btn, false, haccent, false, 11)
+			_style_button(hpin_btn, false, COL_STEEL, false, 11)
 			hpin_btn.pressed.connect(pin_activity_waypoint.bind(hpos, hname.to_upper()))
 			hrow.add_child(hpin_btn)
 
 
 # ==============================================================================
-# UI Construction (Unified AAA Chamfered Dark-Glass & Purdue Old Gold UI)
+# UI Construction (Control x GTA VI Editorial Minimalism Design System)
 # ==============================================================================
 
 func _build_ui() -> void:
@@ -1732,22 +1747,17 @@ func _build_ui() -> void:
 
 	_main_card = PanelContainer.new()
 	_main_card.name = "OverlayShell"
-	_main_card.custom_minimum_size = Vector2(980.0, 640.0)
-	_apply_glass_panel(_main_card, COL_GOLD_BRIGHT, {
-		"chamfer_tl": 18.0,
-		"chamfer_tr": 6.0,
-		"chamfer_bl": 6.0,
-		"chamfer_br": 18.0,
-		"border_color": Color(COL_GOLD_PURDUE.r, COL_GOLD_PURDUE.g, COL_GOLD_PURDUE.b, 0.84),
-		"bg_top_color": COL_GLASS_TOP,
-		"bg_bottom_color": COL_GLASS_BOT,
-		"bracket_length": 20.0,
-		"top_accent_width": 0.34,
-		"glow_intensity": 0.24,
-		"pad_left": 24.0,
-		"pad_right": 24.0,
-		"pad_top": 20.0,
-		"pad_bottom": 20.0,
+	_main_card.custom_minimum_size = Vector2(1080.0, 680.0)
+	_apply_glass_panel(_main_card, COL_GOLD_MATTE, {
+		"bg_top": COL_MATTE_BG_TOP,
+		"bg_bot": COL_MATTE_BG_BOT,
+		"border_color": COL_HAIRLINE,
+		"border_thickness": 1.0,
+		"top_accent_width": 1.0,
+		"left_accent_width": 0.0,
+		"corner_radius": 2.0,
+		"pad_h": 32.0,
+		"pad_v": 26.0,
 	})
 	center.add_child(_main_card)
 
@@ -1755,83 +1765,81 @@ func _build_ui() -> void:
 	shell_vbox.name = "ShellVBox"
 	shell_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	shell_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	shell_vbox.add_theme_constant_override("separation", 12)
+	shell_vbox.add_theme_constant_override("separation", 14)
 	_main_card.add_child(shell_vbox)
 
-	# Top Title & Live Telemetry Header
+	# Top Title & Frameless Right-Aligned Telemetry Header
 	var top_bar := HBoxContainer.new()
 	top_bar.name = "TopHeaderBar"
-	top_bar.add_theme_constant_override("separation", 12)
+	top_bar.add_theme_constant_override("separation", 16)
 	shell_vbox.add_child(top_bar)
 
 	var brand_lbl := Label.new()
 	brand_lbl.name = "OverlayTitleLabel"
-	brand_lbl.text = "BOILERMAKER TACTICAL TERMINAL"
+	brand_lbl.text = "PROTOCOL: BOILERMAKER"
 	brand_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_style_label(brand_lbl, &"display_bold", 22, COL_GOLD_BRIGHT, true)
+	brand_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_style_label(brand_lbl, &"display_bold", 22, COL_TEXT_PRIMARY, false)
 	top_bar.add_child(brand_lbl)
-
-	var stats_pill := PanelContainer.new()
-	stats_pill.name = "HeaderStatsPill"
-	stats_pill.add_theme_stylebox_override(
-		&"panel",
-		_make_chamfered_stylebox(
-			COL_SURFACE_WELL,
-			Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.58),
-			1,
-			3,
-			5,
-			12.0,
-			5.0
-		)
-	)
-	top_bar.add_child(stats_pill)
 
 	_header_stats_label = Label.new()
 	_header_stats_label.name = "HeaderStatsLabel"
 	_header_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_style_label(_header_stats_label, &"mono_bold", 13, COL_CYAN, true)
-	stats_pill.add_child(_header_stats_label)
+	_header_stats_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_header_stats_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_style_label(_header_stats_label, &"mono_regular", 12, COL_TEXT_MUTED, false)
+	top_bar.add_child(_header_stats_label)
 
-	# Navigation Tab Bar
+	# Horizontal Editorial Tab Strip sitting flush above a 1px hairline divider
+	var tab_strip_vbox := VBoxContainer.new()
+	tab_strip_vbox.name = "TabStripVBox"
+	tab_strip_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_strip_vbox.add_theme_constant_override("separation", 0)
+	shell_vbox.add_child(tab_strip_vbox)
+
 	var tab_bar := HBoxContainer.new()
 	tab_bar.name = "NavigationTabBar"
-	tab_bar.add_theme_constant_override("separation", 8)
-	shell_vbox.add_child(tab_bar)
+	tab_bar.add_theme_constant_override("separation", 6)
+	tab_strip_vbox.add_child(tab_bar)
 
 	var tab_specs: Array[Dictionary] = [
-		{"id": TAB_PAUSE, "name": "PauseTabButton", "label": "PAUSE & SAVES [ESC]"},
-		{"id": TAB_GARAGE, "name": "GarageTabButton", "label": "KNOY GARAGE"},
-		{"id": TAB_ARCHIVE, "name": "ArchiveTabButton", "label": "BRIGHTSPACE ARCHIVE"},
-		{"id": TAB_PROVOST, "name": "ProvostTabButton", "label": "PROVOST WHEEL [P]"},
-		{"id": TAB_ACTIVITIES, "name": "ActivitiesTabButton", "label": "ACTIVITIES [J]"},
+		{"id": TAB_PAUSE, "name": "PauseTabButton", "label": "PAUSE"},
+		{"id": TAB_GARAGE, "name": "GarageTabButton", "label": "GARAGE"},
+		{"id": TAB_ARCHIVE, "name": "ArchiveTabButton", "label": "ARCHIVE"},
+		{"id": TAB_PROVOST, "name": "ProvostTabButton", "label": "PROVOST"},
+		{"id": TAB_ACTIVITIES, "name": "ActivitiesTabButton", "label": "ACTIVITIES"},
 	]
 	for tspec: Dictionary in tab_specs:
 		var tid: StringName = tspec["id"] as StringName
 		var tbtn := Button.new()
 		tbtn.name = str(tspec["name"])
 		tbtn.text = str(tspec["label"])
-		tbtn.custom_minimum_size = Vector2(116.0, 38.0)
-		tbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tbtn.custom_minimum_size = Vector2(0.0, 36.0)
 		tbtn.pressed.connect(set_active_tab.bind(tid))
 		tab_bar.add_child(tbtn)
 		_tab_buttons[tid] = tbtn
 
+	var tab_spacer := Control.new()
+	tab_spacer.name = "TabBarSpacer"
+	tab_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_bar.add_child(tab_spacer)
+
 	var close_btn := Button.new()
 	close_btn.name = "CloseOverlayButton"
-	close_btn.text = "RESUME [ESC]"
-	close_btn.custom_minimum_size = Vector2(124.0, 38.0)
-	_style_button(close_btn, false, COL_CRIMSON, false, 13)
+	close_btn.text = "RESUME  [ESC]"
+	close_btn.custom_minimum_size = Vector2(0.0, 36.0)
+	_style_frameless_button(close_btn, 12)
 	close_btn.pressed.connect(close_menu)
 	tab_bar.add_child(close_btn)
 
-	shell_vbox.add_child(_make_accent_divider("OverlayHeaderDivider", COL_GOLD_BRIGHT, COL_CYAN))
+	tab_strip_vbox.add_child(_make_hairline_divider("OverlayHeaderDivider", COL_HAIRLINE, 1.0, false))
 
 	# Content Host Container
 	var content_stack := Control.new()
 	content_stack.name = "TabContentHost"
 	content_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content_stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content_stack.clip_contents = true
 	shell_vbox.add_child(content_stack)
 
 	_tab_panels[TAB_PAUSE] = _build_pause_tab(content_stack)
@@ -1853,41 +1861,48 @@ func _build_pause_tab(host: Control) -> Control:
 	var cols := HBoxContainer.new()
 	cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	cols.add_theme_constant_override("separation", 16)
+	cols.add_theme_constant_override("separation", 24)
 	root.add_child(cols)
 
-	# Left column: Primary Pause Actions
+	# Left column: Clean Typographic Pause Actions
 	var left_col := VBoxContainer.new()
-	left_col.custom_minimum_size = Vector2(288.0, 0.0)
-	left_col.add_theme_constant_override("separation", 10)
+	left_col.custom_minimum_size = Vector2(276.0, 0.0)
+	left_col.add_theme_constant_override("separation", 6)
 	cols.add_child(left_col)
 
 	var actions_hdr := Label.new()
-	actions_hdr.text = "SESSION CONTROLS"
-	_style_label(actions_hdr, &"display_bold", 15, COL_GOLD_PURDUE, true)
+	actions_hdr.text = "SESSION"
+	_style_label(actions_hdr, &"micro", 11, COL_TEXT_MUTED, false)
 	left_col.add_child(actions_hdr)
 
-	var resume_btn := _make_action_button(left_col, "ResumeButton", "RESUME GAME [ESC]", COL_GOLD_BRIGHT)
+	var resume_btn := _make_action_button(left_col, "ResumeButton", "Resume Game  [ESC]", COL_GOLD_MATTE, true)
 	resume_btn.pressed.connect(close_menu)
 
-	var act_btn := _make_action_button(left_col, "PauseActivitiesButton", "ACTIVITIES & MINIGAMES  [J]", COL_CYAN)
+	var act_btn := _make_action_button(left_col, "PauseActivitiesButton", "Activities & Minigames  [J]", COL_GOLD_MATTE, false)
 	act_btn.pressed.connect(open_activities)
 
-	var gfx_toggle_btn := _make_action_button(left_col, "PauseGraphicsButton", "GRAPHICS PRESETS", COL_CYAN)
+	var gfx_toggle_btn := _make_action_button(left_col, "PauseGraphicsButton", "Graphics Presets", COL_GOLD_MATTE, false)
 	gfx_toggle_btn.pressed.connect(_toggle_embedded_graphics_panel)
 
-	var title_btn := _make_action_button(left_col, "ReturnToTitleButton", "RETURN TO TITLE SCREEN", COL_GOLD_PURDUE)
+	var title_btn := _make_action_button(left_col, "ReturnToTitleButton", "Return to Title", COL_GOLD_MATTE, false)
 	title_btn.pressed.connect(return_to_title_screen)
 
-	var quit_btn := _make_action_button(left_col, "QuitDesktopButton", "QUIT GAME", COL_CRIMSON)
+	var quit_btn := _make_action_button(left_col, "QuitDesktopButton", "Quit Game", COL_CRIMSON, false)
 	quit_btn.pressed.connect(_on_quit_pressed)
+
+	var left_sep := Control.new()
+	left_sep.custom_minimum_size = Vector2(0.0, 8.0)
+	left_col.add_child(left_sep)
+	left_col.add_child(_make_hairline_divider("PauseStatusDivider", COL_HAIRLINE, 1.0, false))
 
 	_pause_status_label = Label.new()
 	_pause_status_label.name = "PauseStatusLabel"
 	_pause_status_label.text = "Simulation paused. Select a slot to save or restore progress."
 	_pause_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_label(_pause_status_label, &"body_medium", 12, COL_TEXT_MUTED, false)
+	_style_label(_pause_status_label, &"body_regular", 12, COL_TEXT_MUTED, false)
 	left_col.add_child(_pause_status_label)
+
+	cols.add_child(_make_hairline_divider("PauseColumnDivider", COL_HAIRLINE, 1.0, true))
 
 	# Right column: Save/Load Slots 0-2 OR Embedded GraphicsMenu (mutually exclusive swap!)
 	var right_col := VBoxContainer.new()
@@ -1905,8 +1920,8 @@ func _build_pause_tab(host: Control) -> Control:
 	right_col.add_child(_pause_saves_container)
 
 	var saves_hdr := Label.new()
-	saves_hdr.text = "LOCAL JSON SAVE SLOTS (0–2)"
-	_style_label(saves_hdr, &"display_bold", 15, COL_GOLD_PURDUE, true)
+	saves_hdr.text = "LOCAL SAVE SLOTS (0–2)"
+	_style_label(saves_hdr, &"micro", 11, COL_TEXT_MUTED, false)
 	_pause_saves_container.add_child(saves_hdr)
 
 	_slot_cards.clear()
@@ -1917,39 +1932,39 @@ func _build_pause_tab(host: Control) -> Control:
 		slot_card.name = "SaveSlotCard_%d" % idx
 		slot_card.add_theme_stylebox_override(
 			&"panel",
-			_make_chamfered_stylebox(COL_CARD, COL_GOLD_DIM, 1, 3, 6, 14.0, 10.0)
+			_make_editorial_panel(COL_MATTE_ELEVATED, COL_HAIRLINE, Color(0.0, 0.0, 0.0, 0.0), 0, 2, 16.0, 14.0)
 		)
 		_pause_saves_container.add_child(slot_card)
 		_slot_cards.append(slot_card)
 
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
+		row.add_theme_constant_override("separation", 10)
 		slot_card.add_child(row)
 
 		var info_lbl := Label.new()
 		info_lbl.name = "SlotInfo_%d" % idx
-		info_lbl.text = "Slot %d — [EMPTY]" % (idx + 1)
+		info_lbl.text = "Slot %d  ·  Empty" % (idx + 1)
 		info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_style_label(info_lbl, &"mono_bold", 12, COL_TEXT_PRIMARY, false)
+		_style_label(info_lbl, &"mono_regular", 12, COL_TEXT_MUTED, false)
 		row.add_child(info_lbl)
 		_slot_info_labels.append(info_lbl)
 
 		var save_btn := Button.new()
 		save_btn.name = "SaveSlotBtn_%d" % idx
 		save_btn.text = "SAVE"
-		save_btn.custom_minimum_size = Vector2(82.0, 36.0)
-		_style_button(save_btn, false, COL_GOLD_BRIGHT, false, 13)
+		save_btn.custom_minimum_size = Vector2(84.0, 36.0)
+		_style_button(save_btn, true, COL_GOLD_MATTE, false, 12)
 		save_btn.pressed.connect(save_to_slot.bind(idx))
 		row.add_child(save_btn)
 
 		var load_btn := Button.new()
 		load_btn.name = "LoadSlotBtn_%d" % idx
 		load_btn.text = "LOAD"
-		load_btn.custom_minimum_size = Vector2(82.0, 36.0)
+		load_btn.custom_minimum_size = Vector2(84.0, 36.0)
 		load_btn.disabled = true
-		_style_button(load_btn, false, COL_CYAN, true, 13)
+		_style_button(load_btn, false, COL_STEEL, true, 12)
 		load_btn.pressed.connect(load_from_slot.bind(idx))
 		row.add_child(load_btn)
 		_slot_load_buttons.append(load_btn)
@@ -1970,93 +1985,78 @@ func _build_garage_tab(host: Control) -> Control:
 	var scroll := ScrollContainer.new()
 	scroll.name = "GaragePanel"
 	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	host.add_child(scroll)
 
 	var vbox := VBoxContainer.new()
 	vbox.name = "GarageVBox"
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vbox.add_theme_constant_override("separation", 12)
+	vbox.add_theme_constant_override("separation", 14)
 	scroll.add_child(vbox)
 
-	# Bay services chamfered card
+	# Top Bay Service Bar
 	var svc_card := PanelContainer.new()
 	svc_card.name = "GarageServiceCard"
 	svc_card.add_theme_stylebox_override(
 		&"panel",
-		_make_chamfered_stylebox(
-			COL_CARD,
-			Color(COL_GOLD_PURDUE.r, COL_GOLD_PURDUE.g, COL_GOLD_PURDUE.b, 0.52),
-			1,
-			3,
-			6,
-			14.0,
-			12.0
-		)
+		_make_editorial_panel(COL_MATTE_ELEVATED, COL_HAIRLINE, Color(0.0, 0.0, 0.0, 0.0), 0, 2, 18.0, 14.0)
 	)
 	vbox.add_child(svc_card)
 
 	var svc_vbox := VBoxContainer.new()
-	svc_vbox.add_theme_constant_override("separation", 8)
+	svc_vbox.add_theme_constant_override("separation", 10)
 	svc_card.add_child(svc_vbox)
 
 	var svc_hdr := Label.new()
-	svc_hdr.text = "KNOY / BIDC GARAGE BAY SERVICES (+250, 0, -140)"
-	_style_label(svc_hdr, &"display_bold", 15, COL_GOLD_BRIGHT, true)
+	svc_hdr.text = "KNOY / BIDC MOTOR POOL  ·  BAY SERVICES"
+	_style_label(svc_hdr, &"micro", 11, COL_TEXT_MUTED, false)
 	svc_vbox.add_child(svc_hdr)
 
 	var svc_row := HBoxContainer.new()
-	svc_row.add_theme_constant_override("separation", 10)
+	svc_row.add_theme_constant_override("separation", 12)
 	svc_vbox.add_child(svc_row)
 
 	var repair_btn := Button.new()
 	repair_btn.name = "RepairVehicleButton"
-	repair_btn.text = "REPAIR VEHICLE HULL (100% — FREE)"
-	repair_btn.custom_minimum_size = Vector2(280.0, 42.0)
+	repair_btn.text = "Repair Vehicle Hull  (Free)"
+	repair_btn.custom_minimum_size = Vector2(240.0, 40.0)
 	repair_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_style_button(repair_btn, false, COL_OK_GREEN, false, 13)
+	_style_button(repair_btn, false, COL_SAGE_OK, false, 13)
 	repair_btn.pressed.connect(garage_repair_vehicle)
 	svc_row.add_child(repair_btn)
 
 	_garage_heat_btn = Button.new()
 	_garage_heat_btn.name = "ClearHeatButton"
-	_garage_heat_btn.text = "CLEAR 1★–2★ ACADEMIC PROBATION HEAT"
-	_garage_heat_btn.custom_minimum_size = Vector2(280.0, 42.0)
+	_garage_heat_btn.text = "Clear 1★–2★ Heat"
+	_garage_heat_btn.custom_minimum_size = Vector2(240.0, 40.0)
 	_garage_heat_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_style_button(_garage_heat_btn, false, COL_CYAN, false, 13)
+	_style_button(_garage_heat_btn, false, COL_GOLD_MATTE, false, 13)
 	_garage_heat_btn.pressed.connect(garage_clear_heat)
 	svc_row.add_child(_garage_heat_btn)
 
 	_garage_status_label = Label.new()
 	_garage_status_label.name = "GarageStatusLabel"
-	_garage_status_label.text = "Knoy Hall Prototyping Bay Ready. 3★+ Heat cannot be cleared here."
+	_garage_status_label.text = "Knoy Hall Prototyping Bay ready. 3★+ Heat cannot be cleared here."
 	_garage_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_label(_garage_status_label, &"body_medium", 12, COL_GOLD_PURDUE, false)
+	_style_label(_garage_status_label, &"body_regular", 12, COL_TEXT_MUTED, false)
 	svc_vbox.add_child(_garage_status_label)
 
-	# 4 Vehicles dispatch chamfered card
+	# 2x2 Vehicle Dispatch Grid
 	var veh_card := PanelContainer.new()
 	veh_card.name = "GarageVehicleCallCard"
 	veh_card.add_theme_stylebox_override(
 		&"panel",
-		_make_chamfered_stylebox(
-			COL_CARD,
-			Color(COL_GOLD_PURDUE.r, COL_GOLD_PURDUE.g, COL_GOLD_PURDUE.b, 0.48),
-			1,
-			3,
-			6,
-			14.0,
-			12.0
-		)
+		_make_editorial_panel(COL_MATTE_ELEVATED, COL_HAIRLINE, Color(0.0, 0.0, 0.0, 0.0), 0, 2, 18.0, 14.0)
 	)
 	vbox.add_child(veh_card)
 
 	var veh_vbox := VBoxContainer.new()
-	veh_vbox.add_theme_constant_override("separation", 8)
+	veh_vbox.add_theme_constant_override("separation", 10)
 	veh_card.add_child(veh_vbox)
 
 	var veh_hdr := Label.new()
-	veh_hdr.text = "CALL UNLOCKED VEHICLE TO GARAGE BAY"
-	_style_label(veh_hdr, &"display_bold", 14, COL_GOLD_PURDUE, true)
+	veh_hdr.text = "VEHICLE DISPATCH"
+	_style_label(veh_hdr, &"micro", 11, COL_TEXT_MUTED, false)
 	veh_vbox.add_child(veh_hdr)
 
 	var veh_grid := GridContainer.new()
@@ -2071,21 +2071,22 @@ func _build_garage_tab(host: Control) -> Control:
 		var vbtn := Button.new()
 		vbtn.name = "CallVehicle_%s" % String(vid)
 		vbtn.text = _vehicle_display_name(vid)
+		vbtn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		vbtn.custom_minimum_size = Vector2(0.0, 40.0)
 		vbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		vbtn.pressed.connect(garage_call_vehicle.bind(vid))
 		veh_grid.add_child(vbtn)
 		_garage_vehicle_rows[vid] = vbtn
 
-	# Grit Token Upgrades section
+	# Engineering Upgrades Section
 	var upg_hdr := Label.new()
-	upg_hdr.text = "GRIT TOKEN ENGINEERING UPGRADES"
-	_style_label(upg_hdr, &"display_bold", 14, COL_GOLD_PURDUE, true)
+	upg_hdr.text = "ENGINEERING UPGRADES"
+	_style_label(upg_hdr, &"micro", 11, COL_TEXT_MUTED, false)
 	vbox.add_child(upg_hdr)
 
 	_garage_upgrade_vbox = VBoxContainer.new()
 	_garage_upgrade_vbox.name = "GarageUpgradesVBox"
-	_garage_upgrade_vbox.add_theme_constant_override("separation", 6)
+	_garage_upgrade_vbox.add_theme_constant_override("separation", 8)
 	vbox.add_child(_garage_upgrade_vbox)
 
 	return scroll
@@ -2095,73 +2096,68 @@ func _build_archive_tab(host: Control) -> Control:
 	var root := VBoxContainer.new()
 	root.name = "ArchivePanel"
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_theme_constant_override("separation", 10)
+	root.add_theme_constant_override("separation", 12)
 	host.add_child(root)
 
 	_archive_count_label = Label.new()
 	_archive_count_label.name = "ArchiveCountLabel"
-	_archive_count_label.text = "BRIGHTSPACE RECOVERED LOGS:  0 / 10"
-	_style_label(_archive_count_label, &"display_bold", 15, COL_GOLD_BRIGHT, true)
+	_archive_count_label.text = "BRIGHTSPACE ARCHIVE  ·  0 / 10 RECOVERED"
+	_style_label(_archive_count_label, &"micro", 11, COL_TEXT_MUTED, false)
 	root.add_child(_archive_count_label)
 
 	var split := HBoxContainer.new()
 	split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	split.add_theme_constant_override("separation", 14)
+	split.add_theme_constant_override("separation", 18)
 	root.add_child(split)
 
 	var list_scroll := ScrollContainer.new()
-	list_scroll.custom_minimum_size = Vector2(360.0, 0.0)
+	list_scroll.custom_minimum_size = Vector2(340.0, 0.0)
 	list_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	split.add_child(list_scroll)
 
 	_archive_list_vbox = VBoxContainer.new()
 	_archive_list_vbox.name = "ArchiveLogListVBox"
 	_archive_list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_archive_list_vbox.add_theme_constant_override("separation", 6)
+	_archive_list_vbox.add_theme_constant_override("separation", 5)
 	list_scroll.add_child(_archive_list_vbox)
 
+	# Control-style Dossier Reading Pane
 	var detail_panel := PanelContainer.new()
 	detail_panel.name = "ArchiveDetailPanel"
 	detail_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	detail_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	detail_panel.add_theme_stylebox_override(
 		&"panel",
-		_make_chamfered_stylebox(
-			COL_CARD,
-			Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.55),
-			1,
-			3,
-			8,
-			18.0,
-			16.0
-		)
+		_make_editorial_panel(COL_MATTE_DEEP, COL_HAIRLINE, Color(0.0, 0.0, 0.0, 0.0), 0, 2, 24.0, 22.0)
 	)
 	split.add_child(detail_panel)
 
 	var dvbox := VBoxContainer.new()
-	dvbox.add_theme_constant_override("separation", 10)
+	dvbox.add_theme_constant_override("separation", 12)
 	detail_panel.add_child(dvbox)
 
 	_archive_detail_title = Label.new()
 	_archive_detail_title.name = "ArchiveDetailTitle"
-	_archive_detail_title.text = "SELECT A RECOVERED BRIGHTSPACE LOG"
+	_archive_detail_title.text = "Select a Recovered Recording"
 	_archive_detail_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_label(_archive_detail_title, &"display_bold", 17, COL_GOLD_BRIGHT, true)
+	_style_label(_archive_detail_title, &"display_bold", 18, COL_TEXT_PRIMARY, false)
 	dvbox.add_child(_archive_detail_title)
 
 	_archive_detail_meta = Label.new()
 	_archive_detail_meta.name = "ArchiveDetailMeta"
 	_archive_detail_meta.text = "Collect Brightspace Audio Logs across West Lafayette to decrypt transcripts."
 	_archive_detail_meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_label(_archive_detail_meta, &"mono_bold", 12, COL_CYAN, false)
+	_style_label(_archive_detail_meta, &"mono_regular", 11, COL_TEXT_MUTED, false)
 	dvbox.add_child(_archive_detail_meta)
 
-	dvbox.add_child(_make_accent_divider("ArchiveDetailDivider", COL_CYAN, COL_GOLD_PURDUE))
+	dvbox.add_child(_make_hairline_divider("ArchiveDetailDivider", COL_HAIRLINE, 1.0, false))
 
 	var body_scroll := ScrollContainer.new()
 	body_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	dvbox.add_child(body_scroll)
 
 	_archive_detail_body = Label.new()
@@ -2169,16 +2165,17 @@ func _build_archive_tab(host: Control) -> Control:
 	_archive_detail_body.text = ""
 	_archive_detail_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_archive_detail_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_style_label(_archive_detail_body, &"body_medium", 14, COL_TEXT_PRIMARY, false)
-	_archive_detail_body.add_theme_constant_override("line_spacing", 4)
+	_style_label(_archive_detail_body, &"body_regular", 14, COL_TEXT_PRIMARY, false)
+	_archive_detail_body.add_theme_constant_override("line_spacing", 6)
 	body_scroll.add_child(_archive_detail_body)
 
 	_archive_play_btn = Button.new()
 	_archive_play_btn.name = "PlayAudioLogCueButton"
-	_archive_play_btn.text = "PLAY AUDIO CUE PREVIEW"
-	_archive_play_btn.custom_minimum_size = Vector2(220.0, 40.0)
+	_archive_play_btn.text = "PLAY AUDIO CUE"
+	_archive_play_btn.custom_minimum_size = Vector2(188.0, 38.0)
+	_archive_play_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_archive_play_btn.disabled = true
-	_style_button(_archive_play_btn, false, COL_GOLD_BRIGHT, true, 14)
+	_style_button(_archive_play_btn, false, COL_GOLD_MATTE, true, 12)
 	_archive_play_btn.pressed.connect(_on_play_archive_cue_pressed)
 	dvbox.add_child(_archive_play_btn)
 
@@ -2189,33 +2186,33 @@ func _build_provost_tab(host: Control) -> Control:
 	var root := VBoxContainer.new()
 	root.name = "ProvostPanel"
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_theme_constant_override("separation", 12)
+	root.add_theme_constant_override("separation", 14)
 	host.add_child(root)
 
 	var hdr := Label.new()
-	hdr.text = "ENDING B // PROVOST ROOT ACCESS COMMAND WHEEL [P]"
-	_style_label(hdr, &"display_bold", 16, COL_GOLD_BRIGHT, true)
+	hdr.text = "PROVOST COMMAND AUTHORITY  ·  ENDING B"
+	_style_label(hdr, &"display_bold", 16, COL_TEXT_PRIMARY, false)
 	root.add_child(hdr)
 
 	_provost_lock_banner = PanelContainer.new()
 	_provost_lock_banner.name = "ProvostLockBanner"
 	_provost_lock_banner.add_theme_stylebox_override(
 		&"panel",
-		_make_chamfered_stylebox(Color(0.16, 0.04, 0.06, 0.92), COL_CRIMSON, 1, 4, 6, 14.0, 12.0)
+		_make_editorial_panel(Color(0.110, 0.043, 0.051, 0.88), COL_HAIRLINE, COL_CRIMSON, 2, 2, 16.0, 12.0)
 	)
 	root.add_child(_provost_lock_banner)
 
 	_provost_lock_label = Label.new()
 	_provost_lock_label.name = "ProvostLockLabel"
-	_provost_lock_label.text = "PROVOST ROOT ACCESS LOCKED — Complete M06 via Ending B (Root Access) to unlock AURELIUS command authority."
+	_provost_lock_label.text = "Provost Root Access locked. Complete M06 via Ending B (Root Access) to unlock AURELIUS command authority."
 	_provost_lock_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_label(_provost_lock_label, &"body_medium", 13, COL_TEXT_PRIMARY, false)
+	_style_label(_provost_lock_label, &"body_regular", 13, COL_TEXT_PRIMARY, false)
 	_provost_lock_banner.add_child(_provost_lock_label)
 
 	var cmd_grid := HBoxContainer.new()
 	cmd_grid.name = "ProvostCommandsRow"
 	cmd_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cmd_grid.add_theme_constant_override("separation", 12)
+	cmd_grid.add_theme_constant_override("separation", 14)
 	root.add_child(cmd_grid)
 
 	var cmd_specs: Array[Dictionary] = [
@@ -2224,21 +2221,18 @@ func _build_provost_tab(host: Control) -> Control:
 			"name": "SummonStalkersButton",
 			"title": "SUMMON GOLD STAR-STALKERS",
 			"desc": "Deploy 4 friendly Old Gold Star-Stalker escorts (0 hostile Heat spike).",
-			"color": COL_GOLD_BRIGHT,
 		},
 		{
 			"id": PROVOST_CMD_LOCOMOTIVE,
 			"name": "CallLocomotiveButton",
 			"title": "CALL LOCOMOTIVE VII",
 			"desc": "Dispatch The Boilermaker Special Mk-VII directly to your campus coordinates.",
-			"color": COL_GOLD_PURDUE,
 		},
 		{
 			"id": PROVOST_CMD_CRYO,
 			"name": "CryoEruptionButton",
 			"title": "TRIGGER CRYO-ERUPTION",
 			"desc": "Vent -196°C Engineering Fountain LN2 geyser across West Lafayette plaza.",
-			"color": COL_CYAN,
 		},
 	]
 
@@ -2246,46 +2240,37 @@ func _build_provost_tab(host: Control) -> Control:
 	var card_idx: int = 0
 	for cspec: Dictionary in cmd_specs:
 		var cid: StringName = cspec["id"] as StringName
-		var accent_col: Color = cspec["color"] as Color
 		var card := PanelContainer.new()
 		card.name = "ProvostCmdCard_%d" % card_idx
 		card_idx += 1
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.add_theme_stylebox_override(
 			&"panel",
-			_make_chamfered_stylebox(
-				COL_CARD,
-				Color(accent_col.r, accent_col.g, accent_col.b, 0.62),
-				1,
-				3,
-				8,
-				16.0,
-				14.0
-			)
+			_make_editorial_panel(COL_MATTE_ELEVATED, COL_HAIRLINE, COL_GOLD_MATTE, 2, 2, 18.0, 16.0)
 		)
 		cmd_grid.add_child(card)
 
 		var cvbox := VBoxContainer.new()
-		cvbox.add_theme_constant_override("separation", 8)
+		cvbox.add_theme_constant_override("separation", 10)
 		card.add_child(cvbox)
 
 		var ctitle := Label.new()
 		ctitle.text = str(cspec["title"])
 		ctitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_style_label(ctitle, &"display_bold", 15, accent_col, true)
+		_style_label(ctitle, &"display_bold", 14, COL_TEXT_PRIMARY, false)
 		cvbox.add_child(ctitle)
 
 		var cdesc := Label.new()
 		cdesc.text = str(cspec["desc"])
 		cdesc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		cdesc.custom_minimum_size = Vector2(0.0, 56.0)
-		_style_label(cdesc, &"body_medium", 12, COL_TEXT_MUTED, false)
+		cdesc.custom_minimum_size = Vector2(0.0, 52.0)
+		_style_label(cdesc, &"body_regular", 12, COL_TEXT_MUTED, false)
 		cvbox.add_child(cdesc)
 
 		var cbtn := Button.new()
 		cbtn.name = str(cspec["name"])
 		cbtn.text = "EXECUTE COMMAND"
-		cbtn.custom_minimum_size = Vector2(0.0, 40.0)
+		cbtn.custom_minimum_size = Vector2(0.0, 38.0)
 		cbtn.pressed.connect(execute_provost_command.bind(cid))
 		cvbox.add_child(cbtn)
 		_provost_cmd_buttons[cid] = cbtn
@@ -2294,7 +2279,7 @@ func _build_provost_tab(host: Control) -> Control:
 	_provost_status_label.name = "ProvostStatusLabel"
 	_provost_status_label.text = "Awaiting Provost Root directive."
 	_provost_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_label(_provost_status_label, &"body_medium", 13, COL_CYAN, false)
+	_style_label(_provost_status_label, &"body_regular", 13, COL_TEXT_MUTED, false)
 	root.add_child(_provost_status_label)
 
 	_provost_log_label = Label.new()
@@ -2311,14 +2296,14 @@ func _build_activities_tab(host: Control) -> Control:
 	var root := VBoxContainer.new()
 	root.name = "ActivitiesPanel"
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_theme_constant_override("separation", 8)
+	root.add_theme_constant_override("separation", 10)
 	host.add_child(root)
 
 	var cols := HBoxContainer.new()
 	cols.name = "ActivitiesColumns"
 	cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	cols.add_theme_constant_override("separation", 14)
+	cols.add_theme_constant_override("separation", 16)
 	root.add_child(cols)
 
 	# Left Column: 4 Playable Purdue Minigames + 6 Campus Stunt Jumps
@@ -2326,50 +2311,38 @@ func _build_activities_tab(host: Control) -> Control:
 	left_scroll.name = "ActivitiesLeftScroll"
 	left_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left_scroll.size_flags_stretch_ratio = 1.18
+	left_scroll.size_flags_stretch_ratio = 1.16
+	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	cols.add_child(left_scroll)
 
 	var left_vbox := VBoxContainer.new()
 	left_vbox.name = "ActivitiesLeftVBox"
 	left_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_vbox.add_theme_constant_override("separation", 8)
+	left_vbox.add_theme_constant_override("separation", 10)
 	left_scroll.add_child(left_vbox)
 
 	var mg_hdr := Label.new()
 	mg_hdr.name = "ActivitiesMinigamesHdr"
 	mg_hdr.text = "PLAYABLE PURDUE MINIGAMES"
-	_style_label(mg_hdr, &"display_bold", 14, COL_GOLD_BRIGHT, true)
+	_style_label(mg_hdr, &"micro", 11, COL_TEXT_MUTED, false)
 	left_vbox.add_child(mg_hdr)
 
 	_activities_minigame_widgets.clear()
 	for m_idx: int in range(MINIGAME_ACTIVITY_SPECS.size()):
 		var spec: Dictionary = MINIGAME_ACTIVITY_SPECS[m_idx]
 		var mid: StringName = spec["id"] as StringName
-		var accent: Color = spec.get("accent", COL_GOLD_BRIGHT) as Color
 
 		var card := PanelContainer.new()
 		card.name = "ActivityCard_%d" % m_idx
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_apply_glass_panel(card, accent, {
-			"chamfer_tl": 10.0,
-			"chamfer_tr": 4.0,
-			"chamfer_bl": 4.0,
-			"chamfer_br": 10.0,
-			"border_color": Color(accent.r, accent.g, accent.b, 0.58),
-			"bg_top_color": COL_SURFACE_WELL,
-			"bg_bottom_color": COL_GLASS_BOT,
-			"bracket_length": 10.0,
-			"top_accent_width": 0.28,
-			"glow_intensity": 0.16,
-			"pad_left": 12.0,
-			"pad_right": 12.0,
-			"pad_top": 9.0,
-			"pad_bottom": 9.0,
-		})
+		card.add_theme_stylebox_override(
+			&"panel",
+			_make_editorial_panel(COL_MATTE_ELEVATED, COL_HAIRLINE, Color(0.0, 0.0, 0.0, 0.0), 0, 2, 14.0, 12.0)
+		)
 		left_vbox.add_child(card)
 
 		var cv := VBoxContainer.new()
-		cv.add_theme_constant_override("separation", 5)
+		cv.add_theme_constant_override("separation", 6)
 		card.add_child(cv)
 
 		var hdr_row := HBoxContainer.new()
@@ -2379,7 +2352,7 @@ func _build_activities_tab(host: Control) -> Control:
 		var name_lbl := Label.new()
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_lbl.text = str(spec["title"])
-		_style_label(name_lbl, &"display_bold", 14, accent, true)
+		_style_label(name_lbl, &"display_semibold", 14, COL_TEXT_PRIMARY, false)
 		hdr_row.add_child(name_lbl)
 
 		var medal_lbl := Label.new()
@@ -2387,19 +2360,19 @@ func _build_activities_tab(host: Control) -> Control:
 		medal_lbl.text = "NONE"
 		medal_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		medal_lbl.custom_minimum_size = Vector2(68.0, 22.0)
-		_style_label(medal_lbl, &"mono_bold", 11, COL_TEXT_MUTED, false)
+		_style_label(medal_lbl, &"mono_regular", 11, COL_TEXT_MUTED, false)
 		hdr_row.add_child(medal_lbl)
 
 		var sub_lbl := Label.new()
 		sub_lbl.text = str(spec["subtitle"])
 		sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_style_label(sub_lbl, &"body_medium", 11, COL_TEXT_MUTED, false)
+		_style_label(sub_lbl, &"body_regular", 11, COL_TEXT_MUTED, false)
 		cv.add_child(sub_lbl)
 
 		var stats_lbl := Label.new()
 		stats_lbl.name = "ActivityStatsLbl_%d" % m_idx
-		stats_lbl.text = "BEST: 0  |  PLAYS/WINS: 0/0  |  STREAK: 0"
-		_style_label(stats_lbl, &"mono_bold", 11, COL_TEXT_PRIMARY, false)
+		stats_lbl.text = "BEST 0  ·  PLAYS 0/0  ·  STREAK 0"
+		_style_label(stats_lbl, &"mono_regular", 11, COL_TEXT_PRIMARY, false)
 		cv.add_child(stats_lbl)
 
 		var ctrl_row := HBoxContainer.new()
@@ -2416,7 +2389,7 @@ func _build_activities_tab(host: Control) -> Control:
 				obtn.name = "ActivityOptBtn_%d_%d" % [m_idx, o_idx]
 				obtn.text = str(opt_dict.get("label", "T%d" % oval))
 				obtn.custom_minimum_size = Vector2(44.0, 30.0)
-				_style_button(obtn, oval == int(_activities_minigame_selections.get(mid, oval)), accent, false, 11)
+				_style_button(obtn, oval == int(_activities_minigame_selections.get(mid, oval)), COL_GOLD_MATTE, false, 11)
 				obtn.pressed.connect(_on_activity_option_selected.bind(mid, oval))
 				ctrl_row.add_child(obtn)
 				opt_btns[oval] = obtn
@@ -2432,16 +2405,16 @@ func _build_activities_tab(host: Control) -> Control:
 			var pin_btn := Button.new()
 			pin_btn.name = "ActivityPinBtn_%d" % m_idx
 			pin_btn.text = "PIN GPS"
-			pin_btn.custom_minimum_size = Vector2(82.0, 30.0)
-			_style_button(pin_btn, false, COL_CYAN, false, 11)
+			pin_btn.custom_minimum_size = Vector2(78.0, 30.0)
+			_style_button(pin_btn, false, COL_STEEL, false, 11)
 			pin_btn.pressed.connect(_on_activity_minigame_pin_pressed.bind(pin_id, pin_lbl, pin_fb))
 			ctrl_row.add_child(pin_btn)
 
 		var play_btn := Button.new()
 		play_btn.name = "ActivityPlayBtn_%d" % m_idx
 		play_btn.text = "PLAY"
-		play_btn.custom_minimum_size = Vector2(86.0, 30.0)
-		_style_button(play_btn, true, accent, false, 12)
+		play_btn.custom_minimum_size = Vector2(84.0, 30.0)
+		_style_button(play_btn, true, COL_GOLD_MATTE, false, 12)
 		play_btn.pressed.connect(_on_activity_play_pressed.bind(mid))
 		ctrl_row.add_child(play_btn)
 
@@ -2456,32 +2429,20 @@ func _build_activities_tab(host: Control) -> Control:
 	var stunts_card := PanelContainer.new()
 	stunts_card.name = "ActivitiesStuntsCard"
 	stunts_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_apply_glass_panel(stunts_card, COL_GOLD_PURDUE, {
-		"chamfer_tl": 10.0,
-		"chamfer_tr": 4.0,
-		"chamfer_bl": 4.0,
-		"chamfer_br": 10.0,
-		"border_color": Color(COL_GOLD_PURDUE.r, COL_GOLD_PURDUE.g, COL_GOLD_PURDUE.b, 0.56),
-		"bg_top_color": COL_SURFACE_WELL,
-		"bg_bottom_color": COL_GLASS_BOT,
-		"bracket_length": 10.0,
-		"top_accent_width": 0.28,
-		"glow_intensity": 0.14,
-		"pad_left": 12.0,
-		"pad_right": 12.0,
-		"pad_top": 10.0,
-		"pad_bottom": 10.0,
-	})
+	stunts_card.add_theme_stylebox_override(
+		&"panel",
+		_make_editorial_panel(COL_MATTE_ELEVATED, COL_HAIRLINE, Color(0.0, 0.0, 0.0, 0.0), 0, 2, 14.0, 12.0)
+	)
 	left_vbox.add_child(stunts_card)
 
 	var stunts_v := VBoxContainer.new()
-	stunts_v.add_theme_constant_override("separation", 6)
+	stunts_v.add_theme_constant_override("separation", 8)
 	stunts_card.add_child(stunts_v)
 
 	_activities_stunt_header_label = Label.new()
 	_activities_stunt_header_label.name = "ActivitiesStuntsHdr"
-	_activities_stunt_header_label.text = "STUNT JUMPS: 0 / 6  |  BEST: 0.0m"
-	_style_label(_activities_stunt_header_label, &"display_bold", 14, COL_GOLD_BRIGHT, true)
+	_activities_stunt_header_label.text = "STUNT JUMPS  ·  0 / 6  ·  BEST 0.0m"
+	_style_label(_activities_stunt_header_label, &"display_semibold", 13, COL_TEXT_PRIMARY, false)
 	stunts_v.add_child(_activities_stunt_header_label)
 
 	_activities_stunt_list_vbox = VBoxContainer.new()
@@ -2495,39 +2456,28 @@ func _build_activities_tab(host: Control) -> Control:
 	right_scroll.name = "ActivitiesRightScroll"
 	right_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right_scroll.size_flags_stretch_ratio = 0.92
+	right_scroll.size_flags_stretch_ratio = 0.94
+	right_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	cols.add_child(right_scroll)
 
 	var right_vbox := VBoxContainer.new()
 	right_vbox.name = "ActivitiesRightVBox"
 	right_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_vbox.add_theme_constant_override("separation", 8)
+	right_vbox.add_theme_constant_override("separation", 10)
 	right_scroll.add_child(right_vbox)
 
-	var pin_card := PanelContainer.new()
-	pin_card.name = "ActivitiesCustomPinCard"
-	pin_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_apply_glass_panel(pin_card, COL_CYAN, {
-		"chamfer_tl": 10.0,
-		"chamfer_tr": 4.0,
-		"chamfer_bl": 4.0,
-		"chamfer_br": 10.0,
-		"border_color": Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.62),
-		"bg_top_color": COL_SURFACE_WELL,
-		"bg_bottom_color": COL_GLASS_BOT,
-		"bracket_length": 10.0,
-		"top_accent_width": 0.34,
-		"glow_intensity": 0.18,
-		"pad_left": 12.0,
-		"pad_right": 12.0,
-		"pad_top": 9.0,
-		"pad_bottom": 9.0,
-	})
-	right_vbox.add_child(pin_card)
+	_activities_pin_card = PanelContainer.new()
+	_activities_pin_card.name = "ActivitiesCustomPinCard"
+	_activities_pin_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_activities_pin_card.add_theme_stylebox_override(
+		&"panel",
+		_make_editorial_panel(COL_MATTE_ELEVATED, COL_HAIRLINE, Color(0.0, 0.0, 0.0, 0.0), 0, 2, 14.0, 10.0)
+	)
+	right_vbox.add_child(_activities_pin_card)
 
 	var pin_row := HBoxContainer.new()
 	pin_row.add_theme_constant_override("separation", 8)
-	pin_card.add_child(pin_row)
+	_activities_pin_card.add_child(pin_row)
 
 	_activities_pin_status_label = Label.new()
 	_activities_pin_status_label.name = "ActivitiesPinStatusLbl"
@@ -2535,22 +2485,22 @@ func _build_activities_tab(host: Control) -> Control:
 	_activities_pin_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_activities_pin_status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_activities_pin_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_label(_activities_pin_status_label, &"mono_bold", 11, COL_TEXT_MUTED, false)
+	_style_label(_activities_pin_status_label, &"mono_regular", 11, COL_TEXT_MUTED, false)
 	pin_row.add_child(_activities_pin_status_label)
 
 	_activities_pin_clear_btn = Button.new()
 	_activities_pin_clear_btn.name = "ActivitiesPinClearBtn"
 	_activities_pin_clear_btn.text = "CLEAR PIN"
-	_activities_pin_clear_btn.custom_minimum_size = Vector2(92.0, 30.0)
+	_activities_pin_clear_btn.custom_minimum_size = Vector2(88.0, 30.0)
 	_activities_pin_clear_btn.disabled = true
-	_style_button(_activities_pin_clear_btn, false, COL_GOLD_DIM, true, 11)
+	_style_button(_activities_pin_clear_btn, false, COL_STEEL, true, 11)
 	_activities_pin_clear_btn.pressed.connect(clear_activity_waypoint)
 	pin_row.add_child(_activities_pin_clear_btn)
 
 	var hubs_hdr := Label.new()
 	hubs_hdr.name = "ActivitiesHubsHdr"
 	hubs_hdr.text = "CAMPUS NPC HUBS & ALLIES"
-	_style_label(hubs_hdr, &"display_bold", 14, COL_GOLD_BRIGHT, true)
+	_style_label(hubs_hdr, &"micro", 11, COL_TEXT_MUTED, false)
 	right_vbox.add_child(hubs_hdr)
 
 	_activities_hubs_list_vbox = VBoxContainer.new()
@@ -2561,9 +2511,9 @@ func _build_activities_tab(host: Control) -> Control:
 
 	_activities_status_label = Label.new()
 	_activities_status_label.name = "ActivitiesStatusLabel"
-	_activities_status_label.text = "Launch minigames directly or pin custom Cyan GPS routes without overwriting mission waypoints."
+	_activities_status_label.text = "Launch minigames directly or pin custom GPS routes without overwriting mission waypoints."
 	_activities_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_label(_activities_status_label, &"body_medium", 11, COL_TEXT_MUTED, false)
+	_style_label(_activities_status_label, &"body_regular", 11, COL_TEXT_MUTED, false)
 	root.add_child(_activities_status_label)
 
 	return root
@@ -2617,22 +2567,8 @@ func _apply_active_tab_visibility() -> void:
 		if _tab_buttons.has(tid):
 			var btn: Button = _tab_buttons[tid] as Button
 			if tid == TAB_PROVOST:
-				btn.text = "PROVOST WHEEL [P]" if provost_unlocked else "PROVOST WHEEL [LOCKED]"
-			var tab_accent: Color = COL_GOLD_BRIGHT
-			if tid == TAB_ARCHIVE or tid == TAB_ACTIVITIES:
-				tab_accent = COL_CYAN
-			elif tid == TAB_PROVOST and not provost_unlocked:
-				tab_accent = COL_CRIMSON
-			_style_button(btn, tid == _active_tab, tab_accent, false, 12)
-
-	var shell_accent: Color = COL_GOLD_BRIGHT
-	if _active_tab == TAB_GARAGE:
-		shell_accent = COL_GOLD_PURDUE
-	elif _active_tab == TAB_ARCHIVE or _active_tab == TAB_ACTIVITIES:
-		shell_accent = COL_CYAN
-	elif _active_tab == TAB_PROVOST:
-		shell_accent = COL_GOLD_BRIGHT if provost_unlocked else COL_CRIMSON
-	_update_glass_accent(_main_card, shell_accent, 0.84, -1.0)
+				btn.text = "PROVOST" if provost_unlocked else "PROVOST (LOCKED)"
+			_style_tab_button(btn, tid == _active_tab, tid == TAB_PROVOST and not provost_unlocked)
 
 
 func _refresh_all_views() -> void:
@@ -2657,8 +2593,8 @@ func _refresh_header_stats() -> void:
 	var mode_txt: String = "FREE-ROAM" if (gs != null and bool(gs.get("is_freeroam"))) else "CAMPAIGN"
 	if is_provost_wheel_unlocked():
 		mode_txt = "PROVOST ROOT"
-	_header_stats_label.text = "%s  |  GRIT: %d  |  HEAT: %d★  |  LOGS: %d/10" % [
-		mode_txt, grit, stars, logs_found
+	_header_stats_label.text = "%s  ·  %s GRIT  ·  %d★ HEAT  ·  %d/10 LOGS" % [
+		mode_txt, _format_int_commas(grit), stars, logs_found
 	]
 
 
@@ -2670,30 +2606,37 @@ func _refresh_pause_tab() -> void:
 		var meta: Dictionary = sdata.get("metadata", {}) as Dictionary if sdata.get("metadata", null) is Dictionary else {}
 
 		if exists:
-			var mode_str: String = "FREE-ROAM" if bool(meta.get("is_freeroam", false)) else "CAMPAIGN"
+			var mode_str: String = "Free-Roam" if bool(meta.get("is_freeroam", false)) else "Campaign"
 			var mission_str: String = str(meta.get("current_mission_id", meta.get("mission_id", "")))
 			if mission_str.is_empty():
 				mission_str = "Open Campus"
 			var grit_val: int = int(meta.get("grit_tokens", 0))
 			var logs_val: int = int(meta.get("audio_logs_count", meta.get("collected_logs_count", 0)))
-			_slot_info_labels[idx].text = "Slot %d — %s (%s) | %d Grit | %d/10 Logs" % [
-				idx + 1, mode_str, mission_str, grit_val, logs_val
+			_slot_info_labels[idx].text = "Slot %d  ·  %s (%s)  ·  %s Grit  ·  %d/10 Logs" % [
+				idx + 1, mode_str, mission_str, _format_int_commas(grit_val), logs_val
 			]
 			_slot_info_labels[idx].add_theme_color_override(&"font_color", COL_TEXT_PRIMARY)
 		else:
-			_slot_info_labels[idx].text = "Slot %d — [EMPTY SLOT]" % (idx + 1)
+			_slot_info_labels[idx].text = "Slot %d  ·  Empty" % (idx + 1)
 			_slot_info_labels[idx].add_theme_color_override(&"font_color", COL_TEXT_MUTED)
 
 		if idx < _slot_cards.size():
-			var border_c: Color = Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.62) if exists else COL_GOLD_DIM
 			_slot_cards[idx].add_theme_stylebox_override(
 				&"panel",
-				_make_chamfered_stylebox(COL_CARD, border_c, 1, 3 if exists else 2, 6, 14.0, 10.0)
+				_make_editorial_panel(
+					COL_MATTE_ELEVATED,
+					COL_HAIRLINE,
+					COL_GOLD_MATTE if exists else Color(0.0, 0.0, 0.0, 0.0),
+					2 if exists else 0,
+					2,
+					16.0,
+					14.0
+				)
 			)
 
 		if idx < _slot_load_buttons.size():
 			_slot_load_buttons[idx].disabled = not exists
-			_style_button(_slot_load_buttons[idx], false, COL_CYAN, not exists, 13)
+			_style_button(_slot_load_buttons[idx], false, COL_STEEL, not exists, 12)
 
 
 func _refresh_garage_tab() -> void:
@@ -2703,19 +2646,20 @@ func _refresh_garage_tab() -> void:
 
 	if _garage_heat_btn != null:
 		if stars > MAX_GARAGE_CLEARABLE_STARS:
-			_garage_heat_btn.text = "CLEAR HEAT LOCKED (%d★ — 3★+ REJECTED)" % stars
-			_style_button(_garage_heat_btn, false, COL_CRIMSON, false, 13)
+			_garage_heat_btn.text = "Clear Heat Locked  (%d★ — 3★+ Rejected)" % stars
+			_style_outlined_button(_garage_heat_btn, COL_CRIMSON, 13)
 		else:
-			_garage_heat_btn.text = "CLEAR 1★–2★ ACADEMIC PROBATION HEAT (CURRENT: %d★)" % stars
-			_style_button(_garage_heat_btn, false, COL_CYAN, false, 13)
+			_garage_heat_btn.text = "Clear 1★–2★ Heat  (%d★)" % stars
+			_style_button(_garage_heat_btn, false, COL_GOLD_MATTE, false, 13)
 
 	for vid: StringName in _garage_vehicle_rows.keys():
 		var vbtn: Button = _garage_vehicle_rows[vid] as Button
 		var unlocked: bool = (gs != null and gs.has_method(&"has_vehicle") and bool(gs.call(&"has_vehicle", vid)))
 		var disp: String = _vehicle_display_name(vid)
+		var is_called: bool = (unlocked and vid == _last_called_vehicle_id)
 		vbtn.disabled = not unlocked
-		vbtn.text = ("CALL: %s" % disp) if unlocked else ("%s [LOCKED]" % disp)
-		_style_button(vbtn, vid == _last_called_vehicle_id, COL_GOLD_BRIGHT if unlocked else COL_GOLD_DIM, not unlocked, 13)
+		vbtn.text = ("Call  ·  %s" % disp) if unlocked else ("%s  (Locked)" % disp)
+		_style_button(vbtn, is_called, COL_GOLD_MATTE if is_called else COL_STEEL, not unlocked, 13)
 
 	if _garage_upgrade_vbox == null:
 		return
@@ -2730,52 +2674,59 @@ func _refresh_garage_tab() -> void:
 		var cost: int = int(upg["cost"])
 		var affordable: bool = (not maxed and grit >= cost)
 
-		var row_border: Color = Color(COL_OK_GREEN.r, COL_OK_GREEN.g, COL_OK_GREEN.b, 0.58) if maxed else (
-			Color(COL_GOLD_BRIGHT.r, COL_GOLD_BRIGHT.g, COL_GOLD_BRIGHT.b, 0.55) if (owned_any or affordable) else COL_GOLD_DIM
-		)
 		var row_panel := PanelContainer.new()
 		row_panel.name = "UpgradeRow_%s" % uid
 		row_panel.add_theme_stylebox_override(
 			&"panel",
-			_make_chamfered_stylebox(COL_CARD, row_border, 1, 3, 6, 12.0, 10.0)
+			_make_editorial_panel(
+				COL_MATTE_ELEVATED,
+				COL_HAIRLINE,
+				COL_SAGE_OK if maxed else Color(0.0, 0.0, 0.0, 0.0),
+				2 if maxed else 0,
+				2,
+				16.0,
+				12.0
+			)
 		)
 		_garage_upgrade_vbox.add_child(row_panel)
 
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
+		row.add_theme_constant_override("separation", 12)
 		row_panel.add_child(row)
 
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info.add_theme_constant_override("separation", 2)
 		row.add_child(info)
 
 		var n_lbl := Label.new()
 		var tier_tag: String = ""
 		if str(upg["type"]) == "tier":
-			tier_tag = "  [Tier %d/%d]" % [int(upg["tier"]), int(upg["max_tier"])]
+			tier_tag = "  ·  Tier %d/%d" % [int(upg["tier"]), int(upg["max_tier"])]
 		elif owned_any:
-			tier_tag = "  [INSTALLED]"
+			tier_tag = "  ·  Installed"
 		n_lbl.text = "%s%s" % [str(upg["name"]), tier_tag]
-		_style_label(n_lbl, &"display_semibold", 14, COL_GOLD_BRIGHT if owned_any else COL_TEXT_PRIMARY, true)
+		_style_label(n_lbl, &"display_semibold", 14, COL_TEXT_PRIMARY, false)
 		info.add_child(n_lbl)
 
 		var d_lbl := Label.new()
 		d_lbl.text = str(upg["description"])
 		d_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_style_label(d_lbl, &"body_medium", 12, COL_TEXT_MUTED, false)
+		_style_label(d_lbl, &"body_regular", 12, COL_TEXT_MUTED, false)
 		info.add_child(d_lbl)
 
 		var buy_btn := Button.new()
 		buy_btn.name = "BuyUpgrade_%s" % uid
-		buy_btn.custom_minimum_size = Vector2(160.0, 38.0)
+		buy_btn.custom_minimum_size = Vector2(156.0, 36.0)
+		buy_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		if maxed:
-			buy_btn.text = "MAXED / OWNED"
+			buy_btn.text = "INSTALLED" if str(upg["type"]) == "bool" else "MAXED"
 			buy_btn.disabled = true
-			_style_button(buy_btn, false, COL_OK_GREEN, true, 13)
+			_style_sage_badge_button(buy_btn, 12)
 		else:
-			buy_btn.text = "BUY (%d GRIT)" % cost
+			buy_btn.text = "BUY  ·  %d GRIT" % cost
 			buy_btn.disabled = not affordable
-			_style_button(buy_btn, false, COL_GOLD_BRIGHT if affordable else COL_GOLD_DIM, not affordable, 13)
+			_style_button(buy_btn, affordable, COL_GOLD_MATTE if affordable else COL_STEEL, not affordable, 12)
 		buy_btn.pressed.connect(garage_purchase_upgrade.bind(uid))
 		row.add_child(buy_btn)
 
@@ -2784,23 +2735,23 @@ func _refresh_archive_detail_pane() -> void:
 	if _archive_detail_title == null or _archive_detail_meta == null or _archive_detail_body == null:
 		return
 	if _selected_log_id == &"":
-		_archive_detail_title.text = "NO RECOVERED BRIGHTSPACE LOG SELECTED"
+		_archive_detail_title.text = "No Recovered Recording Selected"
 		_archive_detail_meta.text = "Explore campus landmarks to recover all 10 Brightspace Audio Logs."
 		_archive_detail_body.text = ""
 		if _archive_play_btn != null:
 			_archive_play_btn.disabled = true
-			_style_button(_archive_play_btn, false, COL_GOLD_DIM, true, 14)
+			_style_button(_archive_play_btn, false, COL_STEEL, true, 12)
 		return
 
 	var entry: Dictionary = get_audio_log_entry(_selected_log_id)
-	_archive_detail_title.text = "%s — %s" % [String(_selected_log_id), str(entry["title"])]
-	_archive_detail_meta.text = "COURSE: %s  |  FILE: %s  |  LOCATION: %s" % [
+	_archive_detail_title.text = "%s  ·  %s" % [String(_selected_log_id), str(entry["title"])]
+	_archive_detail_meta.text = "%s  ·  %s  ·  %s" % [
 		str(entry["course"]), str(entry["filename"]), str(entry["location"])
 	]
 	_archive_detail_body.text = str(entry["transcript"])
 	if _archive_play_btn != null:
 		_archive_play_btn.disabled = false
-		_style_button(_archive_play_btn, false, COL_GOLD_BRIGHT, false, 14)
+		_style_button(_archive_play_btn, true, COL_GOLD_MATTE, false, 12)
 
 
 func _refresh_provost_tab() -> void:
@@ -2810,8 +2761,7 @@ func _refresh_provost_tab() -> void:
 	for cid: StringName in _provost_cmd_buttons.keys():
 		var cbtn: Button = _provost_cmd_buttons[cid] as Button
 		cbtn.disabled = not unlocked
-		var accent: Color = COL_CYAN if cid == PROVOST_CMD_CRYO else COL_GOLD_BRIGHT
-		_style_button(cbtn, cid == _last_provost_command and unlocked, accent if unlocked else COL_GOLD_DIM, not unlocked, 13)
+		_style_button(cbtn, cid == _last_provost_command and unlocked, COL_GOLD_MATTE if unlocked else COL_STEEL, not unlocked, 12)
 	if _provost_log_label != null:
 		if _provost_history.is_empty():
 			_provost_log_label.text = "Command History: None."
@@ -2871,13 +2821,13 @@ func _try_delegate_provost_command(canonical: StringName) -> bool:
 				var argc: int = _get_method_arg_count(prov, mname)
 				var res: Variant = prov.call(mname, canonical, Vector3.ZERO) if argc >= 2 else prov.call(mname, canonical)
 				if typeof(res) == TYPE_BOOL and bool(res):
-					_set_provost_status("Provost directive executed: %s." % String(canonical), COL_OK_GREEN)
+					_set_provost_status("Provost directive executed: %s." % String(canonical), COL_SAGE_OK)
 					return true
 		if prov.has_method(canonical):
 			var d_argc: int = _get_method_arg_count(prov, canonical)
 			var dres: Variant = prov.call(canonical, Vector3.ZERO) if d_argc >= 1 else prov.call(canonical)
 			if typeof(dres) != TYPE_BOOL or bool(dres):
-				_set_provost_status("Provost directive executed: %s." % String(canonical), COL_OK_GREEN)
+				_set_provost_status("Provost directive executed: %s." % String(canonical), COL_SAGE_OK)
 				return true
 	return false
 
@@ -2891,13 +2841,13 @@ func _execute_provost_local_fallback(canonical: StringName) -> void:
 				gs.call(&"set_mission_flag", "provost_gold_stalkers_active", true)
 			_spawn_friendly_gold_stalker_markers_in_live_world()
 			_play_ui_sfx(&"sfx_carillon_bell")
-			_set_provost_status("Deployed 4 friendly Old Gold Star-Stalker bodyguards (0★ hostile Heat).", COL_GOLD_BRIGHT)
+			_set_provost_status("Deployed 4 friendly Old Gold Star-Stalker bodyguards (0★ hostile Heat).", COL_GOLD_MATTE)
 		PROVOST_CMD_LOCOMOTIVE:
 			if gs != null and gs.has_method(&"unlock_vehicle"):
 				gs.call(&"unlock_vehicle", SchemasScript.VEH_BOILERMAKER_SPECIAL)
 			_try_spawn_vehicle_in_live_world(SchemasScript.VEH_BOILERMAKER_SPECIAL)
 			_play_ui_sfx(&"sfx_mission_start")
-			_set_provost_status("Locomotive VII (Boilermaker Special) dispatched under Provost clearance.", COL_GOLD_BRIGHT)
+			_set_provost_status("Locomotive VII (Boilermaker Special) dispatched under Provost clearance.", COL_GOLD_MATTE)
 		PROVOST_CMD_CRYO:
 			if gs != null and gs.has_method(&"set_mission_flag"):
 				gs.call(&"set_mission_flag", "provost_cryo_eruption_active", true)
@@ -2912,7 +2862,7 @@ func _execute_provost_local_fallback(canonical: StringName) -> void:
 				if bus != null and bus.has_signal(&"weather_state_changed"):
 					bus.emit_signal(&"weather_state_changed", SchemasScript.WEATHER_CRYO_FOG, wet)
 			_play_ui_sfx(&"sfx_brightspace_chime")
-			_set_provost_status("Remote -196°C Engineering Fountain Cryo-Eruption triggered!", COL_CYAN)
+			_set_provost_status("Remote -196°C Engineering Fountain Cryo-Eruption triggered!", COL_GOLD_MATTE)
 
 
 func _spawn_friendly_gold_stalker_markers_in_live_world() -> void:
@@ -3361,7 +3311,7 @@ func _normalize_medal_label(raw_medal: String) -> String:
 func _medal_color(medal_up: String) -> Color:
 	match medal_up:
 		"GOLD":
-			return COL_GOLD_BRIGHT
+			return COL_GOLD_MATTE
 		"SILVER":
 			return COL_SILVER
 		"BRONZE":
@@ -3859,13 +3809,17 @@ func _sync_standalone_rect() -> void:
 			position = Vector2.ZERO
 			size = vp_rect.size
 	if _main_card != null and vp_rect.size.x > 0.0 and vp_rect.size.y > 0.0:
-		var w: float = clampf(vp_rect.size.x * 0.72, 760.0, 1120.0)
-		var h: float = clampf(vp_rect.size.y * 0.76, 540.0, 760.0)
+		var w: float = clampf(vp_rect.size.x * 0.74, 880.0, 1280.0)
+		var h: float = clampf(vp_rect.size.y * 0.78, 600.0, 860.0)
+		if vp_rect.size.x < 920.0:
+			w = maxf(320.0, vp_rect.size.x - 32.0)
+		if vp_rect.size.y < 640.0:
+			h = maxf(240.0, vp_rect.size.y - 32.0)
 		_main_card.custom_minimum_size = Vector2(w, h)
 
 
 # ==============================================================================
-# Signal Callbacks & UI Styling Helpers
+# Signal Callbacks & Editorial Minimalism UI Styling Helpers
 # ==============================================================================
 
 func _on_archive_log_selected(log_id: StringName) -> void:
@@ -3933,41 +3887,131 @@ func _set_provost_status(msg: String, color: Color) -> void:
 		_provost_status_label.add_theme_color_override("font_color", color)
 
 
-func _make_action_button(parent: Control, node_name: String, label_text: String, accent: Color) -> Button:
+func _make_action_button(
+	parent: Control,
+	node_name: String,
+	label_text: String,
+	hover_accent: Color,
+	is_primary: bool = false
+) -> Button:
 	var btn := Button.new()
 	btn.name = node_name
 	btn.text = label_text
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	btn.custom_minimum_size = Vector2(0.0, 44.0)
+	btn.custom_minimum_size = Vector2(0.0, 42.0)
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_style_button(btn, false, accent, false, 14)
+	_style_typographic_action_button(btn, hover_accent, is_primary)
 	parent.add_child(btn)
 	return btn
 
 
-func _make_accent_divider(node_name: String, primary: Color, secondary: Color) -> HBoxContainer:
-	var bar := HBoxContainer.new()
-	bar.name = node_name
-	bar.add_theme_constant_override("separation", 4)
-	bar.custom_minimum_size = Vector2(0.0, 2.0)
+func _make_hairline_divider(
+	node_name: String,
+	col: Color = COL_HAIRLINE,
+	thickness: float = 1.0,
+	vertical: bool = false
+) -> ColorRect:
+	var tf: GDScript = _get_theme_factory()
+	if tf != null and tf.has_method(&"make_hairline_divider"):
+		var res: Variant = tf.call(&"make_hairline_divider", node_name, col, thickness, vertical)
+		if res is ColorRect:
+			return res as ColorRect
+	var rect := ColorRect.new()
+	rect.name = node_name if not node_name.is_empty() else "HairlineDivider"
+	rect.color = col
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var safe_t: float = clampf(thickness, 1.0, 4.0) if is_finite(thickness) else 1.0
+	if vertical:
+		rect.custom_minimum_size = Vector2(safe_t, 0.0)
+		rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	else:
+		rect.custom_minimum_size = Vector2(0.0, safe_t)
+		rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return rect
 
-	var main_rail := ColorRect.new()
-	main_rail.custom_minimum_size = Vector2(0.0, 2.0)
-	main_rail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	main_rail.color = primary
-	bar.add_child(main_rail)
 
-	var tip := ColorRect.new()
-	tip.custom_minimum_size = Vector2(44.0, 2.0)
-	tip.color = secondary
-	bar.add_child(tip)
-	return bar
+func _make_editorial_panel(
+	bg: Color = COL_MATTE_ELEVATED,
+	border: Color = COL_HAIRLINE,
+	left_accent: Color = Color(0.0, 0.0, 0.0, 0.0),
+	left_w: int = 0,
+	radius_px: int = 2,
+	pad_h: float = 12.0,
+	pad_v: float = 10.0
+) -> StyleBoxFlat:
+	var tf: GDScript = _get_theme_factory()
+	if tf != null and tf.has_method(&"make_editorial_panel_stylebox"):
+		var res: Variant = tf.call(&"make_editorial_panel_stylebox", bg, border, left_accent, left_w, radius_px, pad_h, pad_v)
+		if res is StyleBoxFlat:
+			return res as StyleBoxFlat
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	var safe_r: int = clampi(radius_px, 0, 8)
+	if left_w > 0 and left_accent.a > 0.005:
+		sb.border_color = left_accent
+		sb.border_width_left = maxi(left_w, 1)
+		sb.border_width_top = 0
+		sb.border_width_right = 0
+		sb.border_width_bottom = 0
+	elif border.a > 0.005:
+		sb.border_color = border
+		sb.border_width_left = 1
+		sb.border_width_top = 1
+		sb.border_width_right = 1
+		sb.border_width_bottom = 1
+	else:
+		sb.border_color = Color(0.0, 0.0, 0.0, 0.0)
+		sb.border_width_left = 0
+		sb.border_width_top = 0
+		sb.border_width_right = 0
+		sb.border_width_bottom = 0
+	sb.corner_detail = 4
+	sb.set_corner_radius_all(safe_r)
+	sb.anti_aliasing = true
+	sb.anti_aliasing_size = 0.75
+	sb.content_margin_left = pad_h
+	sb.content_margin_right = pad_h
+	sb.content_margin_top = pad_v
+	sb.content_margin_bottom = pad_v
+	return sb
+
+
+func _make_bottom_rule_stylebox(
+	bg: Color,
+	bottom_col: Color,
+	bottom_w: int,
+	pad_h: float = 14.0,
+	pad_v: float = 8.0
+) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = bottom_col
+	sb.border_width_left = 0
+	sb.border_width_top = 0
+	sb.border_width_right = 0
+	sb.border_width_bottom = maxi(bottom_w, 0)
+	sb.corner_detail = 4
+	sb.set_corner_radius_all(0)
+	sb.content_margin_left = pad_h
+	sb.content_margin_right = pad_h
+	sb.content_margin_top = pad_v
+	sb.content_margin_bottom = pad_v
+	return sb
 
 
 func _get_theme_factory() -> GDScript:
 	if _tf == null and ResourceLoader.exists(UI_THEME_FACTORY_PATH):
 		_tf = ResourceLoader.load(UI_THEME_FACTORY_PATH) as GDScript
 	return _tf
+
+
+func _get_font_role(role: StringName) -> Font:
+	var tf: GDScript = _get_theme_factory()
+	if tf != null and tf.has_method(&"get_font"):
+		var res: Variant = tf.call(&"get_font", role)
+		if res is Font:
+			return res as Font
+	return null
 
 
 func _apply_glass_panel(panel: Control, accent: Color, opts: Dictionary = {}) -> void:
@@ -3977,30 +4021,22 @@ func _apply_glass_panel(panel: Control, accent: Color, opts: Dictionary = {}) ->
 	if tf != null and tf.has_method(&"apply_glass_panel"):
 		tf.call(&"apply_glass_panel", panel, accent, opts)
 		return
-	var pad_l: float = float(opts.get("pad_left", opts.get("pad_h", 20.0)))
-	var pad_r: float = float(opts.get("pad_right", opts.get("pad_h", 20.0)))
-	var pad_t: float = float(opts.get("pad_top", opts.get("pad_v", 18.0)))
-	var pad_b: float = float(opts.get("pad_bottom", opts.get("pad_v", 18.0)))
-	var border_col: Color = opts.get("border_color", accent) as Color if opts.get("border_color", null) is Color else accent
-	var bg_col: Color = opts.get("bg_bottom_color", COL_GLASS_BOT) as Color if opts.get("bg_bottom_color", null) is Color else COL_GLASS_BOT
-	var chamfer_px: int = int(opts.get("chamfer_tl", 10.0))
-	var sb: StyleBoxFlat = _make_chamfered_stylebox(bg_col, border_col, 1, 3, chamfer_px, pad_l, pad_t)
-	sb.content_margin_left = pad_l
+	var pad_h: float = float(opts.get("pad_h", 24.0))
+	var pad_v: float = float(opts.get("pad_v", 20.0))
+	var pad_l: float = float(opts.get("pad_left", pad_h))
+	var pad_r: float = float(opts.get("pad_right", pad_h))
+	var pad_t: float = float(opts.get("pad_top", pad_v))
+	var pad_b: float = float(opts.get("pad_bottom", pad_v))
+	var border_col: Color = opts.get("border_color", COL_HAIRLINE) as Color if opts.get("border_color", null) is Color else COL_HAIRLINE
+	var bg_col: Color = opts.get("bg_bot", COL_MATTE_BG_BOT) as Color if opts.get("bg_bot", null) is Color else COL_MATTE_BG_BOT
+	var radius_px: int = int(opts.get("corner_radius", 2.0))
+	var sb: StyleBoxFlat = _make_editorial_panel(bg_col, border_col, Color(0.0, 0.0, 0.0, 0.0), 0, radius_px, pad_l, pad_t)
 	sb.content_margin_right = pad_r
-	sb.content_margin_top = pad_t
 	sb.content_margin_bottom = pad_b
 	panel.add_theme_stylebox_override(&"panel", sb)
 
 
-func _update_glass_accent(panel: Control, accent: Color, border_alpha: float = 0.80, pulse_speed: float = -1.0) -> void:
-	if panel == null:
-		return
-	var tf: GDScript = _get_theme_factory()
-	if tf != null and tf.has_method(&"update_glass_accent"):
-		tf.call(&"update_glass_accent", panel, accent, border_alpha, pulse_speed)
-
-
-func _style_label(lbl: Control, role: StringName, font_px: int, color: Color, shadow: bool = true) -> void:
+func _style_label(lbl: Control, role: StringName, font_px: int, color: Color, shadow: bool = false) -> void:
 	if lbl == null:
 		return
 	var tf: GDScript = _get_theme_factory()
@@ -4010,67 +4046,170 @@ func _style_label(lbl: Control, role: StringName, font_px: int, color: Color, sh
 	lbl.add_theme_font_size_override(&"font_size", font_px)
 	lbl.add_theme_color_override(&"font_color", color)
 	if shadow:
-		lbl.add_theme_color_override(&"font_shadow_color", Color(0.0, 0.0, 0.0, 0.78))
-		lbl.add_theme_constant_override(&"shadow_offset_x", 1)
-		lbl.add_theme_constant_override(&"shadow_offset_y", 2)
-		lbl.add_theme_constant_override(&"shadow_outline_size", 3)
+		lbl.add_theme_color_override(&"font_shadow_color", Color(0.020, 0.024, 0.032, 0.76))
+		lbl.add_theme_constant_override(&"shadow_offset_x", 0)
+		lbl.add_theme_constant_override(&"shadow_offset_y", 1)
+		lbl.add_theme_constant_override(&"shadow_outline_size", 2)
 
 
-func _style_button(btn: Button, is_active: bool, accent: Color, is_disabled_style: bool, font_px: int = 14) -> void:
+func _style_button(btn: Button, is_active: bool, accent: Color, is_disabled_style: bool, font_px: int = 13) -> void:
 	if btn == null:
 		return
 	var tf: GDScript = _get_theme_factory()
 	if tf != null and tf.has_method(&"style_button"):
 		tf.call(&"style_button", btn, accent, is_active, is_disabled_style, font_px)
 		return
-	var bg: Color = COL_DISABLED_BG if is_disabled_style else (COL_CARD_ACTIVE if is_active else COL_CARD)
-	var border: Color = COL_GOLD_DIM if is_disabled_style else (accent if is_active else Color(accent.r, accent.g, accent.b, 0.62))
-	var left_w: int = 2 if is_disabled_style else (4 if is_active else 3)
-	btn.add_theme_stylebox_override(&"normal", _make_chamfered_stylebox(bg, border, 1, left_w, 6, 12.0, 8.0))
-	btn.add_theme_stylebox_override(&"hover", _make_chamfered_stylebox(COL_CARD_HOVER, accent, 1, 4, 6, 12.0, 8.0))
-	btn.add_theme_stylebox_override(&"pressed", _make_chamfered_stylebox(COL_CARD_ACTIVE, accent, 2, 4, 6, 12.0, 8.0))
-	btn.add_theme_stylebox_override(&"focus", _make_chamfered_stylebox(COL_CARD_HOVER, accent, 2, 4, 6, 12.0, 8.0))
-	btn.add_theme_stylebox_override(&"disabled", _make_chamfered_stylebox(COL_DISABLED_BG, COL_GOLD_DIM, 1, 2, 6, 12.0, 8.0))
+	var bg: Color = COL_DISABLED_BG if is_disabled_style else (COL_GOLD_SUBTLE if is_active else COL_MATTE_ELEVATED)
+	var sb_n: StyleBoxFlat = _make_editorial_panel(
+		bg,
+		COL_HAIRLINE,
+		accent if (is_active and not is_disabled_style) else Color(0.0, 0.0, 0.0, 0.0),
+		2 if (is_active and not is_disabled_style) else 0,
+		2,
+		14.0,
+		8.0
+	)
+	btn.add_theme_stylebox_override(&"normal", sb_n)
+	btn.add_theme_stylebox_override(&"hover", _make_editorial_panel(COL_SURFACE_HOVER, COL_HAIRLINE_STRONG, accent if is_active else Color(0.0, 0.0, 0.0, 0.0), 2 if is_active else 0, 2, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"pressed", _make_editorial_panel(COL_SURFACE_HOVER, COL_HAIRLINE_STRONG, accent, 2, 2, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"focus", _make_editorial_panel(COL_SURFACE_HOVER, COL_HAIRLINE_STRONG, accent, 2, 2, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"disabled", _make_editorial_panel(COL_DISABLED_BG, Color(1.0, 1.0, 1.0, 0.06), Color(0.0, 0.0, 0.0, 0.0), 0, 2, 14.0, 8.0))
 	btn.add_theme_font_size_override(&"font_size", font_px)
-	btn.add_theme_color_override(&"font_color", COL_TEXT_MUTED if is_disabled_style else (COL_GOLD_BRIGHT if is_active else COL_TEXT_PRIMARY))
-	btn.add_theme_color_override(&"font_hover_color", COL_GOLD_BRIGHT)
-	btn.add_theme_color_override(&"font_pressed_color", COL_GOLD_BRIGHT)
-	btn.add_theme_color_override(&"font_focus_color", COL_GOLD_BRIGHT)
-	btn.add_theme_color_override(&"font_disabled_color", Color(COL_TEXT_MUTED.r, COL_TEXT_MUTED.g, COL_TEXT_MUTED.b, 0.72))
+	btn.add_theme_color_override(&"font_color", Color(COL_TEXT_MUTED.r, COL_TEXT_MUTED.g, COL_TEXT_MUTED.b, 0.58) if is_disabled_style else COL_TEXT_PRIMARY)
+	btn.add_theme_color_override(&"font_hover_color", Color(1.0, 0.992, 0.976, 1.0))
+	btn.add_theme_color_override(&"font_pressed_color", Color(1.0, 1.0, 1.0, 1.0))
+	btn.add_theme_color_override(&"font_focus_color", COL_TEXT_PRIMARY)
+	btn.add_theme_color_override(&"font_disabled_color", Color(COL_TEXT_MUTED.r, COL_TEXT_MUTED.g, COL_TEXT_MUTED.b, 0.55))
 
 
-func _make_chamfered_stylebox(
-	bg: Color,
-	border: Color,
-	border_w: int = 1,
-	left_w: int = 2,
-	chamfer_px: int = 6,
-	pad_h: float = 10.0,
-	pad_v: float = 8.0
-) -> StyleBoxFlat:
-	var tf: GDScript = _get_theme_factory()
-	if tf != null and tf.has_method(&"make_chamfered_stylebox"):
-		var res: Variant = tf.call(&"make_chamfered_stylebox", bg, border, border_w, left_w, chamfer_px, pad_h, pad_v)
-		if res is StyleBoxFlat:
-			return res as StyleBoxFlat
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.border_width_left = maxi(border_w, left_w)
-	sb.border_width_top = border_w
-	sb.border_width_right = border_w
-	sb.border_width_bottom = border_w
-	sb.corner_detail = 1
-	sb.set_corner_radius_all(chamfer_px)
-	sb.content_margin_left = pad_h
-	sb.content_margin_right = pad_h
-	sb.content_margin_top = pad_v
-	sb.content_margin_bottom = pad_v
-	return sb
+func _style_tab_button(btn: Button, is_active: bool, is_locked: bool = false) -> void:
+	if btn == null:
+		return
+	var font_res: Font = _get_font_role(&"display_semibold")
+	if font_res != null:
+		btn.add_theme_font_override(&"font", font_res)
+	btn.add_theme_font_size_override(&"font_size", 13)
+
+	var transparent := Color(0.0, 0.0, 0.0, 0.0)
+	var normal_bg: Color = Color(1.0, 1.0, 1.0, 0.03) if is_active else transparent
+	var hover_bg := Color(1.0, 1.0, 1.0, 0.06)
+	btn.add_theme_stylebox_override(&"normal", _make_bottom_rule_stylebox(normal_bg, COL_GOLD_MATTE if is_active else transparent, 2 if is_active else 0, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"hover", _make_bottom_rule_stylebox(hover_bg, COL_GOLD_MATTE if is_active else COL_HAIRLINE_STRONG, 2, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"pressed", _make_bottom_rule_stylebox(hover_bg, COL_GOLD_MATTE, 2, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"focus", _make_bottom_rule_stylebox(normal_bg, COL_GOLD_MATTE, 2, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"disabled", _make_bottom_rule_stylebox(transparent, transparent, 0, 14.0, 8.0))
+
+	var inactive_col: Color = Color(COL_TEXT_MUTED.r, COL_TEXT_MUTED.g, COL_TEXT_MUTED.b, 0.58) if is_locked else COL_TEXT_MUTED
+	btn.add_theme_color_override(&"font_color", COL_TEXT_PRIMARY if is_active else inactive_col)
+	btn.add_theme_color_override(&"font_hover_color", COL_TEXT_PRIMARY)
+	btn.add_theme_color_override(&"font_pressed_color", COL_TEXT_PRIMARY)
+	btn.add_theme_color_override(&"font_focus_color", COL_TEXT_PRIMARY)
+	btn.add_theme_color_override(&"font_disabled_color", inactive_col)
 
 
-func _make_stylebox(bg: Color, border: Color, border_w: int, radius: int, pad: int) -> StyleBoxFlat:
-	return _make_chamfered_stylebox(bg, border, border_w, maxi(border_w, 3), radius, float(pad), float(pad))
+func _style_frameless_button(btn: Button, font_px: int = 12) -> void:
+	if btn == null:
+		return
+	var font_res: Font = _get_font_role(&"mono_regular")
+	if font_res != null:
+		btn.add_theme_font_override(&"font", font_res)
+	btn.add_theme_font_size_override(&"font_size", font_px)
+
+	var transparent := Color(0.0, 0.0, 0.0, 0.0)
+	var hover_bg := Color(1.0, 1.0, 1.0, 0.06)
+	btn.add_theme_stylebox_override(&"normal", _make_bottom_rule_stylebox(transparent, transparent, 0, 10.0, 8.0))
+	btn.add_theme_stylebox_override(&"hover", _make_bottom_rule_stylebox(hover_bg, COL_HAIRLINE_STRONG, 1, 10.0, 8.0))
+	btn.add_theme_stylebox_override(&"pressed", _make_bottom_rule_stylebox(hover_bg, COL_GOLD_MATTE, 1, 10.0, 8.0))
+	btn.add_theme_stylebox_override(&"focus", _make_bottom_rule_stylebox(hover_bg, COL_GOLD_MATTE, 1, 10.0, 8.0))
+	btn.add_theme_stylebox_override(&"disabled", _make_bottom_rule_stylebox(transparent, transparent, 0, 10.0, 8.0))
+
+	btn.add_theme_color_override(&"font_color", COL_TEXT_MUTED)
+	btn.add_theme_color_override(&"font_hover_color", COL_TEXT_PRIMARY)
+	btn.add_theme_color_override(&"font_pressed_color", COL_TEXT_PRIMARY)
+	btn.add_theme_color_override(&"font_focus_color", COL_TEXT_PRIMARY)
+
+
+func _style_typographic_action_button(btn: Button, hover_accent: Color, is_primary: bool = false) -> void:
+	if btn == null:
+		return
+	var font_res: Font = _get_font_role(&"body_medium")
+	if font_res != null:
+		btn.add_theme_font_override(&"font", font_res)
+	btn.add_theme_font_size_override(&"font_size", 14)
+
+	var is_danger: bool = (hover_accent == COL_CRIMSON)
+	var transparent := Color(0.0, 0.0, 0.0, 0.0)
+	var base_left: Color = COL_GOLD_MATTE if is_primary else Color(1.0, 1.0, 1.0, 0.10)
+	var hover_bg: Color = Color(COL_CRIMSON.r, COL_CRIMSON.g, COL_CRIMSON.b, 0.14) if is_danger else Color(1.0, 1.0, 1.0, 0.06)
+	var pressed_bg: Color = Color(COL_CRIMSON.r, COL_CRIMSON.g, COL_CRIMSON.b, 0.22) if is_danger else Color(1.0, 1.0, 1.0, 0.10)
+
+	btn.add_theme_stylebox_override(&"normal", _make_editorial_panel(transparent, transparent, base_left, 2, 1, 14.0, 9.0))
+	btn.add_theme_stylebox_override(&"hover", _make_editorial_panel(hover_bg, transparent, hover_accent, 2, 1, 14.0, 9.0))
+	btn.add_theme_stylebox_override(&"pressed", _make_editorial_panel(pressed_bg, transparent, hover_accent, 2, 1, 14.0, 9.0))
+	btn.add_theme_stylebox_override(&"focus", _make_editorial_panel(hover_bg, transparent, hover_accent, 2, 1, 14.0, 9.0))
+	btn.add_theme_stylebox_override(&"disabled", _make_editorial_panel(transparent, transparent, Color(1.0, 1.0, 1.0, 0.05), 2, 1, 14.0, 9.0))
+
+	btn.add_theme_color_override(&"font_color", COL_TEXT_PRIMARY)
+	btn.add_theme_color_override(&"font_hover_color", Color(0.96, 0.62, 0.62, 1.0) if is_danger else Color(1.0, 0.992, 0.976, 1.0))
+	btn.add_theme_color_override(&"font_pressed_color", Color(1.0, 1.0, 1.0, 1.0))
+	btn.add_theme_color_override(&"font_focus_color", COL_TEXT_PRIMARY)
+	btn.add_theme_color_override(&"font_disabled_color", Color(COL_TEXT_MUTED.r, COL_TEXT_MUTED.g, COL_TEXT_MUTED.b, 0.55))
+
+
+func _style_outlined_button(btn: Button, border_accent: Color, font_px: int = 13) -> void:
+	if btn == null:
+		return
+	var font_res: Font = _get_font_role(&"body_medium")
+	if font_res != null:
+		btn.add_theme_font_override(&"font", font_res)
+	btn.add_theme_font_size_override(&"font_size", font_px)
+
+	var base_bg := Color(border_accent.r * 0.16, border_accent.g * 0.16, border_accent.b * 0.16, 0.82)
+	var hover_bg := Color(border_accent.r * 0.24, border_accent.g * 0.24, border_accent.b * 0.24, 0.92)
+	var border_col := Color(border_accent.r, border_accent.g, border_accent.b, 0.85)
+	var transparent := Color(0.0, 0.0, 0.0, 0.0)
+
+	btn.add_theme_stylebox_override(&"normal", _make_editorial_panel(base_bg, border_col, transparent, 0, 2, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"hover", _make_editorial_panel(hover_bg, border_accent, transparent, 0, 2, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"pressed", _make_editorial_panel(hover_bg, border_accent, transparent, 0, 2, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"focus", _make_editorial_panel(hover_bg, border_accent, transparent, 0, 2, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"disabled", _make_editorial_panel(COL_DISABLED_BG, Color(1.0, 1.0, 1.0, 0.06), transparent, 0, 2, 14.0, 8.0))
+
+	btn.add_theme_color_override(&"font_color", COL_TEXT_PRIMARY)
+	btn.add_theme_color_override(&"font_hover_color", Color(1.0, 0.992, 0.976, 1.0))
+	btn.add_theme_color_override(&"font_pressed_color", Color(1.0, 1.0, 1.0, 1.0))
+	btn.add_theme_color_override(&"font_focus_color", COL_TEXT_PRIMARY)
+
+
+func _style_sage_badge_button(btn: Button, font_px: int = 12) -> void:
+	if btn == null:
+		return
+	var font_res: Font = _get_font_role(&"mono_regular")
+	if font_res != null:
+		btn.add_theme_font_override(&"font", font_res)
+	btn.add_theme_font_size_override(&"font_size", font_px)
+
+	var sage_bg := Color(COL_SAGE_OK.r, COL_SAGE_OK.g, COL_SAGE_OK.b, 0.12)
+	var sage_border := Color(COL_SAGE_OK.r, COL_SAGE_OK.g, COL_SAGE_OK.b, 0.42)
+	var sb: StyleBoxFlat = _make_editorial_panel(sage_bg, sage_border, Color(0.0, 0.0, 0.0, 0.0), 0, 2, 12.0, 8.0)
+	btn.add_theme_stylebox_override(&"normal", sb)
+	btn.add_theme_stylebox_override(&"disabled", sb)
+	btn.add_theme_color_override(&"font_color", COL_SAGE_OK)
+	btn.add_theme_color_override(&"font_disabled_color", COL_SAGE_OK)
+
+
+func _format_int_commas(value: int) -> String:
+	var neg: bool = value < 0
+	var digits: String = str(absi(value))
+	var n: int = digits.length()
+	if n <= 3:
+		return ("-%s" % digits) if neg else digits
+	var out: String = ""
+	for i: int in range(n):
+		if i > 0 and (n - i) % 3 == 0:
+			out += ","
+		out += digits[i]
+	return ("-%s" % out) if neg else out
 
 
 func _connect_event_bus() -> void:

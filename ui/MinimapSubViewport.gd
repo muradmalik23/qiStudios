@@ -1,37 +1,44 @@
 class_name MinimapSubViewport
 extends SubViewport
-## Orthographic 3D Tactical Minimap SubViewport + 2D Vector Radar & [M] Full Campus Map.
+## Orthographic 3D Editorial Minimap SubViewport + 2D Vector Radar & [M] Full Campus Map.
 ## Works both inside ui/HUD.tscn (MinimapViewportContainer/MinimapSubViewport)
 ## AND standalone (MinimapSubViewport.new()).
 ## GPU-budgeted for 1440p RTX_ULTRA >= 110 FPS / < 2,800 MB VRAM:
-##   224x224, shared World3D, MSAA off, TAA off, shadow atlas 0, stripped Environment,
-##   6 Hz UPDATE_ONCE in Vulkan, UPDATE_DISABLED in headless.
+##   280x174 landscape (KEEP_WIDTH isotropic), shared World3D, MSAA off, TAA off,
+##   shadow atlas 0, stripped Environment, 6 Hz UPDATE_ONCE in Vulkan, UPDATE_DISABLED headless.
 ## Full-screen [M] map reuses a single Control overlay (ZERO extra SubViewports created).
 
 const SchemasScript = preload("res://core/Schemas.gd")
 const THEME_FACTORY_PATH: String = "res://ui/UIThemeFactory.gd"
 
-const COLOR_OBSIDIAN_BG := Color(0.039, 0.063, 0.094, 0.92)
-const COLOR_RADAR_VEIL := Color(0.031, 0.047, 0.075, 0.56)
-const COLOR_RADAR_HEADLESS := Color(0.039, 0.063, 0.094, 0.92)
-const COLOR_OLD_GOLD := Color(0.847, 0.710, 0.416, 1.0)
-const COLOR_GOLD_BRIGHT := Color(0.941, 0.769, 0.318, 1.0)
-const COLOR_CYAN := Color(0.306, 0.886, 1.000, 1.0)
-const COLOR_EMERALD := Color(0.235, 0.878, 0.608, 1.0)
-const COLOR_AMBER := Color(1.000, 0.680, 0.240, 1.0)
-const COLOR_CRIMSON := Color(1.000, 0.231, 0.306, 1.0)
-const COLOR_COBALT := Color(0.220, 0.659, 1.000, 1.0)
-const COLOR_TEXT := Color(0.957, 0.949, 0.925, 1.0)
-const COLOR_MUTED := Color(0.561, 0.608, 0.682, 1.0)
-const COLOR_ROAD := Color(0.22, 0.25, 0.31, 0.90)
-const COLOR_MALL := Color(0.30, 0.28, 0.22, 0.72)
-const COLOR_GRASS := Color(0.11, 0.26, 0.16, 0.55)
-const COLOR_BUILDING := Color(0.16, 0.19, 0.26, 0.92)
-const COLOR_BUILDING_BORDER := Color(0.847, 0.710, 0.416, 0.58)
-const COLOR_TUNNEL := Color(0.941, 0.769, 0.318, 0.76)
-const COLOR_GRID := Color(0.847, 0.710, 0.416, 0.10)
+# Editorial Minimalism Palette (GTA VI x Control — ZERO neon cyan)
+const COLOR_MATTE_BG := Color(0.055, 0.067, 0.086, 0.94)
+const COLOR_RADAR_VEIL := Color(0.055, 0.067, 0.086, 0.60)
+const COLOR_RADAR_HEADLESS := Color(0.055, 0.067, 0.086, 0.92)
+const COLOR_SCRIM := Color(0.031, 0.039, 0.055, 0.72)
+const COLOR_HAIRLINE := Color(1.000, 1.000, 1.000, 0.12)
+const COLOR_HAIRLINE_STRONG := Color(1.000, 1.000, 1.000, 0.22)
+const COLOR_GOLD_MATTE := Color(0.812, 0.655, 0.322, 1.0)
+const COLOR_GOLD_SOFT := Color(0.875, 0.733, 0.427, 1.0)
+const COLOR_SAGE := Color(0.420, 0.690, 0.565, 1.0)
+const COLOR_STEEL := Color(0.569, 0.635, 0.710, 1.0)
+const COLOR_CRIMSON := Color(0.788, 0.275, 0.275, 1.0)
+const COLOR_CALLBOX_STEEL := Color(0.440, 0.595, 0.765, 1.0)
+const COLOR_TEXT := Color(0.953, 0.941, 0.918, 1.0)
+const COLOR_MUTED := Color(0.608, 0.639, 0.686, 1.0)
+const COLOR_TEXT_SHADOW := Color(0.020, 0.024, 0.032, 0.82)
+const COLOR_DARK_INK := Color(0.055, 0.067, 0.086, 1.0)
+const COLOR_ROAD := Color(0.118, 0.137, 0.169, 0.94)
+const COLOR_ROAD_CASING := Color(0.043, 0.051, 0.067, 0.85)
+const COLOR_MALL := Color(0.153, 0.165, 0.192, 0.82)
+const COLOR_GRASS := Color(0.082, 0.125, 0.106, 0.62)
+const COLOR_BUILDING := Color(0.090, 0.106, 0.133, 0.94)
+const COLOR_BUILDING_MINOR := Color(0.078, 0.094, 0.118, 0.88)
+const COLOR_BUILDING_BORDER := Color(1.000, 1.000, 1.000, 0.12)
+const COLOR_TUNNEL := Color(0.812, 0.655, 0.322, 0.72)
+const COLOR_GRID := Color(1.000, 1.000, 1.000, 0.045)
 
-const MINI_VIEWPORT_SIZE := Vector2i(224, 224)
+const MINI_VIEWPORT_SIZE := Vector2i(280, 174)
 const MINI_ORTHO_SIZE_M: float = 160.0
 const FULL_ORTHO_SIZE_M: float = 840.0
 const MINI_HALF_EXTENT_M: float = 80.0
@@ -147,6 +154,18 @@ var _cached_witt_fallback: Node3D = null
 var _witt_fallback_accum: float = 2.0
 
 
+func _enter_tree() -> void:
+	if not is_node_ready():
+		return
+	_connect_signals()
+	if _mini_overlay != null and is_instance_valid(_mini_overlay):
+		_mini_overlay.clip_contents = true
+		var cb_mini := Callable(self, &"_draw_minimap_radar")
+		if not _mini_overlay.draw.is_connected(cb_mini):
+			_mini_overlay.draw.connect(cb_mini)
+		_mini_overlay.queue_redraw()
+
+
 func _ready() -> void:
 	_is_headless = (DisplayServer.get_name() == "headless")
 	_configure_subviewport()
@@ -159,6 +178,7 @@ func _ready() -> void:
 	_sync_camera_pose()
 	_refresh_live_entity_markers()
 	if _mini_overlay != null:
+		_mini_overlay.clip_contents = true
 		_mini_overlay.queue_redraw()
 
 
@@ -398,12 +418,14 @@ func get_ortho_camera() -> Camera3D:
 
 
 func bind_overlay_controls(mini_overlay: Control, full_map_host: Control) -> void:
-	if mini_overlay != null and _mini_overlay != mini_overlay:
-		if _mini_overlay != null and is_instance_valid(_mini_overlay):
-			var old_cb := Callable(self, &"_draw_minimap_radar")
-			if _mini_overlay.draw.is_connected(old_cb):
-				_mini_overlay.draw.disconnect(old_cb)
-		_mini_overlay = mini_overlay
+	if mini_overlay != null:
+		mini_overlay.clip_contents = true
+		if _mini_overlay != mini_overlay:
+			if _mini_overlay != null and is_instance_valid(_mini_overlay):
+				var old_cb := Callable(self, &"_draw_minimap_radar")
+				if _mini_overlay.draw.is_connected(old_cb):
+					_mini_overlay.draw.disconnect(old_cb)
+			_mini_overlay = mini_overlay
 		var cb := Callable(self, &"_draw_minimap_radar")
 		if not _mini_overlay.draw.is_connected(cb):
 			_mini_overlay.draw.connect(cb)
@@ -453,12 +475,11 @@ func world_to_map_point(
 	var wz: float = world_pos.z if is_finite(world_pos.z) else 0.0
 	var cx: float = center_world.x if is_finite(center_world.x) else 0.0
 	var cz: float = center_world.y if is_finite(center_world.y) else 0.0
-	var nx: float = (wx - cx) / safe_half
-	var ny: float = (wz - cz) / safe_half
+	var px_per_m: float = map_rect.size.x / (safe_half * 2.0)
 	var center_px: Vector2 = map_rect.position + map_rect.size * 0.5
 	return Vector2(
-		center_px.x + nx * (map_rect.size.x * 0.5),
-		center_px.y + ny * (map_rect.size.y * 0.5)
+		center_px.x + (wx - cx) * px_per_m,
+		center_px.y + (wz - cz) * px_per_m
 	)
 
 
@@ -488,6 +509,8 @@ func _configure_subviewport() -> void:
 
 func _ensure_ortho_camera() -> void:
 	if _camera != null and is_instance_valid(_camera):
+		_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+		_camera.keep_aspect = Camera3D.KEEP_WIDTH
 		return
 	var existing: Node = get_node_or_null("MinimapCamera3D")
 	if existing is Camera3D:
@@ -503,17 +526,18 @@ func _ensure_ortho_camera() -> void:
 		add_child(_camera)
 
 	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	_camera.keep_aspect = Camera3D.KEEP_WIDTH
 	_camera.size = FULL_ORTHO_SIZE_M if is_full_map else MINI_ORTHO_SIZE_M
 	_camera.near = 1.0
 	_camera.far = 320.0
-	_camera.cull_mask = 524287  # 0x7FFFF: excludes Layer 20 viewmodels
+	_camera.cull_mask = 524285  # 0x7FFFD: excludes Layer 2 clutter/crowds & Layer 20 viewmodels
 	_camera.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 	_camera.current = true
 
 	if _camera.environment == null:
 		var env := Environment.new()
 		env.background_mode = Environment.BG_COLOR
-		env.background_color = Color(0.035, 0.048, 0.075, 1.0)
+		env.background_color = Color(0.055, 0.067, 0.086, 1.0)
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		env.ambient_light_color = Color(0.55, 0.62, 0.72, 1.0)
 		env.ambient_light_energy = 0.85
@@ -700,6 +724,7 @@ func _read_pose_from_gamestate(gs: Node) -> void:
 func _sync_camera_pose() -> void:
 	if _camera == null or not is_instance_valid(_camera):
 		return
+	_camera.keep_aspect = Camera3D.KEEP_WIDTH
 	if is_full_map:
 		_camera.position = Vector3(0.0, 220.0, 0.0)
 	else:
@@ -783,7 +808,7 @@ func _append_story_ally_marker_from_node(node: Node3D) -> void:
 	var aid_str: String = str(aid_raw).strip_edges().to_lower() if aid_raw != null else ""
 
 	var lbl_raw: Variant = node.call(&"get_display_name") if node.has_method(&"get_display_name") else node.get("display_name")
-	var albl: String = str(lbl_raw).strip_edges() if lbl_raw != null else ""
+	var albl: String = _sanitize_text(str(lbl_raw).strip_edges()) if lbl_raw != null else ""
 	if albl.is_empty():
 		albl = "CAMPUS ALLY"
 
@@ -813,21 +838,16 @@ func _append_story_ally_marker_from_node(node: Node3D) -> void:
 		if typeof(ug_var) == TYPE_BOOL:
 			is_ug = bool(ug_var)
 
-	var col: Color = COLOR_OLD_GOLD
+	var raw_col: Color = COLOR_GOLD_MATTE
 	if node.has_method(&"get_marker_color"):
 		var mc_var: Variant = node.call(&"get_marker_color")
 		if mc_var is Color:
-			col = mc_var as Color
+			raw_col = mc_var as Color
 	else:
 		var mc_prop: Variant = node.get("marker_color")
 		if mc_prop is Color:
-			col = mc_prop as Color
-		elif aid_str == "elena_vance":
-			col = COLOR_EMERALD
-		elif aid_str == "torque_kowski":
-			col = COLOR_AMBER
-		elif aid_str == "sable_dj":
-			col = COLOR_CYAN
+			raw_col = mc_prop as Color
+	var col: Color = _harmonize_ally_color(aid_str, mtag, raw_col)
 
 	_story_ally_markers.append({
 		"pos": Vector2(wpos.x, wpos.z),
@@ -837,6 +857,21 @@ func _append_story_ally_marker_from_node(node: Node3D) -> void:
 		"major": is_major,
 		"underground": is_ug,
 	})
+
+
+static func _harmonize_ally_color(aid_str: String, mtag: String, raw_col: Color) -> Color:
+	if aid_str == "elena_vance" or mtag == "V":
+		return COLOR_SAGE
+	if aid_str == "torque_kowski" or mtag == "T":
+		return COLOR_GOLD_MATTE
+	if aid_str == "sable_dj" or mtag == "S":
+		return COLOR_TEXT
+	var is_neon_cyan: bool = (raw_col.b > 0.60 and raw_col.g > 0.55 and raw_col.r < 0.48)
+	if is_neon_cyan:
+		return COLOR_TEXT
+	if raw_col.s > 0.50:
+		return Color.from_hsv(raw_col.h, minf(raw_col.s, 0.42), clampf(raw_col.v, 0.62, 0.86), 1.0)
+	return raw_col
 
 
 func _append_activity_hub_marker_from_node(node: Node3D) -> void:
@@ -861,6 +896,7 @@ func _append_activity_hub_marker_from_node(node: Node3D) -> void:
 		var p_lbl: Variant = node.get("hub_label")
 		if p_lbl != null:
 			hlbl = str(p_lbl).strip_edges()
+	hlbl = _sanitize_text(hlbl)
 	if hlbl.is_empty():
 		hlbl = "ACTIVITY HUB"
 
@@ -877,7 +913,7 @@ func _append_witt_marker_from_node(node: Node3D) -> void:
 	if not wpos.is_finite():
 		return
 	var lbl_var: Variant = node.get("npc_label")
-	var wlbl: String = str(lbl_var).strip_edges() if lbl_var != null else ""
+	var wlbl: String = _sanitize_text(str(lbl_var).strip_edges()) if lbl_var != null else ""
 	if wlbl.is_empty():
 		wlbl = "PROF. WITT"
 	var ug_var: Variant = node.get("is_underground")
@@ -904,8 +940,17 @@ func _get_radar_font(role: StringName = &"mono_bold") -> Font:
 	return ThemeDB.fallback_font
 
 
+func _sanitize_text(text: String) -> String:
+	if text.is_empty():
+		return text
+	var tf: GDScript = _get_theme_factory()
+	if tf != null and tf.has_method(&"sanitize_editorial_text"):
+		return str(tf.call(&"sanitize_editorial_text", text))
+	return text
+
+
 # ==============================================================================
-# 2D Tactical Radar Renderer (Shared Between Minimap & Full Map)
+# 2D Editorial Radar Renderer (Shared Between Compact Radar & Full Map)
 # ==============================================================================
 
 func _draw_minimap_radar() -> void:
@@ -926,72 +971,17 @@ func _draw_minimap_radar() -> void:
 		_player_underground
 	)
 
-	# Subtle perimeter compass degree ticks along all 4 radar edges.
-	var tick_minor_col := Color(COLOR_OLD_GOLD.r, COLOR_OLD_GOLD.g, COLOR_OLD_GOLD.b, 0.24)
-	var tick_major_col := Color(COLOR_GOLD_BRIGHT.r, COLOR_GOLD_BRIGHT.g, COLOR_GOLD_BRIGHT.b, 0.56)
-	var tick_step: float = 16.0
-	var tx: float = tick_step
-	while tx < sz.x - 10.0:
-		var is_mid_x: bool = absf(tx - sz.x * 0.5) < tick_step * 0.6
-		var t_len_b: float = 6.0 if is_mid_x else 3.0
-		if absf(tx - sz.x * 0.5) > 14.0:
-			_mini_overlay.draw_line(Vector2(tx, 1.5), Vector2(tx, 1.5 + 3.0), tick_minor_col, 1.0)
-		_mini_overlay.draw_line(Vector2(tx, sz.y - 1.5), Vector2(tx, sz.y - 1.5 - t_len_b), tick_major_col if is_mid_x else tick_minor_col, 1.2 if is_mid_x else 1.0)
-		tx += tick_step
-	var ty: float = tick_step
-	while ty < sz.y - 10.0:
-		var is_mid_y: bool = absf(ty - sz.y * 0.5) < tick_step * 0.6
-		var t_len_s: float = 6.0 if is_mid_y else 3.0
-		var s_col: Color = tick_major_col if is_mid_y else tick_minor_col
-		var s_w: float = 1.2 if is_mid_y else 1.0
-		_mini_overlay.draw_line(Vector2(1.5, ty), Vector2(1.5 + t_len_s, ty), s_col, s_w)
-		_mini_overlay.draw_line(Vector2(sz.x - 1.5, ty), Vector2(sz.x - 1.5 - t_len_s, ty), s_col, s_w)
-		ty += tick_step
+	# Restrained 1px inner architectural hairline.
+	_mini_overlay.draw_rect(map_rect.grow(-0.5), Color(1.0, 1.0, 1.0, 0.10), false, 1.0)
 
-	# Crisp hairline perimeter & chamfered tactical corner ticks.
-	_mini_overlay.draw_rect(map_rect.grow(-0.5), Color(COLOR_OLD_GOLD.r, COLOR_OLD_GOLD.g, COLOR_OLD_GOLD.b, 0.45), false, 1.0)
-	var c_cut: float = 6.0
-	var b_len: float = 14.0
-	var b_col: Color = COLOR_GOLD_BRIGHT
-	var cyan_pip := Color(COLOR_CYAN.r, COLOR_CYAN.g, COLOR_CYAN.b, 0.72)
-	# Top-left chamfered corner tick
-	_mini_overlay.draw_polyline(PackedVector2Array([
-		Vector2(1.0, b_len), Vector2(1.0, c_cut), Vector2(c_cut, 1.0), Vector2(b_len, 1.0)
-	]), b_col, 2.0)
-	_mini_overlay.draw_line(Vector2(4.0, 7.0), Vector2(7.0, 4.0), cyan_pip, 1.2)
-	# Top-right chamfered corner tick
-	_mini_overlay.draw_polyline(PackedVector2Array([
-		Vector2(sz.x - b_len, 1.0), Vector2(sz.x - c_cut, 1.0), Vector2(sz.x - 1.0, c_cut), Vector2(sz.x - 1.0, b_len)
-	]), b_col, 2.0)
-	# Bottom-left chamfered corner tick
-	_mini_overlay.draw_polyline(PackedVector2Array([
-		Vector2(1.0, sz.y - b_len), Vector2(1.0, sz.y - c_cut), Vector2(c_cut, sz.y - 1.0), Vector2(b_len, sz.y - 1.0)
-	]), b_col, 2.0)
-	# Bottom-right chamfered corner tick
-	_mini_overlay.draw_polyline(PackedVector2Array([
-		Vector2(sz.x - b_len, sz.y - 1.0), Vector2(sz.x - c_cut, sz.y - 1.0), Vector2(sz.x - 1.0, sz.y - c_cut), Vector2(sz.x - 1.0, sz.y - b_len)
-	]), b_col, 2.0)
-	_mini_overlay.draw_line(Vector2(sz.x - 7.0, sz.y - 4.0), Vector2(sz.x - 4.0, sz.y - 7.0), cyan_pip, 1.2)
-
-	# Chamfered Old Gold 'N' compass pip at top-center.
+	# Clean floating minimalist 'N' compass indicator at top-center (no box/hex/brackets).
 	var display_font: Font = _get_radar_font(&"display_semibold")
 	if display_font != null:
 		var cx: float = sz.x * 0.5
-		var pip_poly := PackedVector2Array([
-			Vector2(cx - 11.0, 1.5),
-			Vector2(cx + 11.0, 1.5),
-			Vector2(cx + 11.0, 12.0),
-			Vector2(cx + 7.5, 16.0),
-			Vector2(cx - 7.5, 16.0),
-			Vector2(cx - 11.0, 12.0),
-		])
-		_mini_overlay.draw_colored_polygon(pip_poly, Color(0.039, 0.063, 0.094, 0.94))
-		var pip_outline := PackedVector2Array([
-			pip_poly[0], pip_poly[1], pip_poly[2], pip_poly[3], pip_poly[4], pip_poly[5], pip_poly[0]
-		])
-		_mini_overlay.draw_polyline(pip_outline, COLOR_GOLD_BRIGHT, 1.3)
 		var n_sz: Vector2 = display_font.get_string_size("N", HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
-		_mini_overlay.draw_string(display_font, Vector2(cx - n_sz.x * 0.5, 12.5), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, COLOR_GOLD_BRIGHT)
+		var n_pos := Vector2(cx - n_sz.x * 0.5, 14.0)
+		_mini_overlay.draw_string(display_font, n_pos + Vector2(0.0, 1.5), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, COLOR_TEXT_SHADOW)
+		_mini_overlay.draw_string(display_font, n_pos, "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, COLOR_TEXT)
 
 
 func _draw_full_campus_map() -> void:
@@ -1012,18 +1002,18 @@ func _draw_full_campus_map() -> void:
 		true,
 		_show_tunnels_on_full_map or _player_underground
 	)
-	_full_map_canvas.draw_rect(map_rect, Color(COLOR_OLD_GOLD.r, COLOR_OLD_GOLD.g, COLOR_OLD_GOLD.b, 0.72), false, 1.5)
-	var cl: float = 18.0
-	var p0: Vector2 = map_rect.position
-	var p1: Vector2 = map_rect.end
-	_full_map_canvas.draw_line(p0, p0 + Vector2(cl, 0.0), COLOR_GOLD_BRIGHT, 2.5)
-	_full_map_canvas.draw_line(p0, p0 + Vector2(0.0, cl), COLOR_GOLD_BRIGHT, 2.5)
-	_full_map_canvas.draw_line(Vector2(p1.x, p0.y), Vector2(p1.x - cl, p0.y), COLOR_GOLD_BRIGHT, 2.5)
-	_full_map_canvas.draw_line(Vector2(p1.x, p0.y), Vector2(p1.x, p0.y + cl), COLOR_GOLD_BRIGHT, 2.5)
-	_full_map_canvas.draw_line(Vector2(p0.x, p1.y), Vector2(p0.x + cl, p1.y), COLOR_GOLD_BRIGHT, 2.5)
-	_full_map_canvas.draw_line(Vector2(p0.x, p1.y), Vector2(p0.x, p1.y - cl), COLOR_GOLD_BRIGHT, 2.5)
-	_full_map_canvas.draw_line(p1, p1 - Vector2(cl, 0.0), COLOR_GOLD_BRIGHT, 2.5)
-	_full_map_canvas.draw_line(p1, p1 - Vector2(0.0, cl), COLOR_GOLD_BRIGHT, 2.5)
+
+	# Clean 1px architectural perimeter hairline (zero corner L-brackets).
+	_full_map_canvas.draw_rect(map_rect, COLOR_HAIRLINE, false, 1.0)
+
+	# Floating minimalist 'N' north marker at top-center of map sheet.
+	var display_font: Font = _get_radar_font(&"display_semibold")
+	if display_font != null:
+		var cx: float = map_rect.position.x + map_rect.size.x * 0.5
+		var n_sz: Vector2 = display_font.get_string_size("N", HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
+		var n_pos := Vector2(cx - n_sz.x * 0.5, map_rect.position.y + 16.0)
+		_full_map_canvas.draw_string(display_font, n_pos + Vector2(0.0, 1.5), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, COLOR_TEXT_SHADOW)
+		_full_map_canvas.draw_string(display_font, n_pos, "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, COLOR_TEXT)
 
 
 func _draw_campus_map_layer(
@@ -1034,27 +1024,29 @@ func _draw_campus_map_layer(
 	show_labels: bool,
 	show_tunnels: bool
 ) -> void:
-	var veil_col: Color = COLOR_OBSIDIAN_BG if show_labels else (COLOR_RADAR_HEADLESS if _is_headless else COLOR_RADAR_VEIL)
+	var veil_col: Color = COLOR_MATTE_BG if show_labels else (COLOR_RADAR_HEADLESS if _is_headless else COLOR_RADAR_VEIL)
 	canvas.draw_rect(map_rect, veil_col, true)
 
 	var px_per_m: float = map_rect.size.x / (half_extent_m * 2.0)
+	var half_extent_z: float = half_extent_m * (map_rect.size.y / maxf(1.0, map_rect.size.x))
 	var mono_font: Font = _get_radar_font(&"mono_bold")
+	var mono_reg: Font = _get_radar_font(&"mono_regular")
 	var display_font: Font = _get_radar_font(&"display_semibold")
 
-	# 1. Tactical metric grid lines (every 40m on minimap, 100m on full map).
+	# 1. Whisper-subtle architectural metric grid lines (40m radar / 100m full map).
 	var step_m: float = 100.0 if show_labels else 40.0
 	var min_x: float = floorf((center_world.x - half_extent_m) / step_m) * step_m
 	var max_x: float = center_world.x + half_extent_m
 	var gx: float = min_x
 	while gx <= max_x:
-		var p_top: Vector2 = world_to_map_point(Vector3(gx, 0.0, center_world.y - half_extent_m), map_rect, center_world, half_extent_m)
-		var p_bot: Vector2 = world_to_map_point(Vector3(gx, 0.0, center_world.y + half_extent_m), map_rect, center_world, half_extent_m)
+		var p_top: Vector2 = world_to_map_point(Vector3(gx, 0.0, center_world.y - half_extent_z), map_rect, center_world, half_extent_m)
+		var p_bot: Vector2 = world_to_map_point(Vector3(gx, 0.0, center_world.y + half_extent_z), map_rect, center_world, half_extent_m)
 		if p_top.x >= map_rect.position.x and p_top.x <= map_rect.end.x:
 			canvas.draw_line(Vector2(p_top.x, map_rect.position.y), Vector2(p_bot.x, map_rect.end.y), COLOR_GRID, 1.0)
 		gx += step_m
 
-	var min_z: float = floorf((center_world.y - half_extent_m) / step_m) * step_m
-	var max_z: float = center_world.y + half_extent_m
+	var min_z: float = floorf((center_world.y - half_extent_z) / step_m) * step_m
+	var max_z: float = center_world.y + half_extent_z
 	var gz: float = min_z
 	while gz <= max_z:
 		var p_left: Vector2 = world_to_map_point(Vector3(center_world.x - half_extent_m, 0.0, gz), map_rect, center_world, half_extent_m)
@@ -1063,26 +1055,20 @@ func _draw_campus_map_layer(
 			canvas.draw_line(Vector2(map_rect.position.x, p_left.y), Vector2(map_rect.end.x, p_right.y), COLOR_GRID, 1.0)
 		gz += step_m
 
-	# 1b. Concentric tactical range rings (40m & 80m) on Minimap.
+	# 1b. Subtle single 40m orientation hairline ring on compact radar.
 	if not show_labels:
 		var radar_center: Vector2 = map_rect.position + map_rect.size * 0.5
 		var r40_px: float = 40.0 * px_per_m
-		var r80_px: float = 80.0 * px_per_m
-		canvas.draw_arc(radar_center, r40_px, 0.0, TAU, 40, Color(COLOR_OLD_GOLD.r, COLOR_OLD_GOLD.g, COLOR_OLD_GOLD.b, 0.18), 1.0)
-		canvas.draw_arc(radar_center, r80_px, 0.0, TAU, 48, Color(COLOR_OLD_GOLD.r, COLOR_OLD_GOLD.g, COLOR_OLD_GOLD.b, 0.13), 1.0)
-		if mono_font != null:
-			var tag40_pos: Vector2 = radar_center + Vector2(r40_px * 0.707 + 2.0, r40_px * 0.707 + 3.0)
-			if map_rect.grow(-12.0).has_point(tag40_pos):
-				canvas.draw_string(mono_font, tag40_pos, "40m", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(COLOR_MUTED.r, COLOR_MUTED.g, COLOR_MUTED.b, 0.65))
+		canvas.draw_arc(radar_center, r40_px, 0.0, TAU, 48, Color(1.0, 1.0, 1.0, 0.065), 1.0)
 
 	# 2. Memorial Mall grass & Engineering Mall plaza zones.
-	_draw_world_rect(canvas, MEMORIAL_MALL_RECT, map_rect, center_world, half_extent_m, COLOR_GRASS, Color(0.24, 0.56, 0.34, 0.40))
-	_draw_world_rect(canvas, ENGINEERING_MALL_RECT, map_rect, center_world, half_extent_m, Color(0.14, 0.17, 0.23, 0.45), Color(0.847, 0.710, 0.416, 0.22))
+	_draw_world_rect(canvas, MEMORIAL_MALL_RECT, map_rect, center_world, half_extent_m, COLOR_GRASS, Color(COLOR_SAGE.r, COLOR_SAGE.g, COLOR_SAGE.b, 0.16))
+	_draw_world_rect(canvas, ENGINEERING_MALL_RECT, map_rect, center_world, half_extent_m, Color(0.082, 0.098, 0.125, 0.48), Color(1.0, 1.0, 1.0, 0.08))
 
-	# Bell Tower 90x90m Boss Plaza ring.
-	_draw_world_rect(canvas, Rect2(-45.0, -45.0, 90.0, 90.0), map_rect, center_world, half_extent_m, Color(0.18, 0.14, 0.10, 0.32), Color(COLOR_OLD_GOLD.r, COLOR_OLD_GOLD.g, COLOR_OLD_GOLD.b, 0.48))
+	# Bell Tower 90x90m Boss Plaza footprint.
+	_draw_world_rect(canvas, Rect2(-45.0, -45.0, 90.0, 90.0), map_rect, center_world, half_extent_m, Color(0.110, 0.102, 0.090, 0.30), Color(COLOR_GOLD_MATTE.r, COLOR_GOLD_MATTE.g, COLOR_GOLD_MATTE.b, 0.24))
 
-	# 3. 9 Canonical West Lafayette roads & pedestrian malls.
+	# 3. 9 Canonical West Lafayette roads & pedestrian malls (#1E232B dark slate).
 	for road: Dictionary in _cached_roads:
 		var rs: Vector2 = road["start"] as Vector2
 		var re: Vector2 = road["end"] as Vector2
@@ -1091,67 +1077,67 @@ func _draw_campus_map_layer(
 		var is_mall: bool = bool(road.get("mall", false))
 		var road_w: float = maxf(2.0, float(road.get("width", 12.0)) * px_per_m)
 		if not is_mall:
-			canvas.draw_line(p0, p1, Color(0.03, 0.05, 0.08, 0.78), road_w + 2.0)
+			canvas.draw_line(p0, p1, COLOR_ROAD_CASING, road_w + 1.5)
 		canvas.draw_line(p0, p1, COLOR_MALL if is_mall else COLOR_ROAD, road_w)
 		if not is_mall:
-			canvas.draw_line(p0, p1, Color(COLOR_OLD_GOLD.r, COLOR_OLD_GOLD.g, COLOR_OLD_GOLD.b, 0.24), 1.0)
-		if show_labels and mono_font != null:
+			canvas.draw_line(p0, p1, Color(1.0, 1.0, 1.0, 0.07), 1.0)
+		if show_labels and mono_reg != null:
 			var mid: Vector2 = (p0 + p1) * 0.5
 			if map_rect.has_point(mid):
-				canvas.draw_string(mono_font, mid + Vector2(-24.0, -4.0), String(road.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.84, 0.87, 0.92, 0.78))
+				canvas.draw_string(mono_reg, mid + Vector2(-24.0, -4.0), String(road.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(COLOR_MUTED.r, COLOR_MUTED.g, COLOR_MUTED.b, 0.80))
 
-	# 4. Engineering Fountain 55m Cryo-Fog stealth dashed ring.
+	# 4. Engineering Fountain 55m Cryo-Fog stealth basin (muted steel #91A2B5).
 	var ftn_px: Vector2 = world_to_map_point(SchemasScript.POS_ENGINEERING_FOUNTAIN, map_rect, center_world, half_extent_m)
 	var cryo_r_px: float = 55.0 * px_per_m
 	if map_rect.grow(cryo_r_px).has_point(ftn_px):
-		canvas.draw_circle(ftn_px, cryo_r_px, Color(COLOR_CYAN.r, COLOR_CYAN.g, COLOR_CYAN.b, 0.08))
+		canvas.draw_circle(ftn_px, cryo_r_px, Color(COLOR_STEEL.r, COLOR_STEEL.g, COLOR_STEEL.b, 0.22))
 		var dash_count: int = 24
 		for s: int in range(dash_count):
 			var a0: float = TAU * (float(s) / float(dash_count))
 			var a1: float = TAU * ((float(s) + 0.55) / float(dash_count))
-			canvas.draw_arc(ftn_px, cryo_r_px, a0, a1, 4, Color(COLOR_CYAN.r, COLOR_CYAN.g, COLOR_CYAN.b, 0.65), 1.5)
+			canvas.draw_arc(ftn_px, cryo_r_px, a0, a1, 4, Color(COLOR_STEEL.r, COLOR_STEEL.g, COLOR_STEEL.b, 0.45), 1.2)
 
-	# 5. Sweeping Bell Tower Panopticon LIDAR cone glow from (0, 0).
+	# 5. Sweeping Bell Tower Panopticon LIDAR cone (restrained matte gold -> muted crimson).
 	var bt_px: Vector2 = world_to_map_point(SchemasScript.POS_BELL_TOWER, map_rect, center_world, half_extent_m)
 	var sweep_r_px: float = 180.0 * px_per_m
 	if map_rect.grow(sweep_r_px).has_point(bt_px):
-		var sweep_base: Color = COLOR_CRIMSON if _panopticon_tracking else COLOR_GOLD_BRIGHT
+		var sweep_base: Color = COLOR_CRIMSON if _panopticon_tracking else COLOR_GOLD_MATTE
 		# Soft trailing wake behind the sweep beam
 		var wake_pts := PackedVector2Array([bt_px])
-		var wake_start: float = _sweep_angle_rad - deg_to_rad(32.0)
+		var wake_start: float = _sweep_angle_rad - deg_to_rad(30.0)
 		var wake_end: float = _sweep_angle_rad - deg_to_rad(13.0)
 		for seg_w: int in range(6):
 			var tw: float = float(seg_w) / 5.0
 			var ang_w: float = lerpf(wake_start, wake_end, tw)
 			wake_pts.append(bt_px + Vector2(cos(ang_w), sin(ang_w)) * sweep_r_px)
-		canvas.draw_colored_polygon(wake_pts, Color(sweep_base.r, sweep_base.g, sweep_base.b, 0.12 if _panopticon_tracking else 0.07))
+		canvas.draw_colored_polygon(wake_pts, Color(sweep_base.r, sweep_base.g, sweep_base.b, 0.09 if _panopticon_tracking else 0.05))
 
-		# Main focused LIDAR sweep cone
+		# Main focused LIDAR sweep cone (0.14 idle matte-gold, 0.24 muted crimson on lock)
 		var cone_half: float = deg_to_rad(13.5)
 		var cone_pts := PackedVector2Array([bt_px])
 		for seg: int in range(7):
 			var t: float = float(seg) / 6.0
 			var ang: float = _sweep_angle_rad - cone_half + t * cone_half * 2.0
 			cone_pts.append(bt_px + Vector2(cos(ang), sin(ang)) * sweep_r_px)
-		canvas.draw_colored_polygon(cone_pts, Color(sweep_base.r, sweep_base.g, sweep_base.b, 0.26 if _panopticon_tracking else 0.16))
+		canvas.draw_colored_polygon(cone_pts, Color(sweep_base.r, sweep_base.g, sweep_base.b, 0.24 if _panopticon_tracking else 0.14))
 
-		# Luminous inner focus core wedge
-		var core_half: float = deg_to_rad(5.0)
+		# Subtle inner focus wedge
+		var core_half: float = deg_to_rad(4.5)
 		var core_pts := PackedVector2Array([bt_px])
 		for seg_c: int in range(5):
 			var tc: float = float(seg_c) / 4.0
 			var ang_c: float = _sweep_angle_rad - core_half + tc * core_half * 2.0
 			core_pts.append(bt_px + Vector2(cos(ang_c), sin(ang_c)) * sweep_r_px)
-		canvas.draw_colored_polygon(core_pts, Color(sweep_base.r, sweep_base.g, sweep_base.b, 0.24 if _panopticon_tracking else 0.15))
+		canvas.draw_colored_polygon(core_pts, Color(sweep_base.r, sweep_base.g, sweep_base.b, 0.14 if _panopticon_tracking else 0.08))
 
-		# Crisp cone borders, luminous leading sweep ray, and range arc cap
-		var trail_col := Color(sweep_base.r, sweep_base.g, sweep_base.b, 0.42 if _panopticon_tracking else 0.28)
-		var lead_col := Color(sweep_base.r, sweep_base.g, sweep_base.b, 0.85 if _panopticon_tracking else 0.65)
+		# Restrained leading edge ray and range arc cap
+		var trail_col := Color(sweep_base.r, sweep_base.g, sweep_base.b, 0.28 if _panopticon_tracking else 0.18)
+		var lead_col := Color(sweep_base.r, sweep_base.g, sweep_base.b, 0.60 if _panopticon_tracking else 0.40)
 		canvas.draw_line(bt_px, cone_pts[1], trail_col, 1.0)
-		canvas.draw_line(bt_px, cone_pts[cone_pts.size() - 1], lead_col, 1.6)
-		canvas.draw_arc(bt_px, sweep_r_px, _sweep_angle_rad - cone_half, _sweep_angle_rad + cone_half, 10, lead_col, 1.4)
+		canvas.draw_line(bt_px, cone_pts[cone_pts.size() - 1], lead_col, 1.2)
+		canvas.draw_arc(bt_px, sweep_r_px, _sweep_angle_rad - cone_half, _sweep_angle_rad + cone_half, 10, Color(sweep_base.r, sweep_base.g, sweep_base.b, 0.45 if _panopticon_tracking else 0.30), 1.0)
 
-	# 6. 8 Major Landmarks + 5 Secondary Structures.
+	# 6. 8 Major Landmarks + 5 Secondary Structures (#171B22 footprints + rgba(255,255,255,0.12) outline).
 	for lm: Dictionary in LANDMARK_RECTS:
 		var pos2: Vector2 = lm["pos"] as Vector2
 		var sz2: Vector2 = lm["size"] as Vector2
@@ -1161,22 +1147,26 @@ func _draw_campus_map_layer(
 		if is_circle:
 			var rad_px: float = maxf(3.0, (sz2.x * 0.5) * px_per_m)
 			if map_rect.grow(rad_px).has_point(center_px):
-				canvas.draw_circle(center_px, rad_px, Color(0.10, 0.24, 0.32, 0.90))
-				canvas.draw_arc(center_px, rad_px, 0.0, TAU, 20, COLOR_CYAN, 1.5)
+				canvas.draw_circle(center_px, rad_px, Color(0.118, 0.149, 0.184, 0.88))
+				canvas.draw_arc(center_px, rad_px, 0.0, TAU, 20, Color(COLOR_STEEL.r, COLOR_STEEL.g, COLOR_STEEL.b, 0.62), 1.2)
 		else:
 			var wr := Rect2(pos2 - sz2 * 0.5, sz2)
-			var fill_col: Color = COLOR_BUILDING if is_major else Color(0.13, 0.15, 0.21, 0.80)
-			var border_col: Color = COLOR_GOLD_BRIGHT if lm["id"] == &"bell_tower" else COLOR_BUILDING_BORDER
+			var fill_col: Color = COLOR_BUILDING if is_major else COLOR_BUILDING_MINOR
+			var border_col: Color = Color(COLOR_GOLD_MATTE.r, COLOR_GOLD_MATTE.g, COLOR_GOLD_MATTE.b, 0.65) if lm["id"] == &"bell_tower" else (COLOR_BUILDING_BORDER if is_major else Color(1.0, 1.0, 1.0, 0.09))
 			_draw_world_rect(canvas, wr, map_rect, center_world, half_extent_m, fill_col, border_col)
 
 		if show_labels and is_major and display_font != null and map_rect.has_point(center_px):
 			var lbl: String = String(lm.get("label", ""))
-			canvas.draw_string(display_font, center_px + Vector2(-26.0, -6.0), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, COLOR_OLD_GOLD)
+			var lpos: Vector2 = center_px + Vector2(-26.0, -6.0)
+			canvas.draw_string(display_font, lpos + Vector2(0.0, 1.0), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, COLOR_TEXT_SHADOW)
+			canvas.draw_string(display_font, lpos, lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, COLOR_TEXT)
 
 	# Knoy Garage Bay indicator (+250, 0, -140).
 	var garage_px: Vector2 = world_to_map_point(SchemasScript.POS_KNOY_GARAGE_DOOR, map_rect, center_world, half_extent_m)
 	if map_rect.has_point(garage_px):
-		canvas.draw_rect(Rect2(garage_px - Vector2(3.5, 3.5), Vector2(7.0, 7.0)), COLOR_GOLD_BRIGHT, true)
+		var g_rect := Rect2(garage_px - Vector2(3.0, 3.0), Vector2(6.0, 6.0))
+		canvas.draw_rect(g_rect, COLOR_GOLD_MATTE, true)
+		canvas.draw_rect(g_rect, COLOR_DARK_INK, false, 1.0)
 
 	# 7. -12m Underground Steam Tunnels (when underground or toggled on Full Map).
 	if show_tunnels:
@@ -1185,52 +1175,58 @@ func _draw_campus_map_layer(
 			var b2: Vector2 = seg[1] as Vector2
 			var pa: Vector2 = world_to_map_point(Vector3(a2.x, -12.0, a2.y), map_rect, center_world, half_extent_m)
 			var pb: Vector2 = world_to_map_point(Vector3(b2.x, -12.0, b2.y), map_rect, center_world, half_extent_m)
-			canvas.draw_line(pa, pb, COLOR_TUNNEL, 2.5 if show_labels else 2.0)
+			canvas.draw_line(pa, pb, COLOR_TUNNEL, 2.2 if show_labels else 1.8)
 		var j4b_px: Vector2 = world_to_map_point(SchemasScript.POS_JUNCTION_4B, map_rect, center_world, half_extent_m)
 		if map_rect.has_point(j4b_px):
-			canvas.draw_circle(j4b_px, 4.5, COLOR_GOLD_BRIGHT)
+			canvas.draw_circle(j4b_px, 4.2, COLOR_GOLD_MATTE)
 			if show_labels and mono_font != null:
-				canvas.draw_string(mono_font, j4b_px + Vector2(6.0, 4.0), "JUNCTION 4B", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, COLOR_GOLD_BRIGHT)
+				canvas.draw_string(mono_font, j4b_px + Vector2(6.0, 4.0), "JUNCTION 4B", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, COLOR_GOLD_SOFT)
 
-	# 8. 6 Steam Tunnel Hatches (Gold diamonds).
+	# 8. 6 Steam Tunnel Hatches (Matte Purdue Gold diamonds).
 	for hatch_key: Variant in SchemasScript.STEAM_HATCH_POSITIONS.keys():
 		var hp: Vector3 = SchemasScript.STEAM_HATCH_POSITIONS[hatch_key] as Vector3
 		var h_px: Vector2 = world_to_map_point(hp, map_rect, center_world, half_extent_m)
 		if map_rect.has_point(h_px):
-			var r: float = 4.0 if show_labels else 3.2
+			var r: float = 3.8 if show_labels else 3.0
 			var diamond := PackedVector2Array([
 				h_px + Vector2(0.0, -r),
 				h_px + Vector2(r, 0.0),
 				h_px + Vector2(0.0, r),
 				h_px + Vector2(-r, 0.0),
 			])
-			canvas.draw_colored_polygon(diamond, Color(COLOR_GOLD_BRIGHT.r, COLOR_GOLD_BRIGHT.g, COLOR_GOLD_BRIGHT.b, 0.88))
+			canvas.draw_colored_polygon(diamond, Color(COLOR_GOLD_MATTE.r, COLOR_GOLD_MATTE.g, COLOR_GOLD_MATTE.b, 0.88))
+			canvas.draw_polyline(PackedVector2Array([diamond[0], diamond[1], diamond[2], diamond[3], diamond[0]]), COLOR_DARK_INK, 1.0)
 
-	# 9. 16 Blue-Light Emergency Callboxes (Cobalt dots).
+	# 9. 16 Blue-Light Emergency Callboxes (Muted steel-blue dots).
 	for cb_pos: Vector3 in SchemasScript.CALLBOX_POSITIONS:
 		var cb_px: Vector2 = world_to_map_point(cb_pos, map_rect, center_world, half_extent_m)
 		if map_rect.has_point(cb_px):
-			canvas.draw_circle(cb_px, 4.8 if show_labels else 3.8, Color(COLOR_COBALT.r, COLOR_COBALT.g, COLOR_COBALT.b, 0.25))
-			canvas.draw_circle(cb_px, 2.6 if show_labels else 2.1, COLOR_COBALT)
+			canvas.draw_circle(cb_px, 4.4 if show_labels else 3.4, Color(COLOR_CALLBOX_STEEL.r, COLOR_CALLBOX_STEEL.g, COLOR_CALLBOX_STEEL.b, 0.20))
+			canvas.draw_circle(cb_px, 2.4 if show_labels else 1.9, COLOR_CALLBOX_STEEL)
 
 	# 10. Live Vehicle, Enemy & Boss blips.
 	for v2: Vector2 in _vehicle_markers:
 		var vp: Vector2 = world_to_map_point(Vector3(v2.x, 0.0, v2.y), map_rect, center_world, half_extent_m)
 		if map_rect.has_point(vp):
-			canvas.draw_rect(Rect2(vp - Vector2(3.0, 3.0), Vector2(6.0, 6.0)), COLOR_CYAN, false, 1.5)
+			var v_rect := Rect2(vp - Vector2(2.8, 2.8), Vector2(5.6, 5.6))
+			canvas.draw_rect(v_rect, COLOR_DARK_INK, true)
+			canvas.draw_rect(v_rect, COLOR_STEEL, false, 1.2)
+			canvas.draw_circle(vp, 1.0, COLOR_TEXT)
 	for e2: Vector2 in _enemy_markers:
 		var ep: Vector2 = world_to_map_point(Vector3(e2.x, 0.0, e2.y), map_rect, center_world, half_extent_m)
 		if map_rect.has_point(ep):
-			canvas.draw_circle(ep, 2.8, COLOR_CRIMSON)
+			canvas.draw_circle(ep, 3.4, COLOR_DARK_INK)
+			canvas.draw_circle(ep, 2.6, COLOR_CRIMSON)
 	for b2: Vector2 in _boss_markers:
 		var bp: Vector2 = world_to_map_point(Vector3(b2.x, 0.0, b2.y), map_rect, center_world, half_extent_m)
 		if map_rect.has_point(bp):
-			var boss_r: float = 5.5 + 1.5 * sin(_pulse_time * 6.0)
-			canvas.draw_circle(bp, boss_r, Color(COLOR_CRIMSON.r, COLOR_CRIMSON.g, COLOR_CRIMSON.b, 0.35))
-			canvas.draw_circle(bp, 4.0, COLOR_CRIMSON)
-			canvas.draw_arc(bp, 4.5, 0.0, TAU, 12, COLOR_GOLD_BRIGHT, 1.5)
+			var boss_r: float = 5.4 + 1.2 * sin(_pulse_time * 5.0)
+			canvas.draw_circle(bp, boss_r, Color(COLOR_CRIMSON.r, COLOR_CRIMSON.g, COLOR_CRIMSON.b, 0.26))
+			canvas.draw_circle(bp, 3.8, COLOR_CRIMSON)
+			canvas.draw_arc(bp, 4.4, 0.0, TAU, 14, COLOR_GOLD_MATTE, 1.4)
 
 	# 10b. Professor Witt Academic Mentor Beacons (M_WITT_NPC surface/underground layer-filtered).
+	# Restrained matte Purdue Gold #CFA752 diamond + crisp dark [W] label (ZERO cyan).
 	for wm: Dictionary in _witt_markers:
 		var is_ug: bool = bool(wm.get("underground", false))
 		var show_beacon: bool = (
@@ -1244,20 +1240,20 @@ func _draw_campus_map_layer(
 		var w_px: Vector2 = world_to_map_point(Vector3(w2.x, 0.0, w2.y), map_rect, center_world, half_extent_m)
 		if not map_rect.has_point(w_px):
 			continue
-		var pulse_t: float = 0.5 + 0.5 * sin(_pulse_time * 3.8)
-		var aura_r: float = lerpf(6.5, 10.5, pulse_t)
-		var aura_a: float = lerpf(0.56, 0.16, pulse_t)
-		canvas.draw_circle(w_px, aura_r, Color(COLOR_CYAN.r, COLOR_CYAN.g, COLOR_CYAN.b, aura_a * 0.25))
-		canvas.draw_arc(w_px, aura_r, 0.0, TAU, 20, Color(COLOR_CYAN.r, COLOR_CYAN.g, COLOR_CYAN.b, aura_a), 1.4)
-		canvas.draw_arc(w_px, 5.6, 0.0, TAU, 18, COLOR_GOLD_BRIGHT, 1.8)
+		var pulse_t: float = 0.5 + 0.5 * sin(_pulse_time * 3.0)
+		var aura_r: float = lerpf(6.5, 9.6, pulse_t)
+		var aura_a: float = lerpf(0.42, 0.12, pulse_t)
+		canvas.draw_circle(w_px, aura_r, Color(COLOR_GOLD_MATTE.r, COLOR_GOLD_MATTE.g, COLOR_GOLD_MATTE.b, aura_a * 0.30))
+		canvas.draw_arc(w_px, aura_r, 0.0, TAU, 20, Color(COLOR_GOLD_MATTE.r, COLOR_GOLD_MATTE.g, COLOR_GOLD_MATTE.b, aura_a), 1.1)
 		var w_core := PackedVector2Array([
-			w_px + Vector2(0.0, -4.2),
-			w_px + Vector2(4.2, 0.0),
-			w_px + Vector2(0.0, 4.2),
-			w_px + Vector2(-4.2, 0.0),
+			w_px + Vector2(0.0, -4.6),
+			w_px + Vector2(4.6, 0.0),
+			w_px + Vector2(0.0, 4.6),
+			w_px + Vector2(-4.6, 0.0),
 		])
-		canvas.draw_colored_polygon(w_core, COLOR_CYAN)
-		canvas.draw_circle(w_px, 1.5, COLOR_TEXT)
+		canvas.draw_colored_polygon(w_core, COLOR_GOLD_MATTE)
+		canvas.draw_polyline(PackedVector2Array([w_core[0], w_core[1], w_core[2], w_core[3], w_core[0]]), COLOR_DARK_INK, 1.1)
+		canvas.draw_circle(w_px, 1.2, COLOR_TEXT)
 
 		if show_labels:
 			if display_font != null:
@@ -1270,9 +1266,9 @@ func _draw_campus_map_layer(
 					clampf(w_px.y - 8.0, map_rect.position.y + 4.0, map_rect.end.y - 18.0)
 				)
 				var pill_rect := Rect2(pill_pos, Vector2(lbl_sz.x + 8.0, 15.0))
-				canvas.draw_rect(pill_rect, Color(0.039, 0.063, 0.094, 0.88), true)
-				canvas.draw_rect(pill_rect, Color(COLOR_GOLD_BRIGHT.r, COLOR_GOLD_BRIGHT.g, COLOR_GOLD_BRIGHT.b, 0.80), false, 1.0)
-				canvas.draw_string(display_font, pill_pos + Vector2(4.0, 11.0), wlbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, COLOR_CYAN)
+				canvas.draw_rect(pill_rect, Color(0.055, 0.067, 0.086, 0.90), true)
+				canvas.draw_rect(pill_rect, Color(COLOR_GOLD_MATTE.r, COLOR_GOLD_MATTE.g, COLOR_GOLD_MATTE.b, 0.55), false, 1.0)
+				canvas.draw_string(display_font, pill_pos + Vector2(4.0, 11.0), wlbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, COLOR_GOLD_MATTE)
 		else:
 			if mono_font != null:
 				var tag: String = "[W]"
@@ -1282,11 +1278,10 @@ func _draw_campus_map_layer(
 					clampf(w_px.y - 11.0, map_rect.position.y + 18.0, map_rect.end.y - 15.0)
 				)
 				var b_rect := Rect2(b_pos, Vector2(tag_sz.x + 5.0, 12.0))
-				canvas.draw_rect(b_rect, Color(0.039, 0.063, 0.094, 0.90), true)
-				canvas.draw_rect(b_rect, Color(COLOR_GOLD_BRIGHT.r, COLOR_GOLD_BRIGHT.g, COLOR_GOLD_BRIGHT.b, 0.78), false, 1.0)
-				canvas.draw_string(mono_font, b_pos + Vector2(2.5, 9.5), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, COLOR_GOLD_BRIGHT)
+				canvas.draw_rect(b_rect, Color(COLOR_GOLD_MATTE.r, COLOR_GOLD_MATTE.g, COLOR_GOLD_MATTE.b, 0.94), true)
+				canvas.draw_string(mono_font, b_pos + Vector2(2.5, 9.5), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, COLOR_DARK_INK)
 
-	# 10c. Activity Hub Beacons (Circuit Workbench & Railgun Target Gallery — Cyan diamond).
+	# 10c. Activity Hub Beacons (Circuit Workbench & Railgun Target Gallery — Muted Sage diamond).
 	for hm: Dictionary in _activity_hub_markers:
 		var hub_ug: bool = bool(hm.get("underground", false))
 		var show_hub: bool = (
@@ -1300,16 +1295,16 @@ func _draw_campus_map_layer(
 		var h_px: Vector2 = world_to_map_point(Vector3(h2.x, 0.0, h2.y), map_rect, center_world, half_extent_m)
 		if not map_rect.has_point(h_px):
 			continue
-		var hr: float = 4.6 if show_labels else 3.8
+		var hr: float = 4.4 if show_labels else 3.6
 		var h_dia := PackedVector2Array([
 			h_px + Vector2(0.0, -hr),
 			h_px + Vector2(hr, 0.0),
 			h_px + Vector2(0.0, hr),
 			h_px + Vector2(-hr, 0.0),
 		])
-		canvas.draw_colored_polygon(h_dia, Color(COLOR_CYAN.r, COLOR_CYAN.g, COLOR_CYAN.b, 0.90))
-		canvas.draw_polyline(PackedVector2Array([h_dia[0], h_dia[1], h_dia[2], h_dia[3], h_dia[0]]), COLOR_GOLD_BRIGHT, 1.2)
-		canvas.draw_circle(h_px, 1.2, COLOR_TEXT)
+		canvas.draw_colored_polygon(h_dia, COLOR_SAGE)
+		canvas.draw_polyline(PackedVector2Array([h_dia[0], h_dia[1], h_dia[2], h_dia[3], h_dia[0]]), COLOR_DARK_INK, 1.0)
+		canvas.draw_circle(h_px, 1.1, COLOR_TEXT)
 		if show_labels and mono_font != null:
 			var hlbl: String = String(hm.get("label", "ACTIVITY HUB"))
 			var hsz: Vector2 = mono_font.get_string_size(hlbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 9)
@@ -1318,11 +1313,11 @@ func _draw_campus_map_layer(
 				clampf(h_px.y - 7.0, map_rect.position.y + 4.0, map_rect.end.y - 16.0)
 			)
 			var hp_rect := Rect2(hp_pos, Vector2(hsz.x + 6.0, 13.0))
-			canvas.draw_rect(hp_rect, Color(0.039, 0.063, 0.094, 0.88), true)
-			canvas.draw_rect(hp_rect, Color(COLOR_CYAN.r, COLOR_CYAN.g, COLOR_CYAN.b, 0.72), false, 1.0)
-			canvas.draw_string(mono_font, hp_pos + Vector2(3.0, 10.0), hlbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, COLOR_CYAN)
+			canvas.draw_rect(hp_rect, Color(0.055, 0.067, 0.086, 0.90), true)
+			canvas.draw_rect(hp_rect, Color(COLOR_SAGE.r, COLOR_SAGE.g, COLOR_SAGE.b, 0.50), false, 1.0)
+			canvas.draw_string(mono_font, hp_pos + Vector2(3.0, 10.0), hlbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, COLOR_SAGE)
 
-	# 10d. Story Ally & Ambient Resistance NPC Beacons (M_CONTENT_NPCS surface/underground filtered).
+	# 10d. Story Ally & Ambient Resistance NPC Beacons (M_CONTENT_NPCS editorial harmonized).
 	for am: Dictionary in _story_ally_markers:
 		var ally_ug: bool = bool(am.get("underground", false))
 		var show_ally: bool = (
@@ -1337,13 +1332,12 @@ func _draw_campus_map_layer(
 		if not map_rect.has_point(a_px):
 			continue
 		var is_major_ally: bool = bool(am.get("major", false))
-		var ally_col: Color = am.get("color", COLOR_OLD_GOLD) as Color
+		var ally_col: Color = am.get("color", COLOR_GOLD_MATTE) as Color
 
 		if is_major_ally:
-			var a_pulse: float = 0.5 + 0.5 * sin(_pulse_time * 3.4)
-			var a_aura_r: float = lerpf(5.8, 9.0, a_pulse)
-			canvas.draw_circle(a_px, a_aura_r, Color(ally_col.r, ally_col.g, ally_col.b, lerpf(0.26, 0.08, a_pulse)))
-			canvas.draw_arc(a_px, 5.2, 0.0, TAU, 16, COLOR_GOLD_BRIGHT, 1.5)
+			var a_pulse: float = 0.5 + 0.5 * sin(_pulse_time * 3.0)
+			var a_aura_r: float = lerpf(5.6, 8.4, a_pulse)
+			canvas.draw_circle(a_px, a_aura_r, Color(ally_col.r, ally_col.g, ally_col.b, lerpf(0.18, 0.05, a_pulse)))
 			var a_core := PackedVector2Array([
 				a_px + Vector2(0.0, -4.0),
 				a_px + Vector2(4.0, 0.0),
@@ -1351,7 +1345,8 @@ func _draw_campus_map_layer(
 				a_px + Vector2(-4.0, 0.0),
 			])
 			canvas.draw_colored_polygon(a_core, ally_col)
-			canvas.draw_circle(a_px, 1.3, COLOR_TEXT)
+			canvas.draw_polyline(PackedVector2Array([a_core[0], a_core[1], a_core[2], a_core[3], a_core[0]]), COLOR_DARK_INK, 1.0)
+			canvas.draw_circle(a_px, 1.1, COLOR_DARK_INK)
 
 			if show_labels:
 				if display_font != null:
@@ -1364,8 +1359,8 @@ func _draw_campus_map_layer(
 						clampf(a_px.y - 8.0, map_rect.position.y + 4.0, map_rect.end.y - 18.0)
 					)
 					var ap_rect := Rect2(ap_pos, Vector2(asz.x + 8.0, 15.0))
-					canvas.draw_rect(ap_rect, Color(0.039, 0.063, 0.094, 0.88), true)
-					canvas.draw_rect(ap_rect, Color(COLOR_GOLD_BRIGHT.r, COLOR_GOLD_BRIGHT.g, COLOR_GOLD_BRIGHT.b, 0.78), false, 1.0)
+					canvas.draw_rect(ap_rect, Color(0.055, 0.067, 0.086, 0.90), true)
+					canvas.draw_rect(ap_rect, Color(ally_col.r, ally_col.g, ally_col.b, 0.45), false, 1.0)
 					canvas.draw_string(display_font, ap_pos + Vector2(4.0, 11.0), albl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ally_col)
 			else:
 				var atag_raw: String = String(am.get("tag", ""))
@@ -1377,23 +1372,23 @@ func _draw_campus_map_layer(
 						clampf(a_px.y - 11.0, map_rect.position.y + 18.0, map_rect.end.y - 15.0)
 					)
 					var tb_rect := Rect2(tb_pos, Vector2(tsz.x + 5.0, 12.0))
-					canvas.draw_rect(tb_rect, Color(0.039, 0.063, 0.094, 0.90), true)
-					canvas.draw_rect(tb_rect, Color(ally_col.r, ally_col.g, ally_col.b, 0.82), false, 1.0)
+					canvas.draw_rect(tb_rect, Color(0.055, 0.067, 0.086, 0.90), true)
+					canvas.draw_rect(tb_rect, Color(ally_col.r, ally_col.g, ally_col.b, 0.50), false, 1.0)
 					canvas.draw_string(mono_font, tb_pos + Vector2(2.5, 9.5), atag, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ally_col)
 		else:
-			# Compact 4px muted-gold dot on corner minimap; full label on [M] Full Map.
-			canvas.draw_circle(a_px, 2.8, Color(0.039, 0.063, 0.094, 0.92))
-			canvas.draw_circle(a_px, 2.0, Color(COLOR_OLD_GOLD.r, COLOR_OLD_GOLD.g, COLOR_OLD_GOLD.b, 0.88))
-			if show_labels and mono_font != null:
+			# Compact muted matte-gold dot on radar; label on [M] Full Map.
+			canvas.draw_circle(a_px, 2.8, COLOR_DARK_INK)
+			canvas.draw_circle(a_px, 2.0, Color(COLOR_GOLD_MATTE.r, COLOR_GOLD_MATTE.g, COLOR_GOLD_MATTE.b, 0.85))
+			if show_labels and mono_reg != null:
 				var amb_lbl: String = String(am.get("label", "ALLY"))
-				var msz: Vector2 = mono_font.get_string_size(amb_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 9)
+				var msz: Vector2 = mono_reg.get_string_size(amb_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 9)
 				var mp_pos := Vector2(
 					clampf(a_px.x + 6.0, map_rect.position.x + 4.0, map_rect.end.x - msz.x - 8.0),
 					clampf(a_px.y - 6.0, map_rect.position.y + 4.0, map_rect.end.y - 14.0)
 				)
-				canvas.draw_string(mono_font, mp_pos + Vector2(0.0, 9.0), amb_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, COLOR_OLD_GOLD)
+				canvas.draw_string(mono_reg, mp_pos + Vector2(0.0, 9.0), amb_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, COLOR_MUTED)
 
-	# 11. Active GPS Waypoint + dashed route line + edge-clamped chevron.
+	# 11. Active Objective GPS Waypoint + matte gold dashed route + edge-clamped chevron.
 	var player_px: Vector2 = world_to_map_point(_player_pos, map_rect, center_world, half_extent_m)
 	if _has_waypoint:
 		var wp_px: Vector2 = world_to_map_point(waypoint, map_rect, center_world, half_extent_m)
@@ -1401,65 +1396,69 @@ func _draw_campus_map_layer(
 			clampf(wp_px.x, map_rect.position.x + 8.0, map_rect.end.x - 8.0),
 			clampf(wp_px.y, map_rect.position.y + 8.0, map_rect.end.y - 8.0)
 		)
-		canvas.draw_dashed_line(player_px, clamped_wp, Color(COLOR_GOLD_BRIGHT.r, COLOR_GOLD_BRIGHT.g, COLOR_GOLD_BRIGHT.b, 0.78), 1.8, 5.0)
-		var pulse_r: float = 7.0 + 2.5 * sin(_pulse_time * 5.5)
+		canvas.draw_dashed_line(player_px, clamped_wp, Color(COLOR_GOLD_MATTE.r, COLOR_GOLD_MATTE.g, COLOR_GOLD_MATTE.b, 0.74), 1.5, 5.0)
+		var pulse_r: float = 6.8 + 2.0 * sin(_pulse_time * 4.5)
 		if map_rect.has_point(wp_px):
-			canvas.draw_arc(wp_px, pulse_r, 0.0, TAU, 16, Color(COLOR_GOLD_BRIGHT.r, COLOR_GOLD_BRIGHT.g, COLOR_GOLD_BRIGHT.b, 0.65), 1.5)
+			canvas.draw_arc(wp_px, pulse_r, 0.0, TAU, 16, Color(COLOR_GOLD_MATTE.r, COLOR_GOLD_MATTE.g, COLOR_GOLD_MATTE.b, 0.50), 1.2)
 			var w_dia := PackedVector2Array([
-				wp_px + Vector2(0.0, -5.0),
-				wp_px + Vector2(5.0, 0.0),
-				wp_px + Vector2(0.0, 5.0),
-				wp_px + Vector2(-5.0, 0.0),
+				wp_px + Vector2(0.0, -4.8),
+				wp_px + Vector2(4.8, 0.0),
+				wp_px + Vector2(0.0, 4.8),
+				wp_px + Vector2(-4.8, 0.0),
 			])
-			canvas.draw_colored_polygon(w_dia, COLOR_GOLD_BRIGHT)
+			canvas.draw_colored_polygon(w_dia, COLOR_GOLD_MATTE)
+			canvas.draw_polyline(PackedVector2Array([w_dia[0], w_dia[1], w_dia[2], w_dia[3], w_dia[0]]), COLOR_DARK_INK, 1.0)
 		else:
-			# Edge-clamped directional gold chevron pointing toward off-radar waypoint.
+			# Edge-clamped directional matte gold chevron pointing toward off-radar objective.
 			var dir: Vector2 = (wp_px - player_px).normalized()
 			var perp := Vector2(-dir.y, dir.x)
 			var tip: Vector2 = clamped_wp + dir * 5.0
-			var left_pt: Vector2 = clamped_wp - dir * 4.0 + perp * 4.5
-			var right_pt: Vector2 = clamped_wp - dir * 4.0 - perp * 4.5
-			canvas.draw_colored_polygon(PackedVector2Array([tip, left_pt, right_pt]), COLOR_GOLD_BRIGHT)
+			var left_pt: Vector2 = clamped_wp - dir * 4.0 + perp * 4.2
+			var right_pt: Vector2 = clamped_wp - dir * 4.0 - perp * 4.2
+			canvas.draw_colored_polygon(PackedVector2Array([tip, left_pt, right_pt]), COLOR_GOLD_MATTE)
 
-	# 11b. Separate Custom GPS Pin Channel (Cyan/Emerald — never overwrites mission waypoint!).
+	# 11b. Separate Custom GPS Pin Channel (Matte Purdue Gold & Warm Off-White — never overwrites mission waypoint!).
 	if _has_custom_waypoint:
 		var cwp_px: Vector2 = world_to_map_point(_custom_waypoint, map_rect, center_world, half_extent_m)
 		var clamped_cwp := Vector2(
 			clampf(cwp_px.x, map_rect.position.x + 8.0, map_rect.end.x - 8.0),
 			clampf(cwp_px.y, map_rect.position.y + 8.0, map_rect.end.y - 8.0)
 		)
-		canvas.draw_dashed_line(player_px, clamped_cwp, Color(COLOR_CYAN.r, COLOR_CYAN.g, COLOR_CYAN.b, 0.80), 1.7, 5.0)
-		var c_pulse_r: float = 6.8 + 2.4 * sin(_pulse_time * 5.2)
+		canvas.draw_dashed_line(player_px, clamped_cwp, Color(COLOR_TEXT.r, COLOR_TEXT.g, COLOR_TEXT.b, 0.72), 1.5, 5.0)
+		var c_pulse_r: float = 6.6 + 2.0 * sin(_pulse_time * 4.2)
 		if map_rect.has_point(cwp_px):
-			canvas.draw_arc(cwp_px, c_pulse_r, 0.0, TAU, 16, Color(COLOR_CYAN.r, COLOR_CYAN.g, COLOR_CYAN.b, 0.72), 1.5)
+			canvas.draw_arc(cwp_px, c_pulse_r, 0.0, TAU, 16, Color(COLOR_GOLD_MATTE.r, COLOR_GOLD_MATTE.g, COLOR_GOLD_MATTE.b, 0.52), 1.2)
 			var c_dia := PackedVector2Array([
-				cwp_px + Vector2(0.0, -5.0),
-				cwp_px + Vector2(5.0, 0.0),
-				cwp_px + Vector2(0.0, 5.0),
-				cwp_px + Vector2(-5.0, 0.0),
+				cwp_px + Vector2(0.0, -4.8),
+				cwp_px + Vector2(4.8, 0.0),
+				cwp_px + Vector2(0.0, 4.8),
+				cwp_px + Vector2(-4.8, 0.0),
 			])
-			canvas.draw_colored_polygon(c_dia, COLOR_EMERALD)
-			canvas.draw_polyline(PackedVector2Array([c_dia[0], c_dia[1], c_dia[2], c_dia[3], c_dia[0]]), COLOR_CYAN, 1.4)
-			canvas.draw_circle(cwp_px, 1.5, COLOR_TEXT)
+			canvas.draw_colored_polygon(c_dia, COLOR_TEXT)
+			canvas.draw_polyline(PackedVector2Array([c_dia[0], c_dia[1], c_dia[2], c_dia[3], c_dia[0]]), COLOR_GOLD_MATTE, 1.4)
+			canvas.draw_circle(cwp_px, 1.3, COLOR_DARK_INK)
 			if show_labels and mono_font != null and not _custom_waypoint_label.is_empty():
-				var plbl: String = "PIN: %s" % _custom_waypoint_label
+				var plbl: String = "PIN: %s" % _sanitize_text(_custom_waypoint_label)
 				var psz: Vector2 = mono_font.get_string_size(plbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 9)
 				var pp_pos := Vector2(
 					clampf(cwp_px.x + 8.0, map_rect.position.x + 4.0, map_rect.end.x - psz.x - 10.0),
 					clampf(cwp_px.y + 4.0, map_rect.position.y + 4.0, map_rect.end.y - 16.0)
 				)
 				var pp_rect := Rect2(pp_pos, Vector2(psz.x + 6.0, 13.0))
-				canvas.draw_rect(pp_rect, Color(0.039, 0.063, 0.094, 0.90), true)
-				canvas.draw_rect(pp_rect, COLOR_CYAN, false, 1.0)
-				canvas.draw_string(mono_font, pp_pos + Vector2(3.0, 10.0), plbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, COLOR_CYAN)
+				canvas.draw_rect(pp_rect, Color(0.055, 0.067, 0.086, 0.90), true)
+				canvas.draw_rect(pp_rect, Color(COLOR_GOLD_MATTE.r, COLOR_GOLD_MATTE.g, COLOR_GOLD_MATTE.b, 0.55), false, 1.0)
+				canvas.draw_string(mono_font, pp_pos + Vector2(3.0, 10.0), plbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, COLOR_TEXT)
 		else:
-			# Edge-clamped directional Cyan chevron pointing toward off-radar custom pin.
+			# Edge-clamped subtle diamond-chevron pointing toward off-radar custom GPS pin.
 			var cdir: Vector2 = (cwp_px - player_px).normalized()
 			var cperp := Vector2(-cdir.y, cdir.x)
 			var ctip: Vector2 = clamped_cwp + cdir * 5.0
-			var cleft_pt: Vector2 = clamped_cwp - cdir * 4.0 + cperp * 4.5
-			var cright_pt: Vector2 = clamped_cwp - cdir * 4.0 - cperp * 4.5
-			canvas.draw_colored_polygon(PackedVector2Array([ctip, cleft_pt, cright_pt]), COLOR_CYAN)
+			var cleft_pt: Vector2 = clamped_cwp + cperp * 3.8
+			var ctail_pt: Vector2 = clamped_cwp - cdir * 3.8
+			var cright_pt: Vector2 = clamped_cwp - cperp * 3.8
+			var cchev := PackedVector2Array([ctip, cleft_pt, ctail_pt, cright_pt])
+			canvas.draw_colored_polygon(cchev, COLOR_TEXT)
+			canvas.draw_polyline(PackedVector2Array([ctip, cleft_pt, ctail_pt, cright_pt, ctip]), COLOR_GOLD_MATTE, 1.2)
 
 	# 12. Player heading cone & directional arrow (heading_2d = -player_yaw).
 	if map_rect.has_point(player_px):
@@ -1471,7 +1470,7 @@ func _draw_campus_map_layer(
 		var fov_right: Vector2 = player_px + fwd.rotated(0.48) * fov_len
 		canvas.draw_colored_polygon(
 			PackedVector2Array([player_px, fov_left, fov_right]),
-			Color(COLOR_CYAN.r, COLOR_CYAN.g, COLOR_CYAN.b, 0.22)
+			Color(COLOR_TEXT.r, COLOR_TEXT.g, COLOR_TEXT.b, 0.12)
 		)
 		var arrow := PackedVector2Array([
 			player_px + fwd * 7.5,
@@ -1480,7 +1479,7 @@ func _draw_campus_map_layer(
 			player_px - fwd * 4.5 - right_v * 5.0,
 		])
 		canvas.draw_colored_polygon(arrow, COLOR_TEXT)
-		canvas.draw_polyline(PackedVector2Array([arrow[0], arrow[1], arrow[2], arrow[3], arrow[0]]), COLOR_GOLD_BRIGHT, 1.3)
+		canvas.draw_polyline(PackedVector2Array([arrow[0], arrow[1], arrow[2], arrow[3], arrow[0]]), COLOR_DARK_INK, 1.2)
 
 
 func _draw_world_rect(
@@ -1523,7 +1522,7 @@ func _build_full_map_overlay() -> void:
 	var dimmer := ColorRect.new()
 	dimmer.name = "FullMapDimmer"
 	dimmer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dimmer.color = Color(0.02, 0.028, 0.045, 0.84)
+	dimmer.color = COLOR_SCRIM
 	dimmer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_full_map_overlay.add_child(dimmer)
 
@@ -1539,22 +1538,20 @@ func _build_full_map_overlay() -> void:
 		var mat_var: Variant = tf.call(
 			&"apply_glass_panel",
 			frame,
-			COLOR_GOLD_BRIGHT,
+			COLOR_GOLD_MATTE,
 			{
-				"chamfer_tl": 16.0,
-				"chamfer_br": 16.0,
-				"chamfer_tr": 6.0,
-				"chamfer_bl": 6.0,
-				"border_thickness": 1.25,
-				"bracket_length": 20.0,
-				"top_accent_width": 0.34,
-				"scanline_strength": 0.025,
-				"glow_intensity": 0.22,
+				"bg_top": Color(0.067, 0.082, 0.106, 0.90),
+				"bg_bot": Color(0.055, 0.067, 0.086, 0.94),
+				"border_color": COLOR_HAIRLINE,
+				"border_thickness": 1.0,
+				"corner_radius": 2.0,
+				"left_accent_width": 0.0,
+				"top_accent_width": 0.0,
 			}
 		)
 		applied_glass = (mat_var is ShaderMaterial)
 	if not applied_glass:
-		var frame_style := _make_chamfered_fallback(COLOR_OBSIDIAN_BG, COLOR_GOLD_BRIGHT, 1, 3, 14, 14, 6, 0.0, 0.0)
+		var frame_style := _make_editorial_fallback(COLOR_MATTE_BG, COLOR_HAIRLINE, 1, 0, 2, 0.0, 0.0)
 		frame.add_theme_stylebox_override(&"panel", frame_style)
 	_full_map_overlay.add_child(frame)
 
@@ -1562,29 +1559,29 @@ func _build_full_map_overlay() -> void:
 	header_lbl.name = "FullMapHeaderLabel"
 	header_lbl.anchor_left = 0.0
 	header_lbl.anchor_top = 0.0
-	header_lbl.anchor_right = 0.72
+	header_lbl.anchor_right = 0.66
 	header_lbl.anchor_bottom = 0.0
-	header_lbl.offset_left = 20.0
+	header_lbl.offset_left = 22.0
 	header_lbl.offset_top = 12.0
 	header_lbl.offset_right = -10.0
 	header_lbl.offset_bottom = 42.0
-	header_lbl.text = "PURDUE WEST LAFAYETTE // 800m x 800m TACTICAL CAMPUS GRID"
-	_style_full_map_label(tf, header_lbl, &"display_bold", 18, COLOR_GOLD_BRIGHT, true)
+	header_lbl.text = "West Lafayette Campus  ·  800m Grid"
+	_style_full_map_label(tf, header_lbl, &"display_bold", 18, COLOR_TEXT, true)
 	frame.add_child(header_lbl)
 
 	var close_hint := Label.new()
 	close_hint.name = "FullMapCloseHint"
-	close_hint.anchor_left = 0.72
+	close_hint.anchor_left = 0.66
 	close_hint.anchor_top = 0.0
 	close_hint.anchor_right = 1.0
 	close_hint.anchor_bottom = 0.0
 	close_hint.offset_left = 0.0
-	close_hint.offset_top = 14.0
-	close_hint.offset_right = -20.0
+	close_hint.offset_top = 15.0
+	close_hint.offset_right = -22.0
 	close_hint.offset_bottom = 42.0
 	close_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	close_hint.text = "[LMB] SET GPS   |   [RMB] CLEAR   |   [M]/[ESC] CLOSE"
-	_style_full_map_label(tf, close_hint, &"mono_bold", 12, COLOR_OLD_GOLD, false)
+	close_hint.text = "Left-Click Pin  ·  Right-Click Clear  ·  [M] / [Esc] Close"
+	_style_full_map_label(tf, close_hint, &"mono_regular", 11, COLOR_MUTED, false)
 	frame.add_child(close_hint)
 
 	var header_div := ColorRect.new()
@@ -1593,24 +1590,24 @@ func _build_full_map_overlay() -> void:
 	header_div.anchor_top = 0.0
 	header_div.anchor_right = 1.0
 	header_div.anchor_bottom = 0.0
-	header_div.offset_left = 20.0
-	header_div.offset_top = 44.0
-	header_div.offset_right = -20.0
-	header_div.offset_bottom = 45.0
+	header_div.offset_left = 22.0
+	header_div.offset_top = 45.0
+	header_div.offset_right = -22.0
+	header_div.offset_bottom = 46.0
 	header_div.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header_div.color = Color(COLOR_OLD_GOLD.r, COLOR_OLD_GOLD.g, COLOR_OLD_GOLD.b, 0.34)
+	header_div.color = COLOR_HAIRLINE
 	frame.add_child(header_div)
 
 	_full_map_canvas = Control.new()
 	_full_map_canvas.name = "FullMapCanvas"
 	_full_map_canvas.anchor_left = 0.0
 	_full_map_canvas.anchor_top = 0.0
-	_full_map_canvas.anchor_right = 0.73
+	_full_map_canvas.anchor_right = 0.72
 	_full_map_canvas.anchor_bottom = 1.0
-	_full_map_canvas.offset_left = 20.0
-	_full_map_canvas.offset_top = 52.0
+	_full_map_canvas.offset_left = 22.0
+	_full_map_canvas.offset_top = 56.0
 	_full_map_canvas.offset_right = -12.0
-	_full_map_canvas.offset_bottom = -20.0
+	_full_map_canvas.offset_bottom = -22.0
 	_full_map_canvas.clip_contents = true
 	_full_map_canvas.mouse_filter = Control.MOUSE_FILTER_STOP
 	_full_map_canvas.draw.connect(Callable(self, &"_draw_full_campus_map"))
@@ -1619,65 +1616,74 @@ func _build_full_map_overlay() -> void:
 
 	var sidebar := VBoxContainer.new()
 	sidebar.name = "FullMapSidebar"
-	sidebar.anchor_left = 0.73
+	sidebar.anchor_left = 0.72
 	sidebar.anchor_top = 0.0
 	sidebar.anchor_right = 1.0
 	sidebar.anchor_bottom = 1.0
-	sidebar.offset_left = 12.0
-	sidebar.offset_top = 52.0
-	sidebar.offset_right = -20.0
-	sidebar.offset_bottom = -20.0
-	sidebar.add_theme_constant_override(&"separation", 10)
+	sidebar.offset_left = 14.0
+	sidebar.offset_top = 56.0
+	sidebar.offset_right = -22.0
+	sidebar.offset_bottom = -22.0
+	sidebar.add_theme_constant_override(&"separation", 12)
 	frame.add_child(sidebar)
 
 	_full_map_coords_label = Label.new()
 	_full_map_coords_label.name = "FullMapCoordsLabel"
 	_full_map_coords_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_full_map_label(tf, _full_map_coords_label, &"mono_bold", 13, COLOR_TEXT, false)
+	_style_full_map_label(tf, _full_map_coords_label, &"mono_regular", 12, COLOR_TEXT, false)
 	sidebar.add_child(_full_map_coords_label)
 
 	_full_map_waypoint_label = Label.new()
 	_full_map_waypoint_label.name = "FullMapWaypointLabel"
 	_full_map_waypoint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_full_map_label(tf, _full_map_waypoint_label, &"mono_bold", 13, COLOR_GOLD_BRIGHT, false)
+	_style_full_map_label(tf, _full_map_waypoint_label, &"mono_regular", 12, COLOR_GOLD_MATTE, false)
 	sidebar.add_child(_full_map_waypoint_label)
+
+	var sidebar_div := ColorRect.new()
+	sidebar_div.name = "FullMapSidebarDivider"
+	sidebar_div.custom_minimum_size = Vector2(0.0, 1.0)
+	sidebar_div.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sidebar_div.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sidebar_div.color = COLOR_HAIRLINE
+	sidebar.add_child(sidebar_div)
 
 	var legend_lbl := Label.new()
 	legend_lbl.name = "FullMapLegendLabel"
 	legend_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_full_map_label(tf, legend_lbl, &"mono_regular", 12, COLOR_OLD_GOLD, false)
+	_style_full_map_label(tf, legend_lbl, &"mono_regular", 11, COLOR_MUTED, false)
 	legend_lbl.text = (
-		"TACTICAL LEGEND\n"
-		+ "• WHITE CHEVRON : MAYA (HEADING)\n"
-		+ "• CYAN/GOLD [W] : PROF. WITT (MENTOR)\n"
-		+ "• [V]/[T]/[S]   : STORY ALLY HUBS\n"
-		+ "• CYAN/EMERALD  : CUSTOM GPS PIN / HUBS\n"
-		+ "• GOLD DIAMOND  : GPS WAYPOINT / HATCHES (6)\n"
-		+ "• COBALT DOT    : BLUE-LIGHT CALLBOXES (16)\n"
-		+ "• CYAN RING     : FOUNTAIN -196C CRYO-FOG\n"
-		+ "• GOLD/RED CONE : BELL TOWER PANOPTICON\n"
-		+ "• CRIMSON BLIP  : HOSTILE ROBOTICS / BOSS\n"
-		+ "• AMBER LINES   : -12m STEAM TUNNELS"
+		"MAP LEGEND\n"
+		+ "• WHITE CHEVRON   : Maya (Heading)\n"
+		+ "• GOLD [W]        : Prof. Witt (Mentor)\n"
+		+ "• SAGE/GOLD/WHITE : Story Allies [V]/[T]/[S]\n"
+		+ "• WHITE/GOLD PIN  : Custom GPS Pin\n"
+		+ "• SAGE DIAMOND    : Activity Hubs\n"
+		+ "• GOLD DIAMOND    : Objective / Hatches (6)\n"
+		+ "• STEEL DOT       : Callboxes (16) / Vehicles\n"
+		+ "• STEEL RING      : Fountain -196C Cryo-Fog\n"
+		+ "• GOLD/RED CONE   : Bell Tower Panopticon\n"
+		+ "• CRIMSON BLIP    : Hostiles / Boss\n"
+		+ "• GOLD LINES      : -12m Steam Tunnels"
 	)
 	sidebar.add_child(legend_lbl)
 
 	_full_map_tunnel_btn = Button.new()
 	_full_map_tunnel_btn.name = "ToggleTunnelsButton"
-	_full_map_tunnel_btn.text = "TOGGLE -12m STEAM TUNNELS"
+	_full_map_tunnel_btn.text = "Toggle -12m Steam Tunnels"
 	_full_map_tunnel_btn.custom_minimum_size = Vector2(0.0, 38.0)
 	_full_map_tunnel_btn.pressed.connect(Callable(self, &"_on_toggle_tunnels_pressed"))
 	sidebar.add_child(_full_map_tunnel_btn)
 
 	_full_map_clear_btn = Button.new()
 	_full_map_clear_btn.name = "ClearWaypointButton"
-	_full_map_clear_btn.text = "CLEAR GPS WAYPOINT"
+	_full_map_clear_btn.text = "Clear GPS Waypoint"
 	_full_map_clear_btn.custom_minimum_size = Vector2(0.0, 38.0)
 	_full_map_clear_btn.pressed.connect(Callable(self, &"clear_waypoint"))
 	sidebar.add_child(_full_map_clear_btn)
 
 	_full_map_close_btn = Button.new()
 	_full_map_close_btn.name = "CloseFullMapButton"
-	_full_map_close_btn.text = "[M] RETURN TO CAMPUS"
+	_full_map_close_btn.text = "[M] Return to Campus"
 	_full_map_close_btn.custom_minimum_size = Vector2(0.0, 38.0)
 	_full_map_close_btn.pressed.connect(Callable(self, &"_on_close_map_pressed"))
 	sidebar.add_child(_full_map_close_btn)
@@ -1700,8 +1706,8 @@ func _style_full_map_label(
 		lbl.add_theme_font_size_override(&"font_size", font_px)
 		lbl.add_theme_color_override(&"font_color", col)
 		if shadow:
-			lbl.add_theme_color_override(&"font_shadow_color", Color(0.0, 0.0, 0.0, 0.65))
-			lbl.add_theme_constant_override(&"shadow_offset_x", 1)
+			lbl.add_theme_color_override(&"font_shadow_color", COLOR_TEXT_SHADOW)
+			lbl.add_theme_constant_override(&"shadow_offset_x", 0)
 			lbl.add_theme_constant_override(&"shadow_offset_y", 1)
 
 
@@ -1711,50 +1717,57 @@ func _style_full_map_button(tf: GDScript, btn: Button, accent: Color, is_active:
 	if tf != null and tf.has_method(&"style_button"):
 		tf.call(&"style_button", btn, accent, is_active, false, 13)
 		return
-	var bg_norm := Color(0.051, 0.078, 0.122, 0.94) if not is_active else Color(accent.r * 0.22, accent.g * 0.22, accent.b * 0.22, 0.94)
-	var bg_hover := Color(accent.r * 0.20, accent.g * 0.20, accent.b * 0.20, 0.96)
-	var bg_press := Color(accent.r * 0.30, accent.g * 0.30, accent.b * 0.30, 0.98)
-	btn.add_theme_stylebox_override(&"normal", _make_chamfered_fallback(bg_norm, Color(accent.r, accent.g, accent.b, 0.85 if is_active else 0.55), 1, 3, 6, 6, 3, 12.0, 8.0))
-	btn.add_theme_stylebox_override(&"hover", _make_chamfered_fallback(bg_hover, accent, 1, 3, 6, 6, 3, 12.0, 8.0))
-	btn.add_theme_stylebox_override(&"pressed", _make_chamfered_fallback(bg_press, accent, 1, 4, 6, 6, 3, 12.0, 8.0))
-	btn.add_theme_stylebox_override(&"focus", _make_chamfered_fallback(bg_hover, accent, 1, 3, 6, 6, 3, 12.0, 8.0))
+	var bg_norm := Color(0.071, 0.086, 0.110, 0.88) if not is_active else Color(lerpf(0.071, accent.r, 0.14), lerpf(0.086, accent.g, 0.14), lerpf(0.110, accent.b, 0.14), 0.92)
+	var bg_hover := Color(0.118, 0.141, 0.180, 0.92)
+	var bg_press := Color(lerpf(0.118, accent.r, 0.18), lerpf(0.141, accent.g, 0.18), lerpf(0.180, accent.b, 0.18), 0.96)
+	btn.add_theme_stylebox_override(&"normal", _make_editorial_fallback(bg_norm, accent if is_active else COLOR_HAIRLINE, 1, 2 if is_active else 0, 2, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"hover", _make_editorial_fallback(bg_hover, COLOR_HAIRLINE_STRONG, 1, 2 if is_active else 0, 2, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"pressed", _make_editorial_fallback(bg_press, accent, 1, 2, 2, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"focus", _make_editorial_fallback(bg_hover, accent, 1, 2, 2, 14.0, 8.0))
 	btn.add_theme_font_size_override(&"font_size", 13)
-	btn.add_theme_color_override(&"font_color", COLOR_TEXT if not is_active else accent)
-	btn.add_theme_color_override(&"font_hover_color", accent)
+	btn.add_theme_color_override(&"font_color", COLOR_TEXT)
+	btn.add_theme_color_override(&"font_hover_color", COLOR_TEXT)
 	btn.add_theme_color_override(&"font_pressed_color", COLOR_TEXT)
 
 
 func _refresh_full_map_button_styles() -> void:
 	var tf: GDScript = _get_theme_factory()
 	var tunnels_active: bool = _show_tunnels_on_full_map or _player_underground
-	_style_full_map_button(tf, _full_map_tunnel_btn, COLOR_GOLD_BRIGHT, tunnels_active)
-	_style_full_map_button(tf, _full_map_clear_btn, COLOR_CYAN, false)
-	_style_full_map_button(tf, _full_map_close_btn, COLOR_OLD_GOLD, false)
+	_style_full_map_button(tf, _full_map_tunnel_btn, COLOR_GOLD_MATTE, tunnels_active)
+	_style_full_map_button(tf, _full_map_clear_btn, COLOR_CRIMSON, false)
+	_style_full_map_button(tf, _full_map_close_btn, COLOR_STEEL, false)
 
 
-static func _make_chamfered_fallback(
+static func _make_editorial_fallback(
 	bg: Color,
 	border: Color,
 	border_w: int = 1,
-	left_w: int = 3,
-	chamfer_tl: int = 8,
-	chamfer_br: int = 8,
-	chamfer_other: int = 4,
-	pad_h: float = 10.0,
-	pad_v: float = 6.0
+	left_w: int = 0,
+	radius_px: int = 2,
+	pad_h: float = 12.0,
+	pad_v: float = 8.0
 ) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
-	sb.border_width_left = left_w
-	sb.border_width_top = border_w
-	sb.border_width_right = border_w
-	sb.border_width_bottom = border_w
-	sb.corner_radius_top_left = chamfer_tl
-	sb.corner_radius_top_right = chamfer_other
-	sb.corner_radius_bottom_right = chamfer_br
-	sb.corner_radius_bottom_left = chamfer_other
-	sb.corner_detail = 1
+	if left_w > 0:
+		sb.border_width_left = left_w
+		sb.border_width_top = 0
+		sb.border_width_right = 0
+		sb.border_width_bottom = 0
+	else:
+		sb.border_width_left = border_w
+		sb.border_width_top = border_w
+		sb.border_width_right = border_w
+		sb.border_width_bottom = border_w
+	var safe_r: int = clampi(radius_px, 0, 8)
+	sb.corner_radius_top_left = safe_r
+	sb.corner_radius_top_right = safe_r
+	sb.corner_radius_bottom_right = safe_r
+	sb.corner_radius_bottom_left = safe_r
+	sb.corner_detail = 4
+	sb.anti_aliasing = true
+	sb.anti_aliasing_size = 0.75
 	sb.content_margin_left = pad_h
 	sb.content_margin_right = pad_h
 	sb.content_margin_top = pad_v
@@ -1803,21 +1816,21 @@ func _on_close_map_pressed() -> void:
 
 func _update_full_map_telemetry_labels() -> void:
 	if _full_map_coords_label != null:
-		var depth_str: String = "-12m STEAM TUNNELS" if _player_underground else "SURFACE LEVEL"
-		_full_map_coords_label.text = "POSITION: (%.0f, %.0f) m\nLAYER: %s" % [_player_pos.x, _player_pos.z, depth_str]
+		var depth_str: String = "-12m Steam Tunnels" if _player_underground else "Surface Level"
+		_full_map_coords_label.text = "Position: (%.0f, %.0f) m\nLayer: %s" % [_player_pos.x, _player_pos.z, depth_str]
 	if _full_map_waypoint_label != null:
 		var base_txt: String = ""
 		if _has_waypoint:
 			var dist_m: float = Vector2(_player_pos.x - waypoint.x, _player_pos.z - waypoint.z).length()
 			if not is_finite(dist_m):
 				dist_m = 0.0
-			base_txt = "ACTIVE GPS: %s\n(%.0f, %.0f) — %.0fm" % [_waypoint_label, waypoint.x, waypoint.z, dist_m]
+			base_txt = "Active GPS: %s\n(%.0f, %.0f) — %.0fm" % [_sanitize_text(_waypoint_label), waypoint.x, waypoint.z, dist_m]
 		else:
-			base_txt = "ACTIVE GPS: NONE\n(Left-click map to set pin)"
+			base_txt = "Active GPS: None\nLeft-click map to set pin"
 		if _has_custom_waypoint:
 			var cdist_m: float = Vector2(_player_pos.x - _custom_waypoint.x, _player_pos.z - _custom_waypoint.z).length()
 			if not is_finite(cdist_m):
 				cdist_m = 0.0
-			var pin_name: String = _custom_waypoint_label if not _custom_waypoint_label.is_empty() else "CUSTOM"
-			base_txt += "  |  GPS PIN: %s (%.0fm)" % [pin_name, cdist_m]
+			var pin_name: String = _sanitize_text(_custom_waypoint_label) if not _custom_waypoint_label.is_empty() else "Custom"
+			base_txt += "  ·  Pin: %s (%.0fm)" % [pin_name, cdist_m]
 		_full_map_waypoint_label.text = base_txt

@@ -257,6 +257,7 @@ environment/volumetric_fog/use_filter=1
 environment/ssao/quality=3
 environment/ssil/quality=2
 environment/screen_space_reflection/half_size=false
+occlusion_culling/use_occlusion_culling=true
 
 [shader_globals]
 

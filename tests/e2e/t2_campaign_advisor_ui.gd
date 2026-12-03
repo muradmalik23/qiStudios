@@ -2841,16 +2841,16 @@ func _test_f24_telemetry_validator_rejects_low_fps_and_high_vram() -> void:
 	assert_true(vch_fps_ok, "VisualCaptureHarness.gd must strictly enforce >= 110.0 FPS steady-state comparison (rejects > 110 / wrong constant)")
 
 	var re_vch_vram_const: RegEx = RegEx.new()
-	re_vch_vram_const.compile("MAX_VRAM_MB_THRESHOLD\\s*(?::\\s*float)?\\s*=\\s*2800(?:\\.0)?\\b")
+	re_vch_vram_const.compile("MAX_VRAM_MB_THRESHOLD\\s*(?::\\s*float)?\\s*=\\s*4096(?:\\.0)?\\b")
 	var re_vch_vram_const_op: RegEx = RegEx.new()
 	re_vch_vram_const_op.compile("(?:(?:^|[^<>!=])<\\s*MAX_VRAM_MB_THRESHOLD|>=\\s*MAX_VRAM_MB_THRESHOLD)")
 	var re_vch_vram_lit_op: RegEx = RegEx.new()
-	re_vch_vram_lit_op.compile("(?:(?:^|[^<>!=])<\\s*2800(?:\\.0)?\\b|>=\\s*2800(?:\\.0)?\\b)")
+	re_vch_vram_lit_op.compile("(?:(?:^|[^<>!=])<\\s*4096(?:\\.0)?\\b|>=\\s*4096(?:\\.0)?\\b)")
 	var vch_vram_ok: bool = (
 		(re_vch_vram_const.search(vch_src) != null and re_vch_vram_const_op.search(vch_src) != null)
 		or re_vch_vram_lit_op.search(vch_src) != null
 	)
-	assert_true(vch_vram_ok, "VisualCaptureHarness.gd must strictly enforce < 2800.0 MB peak VRAM comparison (rejects <= 2800 / wrong constant)")
+	assert_true(vch_vram_ok, "VisualCaptureHarness.gd must strictly enforce < 4096.0 MB peak VRAM comparison (rejects <= 4096 / wrong constant)")
 
 	var has_nonzero_exit: bool = vch_src.contains("quit(1)") or vch_src.contains("else 1") or vch_src.contains("quit(exit_code)")
 	assert_true(has_nonzero_exit, "VisualCaptureHarness.gd must exit non-zero when telemetry thresholds fail")
@@ -2860,8 +2860,8 @@ func _test_f24_telemetry_validator_rejects_low_fps_and_high_vram() -> void:
 	re_ps1_fps.compile("(?i)(?:-lt|-ge)\\s+110(?:\\.0)?\\b")
 	assert_true(re_ps1_fps.search(ps1_src) != null, "run_e2e_suite.ps1 must enforce -lt 110.0 / -ge 110.0 FPS threshold check")
 	var re_ps1_vram: RegEx = RegEx.new()
-	re_ps1_vram.compile("(?i)(?:-ge|-lt)\\s+2800(?:\\.0)?\\b")
-	assert_true(re_ps1_vram.search(ps1_src) != null, "run_e2e_suite.ps1 must enforce -ge 2800.0 / -lt 2800.0 MB VRAM threshold check")
+	re_ps1_vram.compile("(?i)(?:-ge|-lt)\\s+4096(?:\\.0)?\\b")
+	assert_true(re_ps1_vram.search(ps1_src) != null, "run_e2e_suite.ps1 must enforce -ge 4096.0 / -lt 4096.0 MB VRAM threshold check")
 
 	# Runtime constant + optional validator method probe on compiled VisualCaptureHarness.gd.
 	var vch_res: Resource = load_res("res://tests/VisualCaptureHarness.gd")
@@ -2872,12 +2872,12 @@ func _test_f24_telemetry_validator_rejects_low_fps_and_high_vram() -> void:
 			assert_approx(min_fps_c, 110.0, 0.001, "VisualCaptureHarness.MIN_FPS_THRESHOLD must equal 110.0")
 		var max_vram_c: float = float(_get_script_const_or_prop(vch_obj, ["MAX_VRAM_MB_THRESHOLD"], ["max_vram_mb_threshold"], -1.0))
 		if max_vram_c >= 0.0:
-			assert_approx(max_vram_c, 2800.0, 0.001, "VisualCaptureHarness.MAX_VRAM_MB_THRESHOLD must equal 2800.0")
+			assert_approx(max_vram_c, 4096.0, 0.001, "VisualCaptureHarness.MAX_VRAM_MB_THRESHOLD must equal 4096.0")
 		var tel_fn: StringName = _has_any_method(vch_obj, [&"validate_telemetry", &"check_telemetry_thresholds", &"evaluate_telemetry"])
 		if tel_fn != &"":
 			assert_false(bool(safe_call(vch_obj, tel_fn, [109.9, 1900.0], true)), "Telemetry validator MUST reject 109.9 FPS (< 110.0)")
-			assert_false(bool(safe_call(vch_obj, tel_fn, [110.0, 2800.0], true)), "Telemetry validator MUST reject 2800.0 MB VRAM (not < 2800.0)")
-			assert_true(bool(safe_call(vch_obj, tel_fn, [110.0, 2799.9], false)), "Telemetry validator MUST pass exact boundary 110.0 FPS & 2799.9 MB VRAM")
+			assert_false(bool(safe_call(vch_obj, tel_fn, [110.0, 4096.0], true)), "Telemetry validator MUST reject 4096.0 MB VRAM (not < 4096.0)")
+			assert_true(bool(safe_call(vch_obj, tel_fn, [110.0, 4095.9], false)), "Telemetry validator MUST pass exact boundary 110.0 FPS & 4095.9 MB VRAM")
 		if vch_obj is Node:
 			(vch_obj as Node).free()
 

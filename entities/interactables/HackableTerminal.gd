@@ -1592,6 +1592,11 @@ func _cache_glb_holo_slots(root_node: Node) -> void:
 		var cur: Node = stack.pop_back()
 		if cur is MeshInstance3D:
 			var mi: MeshInstance3D = cur as MeshInstance3D
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			mi.visibility_range_end = 130.0
+			mi.visibility_range_end_margin = 14.0
+			mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 			if mi.mesh != null:
 				var is_named_holo: bool = (String(mi.name) == "Terminal_HoloScreen")
 				var matched_any: bool = false

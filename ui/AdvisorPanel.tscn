@@ -3,78 +3,46 @@
 [ext_resource type="Script" path="res://ui/AdvisorPanel.gd" id="1_script"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card"]
-content_margin_left = 14.0
-content_margin_top = 12.0
-content_margin_right = 14.0
-content_margin_bottom = 12.0
-bg_color = Color(0.039, 0.063, 0.094, 0.88)
+content_margin_left = 16.0
+content_margin_top = 14.0
+content_margin_right = 16.0
+content_margin_bottom = 14.0
+bg_color = Color(0.055, 0.067, 0.086, 0.82)
 border_width_left = 2
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(0.847, 0.71, 0.416, 0.88)
-corner_radius_top_left = 12
-corner_radius_top_right = 4
-corner_radius_bottom_right = 12
-corner_radius_bottom_left = 4
-corner_detail = 1
-shadow_color = Color(0, 0, 0, 0.55)
+border_color = Color(1, 1, 1, 0.12)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+corner_detail = 4
+shadow_color = Color(0, 0, 0, 0.32)
 shadow_size = 6
-shadow_offset = Vector2(0, 3)
+shadow_offset = Vector2(0, 2)
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_badge"]
-content_margin_left = 8.0
-content_margin_top = 2.0
-content_margin_right = 8.0
-content_margin_bottom = 2.0
-bg_color = Color(0.051, 0.078, 0.122, 0.94)
-border_width_left = 2
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.941, 0.769, 0.318, 0.92)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
-corner_detail = 1
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_badge"]
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_portrait"]
-content_margin_left = 2.0
-content_margin_top = 2.0
-content_margin_right = 2.0
-content_margin_bottom = 2.0
-bg_color = Color(0.024, 0.039, 0.071, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.847, 0.71, 0.416, 0.85)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
-corner_detail = 1
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_portrait"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_wavebar"]
-bg_color = Color(0.941, 0.769, 0.318, 0.78)
-border_width_top = 2
-border_color = Color(1, 0.93, 0.72, 1)
+bg_color = Color(0.812, 0.655, 0.322, 0.72)
 corner_radius_top_left = 1
 corner_radius_top_right = 1
-corner_detail = 1
+corner_detail = 4
 
 [node name="AdvisorPanel" type="PanelContainer"]
 visible = false
-custom_minimum_size = Vector2(472, 224)
+custom_minimum_size = Vector2(456, 208)
 anchor_left = 1.0
-anchor_top = 0.2
+anchor_top = 0.16
 anchor_right = 1.0
-anchor_bottom = 0.2
-offset_left = -496.0
+anchor_bottom = 0.16
+offset_left = -484.0
 offset_top = 0.0
-offset_right = -24.0
-offset_bottom = 224.0
+offset_right = -28.0
+offset_bottom = 208.0
 grow_horizontal = 0
 grow_vertical = 1
 mouse_filter = 2
@@ -86,9 +54,10 @@ mouse_filter = 2
 theme_override_constants/separation = 0
 
 [node name="TopAccentBar" type="ColorRect" parent="OuterVBox"]
-custom_minimum_size = Vector2(0, 2)
+visible = false
+custom_minimum_size = Vector2(0, 0)
 mouse_filter = 2
-color = Color(0.941, 0.769, 0.318, 1)
+color = Color(0.812, 0.655, 0.322, 0)
 
 [node name="ContentMargin" type="MarginContainer" parent="OuterVBox"]
 size_flags_horizontal = 3
@@ -103,7 +72,7 @@ theme_override_constants/margin_bottom = 0
 size_flags_horizontal = 3
 size_flags_vertical = 3
 mouse_filter = 2
-theme_override_constants/separation = 5
+theme_override_constants/separation = 7
 
 [node name="HeaderRow" type="HBoxContainer" parent="OuterVBox/ContentMargin/MainVBox"]
 size_flags_horizontal = 3
@@ -111,54 +80,54 @@ mouse_filter = 2
 theme_override_constants/separation = 8
 
 [node name="LiveIndicatorDot" type="ColorRect" parent="OuterVBox/ContentMargin/MainVBox/HeaderRow"]
-custom_minimum_size = Vector2(8, 8)
+custom_minimum_size = Vector2(6, 6)
 size_flags_vertical = 4
 mouse_filter = 2
-color = Color(0.941, 0.769, 0.318, 1)
+color = Color(0.812, 0.655, 0.322, 0.92)
 
 [node name="HeaderTitleLabel" type="Label" parent="OuterVBox/ContentMargin/MainVBox/HeaderRow"]
 size_flags_horizontal = 3
 size_flags_vertical = 4
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.941, 0.769, 0.318, 1)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.65)
-theme_override_constants/shadow_offset_x = 1
+theme_override_colors/font_color = Color(0.953, 0.941, 0.918, 1)
+theme_override_colors/font_shadow_color = Color(0.02, 0.024, 0.032, 0.76)
+theme_override_constants/shadow_offset_x = 0
 theme_override_constants/shadow_offset_y = 1
 theme_override_font_sizes/font_size = 14
-text = "PROF. WITT // CH 103.5"
+text = "Professor Witt  ·  103.5 FM"
 
 [node name="ExpressionTagPanel" type="PanelContainer" parent="OuterVBox/ContentMargin/MainVBox/HeaderRow"]
 size_flags_vertical = 4
 mouse_filter = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+theme_override_styles/panel = SubResource("StyleBoxEmpty_badge")
 
 [node name="ExpressionTagLabel" type="Label" parent="OuterVBox/ContentMargin/MainVBox/HeaderRow/ExpressionTagPanel"]
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.941, 0.769, 0.318, 1)
+theme_override_colors/font_color = Color(0.608, 0.639, 0.686, 1)
 theme_override_font_sizes/font_size = 11
-text = "CALM"
+text = "Calm"
 
 [node name="HeaderDivider" type="ColorRect" parent="OuterVBox/ContentMargin/MainVBox"]
 custom_minimum_size = Vector2(0, 1)
 size_flags_horizontal = 3
 mouse_filter = 2
-color = Color(0.847, 0.71, 0.416, 0.34)
+color = Color(1, 1, 1, 0.12)
 
 [node name="BodyHBox" type="HBoxContainer" parent="OuterVBox/ContentMargin/MainVBox"]
 size_flags_horizontal = 3
 size_flags_vertical = 3
 mouse_filter = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 14
 
 [node name="PortraitBorderPanel" type="PanelContainer" parent="OuterVBox/ContentMargin/MainVBox/BodyHBox"]
 size_flags_horizontal = 4
 size_flags_vertical = 4
 mouse_filter = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_portrait")
+theme_override_styles/panel = SubResource("StyleBoxEmpty_portrait")
 
 [node name="PortraitTextureRect" type="TextureRect" parent="OuterVBox/ContentMargin/MainVBox/BodyHBox/PortraitBorderPanel"]
 texture_filter = 2
-custom_minimum_size = Vector2(126, 168)
+custom_minimum_size = Vector2(114, 152)
 size_flags_horizontal = 4
 size_flags_vertical = 4
 mouse_filter = 2
@@ -172,7 +141,7 @@ mouse_filter = 2
 theme_override_constants/separation = 5
 
 [node name="WaveformRow" type="HBoxContainer" parent="OuterVBox/ContentMargin/MainVBox/BodyHBox/ContentColumn"]
-custom_minimum_size = Vector2(0, 24)
+custom_minimum_size = Vector2(0, 18)
 size_flags_horizontal = 3
 mouse_filter = 2
 theme_override_constants/separation = 8
@@ -180,12 +149,12 @@ theme_override_constants/separation = 8
 [node name="ChannelTagLabel" type="Label" parent="OuterVBox/ContentMargin/MainVBox/BodyHBox/ContentColumn/WaveformRow"]
 size_flags_vertical = 4
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.561, 0.608, 0.682, 0.92)
+theme_override_colors/font_color = Color(0.608, 0.639, 0.686, 0.9)
 theme_override_font_sizes/font_size = 10
-text = "ENCRYPTED VOICE"
+text = "DIRECT LINE"
 
 [node name="WaveformBars" type="HBoxContainer" parent="OuterVBox/ContentMargin/MainVBox/BodyHBox/ContentColumn/WaveformRow"]
-custom_minimum_size = Vector2(96, 24)
+custom_minimum_size = Vector2(68, 18)
 size_flags_horizontal = 3
 size_flags_vertical = 3
 mouse_filter = 2
@@ -193,86 +162,86 @@ theme_override_constants/separation = 3
 alignment = 2
 
 [node name="Bar01" type="Panel" parent="OuterVBox/ContentMargin/MainVBox/BodyHBox/ContentColumn/WaveformRow/WaveformBars"]
-custom_minimum_size = Vector2(5, 5)
+custom_minimum_size = Vector2(3, 3)
 size_flags_vertical = 8
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_wavebar")
 
 [node name="Bar02" type="Panel" parent="OuterVBox/ContentMargin/MainVBox/BodyHBox/ContentColumn/WaveformRow/WaveformBars"]
-custom_minimum_size = Vector2(5, 5)
+custom_minimum_size = Vector2(3, 3)
 size_flags_vertical = 8
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_wavebar")
 
 [node name="Bar03" type="Panel" parent="OuterVBox/ContentMargin/MainVBox/BodyHBox/ContentColumn/WaveformRow/WaveformBars"]
-custom_minimum_size = Vector2(5, 5)
+custom_minimum_size = Vector2(3, 3)
 size_flags_vertical = 8
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_wavebar")
 
 [node name="Bar04" type="Panel" parent="OuterVBox/ContentMargin/MainVBox/BodyHBox/ContentColumn/WaveformRow/WaveformBars"]
-custom_minimum_size = Vector2(5, 5)
+custom_minimum_size = Vector2(3, 3)
 size_flags_vertical = 8
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_wavebar")
 
 [node name="Bar05" type="Panel" parent="OuterVBox/ContentMargin/MainVBox/BodyHBox/ContentColumn/WaveformRow/WaveformBars"]
-custom_minimum_size = Vector2(5, 5)
+custom_minimum_size = Vector2(3, 3)
 size_flags_vertical = 8
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_wavebar")
 
 [node name="Bar06" type="Panel" parent="OuterVBox/ContentMargin/MainVBox/BodyHBox/ContentColumn/WaveformRow/WaveformBars"]
-custom_minimum_size = Vector2(5, 5)
+custom_minimum_size = Vector2(3, 3)
 size_flags_vertical = 8
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_wavebar")
 
 [node name="Bar07" type="Panel" parent="OuterVBox/ContentMargin/MainVBox/BodyHBox/ContentColumn/WaveformRow/WaveformBars"]
-custom_minimum_size = Vector2(5, 5)
+custom_minimum_size = Vector2(3, 3)
 size_flags_vertical = 8
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_wavebar")
 
 [node name="Bar08" type="Panel" parent="OuterVBox/ContentMargin/MainVBox/BodyHBox/ContentColumn/WaveformRow/WaveformBars"]
-custom_minimum_size = Vector2(5, 5)
+custom_minimum_size = Vector2(3, 3)
 size_flags_vertical = 8
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_wavebar")
 
 [node name="Bar09" type="Panel" parent="OuterVBox/ContentMargin/MainVBox/BodyHBox/ContentColumn/WaveformRow/WaveformBars"]
-custom_minimum_size = Vector2(5, 5)
+custom_minimum_size = Vector2(3, 3)
 size_flags_vertical = 8
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_wavebar")
 
 [node name="Bar10" type="Panel" parent="OuterVBox/ContentMargin/MainVBox/BodyHBox/ContentColumn/WaveformRow/WaveformBars"]
-custom_minimum_size = Vector2(5, 5)
+custom_minimum_size = Vector2(3, 3)
 size_flags_vertical = 8
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_wavebar")
 
 [node name="Bar11" type="Panel" parent="OuterVBox/ContentMargin/MainVBox/BodyHBox/ContentColumn/WaveformRow/WaveformBars"]
-custom_minimum_size = Vector2(5, 5)
+custom_minimum_size = Vector2(3, 3)
 size_flags_vertical = 8
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_wavebar")
 
 [node name="Bar12" type="Panel" parent="OuterVBox/ContentMargin/MainVBox/BodyHBox/ContentColumn/WaveformRow/WaveformBars"]
-custom_minimum_size = Vector2(5, 5)
+custom_minimum_size = Vector2(3, 3)
 size_flags_vertical = 8
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_wavebar")
 
 [node name="GuidanceLabel" type="Label" parent="OuterVBox/ContentMargin/MainVBox/BodyHBox/ContentColumn"]
-custom_minimum_size = Vector2(276, 80)
+custom_minimum_size = Vector2(264, 80)
 size_flags_horizontal = 3
 size_flags_vertical = 3
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.957, 0.949, 0.925, 1)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.65)
-theme_override_constants/line_spacing = 2
-theme_override_constants/shadow_offset_x = 1
+theme_override_colors/font_color = Color(0.953, 0.941, 0.918, 1)
+theme_override_colors/font_shadow_color = Color(0.02, 0.024, 0.032, 0.76)
+theme_override_constants/line_spacing = 3
+theme_override_constants/shadow_offset_x = 0
 theme_override_constants/shadow_offset_y = 1
 theme_override_font_sizes/font_size = 14
 autowrap_mode = 3
@@ -280,17 +249,17 @@ clip_text = false
 text_overrun_behavior = 0
 
 [node name="DurationTrack" type="ColorRect" parent="OuterVBox/ContentMargin/MainVBox/BodyHBox/ContentColumn"]
-custom_minimum_size = Vector2(0, 3)
+custom_minimum_size = Vector2(0, 2)
 size_flags_horizontal = 3
 mouse_filter = 2
-color = Color(0.051, 0.078, 0.122, 0.92)
+color = Color(1, 1, 1, 0.1)
 
 [node name="DurationFill" type="ColorRect" parent="OuterVBox/ContentMargin/MainVBox/BodyHBox/ContentColumn/DurationTrack"]
 layout_mode = 1
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
-color = Color(0.941, 0.769, 0.318, 0.94)
+color = Color(0.812, 0.655, 0.322, 0.92)
 
 [node name="FooterRow" type="HBoxContainer" parent="OuterVBox/ContentMargin/MainVBox/BodyHBox/ContentColumn"]
 size_flags_horizontal = 3
@@ -299,7 +268,7 @@ mouse_filter = 2
 [node name="DismissHintLabel" type="Label" parent="OuterVBox/ContentMargin/MainVBox/BodyHBox/ContentColumn/FooterRow"]
 size_flags_horizontal = 3
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.847, 0.71, 0.416, 0.9)
-theme_override_font_sizes/font_size = 11
-text = "[K] CONSULT"
+theme_override_colors/font_color = Color(0.608, 0.639, 0.686, 0.9)
+theme_override_font_sizes/font_size = 10
+text = "[K] Consult"
 horizontal_alignment = 2

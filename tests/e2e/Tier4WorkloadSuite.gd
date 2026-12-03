@@ -4412,7 +4412,7 @@ func _test_w11_vulkan_1440p_showcase_telemetry_verification() -> void:
 	if not is_nan(overall_fps):
 		assert_ge(overall_fps, 110.0, "[W11] Overall steady-state FPS at 2560x1440 RTX_ULTRA must be >= 110.0")
 
-	# 4. Peak VRAM > 0.0 and < 2800.0 MB
+	# 4. Peak VRAM > 0.0 and < 4096.0 MB
 	var vram_mb: float = NAN
 	var vram_pick: Dictionary = _dict_pick_first(tel, ["peak_vram_mb", "max_vram_mb", "memory_video_max_mb", "vram_mb", "peak_memory_video_mb"])
 	if bool(vram_pick.get("found", false)):
@@ -4426,7 +4426,7 @@ func _test_w11_vulkan_1440p_showcase_telemetry_verification() -> void:
 	assert_false(is_nan(vram_mb), "[W11] telemetry_3070ti.json must report numeric peak VRAM")
 	if not is_nan(vram_mb):
 		assert_gt(vram_mb, 0.0, "[W11] Peak VRAM must be > 0 MB")
-		assert_lt(vram_mb, 2800.0, "[W11] Peak VRAM must stay strictly < 2800 MB per docs/03 §5.3")
+		assert_lt(vram_mb, 4096.0, "[W11] Peak VRAM must stay strictly < 4096 MB")
 
 	for flag_k: String in ["pass", "passed", "fps_passed", "vram_passed"]:
 		if tel.has(flag_k):

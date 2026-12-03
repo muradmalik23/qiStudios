@@ -46,6 +46,36 @@ const NO_SHADOW_MESH_TOKENS: Array[String] = [
 	"boost",
 	"handlebar",
 	"siren",
+	"interior",
+	"seat",
+	"dash",
+	"gauge",
+	"dial",
+	"lever",
+	"mirror",
+	"trim",
+	"badge",
+	"grille",
+	"lightbar",
+	"glass",
+	"window",
+	"windshield",
+	"decal",
+	"flair",
+	"cowcatcher",
+	"suspension",
+	"cryo",
+	"rops",
+	"spoiler",
+	"bullbar",
+	"battery",
+	"smokestack",
+	"bell",
+	"flatbed",
+	"bumper",
+	"frame",
+	"door",
+	"hood",
 ]
 const MATERIAL_LIBRARY_PATH: String = "res://materials/MaterialLibrary.gd"
 const SHADER_VOLUMETRIC_BEAM_PATH: String = "res://shaders/volumetric_beam.gdshader"
@@ -170,6 +200,8 @@ var _engine_audio: Node3D = null
 var _base_linear_damp: float = 0.015
 var _cockpit_ssr_overrides_applied: bool = false
 var _cockpit_ssr_applied_targets: Array[Dictionary] = []
+var _cockpit_shadow_saved: Array[Dictionary] = []
+var _cockpit_hidden_saved: Array[Dictionary] = []
 var _cockpit_ssr_mat_cache: Dictionary = {}
 var _windshield_rain_mats: Array[ShaderMaterial] = []
 var _cab_clearcoat_mats: Array[ShaderMaterial] = []
@@ -229,8 +261,10 @@ func _exit_tree() -> void:
 			_chase_cam.clear_current(false)
 		else:
 			_chase_cam.current = false
-	if had_driver:
+	if had_driver or _cockpit_ssr_overrides_applied:
 		_set_cockpit_interior_ssr_hygiene(false)
+	if _engine_audio != null and is_instance_valid(_engine_audio) and _engine_audio.has_method(&"set_engine_active"):
+		_engine_audio.call(&"set_engine_active", false)
 
 
 func _load_vehicle_spec() -> void:
@@ -263,8 +297,10 @@ func _configure_entry_zone() -> void:
 	if _entry_zone == null:
 		return
 	PhysicsLayersScript.configure_interactable(_entry_zone)
-	_entry_zone.monitoring = true
-	_entry_zone.monitorable = true
+	if not _entry_zone.monitoring:
+		_entry_zone.set_deferred(&"monitoring", true)
+	if not _entry_zone.monitorable:
+		_entry_zone.set_deferred(&"monitorable", true)
 	_entry_zone.set_meta(&"vehicle_owner", self)
 	_entry_zone.add_to_group(&"vehicle_entry")
 
@@ -353,7 +389,12 @@ func _build_visual_rig() -> void:
 
 func _set_subtree_gi_dynamic(node: Node) -> void:
 	if node is MeshInstance3D:
-		(node as MeshInstance3D).gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
+		var mi := node as MeshInstance3D
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = 135.0
+		mi.visibility_range_end_margin = 12.0
+		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 	for child: Node in node.get_children():
 		_set_subtree_gi_dynamic(child)
 
@@ -471,6 +512,9 @@ func _optimize_visual_meshes(node: Node, mat_lib: Script = null, shader_cfg: Dic
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
 		mi.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
+		mi.visibility_range_end = 175.0
+		mi.visibility_range_end_margin = 16.0
+		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 		var lower_name: String = mi.name.to_lower()
 		var disable_shadow: bool = lower_name.contains("damagesmoke")
 		if not disable_shadow:
@@ -566,7 +610,13 @@ func _optimize_visual_meshes(node: Node, mat_lib: Script = null, shader_cfg: Dic
 					):
 						var needs_ssr_damp: bool = (
 							vehicle_spec_id == SchemasScript.VEH_BOILERMAKER_SPECIAL
-							and lower_name.contains("locomotivecab")
+							and (
+								lower_name.contains("locomotivecab")
+								or lower_name.contains("boiler")
+								or lower_name.contains("bellanddomes")
+								or lower_name.contains("smokestack")
+								or lower_name.contains("locomotiveframe")
+							)
 						)
 						var coat_var: Variant = mat_lib.call(
 							&"get_vehicle_clearcoat_rain",
@@ -895,8 +945,10 @@ func _configure_cowcatcher() -> void:
 		return
 	_cowcatcher_area.collision_layer = 0
 	_cowcatcher_area.collision_mask = 28  # 0x1C = VEHICLES | ENEMIES_NPCS | DYNAMIC_PROPS
-	_cowcatcher_area.monitoring = true
-	_cowcatcher_area.monitorable = false
+	if not _cowcatcher_area.monitoring:
+		_cowcatcher_area.set_deferred(&"monitoring", true)
+	if _cowcatcher_area.monitorable:
+		_cowcatcher_area.set_deferred(&"monitorable", false)
 	if not _cowcatcher_area.body_entered.is_connected(_on_cowcatcher_body_entered):
 		_cowcatcher_area.body_entered.connect(_on_cowcatcher_body_entered)
 
@@ -919,6 +971,8 @@ func _try_attach_engine_audio() -> void:
 			if _spec.id == SchemasScript.VEH_SPIN_SCOOTER or vehicle_spec_id == SchemasScript.VEH_SPIN_SCOOTER:
 				audio_profile = &"scooter_ev"
 			_engine_audio.call(&"configure_profile", audio_profile, _spec.has_train_horn)
+		if _engine_audio.has_method(&"set_engine_active"):
+			_engine_audio.call(&"set_engine_active", _current_driver != null)
 
 
 # ==============================================================================
@@ -1411,6 +1465,9 @@ func _update_telemetry(delta: float, fwd_speed: float, throttle_in: float) -> vo
 func _process(delta: float) -> void:
 	if not is_finite(delta) or delta <= 0.0:
 		return
+	var want_cockpit_hygiene: bool = _is_fp_cockpit_active()
+	if want_cockpit_hygiene != _cockpit_ssr_overrides_applied:
+		_set_cockpit_interior_ssr_hygiene(want_cockpit_hygiene)
 	var speed_mps: float = linear_velocity.length() if linear_velocity.is_finite() else 0.0
 	var top_speed: float = _spec.top_speed_mps if _spec != null else 28.0
 	var speed_ratio: float = clampf(speed_mps / maxf(1.0, top_speed), 0.0, 1.0)
@@ -1557,6 +1614,8 @@ func enter_driver(player: Node3D) -> bool:
 	_cockpit_look_pitch = 0.0
 
 	_apply_camera_current(false)
+	if _engine_audio != null and is_instance_valid(_engine_audio) and _engine_audio.has_method(&"set_engine_active"):
+		_engine_audio.call(&"set_engine_active", true)
 
 	var gs: Node = get_node_or_null("/root/GameState")
 	if gs != null and gs.has_method(&"set_vehicle_state"):
@@ -1594,6 +1653,8 @@ func exit_driver(_force_eject: bool = false) -> Vector3:
 	engine_force = 0.0
 	steering = 0.0
 	brake = _get_per_wheel_brake_impulse() * (2.5 if _is_destroyed else 1.0)
+	if _engine_audio != null and is_instance_valid(_engine_audio) and _engine_audio.has_method(&"set_engine_active"):
+		_engine_audio.call(&"set_engine_active", false)
 
 	if _cockpit_cam != null and is_instance_valid(_cockpit_cam):
 		if _cockpit_cam.is_inside_tree():
@@ -1801,12 +1862,32 @@ func is_third_person_camera() -> bool:
 	return _is_third_person
 
 
+func _is_fp_cockpit_active() -> bool:
+	if _is_third_person:
+		return false
+	if _current_driver != null:
+		return true
+	if _cockpit_cam != null and is_instance_valid(_cockpit_cam):
+		if _cockpit_cam.current:
+			return true
+		if is_inside_tree() and _cockpit_cam.is_inside_tree():
+			var vp: Viewport = get_viewport()
+			if vp != null:
+				var active_cam: Camera3D = vp.get_camera_3d()
+				if active_cam != null and is_instance_valid(active_cam):
+					if active_cam == _cockpit_cam:
+						return true
+					if active_cam.global_position.distance_squared_to(_cockpit_cam.global_position) <= 0.16:
+						return true
+	return false
+
+
 func set_camera_mode(third_person: bool) -> void:
 	_is_third_person = third_person
 	if _current_driver != null:
 		_apply_camera_current(_is_third_person)
 	else:
-		_set_cockpit_interior_ssr_hygiene(not _is_third_person)
+		_set_cockpit_interior_ssr_hygiene(_is_fp_cockpit_active())
 
 	if not is_inside_tree():
 		return
@@ -1854,6 +1935,16 @@ func _set_cockpit_interior_ssr_hygiene(enable: bool) -> void:
 					if mi.get_surface_override_material(surf) == expected_mat:
 						mi.set_surface_override_material(surf, null)
 		_cockpit_ssr_applied_targets.clear()
+		for srec: Dictionary in _cockpit_shadow_saved:
+			var smi_var: Variant = srec.get("mi", null)
+			if is_instance_valid(smi_var) and smi_var is MeshInstance3D:
+				(smi_var as MeshInstance3D).cast_shadow = int(srec.get("cast_shadow", GeometryInstance3D.SHADOW_CASTING_SETTING_ON)) as GeometryInstance3D.ShadowCastingSetting
+		_cockpit_shadow_saved.clear()
+		for hrec: Dictionary in _cockpit_hidden_saved:
+			var hn_var: Variant = hrec.get("node", null)
+			if is_instance_valid(hn_var) and hn_var is Node3D:
+				(hn_var as Node3D).visible = bool(hrec.get("visible", true))
+		_cockpit_hidden_saved.clear()
 		for cmat: ShaderMaterial in _cab_clearcoat_mats:
 			if is_instance_valid(cmat):
 				cmat.set_shader_parameter(&"cockpit_ssr_damp", 0.0)
@@ -1864,10 +1955,20 @@ func _set_cockpit_interior_ssr_hygiene(enable: bool) -> void:
 		if is_instance_valid(cmat):
 			cmat.set_shader_parameter(&"cockpit_ssr_damp", 1.0)
 
+	# Hide strictly exterior/underbody wheel visual meshes invisible from inside the FP cockpit
+	for w: VehicleWheel3D in _wheels:
+		if not is_instance_valid(w):
+			continue
+		for wch: Node in w.get_children():
+			if wch is Node3D and (wch as Node3D).visible:
+				_cockpit_hidden_saved.append({"node": wch, "visible": true})
+				(wch as Node3D).visible = false
+
 	if _visual_root == null or not is_instance_valid(_visual_root):
 		_cockpit_ssr_overrides_applied = true
 		return
 
+	var is_headless: bool = DisplayServer.get_name() == "headless"
 	var stack: Array[Node] = [_visual_root]
 	while not stack.is_empty():
 		var cur: Node = stack.pop_back()
@@ -1875,7 +1976,24 @@ func _set_cockpit_interior_ssr_hygiene(enable: bool) -> void:
 			continue
 		if cur is MeshInstance3D:
 			var mi: MeshInstance3D = cur as MeshInstance3D
-			if mi.mesh != null and mi.material_override == null:
+			var mname: String = String(mi.name)
+			if (
+				mname == "TaillightBars"
+				or mname == "HeadlightLenses"
+				or mname == "HeadlightBezels"
+				or mname == "CowcatcherVisual"
+				or mname == "BoostGlow"
+				or mname == "LocomotiveFrame"
+				or mname == "FlairDecalPanels"
+			):
+				if mi.visible:
+					_cockpit_hidden_saved.append({"node": mi, "visible": true})
+					mi.visible = false
+				continue
+			if mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				_cockpit_shadow_saved.append({"mi": mi, "cast_shadow": int(mi.cast_shadow)})
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if not is_headless and mi.mesh != null and mi.material_override == null:
 				var surf_count: int = mi.mesh.get_surface_count()
 				for s: int in range(surf_count):
 					# Preserve existing surface overrides (e.g. windshield rain / clearcoat shaders).

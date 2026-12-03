@@ -1,7 +1,7 @@
 class_name StoryAllyModal
 extends Control
-## Compact Chamfered Smoked-Glass Service & Dialogue Choice Overlay for Major Story Allies
-## (Dr. Elena Vance, Marcus "Torque" Kowski, Sable) — Milestone M_CONTENT_NPCS.
+## Editorial Contact Dossier & Service Choice Modal for Major Story Allies
+## (Dr. Elena Vance, Marcus "Torque" Kowski, Sable) — Track 4 M_REMASTER_UI.
 ## Mounts in HUDRoot/OverlaySlot (z_index = 28, visible = false, MOUSE_FILTER_IGNORE when hidden),
 ## joins group &"blocking_ui_modal", consumes [1]-[4] & [ESC] in _input() when visible,
 ## and uses dynamic UIThemeFactory.gd with 0 screen-copy shaders and 0 SubViewports.
@@ -11,18 +11,19 @@ const UI_THEME_FACTORY_PATH: String = "res://ui/UIThemeFactory.gd"
 const INPUT_BOOTSTRAP_PATH: String = "res://core/InputBootstrap.gd"
 const BLOCKING_MODAL_GROUP: StringName = &"blocking_ui_modal"
 
-const COL_SCRIM: Color = Color(0.012, 0.020, 0.034, 0.68)
-const COL_GLASS_TOP: Color = Color(0.039, 0.063, 0.094, 0.90)
-const COL_GLASS_BOT: Color = Color(0.020, 0.031, 0.051, 0.95)
-const COL_SURFACE_WELL: Color = Color(0.051, 0.078, 0.122, 0.94)
-const COL_SURFACE_DEEP: Color = Color(0.028, 0.044, 0.072, 0.96)
-const COL_GOLD_PURDUE: Color = Color(0.847, 0.710, 0.416, 1.00)
-const COL_GOLD_BRIGHT: Color = Color(0.941, 0.769, 0.318, 1.00)
-const COL_CYAN: Color = Color(0.306, 0.886, 1.000, 1.00)
-const COL_CRIMSON: Color = Color(1.000, 0.231, 0.306, 1.00)
-const COL_EMERALD: Color = Color(0.235, 0.878, 0.608, 1.00)
-const COL_TEXT_PRIMARY: Color = Color(0.957, 0.949, 0.925, 1.00)
-const COL_TEXT_MUTED: Color = Color(0.561, 0.608, 0.682, 1.00)
+# Frozen Editorial Minimalism Palette (Control x GTA VI — UIThemeFactory.gd)
+const COL_SCRIM: Color = Color(0.031, 0.039, 0.055, 0.68)
+const COL_MATTE_PRIMARY: Color = Color(0.055, 0.067, 0.086, 0.78)
+const COL_MATTE_ELEVATED: Color = Color(0.071, 0.086, 0.110, 0.86)
+const COL_MATTE_DEEP: Color = Color(0.043, 0.055, 0.075, 0.86)
+const COL_SURFACE_HOVER: Color = Color(0.118, 0.141, 0.180, 0.92)
+const COL_HAIRLINE_SUBTLE: Color = Color(1.000, 1.000, 1.000, 0.12)
+const COL_HAIRLINE_STRONG: Color = Color(1.000, 1.000, 1.000, 0.22)
+const COL_GOLD_MATTE: Color = Color(0.812, 0.655, 0.322, 1.00)
+const COL_CRIMSON: Color = Color(0.788, 0.275, 0.275, 1.00)
+const COL_SAGE_OK: Color = Color(0.420, 0.690, 0.565, 1.00)
+const COL_OFF_WHITE: Color = Color(0.953, 0.941, 0.918, 1.00)
+const COL_SLATE_MUTED: Color = Color(0.608, 0.639, 0.686, 1.00)
 
 const MAX_ACTIONS: int = 4
 
@@ -33,9 +34,9 @@ signal action_selected(ally_id: StringName, action_id: StringName)
 var _ally_id: StringName = &""
 var _display_name: String = ""
 var _role_tag: String = ""
-var _badge_tag: String = "[A]"
+var _badge_tag: String = "A"
 var _dialogue_text: String = ""
-var _accent_color: Color = COL_GOLD_BRIGHT
+var _accent_color: Color = COL_GOLD_MATTE
 var _actions: Array[Dictionary] = []
 var _paused_by_self: bool = false
 var _ui_built: bool = false
@@ -56,6 +57,7 @@ var _dialogue_lbl: Label = null
 var _status_lbl: Label = null
 var _action_list: VBoxContainer = null
 var _action_buttons: Array[Button] = []
+var _hint_lbl: Label = null
 
 
 func _init() -> void:
@@ -156,15 +158,16 @@ func open_for_ally(npc_data: Dictionary) -> void:
 	_ally_id = StringName(str(npc_data.get("ally_id", npc_data.get("npc_id", &"elena_vance"))))
 	var defaults: Dictionary = _default_profile_for_ally(_ally_id)
 
-	_display_name = str(npc_data.get("display_name", defaults["display_name"]))
-	_role_tag = str(npc_data.get("role_tag", npc_data.get("subtitle", npc_data.get("location", defaults["role_tag"]))))
-	_badge_tag = str(npc_data.get("badge_tag", npc_data.get("map_tag", defaults["badge_tag"])))
-	if not _badge_tag.begins_with("["):
-		_badge_tag = "[%s]" % _badge_tag
-	_dialogue_text = str(npc_data.get("dialogue", npc_data.get("dialogue_line", npc_data.get("line_text", defaults["dialogue"]))))
+	_display_name = _sanitize_editorial_text(str(npc_data.get("display_name", defaults["display_name"])))
+	_role_tag = _sanitize_editorial_text(str(npc_data.get("role_tag", npc_data.get("subtitle", npc_data.get("location", defaults["role_tag"])))))
+	var raw_badge: String = str(npc_data.get("badge_tag", npc_data.get("map_tag", defaults["badge_tag"]))).strip_edges()
+	raw_badge = raw_badge.replace("[", "").replace("]", "").strip_edges()
+	_badge_tag = raw_badge if not raw_badge.is_empty() else "A"
+	_dialogue_text = _sanitize_editorial_text(str(npc_data.get("dialogue", npc_data.get("dialogue_line", npc_data.get("line_text", defaults["dialogue"])))))
 
 	var acc_var: Variant = npc_data.get("accent_color", defaults["accent_color"])
-	_accent_color = (acc_var as Color) if (acc_var is Color) else (defaults["accent_color"] as Color)
+	var raw_accent: Color = (acc_var as Color) if (acc_var is Color) else (defaults["accent_color"] as Color)
+	_accent_color = _harmonize_editorial_accent(raw_accent)
 
 	_actions.clear()
 	var raw_actions: Variant = npc_data.get("actions", null)
@@ -194,7 +197,7 @@ func open_for_ally(npc_data: Dictionary) -> void:
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
 	_refresh_ui()
-	_set_status("Select an option with [1]-[%d] or click, or press [ESC] to step back." % maxi(1, _actions.size()), COL_TEXT_MUTED)
+	_set_status("Select an option with [1]–[%d] or click, or press [ESC] to step back." % maxi(1, _actions.size()), COL_SLATE_MUTED)
 	_play_sfx(&"sfx_ui_click", -5.5, 1.06)
 	modal_opened.emit(_ally_id)
 
@@ -238,7 +241,7 @@ func trigger_action(index: int) -> bool:
 		var cb: Callable = cb_var as Callable
 		if not cb.is_valid():
 			_play_sfx(&"hack_error", -6.0, 0.92)
-			_set_status("ALLY UNAVAILABLE // CONNECTION LOST", COL_CRIMSON)
+			_set_status("ALLY UNAVAILABLE  ·  Connection lost", COL_CRIMSON)
 			return false
 		action_selected.emit(_ally_id, act_id)
 		if is_transition:
@@ -248,18 +251,18 @@ func trigger_action(index: int) -> bool:
 		else:
 			var res: Variant = cb.call()
 			if res is String and not (res as String).is_empty():
-				_set_status(res as String, COL_EMERALD)
+				_set_status(res as String, COL_SAGE_OK)
 			elif res is Dictionary:
 				var rd: Dictionary = res as Dictionary
 				var msg: String = str(rd.get("message", rd.get("status", "")))
 				if not msg.is_empty():
-					_set_status(msg, COL_EMERALD if bool(rd.get("ok", true)) else COL_CRIMSON)
+					_set_status(msg, COL_SAGE_OK if bool(rd.get("ok", true)) else COL_CRIMSON)
 				var dlg: String = str(rd.get("dialogue", ""))
 				if not dlg.is_empty() and _dialogue_lbl != null:
-					_dialogue_text = dlg
-					_dialogue_lbl.text = dlg
+					_dialogue_text = _sanitize_editorial_text(dlg)
+					_dialogue_lbl.text = "\"%s\"" % _dialogue_text
 			else:
-				_set_status("%s complete." % str(act.get("label", "Action")), COL_EMERALD)
+				_set_status("%s complete." % str(act.get("label", "Action")), COL_SAGE_OK)
 			if bool(act.get("close_on_select", false)):
 				close_modal()
 			elif visible:
@@ -391,7 +394,7 @@ func _dispatch_builtin_action(act_id: StringName, act: Dictionary) -> bool:
 					cur_hp = 0.0
 				gs.call(&"set_health", cur_hp, max_arm)
 		_play_sfx(&"sfx_brightspace_chime", -3.5, 1.04)
-		_set_status("RE-SYNC COMPLETE // CYBER-RAM & ARMOR RESTORED TO 100%", COL_EMERALD)
+		_set_status("RE-SYNC COMPLETE  ·  Cyber-RAM and Armor restored", COL_SAGE_OK)
 		return true
 
 	if key == "tune_up" or key == "field_tune_up":
@@ -436,7 +439,7 @@ func _dispatch_builtin_action(act_id: StringName, act: Dictionary) -> bool:
 				var max_g: int = maxi(1, int(gs.get("max_grenade_count")))
 				gs.set("grenade_count", clampi(max_g, 0, max_g))
 		_play_sfx(&"sfx_brightspace_chime", -3.5, 1.02)
-		_set_status("FIELD TUNE-UP COMPLETE // AMMO RESERVE & EMP CHARGES TOPPED OFF", COL_EMERALD)
+		_set_status("FIELD TUNE-UP COMPLETE  ·  Ammo reserve and EMP charges replenished", COL_SAGE_OK)
 		return true
 
 	# Default intel / dialogue action
@@ -445,7 +448,7 @@ func _dispatch_builtin_action(act_id: StringName, act: Dictionary) -> bool:
 	if bus != null and bus.has_signal(&"aurelius_broadcast") and not line.is_empty():
 		bus.emit_signal(&"aurelius_broadcast", _display_name.to_upper(), line, 2, 6.5)
 	_play_sfx(&"sfx_ui_click", -4.5, 1.02)
-	_set_status("INTEL LOGGED // CHANNEL SYNCED", _accent_color)
+	_set_status("INTEL LOGGED  ·  Channel updated", _accent_color)
 	return true
 
 
@@ -453,9 +456,9 @@ func _default_profile_for_ally(aid: StringName) -> Dictionary:
 	if aid == &"torque_kowski":
 		return {
 			"display_name": "MARCUS \"TORQUE\" KOWSKI",
-			"role_tag": "MOTOR POOL LEAD // REAMER CLUB PILOT",
-			"badge_tag": "[T]",
-			"accent_color": COL_GOLD_BRIGHT,
+			"role_tag": "MOTOR POOL LEAD  ·  REAMER CLUB",
+			"badge_tag": "T",
+			"accent_color": COL_GOLD_MATTE,
 			"dialogue": "Sparky! Good timing — wrenches are hot and the BIDC range is clear. Need a tune-up or want to ring some steel?",
 			"actions": [
 				{"id": &"intel", "label": "Motor Pool Intel & Banter"},
@@ -466,10 +469,10 @@ func _default_profile_for_ally(aid: StringName) -> Dictionary:
 		}
 	if aid == &"sable_dj":
 		return {
-			"display_name": "SABLE // GHOST-OF-WALC",
-			"role_tag": "99.9 FM RADIO FREE CHAUNCEY // FIXER",
-			"badge_tag": "[S]",
-			"accent_color": COL_CYAN,
+			"display_name": "SABLE  ·  GHOST OF WALC",
+			"role_tag": "99.9 FM RADIO FREE CHAUNCEY  ·  FIXER",
+			"badge_tag": "S",
+			"accent_color": COL_GOLD_MATTE,
 			"dialogue": "Zero-Day! Live from the pirate spire — ready to crush 99.9 FM Trivia or crack a fresh BoilerKey matrix?",
 			"actions": [
 				{"id": &"intel", "label": "99.9 FM Intel & Resistance Dispatch"},
@@ -479,9 +482,9 @@ func _default_profile_for_ally(aid: StringName) -> Dictionary:
 		}
 	return {
 		"display_name": "DR. ELENA VANCE",
-		"role_tag": "CS ALIGNMENT LAB // STEAM TUNNEL REMNANT",
-		"badge_tag": "[V]",
-		"accent_color": COL_EMERALD,
+		"role_tag": "CS ALIGNMENT LAB  ·  JUNCTION 4B",
+		"badge_tag": "V",
+		"accent_color": COL_GOLD_MATTE,
 		"dialogue": "Maya — keep your signal clean down here. I can resync your Cyberdeck capacitors or run a BoilerKey breach drill.",
 		"actions": [
 			{"id": &"intel", "label": "Mission Intel & Tactical Briefing"},
@@ -492,7 +495,7 @@ func _default_profile_for_ally(aid: StringName) -> Dictionary:
 
 
 # ==============================================================================
-# UI Construction & Visual Refresh
+# UI Construction & Visual Refresh (Control x GTA VI Editorial Contact Dossier)
 # ==============================================================================
 
 func _build_ui() -> void:
@@ -516,20 +519,16 @@ func _build_ui() -> void:
 	_main_card.custom_minimum_size = Vector2(640.0, 420.0)
 	_main_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	_apply_glass_panel(_main_card, _accent_color, {
-		"chamfer_tl": 16.0,
-		"chamfer_tr": 6.0,
-		"chamfer_bl": 6.0,
-		"chamfer_br": 16.0,
-		"border_color": Color(_accent_color.r, _accent_color.g, _accent_color.b, 0.88),
-		"bg_top_color": COL_GLASS_TOP,
-		"bg_bottom_color": COL_GLASS_BOT,
-		"bracket_length": 18.0,
-		"top_accent_width": 0.36,
-		"glow_intensity": 0.26,
-		"pad_left": 22.0,
-		"pad_right": 22.0,
-		"pad_top": 18.0,
-		"pad_bottom": 18.0,
+		"bg_top": COL_MATTE_PRIMARY,
+		"bg_bot": COL_MATTE_DEEP,
+		"border_color": COL_HAIRLINE_SUBTLE,
+		"border_thickness": 1.0,
+		"corner_radius": 2.0,
+		"left_accent_width": 2.0,
+		"pad_left": 24.0,
+		"pad_right": 24.0,
+		"pad_top": 20.0,
+		"pad_bottom": 20.0,
 	})
 	center.add_child(_main_card)
 
@@ -543,21 +542,21 @@ func _build_ui() -> void:
 	# Header Row
 	var hrow := HBoxContainer.new()
 	hrow.name = "HeaderRow"
-	hrow.add_theme_constant_override("separation", 12)
+	hrow.add_theme_constant_override("separation", 14)
 	body.add_child(hrow)
 
 	_badge_panel = PanelContainer.new()
 	_badge_panel.name = "BadgePanel"
-	_badge_panel.custom_minimum_size = Vector2(46.0, 46.0)
-	_badge_panel.add_theme_stylebox_override(&"panel", _make_chamfered_stylebox(COL_SURFACE_WELL, _accent_color, 1, 3, 6, 4.0, 4.0))
+	_badge_panel.custom_minimum_size = Vector2(42.0, 42.0)
+	_badge_panel.add_theme_stylebox_override(&"panel", _make_editorial_box(COL_MATTE_ELEVATED, COL_HAIRLINE_SUBTLE, Color(0, 0, 0, 0), 0, 2, 4.0, 4.0))
 	hrow.add_child(_badge_panel)
 
 	_badge_lbl = Label.new()
 	_badge_lbl.name = "BadgeLbl"
-	_badge_lbl.text = "[V]"
+	_badge_lbl.text = "V"
 	_badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_badge_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_style_label(_badge_lbl, &"mono_bold", 18, _accent_color)
+	_style_label(_badge_lbl, &"mono_bold", 16, _accent_color, false)
 	_badge_panel.add_child(_badge_lbl)
 
 	var id_col := VBoxContainer.new()
@@ -569,13 +568,13 @@ func _build_ui() -> void:
 	_name_lbl = Label.new()
 	_name_lbl.name = "AllyNameLbl"
 	_name_lbl.text = "DR. ELENA VANCE"
-	_style_label(_name_lbl, &"display_bold", 22, COL_GOLD_BRIGHT)
+	_style_label(_name_lbl, &"display_bold", 22, COL_OFF_WHITE, false)
 	id_col.add_child(_name_lbl)
 
 	_role_lbl = Label.new()
 	_role_lbl.name = "AllyRoleLbl"
 	_role_lbl.text = "RESISTANCE CONTACT"
-	_style_label(_role_lbl, &"micro", 11, COL_CYAN, false)
+	_style_label(_role_lbl, &"micro", 11, COL_SLATE_MUTED, false)
 	id_col.add_child(_role_lbl)
 
 	var close_btn := Button.new()
@@ -589,28 +588,13 @@ func _build_ui() -> void:
 	)
 	hrow.add_child(close_btn)
 
-	# Accent Divider
-	var div := HBoxContainer.new()
-	div.name = "HeaderDivider"
-	div.add_theme_constant_override("separation", 4)
-	div.custom_minimum_size = Vector2(0.0, 2.0)
-	var rail := ColorRect.new()
-	rail.name = "PrimaryRail"
-	rail.custom_minimum_size = Vector2(0.0, 2.0)
-	rail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rail.color = COL_GOLD_PURDUE
-	div.add_child(rail)
-	var tip := ColorRect.new()
-	tip.name = "AccentTip"
-	tip.custom_minimum_size = Vector2(52.0, 2.0)
-	tip.color = COL_CYAN
-	div.add_child(tip)
-	body.add_child(div)
+	# 1px Subtle Hairline Divider
+	body.add_child(_make_hairline_divider("HeaderDivider"))
 
-	# Dialogue Well
+	# Dialogue Well (2px matte gold left quote rule)
 	_dialogue_panel = PanelContainer.new()
 	_dialogue_panel.name = "DialoguePanel"
-	_dialogue_panel.add_theme_stylebox_override(&"panel", _make_chamfered_stylebox(COL_SURFACE_DEEP, _accent_color, 1, 4, 6, 14.0, 12.0))
+	_dialogue_panel.add_theme_stylebox_override(&"panel", _make_editorial_box(COL_MATTE_DEEP, COL_HAIRLINE_SUBTLE, _accent_color, 2, 2, 16.0, 14.0))
 	body.add_child(_dialogue_panel)
 
 	_dialogue_lbl = Label.new()
@@ -618,7 +602,7 @@ func _build_ui() -> void:
 	_dialogue_lbl.text = ""
 	_dialogue_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_dialogue_lbl.custom_minimum_size = Vector2(0.0, 56.0)
-	_style_label(_dialogue_lbl, &"body_medium", 15, COL_TEXT_PRIMARY)
+	_style_label(_dialogue_lbl, &"body_regular", 15, COL_OFF_WHITE, false)
 	_dialogue_panel.add_child(_dialogue_lbl)
 
 	# Action Choices List
@@ -633,7 +617,9 @@ func _build_ui() -> void:
 		var abtn := Button.new()
 		abtn.name = "ActionBtn_%d" % i
 		abtn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		abtn.custom_minimum_size = Vector2(0.0, 46.0)
+		abtn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		abtn.clip_text = false
+		abtn.custom_minimum_size = Vector2(0.0, 44.0)
 		abtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		abtn.focus_mode = Control.FOCUS_NONE
 		abtn.visible = false
@@ -646,7 +632,7 @@ func _build_ui() -> void:
 	_status_lbl.name = "StatusLbl"
 	_status_lbl.text = ""
 	_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_label(_status_lbl, &"mono_regular", 12, COL_TEXT_MUTED, false)
+	_style_label(_status_lbl, &"mono_regular", 12, COL_SLATE_MUTED, false)
 	body.add_child(_status_lbl)
 
 	# Footer Row
@@ -655,18 +641,18 @@ func _build_ui() -> void:
 	frow.add_theme_constant_override("separation", 10)
 	body.add_child(frow)
 
-	var hint_lbl := Label.new()
-	hint_lbl.name = "HintLbl"
-	hint_lbl.text = "HOTKEYS: [1]-[4] SELECT   |   [ESC] STEP BACK"
-	hint_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_style_label(hint_lbl, &"micro", 10, COL_TEXT_MUTED, false)
-	frow.add_child(hint_lbl)
+	_hint_lbl = Label.new()
+	_hint_lbl.name = "HintLbl"
+	_hint_lbl.text = "HOTKEYS: [1]–[4] SELECT  ·  [ESC] STEP BACK"
+	_hint_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_label(_hint_lbl, &"micro", 10, COL_SLATE_MUTED, false)
+	frow.add_child(_hint_lbl)
 
 	var back_btn := Button.new()
 	back_btn.name = "StepBackBtn"
 	back_btn.text = "STEP BACK  [ESC]"
 	back_btn.custom_minimum_size = Vector2(160.0, 36.0)
-	_style_button(back_btn, COL_GOLD_PURDUE, false, false, 13)
+	_style_button(back_btn, COL_GOLD_MATTE, false, false, 13)
 	back_btn.pressed.connect(func() -> void:
 		_play_sfx(&"sfx_ui_click", -5.0, 0.94)
 		close_modal()
@@ -677,19 +663,20 @@ func _build_ui() -> void:
 func _refresh_ui() -> void:
 	if not _ui_built:
 		return
-	_update_glass_accent(_main_card, _accent_color, 0.88, 0.0)
+	_update_glass_accent(_main_card, _accent_color, 0.50, 0.0)
 	if _badge_panel != null:
-		_badge_panel.add_theme_stylebox_override(&"panel", _make_chamfered_stylebox(Color(_accent_color.r * 0.14, _accent_color.g * 0.14, _accent_color.b * 0.14, 0.96), _accent_color, 1, 3, 6, 4.0, 4.0))
+		_badge_panel.add_theme_stylebox_override(&"panel", _make_editorial_box(COL_MATTE_ELEVATED, COL_HAIRLINE_SUBTLE, Color(0, 0, 0, 0), 0, 2, 4.0, 4.0))
 	if _badge_lbl != null:
 		_badge_lbl.text = _badge_tag
-		_style_label(_badge_lbl, &"mono_bold", 18, _accent_color)
+		_style_label(_badge_lbl, &"mono_bold", 16, _accent_color, false)
 	if _name_lbl != null:
 		_name_lbl.text = _display_name.to_upper()
-		_style_label(_name_lbl, &"display_bold", 22, _accent_color.lightened(0.14))
+		_style_label(_name_lbl, &"display_bold", 22, COL_OFF_WHITE, false)
 	if _role_lbl != null:
 		_role_lbl.text = _role_tag.to_upper()
+		_style_label(_role_lbl, &"micro", 11, COL_SLATE_MUTED, false)
 	if _dialogue_panel != null:
-		_dialogue_panel.add_theme_stylebox_override(&"panel", _make_chamfered_stylebox(COL_SURFACE_DEEP, _accent_color, 1, 4, 6, 14.0, 12.0))
+		_dialogue_panel.add_theme_stylebox_override(&"panel", _make_editorial_box(COL_MATTE_DEEP, COL_HAIRLINE_SUBTLE, _accent_color, 2, 2, 16.0, 14.0))
 	if _dialogue_lbl != null:
 		_dialogue_lbl.text = "\"%s\"" % _dialogue_text
 
@@ -701,16 +688,25 @@ func _refresh_action_buttons() -> void:
 		var btn: Button = _action_buttons[i]
 		if i < _actions.size():
 			var act: Dictionary = _actions[i]
-			var raw_lbl: String = str(act.get("label", "Option %d" % (i + 1)))
+			# Preserve exact case on action labels (never .to_upper(), keeping "Ready in" intact for T5_11).
+			var raw_lbl: String = _sanitize_editorial_text(str(act.get("label", "Option %d" % (i + 1))))
 			var prefix: String = "[%d]" % (i + 1)
 			btn.text = raw_lbl if raw_lbl.begins_with(prefix) else ("  %s  %s" % [prefix, raw_lbl])
 			var is_dis: bool = bool(act.get("disabled", false))
-			var btn_acc: Color = (act.get("accent", _accent_color) as Color) if (act.get("accent", null) is Color) else _accent_color
+			var raw_acc: Color = (act.get("accent", _accent_color) as Color) if (act.get("accent", null) is Color) else _accent_color
+			var btn_acc: Color = _harmonize_editorial_accent(raw_acc)
 			btn.disabled = is_dis
 			btn.visible = true
 			_style_button(btn, btn_acc, false, is_dis, 14)
 		else:
 			btn.visible = false
+	if _hint_lbl != null:
+		var count: int = clampi(_actions.size(), 1, _action_buttons.size())
+		_hint_lbl.text = (
+			"HOTKEYS: [1] SELECT  ·  [ESC] STEP BACK"
+			if count <= 1
+			else ("HOTKEYS: [1]–[%d] SELECT  ·  [ESC] STEP BACK" % count)
+		)
 
 
 func _refresh_actions_from_npc() -> void:
@@ -733,7 +729,7 @@ func _refresh_actions_from_npc() -> void:
 
 func _set_status(msg: String, col: Color) -> void:
 	if _status_lbl != null:
-		_status_lbl.text = msg
+		_status_lbl.text = _sanitize_editorial_text(msg)
 		_style_label(_status_lbl, &"mono_regular", 12, col, false)
 
 
@@ -756,8 +752,8 @@ func _sync_viewport_layout() -> void:
 			position = Vector2.ZERO
 			size = vp_rect.size
 	if _main_card != null and vp_rect.size.x > 0.0 and vp_rect.size.y > 0.0:
-		var w: float = clampf(vp_rect.size.x * 0.42, 540.0, 740.0)
-		var h: float = clampf(vp_rect.size.y * 0.44, 380.0, 500.0)
+		var w: float = clampf(vp_rect.size.x * 0.40, 560.0, 700.0)
+		var h: float = clampf(vp_rect.size.y * 0.44, 380.0, 480.0)
 		_main_card.custom_minimum_size = Vector2(w, h)
 
 
@@ -875,6 +871,39 @@ func _get_theme_factory() -> GDScript:
 	return _tf
 
 
+func _sanitize_editorial_text(text: String) -> String:
+	if text.is_empty():
+		return text
+	var tf: GDScript = _get_theme_factory()
+	if tf != null and tf.has_method(&"sanitize_editorial_text"):
+		return str(tf.call(&"sanitize_editorial_text", text))
+	var slash_pair: String = "/" + "/"
+	if not text.contains(slash_pair):
+		return text
+	return text.replace(" " + slash_pair + " ", "  ·  ").replace(slash_pair, "  ·  ")
+
+
+func _harmonize_editorial_accent(raw: Color) -> Color:
+	if raw.r >= 0.68 and raw.g <= 0.38 and raw.b <= 0.38:
+		return COL_CRIMSON
+	return COL_GOLD_MATTE
+
+
+func _make_hairline_divider(node_name: String) -> ColorRect:
+	var tf: GDScript = _get_theme_factory()
+	if tf != null and tf.has_method(&"make_hairline_divider"):
+		var res: Variant = tf.call(&"make_hairline_divider", node_name, COL_HAIRLINE_SUBTLE, 1.0, false)
+		if res is ColorRect:
+			return res as ColorRect
+	var rect := ColorRect.new()
+	rect.name = node_name
+	rect.color = COL_HAIRLINE_SUBTLE
+	rect.custom_minimum_size = Vector2(0.0, 1.0)
+	rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return rect
+
+
 func _apply_glass_panel(panel: Control, accent: Color, opts: Dictionary = {}) -> void:
 	if panel == null:
 		return
@@ -882,11 +911,18 @@ func _apply_glass_panel(panel: Control, accent: Color, opts: Dictionary = {}) ->
 	if tf != null and tf.has_method(&"apply_glass_panel"):
 		tf.call(&"apply_glass_panel", panel, accent, opts)
 		return
-	var sb: StyleBoxFlat = _make_chamfered_stylebox(COL_GLASS_BOT, accent, 1, 3, 12, 20.0, 16.0)
+	var pad_l: float = float(opts.get("pad_left", opts.get("pad_h", 20.0)))
+	var pad_r: float = float(opts.get("pad_right", opts.get("pad_h", 20.0)))
+	var pad_t: float = float(opts.get("pad_top", opts.get("pad_v", 18.0)))
+	var pad_b: float = float(opts.get("pad_bottom", opts.get("pad_v", 18.0)))
+	var left_w: int = int(roundf(float(opts.get("left_accent_width", 2.0))))
+	var sb: StyleBoxFlat = _make_editorial_box(COL_MATTE_DEEP, COL_HAIRLINE_SUBTLE, accent if left_w > 0 else Color(0, 0, 0, 0), left_w, 2, pad_l, pad_t)
+	sb.content_margin_right = pad_r
+	sb.content_margin_bottom = pad_b
 	panel.add_theme_stylebox_override(&"panel", sb)
 
 
-func _update_glass_accent(panel: Control, accent: Color, border_alpha: float = 0.85, pulse_speed: float = -1.0) -> void:
+func _update_glass_accent(panel: Control, accent: Color, border_alpha: float = 0.50, pulse_speed: float = 0.0) -> void:
 	if panel == null:
 		return
 	var tf: GDScript = _get_theme_factory()
@@ -912,34 +948,42 @@ func _style_button(btn: Button, accent: Color, is_active: bool, is_disabled_styl
 	if tf != null and tf.has_method(&"style_button"):
 		tf.call(&"style_button", btn, accent, is_active, is_disabled_style, font_px)
 		return
-	btn.add_theme_stylebox_override(&"normal", _make_chamfered_stylebox(COL_SURFACE_WELL, accent, 1, 3, 6, 12.0, 7.0))
+	btn.add_theme_stylebox_override(&"normal", _make_editorial_box(COL_MATTE_ELEVATED, COL_HAIRLINE_SUBTLE, Color(0, 0, 0, 0), 0, 2, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"hover", _make_editorial_box(COL_SURFACE_HOVER, COL_HAIRLINE_STRONG, accent, 2, 2, 14.0, 8.0))
 	btn.add_theme_font_size_override(&"font_size", maxi(font_px, 1))
-	btn.add_theme_color_override(&"font_color", COL_TEXT_PRIMARY)
+	btn.add_theme_color_override(&"font_color", COL_SLATE_MUTED if is_disabled_style else COL_OFF_WHITE)
 
 
-func _make_chamfered_stylebox(
+func _make_editorial_box(
 	bg: Color,
 	border: Color,
-	border_w: int = 1,
-	left_w: int = 2,
-	chamfer_px: int = 6,
-	pad_h: float = 10.0,
-	pad_v: float = 6.0
+	left_accent: Color = Color(0.0, 0.0, 0.0, 0.0),
+	left_w: int = 0,
+	radius_px: int = 2,
+	pad_h: float = 12.0,
+	pad_v: float = 8.0
 ) -> StyleBoxFlat:
 	var tf: GDScript = _get_theme_factory()
-	if tf != null and tf.has_method(&"make_chamfered_stylebox"):
-		var res: Variant = tf.call(&"make_chamfered_stylebox", bg, border, border_w, left_w, chamfer_px, pad_h, pad_v)
+	if tf != null and tf.has_method(&"make_editorial_panel_stylebox"):
+		var res: Variant = tf.call(&"make_editorial_panel_stylebox", bg, border, left_accent, left_w, radius_px, pad_h, pad_v)
 		if res is StyleBoxFlat:
 			return res as StyleBoxFlat
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
-	sb.border_color = border
-	sb.border_width_left = maxi(left_w, 0)
-	sb.border_width_top = maxi(border_w, 0)
-	sb.border_width_right = maxi(border_w, 0)
-	sb.border_width_bottom = maxi(border_w, 0)
-	sb.corner_detail = 1
-	sb.set_corner_radius_all(maxi(chamfer_px, 0))
+	if left_w > 0 and left_accent.a > 0.005:
+		sb.border_color = left_accent
+		sb.border_width_left = maxi(left_w, 1)
+		sb.border_width_top = 0
+		sb.border_width_right = 0
+		sb.border_width_bottom = 0
+	elif border.a > 0.005:
+		sb.border_color = border
+		sb.border_width_left = 1
+		sb.border_width_top = 1
+		sb.border_width_right = 1
+		sb.border_width_bottom = 1
+	sb.corner_detail = 4
+	sb.set_corner_radius_all(clampi(radius_px, 0, 8))
 	sb.content_margin_left = pad_h
 	sb.content_margin_right = pad_h
 	sb.content_margin_top = pad_v

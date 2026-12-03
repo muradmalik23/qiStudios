@@ -1,10 +1,10 @@
 class_name AdvisorPanel
 extends PanelContainer
 
-## Professor Witt Wise Advisor Comm Panel (M4D-3 / R4).
-## Displays Professor Witt's 3:4 portrait, mood-coded tactical header badge,
-## 12-bar encrypted voice waveform, wrapped guidance subtitle, countdown bar,
-## and [K] CONSULT prompt on the mid-right HUD band.
+## Professor Witt Wise Advisor Editorial Comm Card (M_REMASTER_UI / R4).
+## Displays Professor Witt's 3:4 studio portrait, clean unboxed mood label,
+## refined 12-bar matte waveform, wrapped verbatim guidance copy, 2 px duration
+## hairline, and [K] Consult prompt on the mid-right HUD band.
 
 const EXPR_CALM: StringName = &"calm"
 const EXPR_ENCOURAGING: StringName = &"encouraging"
@@ -30,13 +30,15 @@ const DEFAULT_DURATION_SEC: float = 6.0
 const MIN_DURATION_SEC: float = 0.5
 const MAX_DURATION_SEC: float = 60.0
 
-const PANEL_WIDTH: float = 472.0
-const PANEL_MIN_HEIGHT: float = 224.0
+const PANEL_WIDTH: float = 456.0
+const PANEL_MIN_HEIGHT: float = 208.0
 const MIN_SLOT_WIDTH: float = 300.0
-const MAX_SLOT_WIDTH: float = 472.0
-const COMPACT_WIDTH_THRESHOLD: float = 420.0
-const PORTRAIT_SIZE_STANDARD: Vector2 = Vector2(126.0, 168.0)
-const PORTRAIT_SIZE_COMPACT: Vector2 = Vector2(96.0, 128.0)
+const MAX_SLOT_WIDTH: float = 456.0
+const COMPACT_WIDTH_THRESHOLD: float = 400.0
+const CARD_PAD_H: float = 16.0
+const CARD_PAD_V: float = 14.0
+const PORTRAIT_SIZE_STANDARD: Vector2 = Vector2(114.0, 152.0)
+const PORTRAIT_SIZE_COMPACT: Vector2 = Vector2(90.0, 120.0)
 const GUIDANCE_FONT_SIZE_STANDARD: int = 14
 const GUIDANCE_FONT_SIZE_LONG: int = 13
 const GUIDANCE_LINE_SPACING_SHORT: int = 3
@@ -46,76 +48,68 @@ const GUIDANCE_FONT_SIZE_COMPACT: int = 12
 const GUIDANCE_LINE_SPACING_COMPACT: int = 1
 const GUIDANCE_MIN_HEIGHT_COMPACT: float = 64.0
 const GUIDANCE_MIN_WIDTH_FLOOR: float = 120.0
-const RIGHT_MARGIN: float = 24.0
-const SLIDE_NUDGE_PX: float = 16.0
-const FULLSCREEN_ANCHOR_TOP: float = 0.20
+const RIGHT_MARGIN: float = 28.0
+const SLIDE_NUDGE_PX: float = 14.0
+const FULLSCREEN_ANCHOR_TOP: float = 0.16
 
 const SHOW_TWEEN_SEC: float = 0.15
 const DISMISS_TWEEN_SEC: float = 0.14
 
 const WAVEFORM_BAR_COUNT: int = 12
-const WAVEFORM_BAR_WIDTH: float = 5.0
-const WAVEFORM_BAR_WIDTH_COMPACT: float = 4.0
-const WAVEFORM_MIN_HEIGHT: float = 5.0
-const WAVEFORM_MAX_HEIGHT: float = 24.0
+const WAVEFORM_BAR_WIDTH: float = 3.0
+const WAVEFORM_BAR_WIDTH_COMPACT: float = 2.0
+const WAVEFORM_MIN_HEIGHT: float = 3.0
+const WAVEFORM_MAX_HEIGHT: float = 18.0
 const WAVEFORM_INSTANT_PROFILE: Array[float] = [
-	0.24, 0.44, 0.74, 0.56, 0.92, 1.00, 0.80, 0.96, 0.66, 0.50, 0.32, 0.20,
+	0.22, 0.40, 0.68, 0.52, 0.86, 0.96, 0.74, 0.88, 0.60, 0.44, 0.28, 0.18,
 ]
 
-const DEFAULT_CARD_BG: Color = Color(0.039, 0.063, 0.094, 0.88)
-const DEFAULT_BADGE_BG: Color = Color(0.051, 0.078, 0.122, 0.94)
-const DEFAULT_PORTRAIT_BG: Color = Color(0.024, 0.039, 0.071, 1.0)
-const DEFAULT_GOLD_BORDER: Color = Color(0.847, 0.710, 0.416, 0.88)
-const DEFAULT_GOLD_ACCENT: Color = Color(0.941, 0.769, 0.318, 1.0)
-const COLOR_TEXT_PRIMARY: Color = Color(0.957, 0.949, 0.925, 1.0)
-const COLOR_TEXT_MUTED: Color = Color(0.561, 0.608, 0.682, 0.92)
+# Editorial Minimalism Palette (Matte Charcoal x Off-White x Restrained Matte Gold — ZERO neon cyan)
+const MATTE_BG_TOP: Color = Color(0.067, 0.082, 0.106, 0.80)
+const MATTE_BG_BOT: Color = Color(0.055, 0.067, 0.086, 0.82)
+const HAIRLINE_SUBTLE: Color = Color(1.000, 1.000, 1.000, 0.12)
+const PURDUE_GOLD_MATTE: Color = Color(0.812, 0.655, 0.322, 1.00)
+const SAGE_OK: Color = Color(0.420, 0.690, 0.565, 1.00)
+const CRIMSON_MUTED: Color = Color(0.788, 0.275, 0.275, 1.00)
+const STEEL_ARMOR: Color = Color(0.569, 0.635, 0.710, 1.00)
+const COLOR_TEXT_PRIMARY: Color = Color(0.953, 0.941, 0.918, 1.00)
+const COLOR_TEXT_MUTED: Color = Color(0.608, 0.639, 0.686, 1.00)
+const COLOR_TEXT_SHADOW: Color = Color(0.020, 0.024, 0.032, 0.76)
 
 const EXPRESSION_THEMES: Dictionary = {
 	&"calm": {
-		"badge": "CALM",
-		"accent": Color(0.941, 0.769, 0.318, 1.0),
-		"border": Color(0.847, 0.710, 0.416, 0.88),
-		"portrait_border": Color(0.847, 0.710, 0.416, 0.90),
+		"badge": "Calm",
+		"accent": PURDUE_GOLD_MATTE,
 		"pulse_speed": 0.0,
 		"profile_mode": 0.0,
 	},
 	&"encouraging": {
-		"badge": "ENCOURAGING",
-		"accent": Color(0.235, 0.878, 0.608, 1.0),
-		"border": Color(0.235, 0.878, 0.608, 0.86),
-		"portrait_border": Color(0.235, 0.878, 0.608, 0.90),
+		"badge": "Encouraging",
+		"accent": SAGE_OK,
 		"pulse_speed": 0.0,
 		"profile_mode": 0.0,
 	},
 	&"concerned": {
-		"badge": "CONCERNED",
-		"accent": Color(1.000, 0.231, 0.306, 1.0),
-		"border": Color(1.000, 0.231, 0.306, 0.88),
-		"portrait_border": Color(1.000, 0.231, 0.306, 0.92),
-		"pulse_speed": 2.4,
+		"badge": "Concerned",
+		"accent": CRIMSON_MUTED,
+		"pulse_speed": 0.0,
 		"profile_mode": 0.0,
 	},
 	&"skeptical": {
-		"badge": "SKEPTICAL",
-		"accent": Color(0.306, 0.886, 1.000, 1.0),
-		"border": Color(0.306, 0.886, 1.000, 0.86),
-		"portrait_border": Color(0.306, 0.886, 1.000, 0.90),
+		"badge": "Skeptical",
+		"accent": STEEL_ARMOR,
 		"pulse_speed": 0.0,
 		"profile_mode": 0.0,
 	},
 	&"profile_left": {
-		"badge": "TACTICAL L",
-		"accent": Color(0.306, 0.886, 1.000, 1.0),
-		"border": Color(0.847, 0.710, 0.416, 0.88),
-		"portrait_border": Color(0.306, 0.886, 1.000, 0.90),
+		"badge": "Tactical L",
+		"accent": PURDUE_GOLD_MATTE,
 		"pulse_speed": 0.0,
 		"profile_mode": 1.0,
 	},
 	&"profile_right": {
-		"badge": "TACTICAL R",
-		"accent": Color(0.941, 0.769, 0.318, 1.0),
-		"border": Color(0.306, 0.886, 1.000, 0.86),
-		"portrait_border": Color(0.847, 0.710, 0.416, 0.90),
+		"badge": "Tactical R",
+		"accent": PURDUE_GOLD_MATTE,
 		"pulse_speed": 0.0,
 		"profile_mode": 1.0,
 	},
@@ -145,14 +139,12 @@ var _using_glass_panel: bool = false
 var _typography_applied: bool = false
 
 var _card_style: StyleBoxFlat = null
-var _badge_style: StyleBoxFlat = null
-var _portrait_style: StyleBoxFlat = null
 var _styleboxes_duplicated: bool = false
 
 var _waveform_bars: Array[Control] = []
 var _waveform_bar_styles: Array[StyleBoxFlat] = []
 var _waveform_heights: PackedFloat32Array = PackedFloat32Array()
-var _current_accent: Color = DEFAULT_GOLD_ACCENT
+var _current_accent: Color = PURDUE_GOLD_MATTE
 var _current_bar_width: float = WAVEFORM_BAR_WIDTH
 
 var _initialized: bool = false
@@ -521,7 +513,7 @@ func _apply_adaptive_layout() -> void:
 	var is_long_text: bool = _current_text.length() > 180
 	var is_short_text: bool = _current_text.length() <= 130
 	var portrait_size: Vector2 = PORTRAIT_SIZE_COMPACT if is_compact else PORTRAIT_SIZE_STANDARD
-	var body_sep: int = 8 if is_compact else 12
+	var body_sep: int = 10 if is_compact else 14
 	var guidance_font_size: int = (
 		GUIDANCE_FONT_SIZE_COMPACT
 		if is_compact
@@ -533,14 +525,14 @@ func _apply_adaptive_layout() -> void:
 		else (GUIDANCE_LINE_SPACING_SHORT if is_short_text else GUIDANCE_LINE_SPACING_STANDARD)
 	)
 	var guidance_min_h: float = GUIDANCE_MIN_HEIGHT_COMPACT if is_compact else GUIDANCE_MIN_HEIGHT_STANDARD
-	var portrait_box_w: float = portrait_size.x + 4.0
-	var root_pad_h: float = 28.0
+	var portrait_box_w: float = portrait_size.x
+	var root_pad_h: float = CARD_PAD_H * 2.0
 	var available_guidance_w: float = maxf(
 		GUIDANCE_MIN_WIDTH_FLOOR,
 		target_w - root_pad_h - portrait_box_w - float(body_sep)
 	)
 	var guidance_min_w: float = clampf(
-		target_w - portrait_size.x - 70.0,
+		target_w - portrait_size.x - 66.0,
 		GUIDANCE_MIN_WIDTH_FLOOR,
 		available_guidance_w
 	)
@@ -556,10 +548,10 @@ func _apply_adaptive_layout() -> void:
 		_body_hbox.add_theme_constant_override(&"separation", body_sep)
 	if _waveform_row != null:
 		_waveform_row.add_theme_constant_override(&"separation", 4 if is_compact else 8)
-		_waveform_row.custom_minimum_size = Vector2(0.0, 20.0 if is_compact else WAVEFORM_MAX_HEIGHT)
+		_waveform_row.custom_minimum_size = Vector2(0.0, 16.0 if is_compact else WAVEFORM_MAX_HEIGHT)
 	if _waveform_bars_container != null:
 		_waveform_bars_container.add_theme_constant_override(&"separation", 2 if is_compact else 3)
-		_waveform_bars_container.custom_minimum_size = Vector2(72.0 if is_compact else 96.0, 20.0 if is_compact else WAVEFORM_MAX_HEIGHT)
+		_waveform_bars_container.custom_minimum_size = Vector2(54.0 if is_compact else 68.0, 16.0 if is_compact else WAVEFORM_MAX_HEIGHT)
 	for idx_b: int in range(_waveform_bars.size()):
 		var cur_bh: float = _waveform_heights[idx_b] if idx_b < _waveform_heights.size() else WAVEFORM_MIN_HEIGHT
 		_waveform_bars[idx_b].custom_minimum_size = Vector2(_current_bar_width, cur_bh)
@@ -618,35 +610,33 @@ func _get_theme_factory() -> GDScript:
 	return _tf
 
 
-static func _make_chamfered_fallback(
+static func _make_editorial_fallback_card(
 	bg: Color,
-	border: Color,
-	border_w: int = 1,
-	left_w: int = 2,
-	chamfer_tl: int = 6,
-	chamfer_br: int = 6,
-	chamfer_other: int = 4,
-	pad_left: float = 8.0,
-	pad_right: float = 8.0,
-	pad_top: float = 6.0,
-	pad_bottom: float = 6.0
+	left_accent: Color,
+	pad_h: float = CARD_PAD_H,
+	pad_v: float = CARD_PAD_V
 ) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
-	sb.border_color = border
-	sb.border_width_left = left_w
-	sb.border_width_top = border_w
-	sb.border_width_right = border_w
-	sb.border_width_bottom = border_w
-	sb.corner_radius_top_left = chamfer_tl
-	sb.corner_radius_top_right = chamfer_other
-	sb.corner_radius_bottom_right = chamfer_br
-	sb.corner_radius_bottom_left = chamfer_other
-	sb.corner_detail = 1
-	sb.content_margin_left = pad_left
-	sb.content_margin_right = pad_right
-	sb.content_margin_top = pad_top
-	sb.content_margin_bottom = pad_bottom
+	sb.border_color = left_accent
+	sb.border_width_left = 2
+	sb.border_width_top = 0
+	sb.border_width_right = 0
+	sb.border_width_bottom = 0
+	sb.corner_radius_top_left = 2
+	sb.corner_radius_top_right = 2
+	sb.corner_radius_bottom_right = 2
+	sb.corner_radius_bottom_left = 2
+	sb.corner_detail = 4
+	sb.anti_aliasing = true
+	sb.anti_aliasing_size = 0.75
+	sb.content_margin_left = pad_h
+	sb.content_margin_right = pad_h
+	sb.content_margin_top = pad_v
+	sb.content_margin_bottom = pad_v
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.32)
+	sb.shadow_size = 6
+	sb.shadow_offset = Vector2(0.0, 2.0)
 	return sb
 
 
@@ -664,83 +654,52 @@ func _duplicate_styleboxes() -> void:
 
 	_apply_root_glass_or_fallback(tf)
 
+	# Unboxed clean mood label (zero badge border/fill).
 	if _expression_tag_panel != null:
-		var badge_sb: StyleBoxFlat = null
-		if tf != null and tf.has_method(&"make_chamfered_stylebox"):
-			var res_b: Variant = tf.call(&"make_chamfered_stylebox", DEFAULT_BADGE_BG, DEFAULT_GOLD_ACCENT, 1, 2, 4, 8.0, 2.0)
-			if res_b is StyleBoxFlat:
-				badge_sb = res_b as StyleBoxFlat
-		if badge_sb == null:
-			badge_sb = _make_chamfered_fallback(DEFAULT_BADGE_BG, DEFAULT_GOLD_ACCENT, 1, 2, 4, 4, 4, 8.0, 8.0, 2.0, 2.0)
-		_badge_style = badge_sb
-		_expression_tag_panel.add_theme_stylebox_override(&"panel", _badge_style)
+		_expression_tag_panel.material = null
+		_expression_tag_panel.add_theme_stylebox_override(&"panel", StyleBoxEmpty.new())
 
+	# Clean zero-border portrait wrapper (shader renders crisp 1 px hairline frame).
 	if _portrait_border_panel != null:
-		var portrait_sb: StyleBoxFlat = null
-		if tf != null and tf.has_method(&"make_chamfered_stylebox"):
-			var res_p: Variant = tf.call(&"make_chamfered_stylebox", DEFAULT_PORTRAIT_BG, DEFAULT_GOLD_BORDER, 1, 1, 6, 2.0, 2.0)
-			if res_p is StyleBoxFlat:
-				portrait_sb = res_p as StyleBoxFlat
-		if portrait_sb == null:
-			portrait_sb = _make_chamfered_fallback(DEFAULT_PORTRAIT_BG, DEFAULT_GOLD_BORDER, 1, 1, 6, 6, 6, 2.0, 2.0, 2.0, 2.0)
-		_portrait_style = portrait_sb
-		_portrait_border_panel.add_theme_stylebox_override(&"panel", _portrait_style)
+		_portrait_border_panel.material = null
+		_portrait_border_panel.add_theme_stylebox_override(&"panel", StyleBoxEmpty.new())
 
 	_ensure_portrait_shader(tf)
 	_apply_typography(tf)
 
 
 func _apply_root_glass_or_fallback(tf: GDScript) -> void:
+	if _top_accent_bar != null:
+		_top_accent_bar.visible = false
+		_top_accent_bar.color = Color(PURDUE_GOLD_MATTE.r, PURDUE_GOLD_MATTE.g, PURDUE_GOLD_MATTE.b, 0.0)
+
 	if tf != null and tf.has_method(&"apply_glass_panel"):
 		var mat_var: Variant = tf.call(
 			&"apply_glass_panel",
 			self,
-			DEFAULT_GOLD_ACCENT,
+			PURDUE_GOLD_MATTE,
 			{
-				"pad_left": 14.0,
-				"pad_right": 14.0,
-				"pad_top": 12.0,
-				"pad_bottom": 12.0,
-				"chamfer_tl": 12.0,
-				"chamfer_br": 12.0,
-				"chamfer_tr": 4.0,
-				"chamfer_bl": 4.0,
-				"border_thickness": 1.25,
-				"bracket_length": 14.0,
-				"top_accent_width": 0.30,
-				"scanline_strength": 0.032,
-				"glow_intensity": 0.24,
+				"pad_h": CARD_PAD_H,
+				"pad_v": CARD_PAD_V,
+				"bg_top": MATTE_BG_TOP,
+				"bg_bot": MATTE_BG_BOT,
+				"border_color": HAIRLINE_SUBTLE,
+				"border_thickness": 1.0,
+				"corner_radius": 2.0,
+				"left_accent_width": 2.0,
+				"top_accent_width": 0.0,
 			}
 		)
 		if mat_var is ShaderMaterial:
 			_glass_material = mat_var as ShaderMaterial
 			_using_glass_panel = true
 			_card_style = null
-			if _top_accent_bar != null:
-				_top_accent_bar.visible = false
 			return
 
 	_using_glass_panel = false
 	_glass_material = null
-	_card_style = _make_chamfered_fallback(
-		DEFAULT_CARD_BG,
-		DEFAULT_GOLD_BORDER,
-		1,
-		2,
-		12,
-		12,
-		4,
-		14.0,
-		14.0,
-		12.0,
-		12.0
-	)
-	_card_style.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
-	_card_style.shadow_size = 6
-	_card_style.shadow_offset = Vector2(0.0, 3.0)
+	_card_style = _make_editorial_fallback_card(MATTE_BG_BOT, PURDUE_GOLD_MATTE, CARD_PAD_H, CARD_PAD_V)
 	add_theme_stylebox_override(&"panel", _card_style)
-	if _top_accent_bar != null:
-		_top_accent_bar.visible = true
 
 
 func _ensure_portrait_shader(tf: GDScript) -> void:
@@ -759,6 +718,11 @@ func _ensure_portrait_shader(tf: GDScript) -> void:
 			sm.shader = sh_res as Shader
 			sm.set_shader_parameter(&"accent_color", _current_accent)
 			sm.set_shader_parameter(&"profile_mode", 0.0)
+			sm.set_shader_parameter(&"scanline_intensity", 0.0)
+			sm.set_shader_parameter(&"wall_replace_strength", 0.0)
+			sm.set_shader_parameter(&"chamfer_px", 2.0)
+			sm.set_shader_parameter(&"vignette_strength", 0.32)
+			sm.set_shader_parameter(&"hairline_color", Color(1.0, 1.0, 1.0, 0.14))
 			_portrait_material = sm
 			_portrait_rect.material = _portrait_material
 
@@ -767,40 +731,42 @@ func _apply_typography(tf: GDScript) -> void:
 	if tf != null and tf.has_method(&"style_label"):
 		_typography_applied = true
 		if _header_title_label != null:
-			tf.call(&"style_label", _header_title_label, &"display_bold", 14, DEFAULT_GOLD_ACCENT, true)
+			tf.call(&"style_label", _header_title_label, &"display_semibold", 14, COLOR_TEXT_PRIMARY, true)
 		if _expression_tag_label != null:
-			tf.call(&"style_label", _expression_tag_label, &"display_bold", 11, _current_accent, false)
+			tf.call(&"style_label", _expression_tag_label, &"micro", 11, COLOR_TEXT_MUTED, false)
 		if _channel_tag_label != null:
 			tf.call(&"style_label", _channel_tag_label, &"micro", 10, COLOR_TEXT_MUTED, false)
 		if _guidance_label != null:
-			tf.call(&"style_label", _guidance_label, &"body_medium", GUIDANCE_FONT_SIZE_STANDARD, COLOR_TEXT_PRIMARY, true)
+			tf.call(&"style_label", _guidance_label, &"body_regular", GUIDANCE_FONT_SIZE_STANDARD, COLOR_TEXT_PRIMARY, true)
 		if _dismiss_hint_label != null:
-			tf.call(&"style_label", _dismiss_hint_label, &"mono_bold", 11, Color(DEFAULT_GOLD_BORDER.r, DEFAULT_GOLD_BORDER.g, DEFAULT_GOLD_BORDER.b, 0.92), false)
+			tf.call(&"style_label", _dismiss_hint_label, &"micro", 10, COLOR_TEXT_MUTED, false)
 	else:
 		if _header_title_label != null:
 			_header_title_label.add_theme_font_size_override(&"font_size", 14)
-			_header_title_label.add_theme_color_override(&"font_color", DEFAULT_GOLD_ACCENT)
+			_header_title_label.add_theme_color_override(&"font_color", COLOR_TEXT_PRIMARY)
+			_header_title_label.add_theme_color_override(&"font_shadow_color", COLOR_TEXT_SHADOW)
 		if _expression_tag_label != null:
 			_expression_tag_label.add_theme_font_size_override(&"font_size", 11)
+			_expression_tag_label.add_theme_color_override(&"font_color", COLOR_TEXT_MUTED)
 		if _channel_tag_label != null:
 			_channel_tag_label.add_theme_font_size_override(&"font_size", 10)
 			_channel_tag_label.add_theme_color_override(&"font_color", COLOR_TEXT_MUTED)
 		if _guidance_label != null:
 			_guidance_label.add_theme_font_size_override(&"font_size", GUIDANCE_FONT_SIZE_STANDARD)
 			_guidance_label.add_theme_color_override(&"font_color", COLOR_TEXT_PRIMARY)
+			_guidance_label.add_theme_color_override(&"font_shadow_color", COLOR_TEXT_SHADOW)
 		if _dismiss_hint_label != null:
-			_dismiss_hint_label.add_theme_font_size_override(&"font_size", 11)
-			_dismiss_hint_label.add_theme_color_override(&"font_color", Color(DEFAULT_GOLD_BORDER.r, DEFAULT_GOLD_BORDER.g, DEFAULT_GOLD_BORDER.b, 0.92))
+			_dismiss_hint_label.add_theme_font_size_override(&"font_size", 10)
+			_dismiss_hint_label.add_theme_color_override(&"font_color", COLOR_TEXT_MUTED)
 
 
 static func _make_wavebar_style(accent: Color, norm_energy: float = 0.5) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(accent.r, accent.g, accent.b, lerpf(0.58, 0.90, norm_energy))
-	sb.border_width_top = 2
-	sb.border_color = accent.lightened(lerpf(0.35, 0.72, norm_energy))
+	sb.bg_color = Color(accent.r, accent.g, accent.b, lerpf(0.38, 0.84, norm_energy))
+	sb.border_width_top = 0
 	sb.corner_radius_top_left = 1
 	sb.corner_radius_top_right = 1
-	sb.corner_detail = 1
+	sb.corner_detail = 4
 	return sb
 
 
@@ -841,18 +807,74 @@ func _ensure_waveform_bars() -> void:
 		_waveform_heights[idx] = WAVEFORM_MIN_HEIGHT
 
 
+func _sanitize_editorial_text(raw: String) -> String:
+	var tf: GDScript = _get_theme_factory()
+	if tf != null and tf.has_method(&"sanitize_editorial_text"):
+		var res: Variant = tf.call(&"sanitize_editorial_text", raw)
+		if res is String:
+			return res as String
+	if raw.is_empty():
+		return raw
+	var out: String = ""
+	var n: int = raw.length()
+	var i: int = 0
+	while i < n:
+		if i + 1 < n and raw[i] == "/" and raw[i + 1] == "/":
+			if i > 0 and raw[i - 1] == ":":
+				out += raw.substr(i, 2)
+				i += 2
+				continue
+			while out.ends_with(" "):
+				out = out.left(out.length() - 1)
+			i += 2
+			while i < n and raw[i] == " ":
+				i += 1
+			out += "  \u00b7  "
+		else:
+			out += raw[i]
+			i += 1
+	return out
+
+
+func _format_channel_label(raw_channel: String) -> String:
+	var clean: String = _sanitize_editorial_text(raw_channel.strip_edges()).strip_edges()
+	if clean.is_empty():
+		return "103.5 FM"
+	var upper: String = clean.to_upper()
+	if upper.begins_with("CHANNEL "):
+		clean = clean.substr(8).strip_edges()
+	elif upper.begins_with("CH. "):
+		clean = clean.substr(4).strip_edges()
+	elif upper.begins_with("CH "):
+		clean = clean.substr(3).strip_edges()
+	elif upper.begins_with("CH."):
+		clean = clean.substr(3).strip_edges()
+	elif upper.begins_with("CH") and clean.length() > 2 and clean.substr(2, 1).is_valid_int():
+		clean = clean.substr(2).strip_edges()
+	if clean.is_empty():
+		return "103.5 FM"
+	var norm_upper: String = clean.to_upper()
+	if clean.is_valid_float() and not norm_upper.contains("FM") and not norm_upper.contains("AM") and not norm_upper.contains("HZ"):
+		return "%s FM" % clean
+	return clean
+
+
 func _sync_header_metadata() -> void:
-	if _header_title_label == null:
-		return
-	var channel_text: String = "CH 103.5"
-	var advisor: Node = _get_advisor_autoload()
-	if advisor != null and advisor.has_method(&"get_channel_label"):
-		var ch_var: Variant = advisor.call(&"get_channel_label")
-		if ch_var is String:
-			var trimmed: String = (ch_var as String).strip_edges()
-			if not trimmed.is_empty():
-				channel_text = trimmed.to_upper()
-	_header_title_label.text = "PROF. WITT // %s" % channel_text
+	if _header_title_label != null:
+		var raw_channel: String = "CH 103.5"
+		var advisor: Node = _get_advisor_autoload()
+		if advisor != null and advisor.has_method(&"get_channel_label"):
+			var ch_var: Variant = advisor.call(&"get_channel_label")
+			if ch_var is String:
+				var trimmed: String = (ch_var as String).strip_edges()
+				if not trimmed.is_empty():
+					raw_channel = trimmed
+		var formatted_channel: String = _format_channel_label(raw_channel)
+		_header_title_label.text = _sanitize_editorial_text("Professor Witt  \u00b7  %s" % formatted_channel)
+	if _channel_tag_label != null:
+		_channel_tag_label.text = "DIRECT LINE"
+	if _dismiss_hint_label != null:
+		_dismiss_hint_label.text = "[K] Consult"
 
 
 func _prehydrate_calm_portrait() -> void:
@@ -866,14 +888,9 @@ func _apply_expression_theme(expression: StringName) -> void:
 	var theme_var: Variant = EXPRESSION_THEMES.get(resolved_expr, EXPRESSION_THEMES[EXPR_CALM])
 	var theme_dict: Dictionary = theme_var as Dictionary if theme_var is Dictionary else {}
 
-	var badge_text: String = String(theme_dict.get("badge", "CALM"))
-	var accent_var: Variant = theme_dict.get("accent", DEFAULT_GOLD_ACCENT)
-	var accent_color: Color = accent_var as Color if accent_var is Color else DEFAULT_GOLD_ACCENT
-	var border_var: Variant = theme_dict.get("border", DEFAULT_GOLD_BORDER)
-	var border_color: Color = border_var as Color if border_var is Color else DEFAULT_GOLD_BORDER
-	var portrait_var: Variant = theme_dict.get("portrait_border", DEFAULT_GOLD_BORDER)
-	var portrait_border_color: Color = portrait_var as Color if portrait_var is Color else DEFAULT_GOLD_BORDER
-	var pulse_speed: float = float(theme_dict.get("pulse_speed", 0.0))
+	var badge_text: String = String(theme_dict.get("badge", "Calm"))
+	var accent_var: Variant = theme_dict.get("accent", PURDUE_GOLD_MATTE)
+	var accent_color: Color = accent_var as Color if accent_var is Color else PURDUE_GOLD_MATTE
 	var profile_mode: float = float(theme_dict.get("profile_mode", 0.0))
 
 	_current_accent = accent_color
@@ -883,25 +900,28 @@ func _apply_expression_theme(expression: StringName) -> void:
 
 	if _expression_tag_label != null:
 		_expression_tag_label.text = badge_text
-		_expression_tag_label.add_theme_color_override(&"font_color", accent_color)
+		_expression_tag_label.add_theme_color_override(&"font_color", COLOR_TEXT_MUTED)
 	if _top_accent_bar != null:
-		_top_accent_bar.color = accent_color
+		_top_accent_bar.visible = false
+		_top_accent_bar.color = Color(accent_color.r, accent_color.g, accent_color.b, 0.0)
 	if _live_indicator_dot != null:
-		_live_indicator_dot.color = accent_color
+		_live_indicator_dot.color = Color(accent_color.r, accent_color.g, accent_color.b, 0.92)
 	if _header_divider != null:
-		_header_divider.color = Color(border_color.r, border_color.g, border_color.b, 0.36)
+		_header_divider.color = HAIRLINE_SUBTLE
 	if _duration_fill != null:
-		_duration_fill.color = Color(accent_color.r, accent_color.g, accent_color.b, 0.94)
+		_duration_fill.color = Color(accent_color.r, accent_color.g, accent_color.b, 0.92)
 
 	if _using_glass_panel:
 		if tf != null and tf.has_method(&"update_glass_accent"):
-			tf.call(&"update_glass_accent", self, accent_color, border_color.a, pulse_speed)
+			tf.call(&"update_glass_accent", self, accent_color, 1.0, 0.0)
 		if _glass_material != null:
 			_glass_material.set_shader_parameter(&"accent_color", accent_color)
-			_glass_material.set_shader_parameter(&"border_color", border_color)
-			_glass_material.set_shader_parameter(&"pulse_speed", pulse_speed)
+			_glass_material.set_shader_parameter(&"border_color", HAIRLINE_SUBTLE)
+			_glass_material.set_shader_parameter(&"left_accent_width", 2.0)
+			_glass_material.set_shader_parameter(&"top_accent_width", 0.0)
+			_glass_material.set_shader_parameter(&"pulse_speed", 0.0)
 	elif _card_style != null:
-		_card_style.border_color = border_color
+		_card_style.border_color = accent_color
 
 	if _portrait_material != null:
 		if tf != null and tf.has_method(&"update_advisor_portrait_material"):
@@ -909,11 +929,8 @@ func _apply_expression_theme(expression: StringName) -> void:
 		else:
 			_portrait_material.set_shader_parameter(&"accent_color", accent_color)
 			_portrait_material.set_shader_parameter(&"profile_mode", profile_mode)
-
-	if _badge_style != null:
-		_badge_style.border_color = Color(accent_color.r, accent_color.g, accent_color.b, 0.92)
-	if _portrait_style != null:
-		_portrait_style.border_color = portrait_border_color
+			_portrait_material.set_shader_parameter(&"scanline_intensity", 0.0)
+			_portrait_material.set_shader_parameter(&"wall_replace_strength", 0.0)
 
 	for idx: int in range(_waveform_bars.size()):
 		var cur_h: float = _waveform_heights[idx] if idx < _waveform_heights.size() else WAVEFORM_MIN_HEIGHT
@@ -976,8 +993,8 @@ func _update_duration_bar() -> void:
 func _update_live_indicator() -> void:
 	if _live_indicator_dot == null:
 		return
-	var pulse: float = 0.58 + 0.42 * sin(_wave_time * 5.2)
-	_live_indicator_dot.modulate.a = clampf(pulse, 0.18, 1.0)
+	var pulse: float = 0.68 + 0.24 * sin(_wave_time * 2.4)
+	_live_indicator_dot.modulate.a = clampf(pulse, 0.35, 0.95)
 
 
 func _sync_waveform_bar_visual(idx: int, bar_h: float) -> void:
@@ -989,10 +1006,9 @@ func _sync_waveform_bar_visual(idx: int, bar_h: float) -> void:
 	var norm_h: float = clampf((bar_h - WAVEFORM_MIN_HEIGHT) / span, 0.0, 1.0)
 	if idx < _waveform_bar_styles.size() and _waveform_bar_styles[idx] != null:
 		var sb: StyleBoxFlat = _waveform_bar_styles[idx]
-		sb.bg_color = Color(_current_accent.r, _current_accent.g, _current_accent.b, lerpf(0.58, 0.90, norm_h))
-		sb.border_color = _current_accent.lightened(lerpf(0.35, 0.72, norm_h))
+		sb.bg_color = Color(_current_accent.r, _current_accent.g, _current_accent.b, lerpf(0.38, 0.84, norm_h))
 	elif bar_ctrl is ColorRect:
-		(bar_ctrl as ColorRect).color = Color(_current_accent.r, _current_accent.g, _current_accent.b, lerpf(0.72, 0.98, norm_h))
+		(bar_ctrl as ColorRect).color = Color(_current_accent.r, _current_accent.g, _current_accent.b, lerpf(0.45, 0.88, norm_h))
 
 
 func _update_waveform_instant() -> void:

@@ -42,7 +42,7 @@ class CircuitBoardCanvas extends Control:
 
 	func _init() -> void:
 		name = "PcbCanvas"
-		custom_minimum_size = Vector2(440.0, 440.0)
+		custom_minimum_size = Vector2(420.0, 400.0)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		size_flags_vertical = Control.SIZE_EXPAND_FILL
 		mouse_filter = Control.MOUSE_FILTER_STOP
@@ -99,43 +99,51 @@ class CircuitBoardCanvas extends Control:
 		var f_mono: Font = font_mono if font_mono != null else ThemeDB.fallback_font
 		var f_micro: Font = font_micro if font_micro != null else f_mono
 
-		# Outer PCB solder-mask board background
+		# Editorial architectural engineering blueprint substrate (#10141B)
 		var full_rect := Rect2(Vector2.ZERO, size)
-		draw_rect(full_rect, Color(0.024, 0.068, 0.082, 0.98), true)
-		draw_rect(full_rect.grow(-1.0), Color(0.24, 0.62, 0.56, 0.42), false, 1.5)
+		draw_rect(full_rect, Color(0.063, 0.078, 0.106, 0.98), true)
+		draw_rect(full_rect.grow(-0.5), Color(1.0, 1.0, 1.0, 0.12), false, 1.0)
 
-		# Corner gold-plated PCB mounting holes
+		# Understated matte-brass corner mounting rings
 		for corner: Vector2 in [
 			Vector2(10.0, 10.0),
 			Vector2(size.x - 10.0, 10.0),
 			Vector2(10.0, size.y - 10.0),
 			Vector2(size.x - 10.0, size.y - 10.0),
 		]:
-			draw_circle(corner, 4.5, Color(0.847, 0.710, 0.416, 0.78))
-			draw_circle(corner, 2.2, Color(0.015, 0.025, 0.038, 1.0))
+			draw_circle(corner, 4.0, Color(0.812, 0.655, 0.322, 0.44))
+			draw_circle(corner, 2.0, Color(0.043, 0.055, 0.075, 1.0))
 
 		var brect: Rect2 = _compute_board_rect()
 		var cell_s: float = brect.size.x / float(maxi(1, grid_cols))
 
-		# Subtle silkscreen board grid
+		# Subtle 1 px architectural blueprint grid
+		var grid_col := Color(1.0, 1.0, 1.0, 0.08)
 		for r: int in range(grid_rows + 1):
 			var y: float = brect.position.y + float(r) * cell_s
-			draw_line(Vector2(brect.position.x, y), Vector2(brect.end.x, y), Color(0.22, 0.54, 0.50, 0.22), 1.0)
+			draw_line(Vector2(brect.position.x, y), Vector2(brect.end.x, y), grid_col, 1.0)
 		for c: int in range(grid_cols + 1):
 			var x: float = brect.position.x + float(c) * cell_s
-			draw_line(Vector2(x, brect.position.y), Vector2(x, brect.end.y), Color(0.22, 0.54, 0.50, 0.22), 1.0)
+			draw_line(Vector2(x, brect.position.y), Vector2(x, brect.end.y), grid_col, 1.0)
 
 		for r: int in range(grid_rows):
+			if r >= tiles.size() or not (tiles[r] is Array):
+				continue
+			var tile_row: Array = tiles[r] as Array
+			var en_row: Array = (energized[r] as Array) if (r < energized.size() and energized[r] is Array) else []
+			var v_row: Array = (voltages[r] as Array) if (r < voltages.size() and voltages[r] is Array) else []
 			for c: int in range(grid_cols):
-				var tile: Dictionary = tiles[r][c] as Dictionary
+				if c >= tile_row.size() or not (tile_row[c] is Dictionary):
+					continue
+				var tile: Dictionary = tile_row[c] as Dictionary
 				var cell_rect := Rect2(
 					brect.position.x + float(c) * cell_s,
 					brect.position.y + float(r) * cell_s,
 					cell_s,
 					cell_s
 				)
-				var is_en: bool = bool(energized[r][c])
-				var v_val: float = float(voltages[r][c])
+				var is_en: bool = bool(en_row[c]) if c < en_row.size() else false
+				var v_val: float = float(v_row[c]) if c < v_row.size() else 0.0
 				_draw_tile(cell_rect, r, c, tile, is_en, v_val, f_mono, f_micro)
 
 	func _draw_tile(
@@ -152,52 +160,51 @@ class CircuitBoardCanvas extends Control:
 		var mask: int = int(tile.get("mask", 0))
 		var rotatable: bool = bool(tile.get("rotatable", false))
 		var center: Vector2 = rect.get_center()
-		var half: float = rect.size.x * 0.5
 		var inner: Rect2 = rect.grow(-2.5)
 
-		# Tile cell substrate
-		var tile_bg: Color = Color(0.032, 0.086, 0.104, 0.88) if rotatable else Color(0.022, 0.056, 0.072, 0.72)
+		# Matte charcoal tile cell substrate (zero teal PCB)
+		var tile_bg: Color = Color(0.082, 0.098, 0.129, 0.90) if rotatable else Color(0.055, 0.067, 0.090, 0.82)
 		if kind == &"empty":
-			tile_bg = Color(0.018, 0.048, 0.062, 0.55)
+			tile_bg = Color(0.047, 0.059, 0.082, 0.62)
 		elif kind == &"source":
-			tile_bg = Color(0.110, 0.090, 0.038, 0.94)
+			tile_bg = Color(0.110, 0.096, 0.064, 0.92)
 		elif kind == &"load":
 			var st: String = str(load_statuses.get(Vector2i(r, c), "DISCONNECTED"))
 			if st == "LOCKED":
-				tile_bg = Color(0.042, 0.170, 0.120, 0.94)
+				tile_bg = Color(0.063, 0.114, 0.094, 0.92)
 			elif st == "OVERVOLT":
-				tile_bg = Color(0.190, 0.042, 0.060, 0.94)
+				tile_bg = Color(0.141, 0.063, 0.067, 0.92)
 			elif st == "UNDERVOLT":
-				tile_bg = Color(0.170, 0.112, 0.036, 0.94)
+				tile_bg = Color(0.125, 0.102, 0.063, 0.92)
 			else:
-				tile_bg = Color(0.042, 0.065, 0.094, 0.92)
+				tile_bg = Color(0.063, 0.075, 0.098, 0.90)
 		draw_rect(inner, tile_bg, true)
 
 		# Silkscreen IC keep-out chip
 		if kind == &"blocked":
 			var ic_rect: Rect2 = rect.grow(-7.0)
-			draw_rect(ic_rect, Color(0.065, 0.082, 0.108, 0.98), true)
-			draw_rect(ic_rect, Color(0.42, 0.48, 0.56, 0.75), false, 1.5)
-			# Metallic IC leads along sides
+			draw_rect(ic_rect, Color(0.075, 0.086, 0.110, 0.98), true)
+			draw_rect(ic_rect, Color(1.0, 1.0, 1.0, 0.18), false, 1.0)
+			# Subtle matte-slate IC pins
 			for k: int in range(3):
 				var py: float = ic_rect.position.y + ic_rect.size.y * (0.24 + 0.26 * float(k))
-				draw_line(Vector2(ic_rect.position.x - 4.0, py), Vector2(ic_rect.position.x, py), Color(0.75, 0.80, 0.86, 0.70), 2.0)
-				draw_line(Vector2(ic_rect.end.x, py), Vector2(ic_rect.end.x + 4.0, py), Color(0.75, 0.80, 0.86, 0.70), 2.0)
+				draw_line(Vector2(ic_rect.position.x - 4.0, py), Vector2(ic_rect.position.x, py), Color(0.608, 0.639, 0.686, 0.56), 1.5)
+				draw_line(Vector2(ic_rect.end.x, py), Vector2(ic_rect.end.x + 4.0, py), Color(0.608, 0.639, 0.686, 0.56), 1.5)
 			var ic_lbl: String = str(tile.get("label", "IC"))
-			_draw_centered_text(f_micro, ic_lbl, center + Vector2(0.0, 4.0), 10, Color(0.72, 0.78, 0.86, 0.85))
+			_draw_centered_text(f_micro, ic_lbl, center + Vector2(0.0, 4.0), 10, Color(0.608, 0.639, 0.686, 0.88))
 			return
 
 		if kind == &"empty":
-			draw_circle(center, 1.6, Color(0.24, 0.56, 0.52, 0.28))
+			draw_circle(center, 1.4, Color(1.0, 1.0, 1.0, 0.10))
 			return
 
-		# Copper trace segments along open ports
-		var trace_w: float = maxf(6.0, rect.size.x * 0.13)
-		var trace_outer_col: Color = Color(0.22, 0.78, 0.92, 0.45) if is_en else Color(0.32, 0.25, 0.14, 0.55)
-		var trace_core_col: Color = Color(0.36, 0.93, 1.00, 0.98) if is_en else Color(0.74, 0.58, 0.30, 0.86)
+		# Copper/Gold architectural trace segments along open ports
+		var trace_w: float = maxf(5.5, rect.size.x * 0.12)
+		var trace_outer_col: Color = Color(0.812, 0.655, 0.322, 0.22) if is_en else Color(0.349, 0.302, 0.231, 0.50)
+		var trace_core_col: Color = Color(0.812, 0.655, 0.322, 0.98) if is_en else Color(0.478, 0.416, 0.322, 0.92)
 		if kind == &"source":
-			trace_core_col = Color(0.96, 0.80, 0.34, 1.0)
-			trace_outer_col = Color(0.96, 0.80, 0.34, 0.40)
+			trace_core_col = Color(0.812, 0.655, 0.322, 1.0)
+			trace_outer_col = Color(0.812, 0.655, 0.322, 0.26)
 
 		var endpoints: Array[Vector2] = []
 		if (mask & PORT_N) != 0:
@@ -212,15 +219,15 @@ class CircuitBoardCanvas extends Control:
 		for ep: Vector2 in endpoints:
 			draw_line(center, ep, trace_outer_col, trace_w + 4.0, true)
 			draw_line(center, ep, trace_core_col, trace_w, true)
-			# Animated current-flow pulse bead along energized traces
+			# Subtle warm off-white (#F3F0EA) current-flow pulse bead along energized traces
 			if is_en:
 				var frac: float = fposmod(pulse_phase + float(r * 3 + c * 5) * 0.13, 1.0)
 				var pt: Vector2 = center.lerp(ep, frac)
-				draw_circle(pt, trace_w * 0.48, Color(0.90, 1.00, 1.00, 0.92))
+				draw_circle(pt, trace_w * 0.42, Color(0.953, 0.941, 0.918, 0.92))
 
-		# Center via / copper junction pad
-		draw_circle(center, trace_w * 0.75, trace_core_col)
-		draw_circle(center, trace_w * 0.32, Color(0.03, 0.08, 0.11, 0.95))
+		# Center via / junction pad
+		draw_circle(center, trace_w * 0.72, trace_core_col)
+		draw_circle(center, trace_w * 0.30, Color(0.055, 0.067, 0.086, 0.98))
 
 		# Resistor component body & ohm readout
 		var r_ohm: float = float(tile.get("r_ohm", 0.0))
@@ -229,65 +236,63 @@ class CircuitBoardCanvas extends Control:
 			var rw: float = rect.size.x * (0.58 if is_horiz else 0.36)
 			var rh: float = rect.size.y * (0.36 if is_horiz else 0.58)
 			var r_rect := Rect2(center.x - rw * 0.5, center.y - rh * 0.5, rw, rh)
-			var r_brd: Color = Color(0.941, 0.769, 0.318, 0.98) if is_en else Color(0.847, 0.710, 0.416, 0.84)
-			draw_rect(r_rect, Color(0.11, 0.09, 0.06, 0.98), true)
-			draw_rect(r_rect, r_brd, false, 1.8)
-			# Precision resistor bands
+			var r_brd: Color = Color(0.812, 0.655, 0.322, 0.95) if is_en else Color(0.812, 0.655, 0.322, 0.60)
+			draw_rect(r_rect, Color(0.075, 0.086, 0.110, 0.98), true)
+			draw_rect(r_rect, r_brd, false, 1.0)
+			# Precision warm brass & off-white tolerance bands
+			var band_brass := Color(0.812, 0.655, 0.322, 0.90)
+			var band_white := Color(0.953, 0.941, 0.918, 0.84)
 			if is_horiz:
-				draw_line(Vector2(r_rect.position.x + 5.0, r_rect.position.y + 2.0), Vector2(r_rect.position.x + 5.0, r_rect.end.y - 2.0), Color(0.94, 0.77, 0.32, 0.95), 2.5)
-				draw_line(Vector2(r_rect.end.x - 5.0, r_rect.position.y + 2.0), Vector2(r_rect.end.x - 5.0, r_rect.end.y - 2.0), Color(0.31, 0.89, 1.00, 0.92), 2.5)
+				draw_line(Vector2(r_rect.position.x + 5.0, r_rect.position.y + 2.0), Vector2(r_rect.position.x + 5.0, r_rect.end.y - 2.0), band_brass, 2.0)
+				draw_line(Vector2(r_rect.end.x - 5.0, r_rect.position.y + 2.0), Vector2(r_rect.end.x - 5.0, r_rect.end.y - 2.0), band_white, 2.0)
 			else:
-				draw_line(Vector2(r_rect.position.x + 2.0, r_rect.position.y + 5.0), Vector2(r_rect.end.x - 2.0, r_rect.position.y + 5.0), Color(0.94, 0.77, 0.32, 0.95), 2.5)
-				draw_line(Vector2(r_rect.position.x + 2.0, r_rect.end.y - 5.0), Vector2(r_rect.end.x - 2.0, r_rect.end.y - 5.0), Color(0.31, 0.89, 1.00, 0.92), 2.5)
-			_draw_centered_text(f_mono, "%dΩ" % int(round(r_ohm)), center + Vector2(0.0, 4.0), 11, Color(0.98, 0.95, 0.86, 1.0))
+				draw_line(Vector2(r_rect.position.x + 2.0, r_rect.position.y + 5.0), Vector2(r_rect.end.x - 2.0, r_rect.position.y + 5.0), band_brass, 2.0)
+				draw_line(Vector2(r_rect.position.x + 2.0, r_rect.end.y - 5.0), Vector2(r_rect.end.x - 2.0, r_rect.end.y - 5.0), band_white, 2.0)
+			_draw_centered_text(f_mono, "%dΩ" % int(round(r_ohm)), center + Vector2(0.0, 4.0), 11, Color(0.953, 0.941, 0.918, 1.0))
 
 		# SOURCE terminal badge
 		elif kind == &"source":
 			var s_rect: Rect2 = rect.grow(-6.0)
-			draw_rect(s_rect, Color(0.14, 0.11, 0.04, 0.95), true)
-			draw_rect(s_rect, Color(0.941, 0.769, 0.318, 1.0), false, 2.0)
+			draw_rect(s_rect, Color(0.094, 0.086, 0.063, 0.96), true)
+			draw_rect(s_rect, Color(0.812, 0.655, 0.322, 0.95), false, 1.5)
 			var vs: float = float(tile.get("v_source", 10.0))
-			_draw_centered_text(f_mono, "%.0fV" % vs, center + Vector2(0.0, -2.0), 14, Color(0.98, 0.86, 0.42, 1.0))
-			_draw_centered_text(f_micro, "SRC", center + Vector2(0.0, 12.0), 9, Color(0.94, 0.88, 0.72, 0.92))
+			_draw_centered_text(f_mono, "%.0fV" % vs, center + Vector2(0.0, -2.0), 14, Color(0.953, 0.941, 0.918, 1.0))
+			_draw_centered_text(f_micro, "SRC", center + Vector2(0.0, 12.0), 9, Color(0.812, 0.655, 0.322, 0.95))
 
 		# LOAD terminal badge & live voltage compliance
 		elif kind == &"load":
 			var l_rect: Rect2 = rect.grow(-5.0)
 			var st: String = str(load_statuses.get(Vector2i(r, c), "DISCONNECTED"))
-			var st_col: Color = Color(0.56, 0.61, 0.68, 0.85)
+			var st_col: Color = Color(0.608, 0.639, 0.686, 0.88)
 			if st == "LOCKED":
-				st_col = Color(0.235, 0.878, 0.608, 1.0)
+				st_col = Color(0.420, 0.690, 0.565, 1.0)
 			elif st == "OVERVOLT":
-				st_col = Color(1.0, 0.231, 0.306, 1.0)
+				st_col = Color(0.788, 0.275, 0.275, 1.0)
 			elif st == "UNDERVOLT":
-				st_col = Color(0.965, 0.659, 0.220, 1.0)
-			draw_rect(l_rect, Color(0.03, 0.05, 0.08, 0.92), true)
-			draw_rect(l_rect, st_col, false, 2.0)
-			# LED dot top-right
-			draw_circle(Vector2(l_rect.end.x - 6.0, l_rect.position.y + 6.0), 3.2, st_col)
+				st_col = Color(0.812, 0.655, 0.322, 1.0)
+			draw_rect(l_rect, Color(0.055, 0.067, 0.086, 0.94), true)
+			draw_rect(l_rect, st_col, false, 1.5)
+			# Status indicator dot top-right
+			draw_circle(Vector2(l_rect.end.x - 6.0, l_rect.position.y + 6.0), 2.8, st_col)
 			var lbl_id: String = str(tile.get("label", "L"))
 			var vt: float = float(tile.get("v_target", 5.0))
-			_draw_centered_text(f_mono, "%s %.0fV" % [lbl_id, vt], center + Vector2(0.0, -4.0), 11, Color(0.96, 0.95, 0.93, 1.0))
+			_draw_centered_text(f_mono, "%s %.0fV" % [lbl_id, vt], center + Vector2(0.0, -4.0), 11, Color(0.953, 0.941, 0.918, 1.0))
 			var live_s: String = ("%.1fV" % v_val) if is_en else "0.0V"
 			_draw_centered_text(f_mono, live_s, center + Vector2(0.0, 11.0), 11, st_col)
 
 		# Live nodal voltage micro-badge on energized junctions
 		elif is_en and (kind == &"tee" or kind == &"cross"):
 			var badge_rect := Rect2(center.x - 19.0, rect.position.y + 4.0, 38.0, 14.0)
-			draw_rect(badge_rect, Color(0.02, 0.06, 0.09, 0.92), true)
-			_draw_centered_text(f_micro, "%.1fV" % v_val, badge_rect.get_center() + Vector2(0.0, 3.5), 9, Color(0.31, 0.89, 1.0, 0.96))
+			draw_rect(badge_rect, Color(0.043, 0.055, 0.075, 0.94), true)
+			draw_rect(badge_rect, Color(1.0, 1.0, 1.0, 0.14), false, 1.0)
+			_draw_centered_text(f_micro, "%.1fV" % v_val, badge_rect.get_center() + Vector2(0.0, 3.5), 9, Color(0.953, 0.941, 0.918, 0.98))
 
-		# Subtle rotatable corner indicator + hover/cursor precision brackets
+		# Clean architectural square selection outline (hover / keyboard cursor — zero corner L-brackets)
 		var is_hover: bool = (hover_cell.x == r and hover_cell.y == c)
 		var is_cur: bool = (cursor_cell.x == r and cursor_cell.y == c)
 		if rotatable and (is_hover or is_cur):
-			var hl_col: Color = Color(0.941, 0.769, 0.318, 0.96) if is_hover else Color(0.306, 0.886, 1.0, 0.80)
-			draw_rect(inner, hl_col, false, 2.0 if is_hover else 1.5)
-			var b: float = minf(10.0, half * 0.35)
-			draw_line(inner.position, inner.position + Vector2(b, 0.0), hl_col, 2.5)
-			draw_line(inner.position, inner.position + Vector2(0.0, b), hl_col, 2.5)
-			draw_line(inner.end, inner.end - Vector2(b, 0.0), hl_col, 2.5)
-			draw_line(inner.end, inner.end - Vector2(0.0, b), hl_col, 2.5)
+			var hl_col: Color = Color(0.812, 0.655, 0.322, 0.96) if is_hover else Color(0.953, 0.941, 0.918, 0.70)
+			draw_rect(inner, hl_col, false, 1.5 if is_hover else 1.0)
 
 	func _draw_centered_text(font: Font, txt: String, pos: Vector2, px: int, col: Color) -> void:
 		var sz: Vector2 = font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, px)
@@ -321,6 +326,7 @@ var _reward_grit: int = 0
 var _finished: bool = false
 var _won: bool = false
 var _pulse_phase: float = 0.0
+var _last_timer_color_tier: int = -1
 var _rng := RandomNumberGenerator.new()
 
 # UI References
@@ -335,6 +341,7 @@ var _pcb_cap_lbl: Label = null
 var _pcb_canvas: CircuitBoardCanvas = null
 var _load_list: VBoxContainer = null
 var _formula_body_lbl: Label = null
+var _status_panel: PanelContainer = null
 var _status_lbl: Label = null
 var _result_lbl: Label = null
 var _next_lab_btn: Button = null
@@ -344,7 +351,7 @@ func _init() -> void:
 	super._init()
 	name = "CircuitOverclockMinigame"
 	minigame_id = MINIGAME_ID
-	_accent_color = COL_CYAN
+	_accent_color = COL_PURDUE_GOLD_MATTE
 
 
 func _process(delta: float) -> void:
@@ -370,8 +377,8 @@ func _process(delta: float) -> void:
 
 
 func _get_card_size_for_viewport(vp_size: Vector2) -> Vector2:
-	var w: float = clampf(vp_size.x * 0.64, 860.0, 1220.0)
-	var h: float = clampf(vp_size.y * 0.76, 600.0, 820.0)
+	var w: float = clampf(vp_size.x * 0.64, 880.0, 1260.0)
+	var h: float = clampf(vp_size.y * 0.76, 600.0, 840.0)
 	return Vector2(w, h)
 
 
@@ -884,7 +891,7 @@ func _build_board_spec(board_idx: int) -> void:
 		_timer_max = 75.0
 		_time_remaining = 75.0
 		_base_grit = 140
-		_board_label = "LAB 01 // VOLTAGE DIVIDER (10V -> 5.0V)"
+		_board_label = "LAB 01  ·  VOLTAGE DIVIDER (10V → 5.0V)"
 		_board_formula_hint = "V_L1 = V_src * R_L / (R_series + R_L)\n10V * 200Ω / (200Ω + 200Ω) = 5.00V\nAvoid the 100Ω branch (6.67V OVERVOLT)!"
 	elif board_idx == 2:
 		# LAB 02: 12V Dual Kirchhoff Branch -> 6.0V + 4.0V
@@ -895,7 +902,7 @@ func _build_board_spec(board_idx: int) -> void:
 		_timer_max = 90.0
 		_time_remaining = 90.0
 		_base_grit = 240
-		_board_label = "LAB 02 // DUAL KIRCHHOFF BRANCH (12V -> 6.0V + 4.0V)"
+		_board_label = "LAB 02  ·  DUAL KIRCHHOFF BRANCH (12V → 6.0V, 4.0V)"
 		_board_formula_hint = "Split 12V via TEE bus into 2 parallel dividers:\nL1: 12V * 200Ω / (200Ω + 200Ω) = 6.00V\nL2: 12V * 100Ω / (200Ω + 100Ω) = 4.00V"
 	else:
 		# LAB 03: 24V Lorentz Railgun Bus -> 12.0V + 8.0V + 6.0V
@@ -906,7 +913,7 @@ func _build_board_spec(board_idx: int) -> void:
 		_timer_max = 110.0
 		_time_remaining = 110.0
 		_base_grit = 380
-		_board_label = "LAB 03 // LORENTZ RAILGUN BUS (24V -> 12V + 8V + 6V)"
+		_board_label = "LAB 03  ·  LORENTZ RAILGUN BUS (24V → 12V, 8V, 6V)"
 		_board_formula_hint = "Cascade 2 TEE splitters for 3 railgun caps:\nL1: 24V * 200/(200+200) = 12.0V\nL2: 24V * 200/(400+200) = 8.0V\nL3: 24V * 100/(300+100) = 6.0V"
 
 	for r: int in range(_rows):
@@ -1074,8 +1081,11 @@ func _finish_round(did_win: bool, reason: String) -> void:
 
 	_refresh_ui()
 	if _status_lbl != null:
-		_status_lbl.text = ("OVERCLOCK COMPLETE // " + reason) if did_win else ("OVERCLOCK FAILED // " + reason)
-		_style_label(_status_lbl, &"display_semibold", 13, COL_EMERALD if did_win else COL_CRIMSON)
+		_status_lbl.text = ("CALIBRATION COMPLETE  ·  " + reason) if did_win else ("CALIBRATION FAILED  ·  " + reason)
+		_style_label(_status_lbl, &"display_semibold", 13, COL_SAGE_OK if did_win else COL_CRIMSON_MUTED)
+	if _status_panel != null:
+		var fin_col: Color = COL_SAGE_OK if did_win else COL_CRIMSON_MUTED
+		_status_panel.add_theme_stylebox_override(&"panel", _make_editorial_panel_stylebox(COL_MATTE_BG_DEEP, COL_HAIRLINE_SUBTLE, fin_col, 2, 2, 14.0, 10.0))
 
 
 # ==============================================================================
@@ -1097,14 +1107,14 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 
 	_heading_lbl = Label.new()
 	_heading_lbl.name = "HeadingLbl"
-	_heading_lbl.text = "ECE 20001 // CIRCUIT OVERCLOCK BENCH"
-	_style_label(_heading_lbl, &"display_bold", 24, COL_CYAN)
+	_heading_lbl.text = "ECE 20001 CIRCUIT OVERCLOCK"
+	_style_label(_heading_lbl, &"display_bold", 22, COL_OFF_WHITE)
 	head_left.add_child(_heading_lbl)
 
 	_subheading_lbl = Label.new()
 	_subheading_lbl.name = "SubHeadingLbl"
-	_subheading_lbl.text = "LINEAR CIRCUIT ANALYSIS I  //  KIRCHHOFF NODAL VOLTAGE SOLVER (KCL)"
-	_style_label(_subheading_lbl, &"micro", 11, COL_GOLD_PURDUE, false)
+	_subheading_lbl.text = "LINEAR CIRCUIT ANALYSIS I  ·  KIRCHHOFF NODAL SOLVER"
+	_style_label(_subheading_lbl, &"micro", 10, COL_SLATE_MUTED, false)
 	head_left.add_child(_subheading_lbl)
 
 	var lab_row := HBoxContainer.new()
@@ -1113,13 +1123,13 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 	header_row.add_child(lab_row)
 
 	_lab_buttons.clear()
-	var lab_names: Array[String] = ["LAB 01 (10V)", "LAB 02 (12V)", "LAB 03 (24V)"]
+	var lab_names: Array[String] = ["LAB 01 · 10V", "LAB 02 · 12V", "LAB 03 · 24V"]
 	for idx: int in [1, 2, 3]:
 		var lb := Button.new()
 		lb.name = "LabBtn_%d" % idx
 		lb.text = lab_names[idx - 1]
-		lb.custom_minimum_size = Vector2(110.0, 34.0)
-		_style_button(lb, COL_CYAN, idx == _board_index, false, 12)
+		lb.custom_minimum_size = Vector2(114.0, 34.0)
+		_style_button(lb, COL_PURDUE_GOLD_MATTE, idx == _board_index, false, 12)
 		lb.pressed.connect(_on_lab_btn_pressed.bind(idx))
 		lab_row.add_child(lb)
 		_lab_buttons[idx] = lb
@@ -1128,14 +1138,14 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 	close_btn.name = "CloseBtn"
 	close_btn.text = "ESC"
 	close_btn.custom_minimum_size = Vector2(58.0, 34.0)
-	_style_button(close_btn, COL_CRIMSON, false, false, 12)
+	_style_button(close_btn, COL_CRIMSON_MUTED, false, false, 12)
 	close_btn.pressed.connect(func() -> void:
 		_play_sfx(&"sfx_ui_click", -5.0, 0.94)
 		close_modal()
 	)
 	lab_row.add_child(close_btn)
 
-	root_vbox.add_child(_make_accent_divider("HeaderDivider", COL_CYAN, COL_GOLD_BRIGHT))
+	root_vbox.add_child(_make_hairline_divider("HeaderDivider", COL_HAIRLINE_SUBTLE, 1.0, false))
 
 	# 2. Telemetry Row
 	var telem_row := HBoxContainer.new()
@@ -1143,21 +1153,22 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 	telem_row.add_theme_constant_override("separation", 10)
 	root_vbox.add_child(telem_row)
 
-	var t_card := _make_stat_tile("TimerCard", "BENCH CLOCK", "75.0s", COL_CYAN, 0.9)
+	var t_card := _make_stat_tile("TimerCard", "BENCH CLOCK", "75.0s", COL_OFF_WHITE, 0.9)
 	_timer_val_lbl = t_card.get_meta(&"val_lbl") as Label
+	_last_timer_color_tier = -1
 	telem_row.add_child(t_card)
 
-	var r_card := _make_stat_tile("RotCard", "ROTATIONS // PAR", "0 / 10", COL_GOLD_BRIGHT, 0.95)
+	var r_card := _make_stat_tile("RotCard", "ROTATIONS  ·  PAR", "0 / 10", COL_OFF_WHITE, 0.95)
 	_rot_val_lbl = r_card.get_meta(&"val_lbl") as Label
 	telem_row.add_child(r_card)
 
-	var l_card := _make_stat_tile("LoadsCard", "LOAD NODES LOCKED", "0 / 1", COL_EMERALD, 0.95)
+	var l_card := _make_stat_tile("LoadsCard", "LOAD NODES LOCKED", "0 / 1", COL_OFF_WHITE, 0.95)
 	_loads_val_lbl = l_card.get_meta(&"val_lbl") as Label
 	telem_row.add_child(l_card)
 
-	var b_card := _make_stat_tile("BuffCard", "OVERCLOCK REWARD", "+140 GRIT // +25% WEAPON DMG (60s)", COL_GOLD_PURDUE, 1.6)
+	var b_card := _make_stat_tile("BuffCard", "OVERCLOCK REWARD", "+140 GRIT  ·  +25% WEAPON DMG (60s)", COL_PURDUE_GOLD_MATTE, 1.6)
 	_buff_val_lbl = b_card.get_meta(&"val_lbl") as Label
-	_style_label(_buff_val_lbl, &"mono_bold", 14, COL_GOLD_BRIGHT)
+	_style_label(_buff_val_lbl, &"mono_bold", 13, COL_PURDUE_GOLD_MATTE)
 	telem_row.add_child(b_card)
 
 	# 3. Main Split Workspace
@@ -1168,20 +1179,13 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 	ws_row.add_theme_constant_override("separation", 14)
 	root_vbox.add_child(ws_row)
 
-	# Left: PCB Board Canvas
+	# Left: Architectural Schematic Canvas
 	var pcb_panel := PanelContainer.new()
 	pcb_panel.name = "PcbPanel"
 	pcb_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pcb_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	pcb_panel.size_flags_stretch_ratio = 1.25
-	_apply_glass_panel(pcb_panel, COL_CYAN, {
-		"chamfer_tl": 12.0,
-		"chamfer_br": 12.0,
-		"bracket_length": 14.0,
-		"top_accent_width": 0.38,
-		"pad_h": 12.0,
-		"pad_v": 10.0,
-	})
+	pcb_panel.add_theme_stylebox_override(&"panel", _make_editorial_panel_stylebox(COL_MATTE_BG_DEEP, COL_HAIRLINE_SUBTLE, Color(0.0, 0.0, 0.0, 0.0), 0, 2, 14.0, 12.0))
 	ws_row.add_child(pcb_panel)
 
 	var pcb_vb := VBoxContainer.new()
@@ -1197,15 +1201,15 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 
 	_pcb_cap_lbl = Label.new()
 	_pcb_cap_lbl.name = "PcbCapLbl"
-	_pcb_cap_lbl.text = "LAB 01 // VOLTAGE DIVIDER"
+	_pcb_cap_lbl.text = "LAB 01  ·  VOLTAGE DIVIDER"
 	_pcb_cap_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_style_label(_pcb_cap_lbl, &"display_semibold", 14, COL_CYAN)
+	_style_label(_pcb_cap_lbl, &"display_semibold", 14, COL_OFF_WHITE)
 	pcb_head.add_child(_pcb_cap_lbl)
 
 	var hint_lbl := Label.new()
 	hint_lbl.name = "PcbHintLbl"
-	hint_lbl.text = "LMB: CW 90°  |  RMB: CCW 90°"
-	_style_label(hint_lbl, &"micro", 11, COL_GOLD_PURDUE, false)
+	hint_lbl.text = "LMB: CW 90°  ·  RMB: CCW 90°"
+	_style_label(hint_lbl, &"micro", 10, COL_SLATE_MUTED, false)
 	pcb_head.add_child(hint_lbl)
 
 	_pcb_canvas = CircuitBoardCanvas.new()
@@ -1214,7 +1218,7 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 	_pcb_canvas.tile_clicked.connect(_on_canvas_tile_clicked)
 	pcb_vb.add_child(_pcb_canvas)
 
-	# Right: Load Meters + KCL Reference + Status
+	# Right: Load Compliance + Schematic Reference + Status
 	var side_col := VBoxContainer.new()
 	side_col.name = "SideCol"
 	side_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1226,14 +1230,7 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 	var load_panel := PanelContainer.new()
 	load_panel.name = "LoadPanel"
 	load_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_apply_glass_panel(load_panel, COL_EMERALD, {
-		"chamfer_tl": 10.0,
-		"chamfer_br": 10.0,
-		"bracket_length": 10.0,
-		"top_accent_width": 0.30,
-		"pad_h": 12.0,
-		"pad_v": 10.0,
-	})
+	load_panel.add_theme_stylebox_override(&"panel", _make_editorial_panel_stylebox(COL_MATTE_BG_DEEP, COL_HAIRLINE_SUBTLE, Color(0.0, 0.0, 0.0, 0.0), 0, 2, 14.0, 12.0))
 	side_col.add_child(load_panel)
 
 	var load_vb := VBoxContainer.new()
@@ -1243,8 +1240,8 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 
 	var load_head := Label.new()
 	load_head.name = "LoadHeadLbl"
-	load_head.text = "MULTIMETER // LOAD COMPLIANCE"
-	_style_label(load_head, &"display_semibold", 14, COL_EMERALD)
+	load_head.text = "LOAD COMPLIANCE"
+	_style_label(load_head, &"micro", 11, COL_PURDUE_GOLD_MATTE, false)
 	load_vb.add_child(load_head)
 
 	_load_list = VBoxContainer.new()
@@ -1254,7 +1251,7 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 
 	var formula_panel := PanelContainer.new()
 	formula_panel.name = "FormulaPanel"
-	formula_panel.add_theme_stylebox_override(&"panel", _make_chamfered_stylebox(COL_SURFACE_DEEP, Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.45), 1, 3, 6, 12.0, 10.0))
+	formula_panel.add_theme_stylebox_override(&"panel", _make_editorial_panel_stylebox(COL_MATTE_BG_DEEP, COL_HAIRLINE_SUBTLE, Color(0.0, 0.0, 0.0, 0.0), 0, 2, 14.0, 10.0))
 	side_col.add_child(formula_panel)
 
 	var f_vb := VBoxContainer.new()
@@ -1264,39 +1261,39 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 
 	var f_head := Label.new()
 	f_head.name = "FormulaHeadLbl"
-	f_head.text = "ECE 20001 // KCL SCHEMATIC NOTES"
-	_style_label(f_head, &"micro", 10, COL_CYAN, false)
+	f_head.text = "SCHEMATIC REFERENCE"
+	_style_label(f_head, &"micro", 10, COL_PURDUE_GOLD_MATTE, false)
 	f_vb.add_child(f_head)
 
 	_formula_body_lbl = Label.new()
 	_formula_body_lbl.name = "FormulaBodyLbl"
 	_formula_body_lbl.text = ""
 	_formula_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_label(_formula_body_lbl, &"mono_regular", 12, COL_TEXT_PRIMARY, false)
+	_style_label(_formula_body_lbl, &"mono_regular", 12, COL_OFF_WHITE, false)
 	f_vb.add_child(_formula_body_lbl)
 
-	var status_panel := PanelContainer.new()
-	status_panel.name = "StatusPanel"
-	status_panel.add_theme_stylebox_override(&"panel", _make_chamfered_stylebox(COL_SURFACE_DEEP, Color(COL_GOLD_PURDUE.r, COL_GOLD_PURDUE.g, COL_GOLD_PURDUE.b, 0.50), 1, 3, 6, 12.0, 9.0))
-	side_col.add_child(status_panel)
+	_status_panel = PanelContainer.new()
+	_status_panel.name = "StatusPanel"
+	_status_panel.add_theme_stylebox_override(&"panel", _make_editorial_panel_stylebox(COL_MATTE_BG_DEEP, COL_HAIRLINE_SUBTLE, COL_PURDUE_GOLD_MATTE, 2, 2, 14.0, 10.0))
+	side_col.add_child(_status_panel)
 
 	var st_vb := VBoxContainer.new()
 	st_vb.name = "StatusVBox"
 	st_vb.add_theme_constant_override("separation", 4)
-	status_panel.add_child(st_vb)
+	_status_panel.add_child(st_vb)
 
 	_status_lbl = Label.new()
 	_status_lbl.name = "StatusLbl"
 	_status_lbl.text = "ROTATE PCB TRACES TO MATCH EVERY LOAD TARGET VOLTAGE"
 	_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_label(_status_lbl, &"display_semibold", 13, COL_GOLD_BRIGHT)
+	_style_label(_status_lbl, &"display_semibold", 13, COL_PURDUE_GOLD_MATTE)
 	st_vb.add_child(_status_lbl)
 
 	_result_lbl = Label.new()
 	_result_lbl.name = "ResultLbl"
 	_result_lbl.text = "Tolerance: +/-0.25V per load. Solve to engage +25% Weapon Overcharge."
 	_result_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_label(_result_lbl, &"body_regular", 12, COL_TEXT_MUTED, false)
+	_style_label(_result_lbl, &"body_regular", 12, COL_SLATE_MUTED, false)
 	st_vb.add_child(_result_lbl)
 
 	# 4. Footer Actions
@@ -1309,7 +1306,7 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 	reset_btn.name = "ResetBtn"
 	reset_btn.text = "RESET BOARD"
 	reset_btn.custom_minimum_size = Vector2(160.0, 38.0)
-	_style_button(reset_btn, COL_GOLD_PURDUE, false, false, 13)
+	_style_button(reset_btn, COL_PURDUE_GOLD_MATTE, false, false, 13)
 	reset_btn.pressed.connect(func() -> void:
 		_showcase_mode = false
 		reset_board()
@@ -1326,7 +1323,7 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 	_next_lab_btn.text = "NEXT LAB BOARD"
 	_next_lab_btn.custom_minimum_size = Vector2(180.0, 38.0)
 	_next_lab_btn.visible = false
-	_style_button(_next_lab_btn, COL_EMERALD, true, false, 13)
+	_style_button(_next_lab_btn, COL_SAGE_OK, true, false, 13)
 	_next_lab_btn.pressed.connect(func() -> void:
 		_play_sfx(&"sfx_ui_click", -5.0, 1.08)
 		_showcase_mode = false
@@ -1338,7 +1335,7 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 	exit_btn.name = "ExitBtn"
 	exit_btn.text = "CLOSE BENCH  [ESC]"
 	exit_btn.custom_minimum_size = Vector2(180.0, 38.0)
-	_style_button(exit_btn, COL_CRIMSON, false, false, 13)
+	_style_button(exit_btn, COL_CRIMSON_MUTED, false, false, 13)
 	exit_btn.pressed.connect(func() -> void:
 		_play_sfx(&"sfx_ui_click", -5.0, 0.94)
 		close_modal()
@@ -1351,14 +1348,7 @@ func _make_stat_tile(node_name: String, cap: String, val_text: String, accent: C
 	card.name = node_name
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.size_flags_stretch_ratio = stretch
-	_apply_glass_panel(card, accent, {
-		"chamfer_tl": 8.0,
-		"chamfer_br": 8.0,
-		"bracket_length": 8.0,
-		"top_accent_width": 0.30,
-		"pad_h": 12.0,
-		"pad_v": 8.0,
-	})
+	card.add_theme_stylebox_override(&"panel", _make_editorial_panel_stylebox(COL_MATTE_BG_ELEVATED, COL_HAIRLINE_SUBTLE, Color(0.0, 0.0, 0.0, 0.0), 0, 2, 12.0, 8.0))
 	var vb := VBoxContainer.new()
 	vb.name = node_name + "_VBox"
 	vb.add_theme_constant_override("separation", 2)
@@ -1367,7 +1357,7 @@ func _make_stat_tile(node_name: String, cap: String, val_text: String, accent: C
 	var cap_lbl := Label.new()
 	cap_lbl.name = node_name + "_Cap"
 	cap_lbl.text = cap
-	_style_label(cap_lbl, &"micro", 10, COL_TEXT_MUTED, false)
+	_style_label(cap_lbl, &"micro", 10, COL_SLATE_MUTED, false)
 	vb.add_child(cap_lbl)
 
 	var val_lbl := Label.new()
@@ -1387,7 +1377,7 @@ func _refresh_ui() -> void:
 	for key: Variant in _lab_buttons.keys():
 		var idx: int = int(key)
 		var btn: Button = _lab_buttons[key] as Button
-		_style_button(btn, COL_CYAN if idx == _board_index else COL_GOLD_PURDUE, idx == _board_index, false, 12)
+		_style_button(btn, COL_PURDUE_GOLD_MATTE, idx == _board_index, false, 12)
 
 	if _pcb_cap_lbl != null:
 		_pcb_cap_lbl.text = _board_label
@@ -1400,12 +1390,12 @@ func _refresh_ui() -> void:
 	var total_c: int = int(_last_solve.get("loads_total", 1))
 	if _loads_val_lbl != null:
 		_loads_val_lbl.text = "%d / %d" % [locked_c, total_c]
-		_style_label(_loads_val_lbl, &"mono_bold", 18, COL_EMERALD if locked_c == total_c else COL_CYAN)
+		_style_label(_loads_val_lbl, &"mono_bold", 18, COL_SAGE_OK if locked_c == total_c else COL_OFF_WHITE)
 	if _buff_val_lbl != null:
 		if _finished and _won:
-			_buff_val_lbl.text = "+%d GRIT // +25%% WEAPON DMG (60s)" % _reward_grit
+			_buff_val_lbl.text = "+%d GRIT  ·  +25%% WEAPON DMG (60s)" % _reward_grit
 		else:
-			_buff_val_lbl.text = "+%d GRIT // +25%% WEAPON DMG (60s)" % _base_grit
+			_buff_val_lbl.text = "+%d GRIT  ·  +25%% WEAPON DMG (60s)" % _base_grit
 
 	# Sync PCB canvas
 	if _pcb_canvas != null:
@@ -1417,30 +1407,45 @@ func _refresh_ui() -> void:
 		_pcb_canvas.load_statuses = _load_statuses
 		_pcb_canvas.queue_redraw()
 
-	# Rebuild load multimeter rows
+	# Rebuild load compliance rows (detach before queue_free for same-frame child hygiene)
 	if _load_list != null:
 		for ch: Node in _load_list.get_children():
+			_load_list.remove_child(ch)
 			ch.queue_free()
 		var loads_arr: Array = _last_solve.get("loads", []) as Array
 		for i: int in range(loads_arr.size()):
 			var ld: Dictionary = loads_arr[i] as Dictionary
 			var st: String = str(ld.get("status", "DISCONNECTED"))
-			var st_col: Color = COL_TEXT_MUTED
+			var st_col: Color = COL_SLATE_MUTED
 			var st_badge: String = "OPEN"
 			if st == "LOCKED":
-				st_col = COL_EMERALD
+				st_col = COL_SAGE_OK
 				st_badge = "LOCKED ✓"
 			elif st == "OVERVOLT":
-				st_col = COL_CRIMSON
-				st_badge = "OVERVOLT!"
+				st_col = COL_CRIMSON_MUTED
+				st_badge = "OVERVOLT"
 			elif st == "UNDERVOLT":
-				st_col = COL_AMBER
+				st_col = COL_PURDUE_GOLD_MATTE
 				st_badge = "UNDERVOLT"
 
 			var row_card := PanelContainer.new()
 			row_card.name = "LoadRow_%d" % i
-			var bg: Color = Color(st_col.r * 0.14, st_col.g * 0.14, st_col.b * 0.14, 0.92) if st != "DISCONNECTED" else COL_SURFACE_DEEP
-			row_card.add_theme_stylebox_override(&"panel", _make_chamfered_stylebox(bg, st_col, 1, 3, 5, 10.0, 8.0))
+			var is_active_load: bool = (st != "DISCONNECTED")
+			var bg: Color = Color(
+				lerpf(COL_MATTE_BG_ELEVATED.r, st_col.r, 0.10),
+				lerpf(COL_MATTE_BG_ELEVATED.g, st_col.g, 0.10),
+				lerpf(COL_MATTE_BG_ELEVATED.b, st_col.b, 0.10),
+				0.90
+			) if is_active_load else COL_MATTE_BG_ELEVATED
+			row_card.add_theme_stylebox_override(&"panel", _make_editorial_panel_stylebox(
+				bg,
+				COL_HAIRLINE_SUBTLE,
+				st_col if is_active_load else Color(0.0, 0.0, 0.0, 0.0),
+				2 if is_active_load else 0,
+				2,
+				12.0,
+				8.0
+			))
 			_load_list.add_child(row_card)
 
 			var hb := HBoxContainer.new()
@@ -1457,14 +1462,14 @@ func _refresh_ui() -> void:
 			var id_lbl := Label.new()
 			id_lbl.name = "LoadId_%d" % i
 			id_lbl.text = "NODE %s  (R_L = %dΩ)" % [str(ld.get("label", "L")), int(round(float(ld.get("r_load", 200.0))))]
-			_style_label(id_lbl, &"display_semibold", 13, COL_TEXT_PRIMARY)
+			_style_label(id_lbl, &"display_semibold", 13, COL_OFF_WHITE)
 			left_vb.add_child(id_lbl)
 
 			var v_lbl := Label.new()
 			v_lbl.name = "LoadVolt_%d" % i
 			var v_act: float = float(ld.get("voltage", 0.0))
 			var v_tgt: float = float(ld.get("target", 5.0))
-			v_lbl.text = "MEASURED: %.2fV  /  TARGET: %.2fV" % [v_act, v_tgt]
+			v_lbl.text = "MEASURED %.2fV  ·  TARGET %.2fV" % [v_act, v_tgt]
 			_style_label(v_lbl, &"mono_bold", 12, st_col)
 			left_vb.add_child(v_lbl)
 
@@ -1478,25 +1483,29 @@ func _refresh_ui() -> void:
 	# Status & footer buttons
 	if _status_lbl != null and not _finished:
 		if bool(_last_solve.get("has_overvolt", false)):
-			_status_lbl.text = "WARNING: OVERVOLT DETECTED — ROUTE THROUGH HIGHER RESISTANCE!"
-			_style_label(_status_lbl, &"display_semibold", 13, COL_CRIMSON)
+			_status_lbl.text = "WARNING: OVERVOLT DETECTED — ROUTE THROUGH HIGHER RESISTANCE"
+			_style_label(_status_lbl, &"display_semibold", 13, COL_CRIMSON_MUTED)
+			if _status_panel != null:
+				_status_panel.add_theme_stylebox_override(&"panel", _make_editorial_panel_stylebox(COL_MATTE_BG_DEEP, COL_HAIRLINE_SUBTLE, COL_CRIMSON_MUTED, 2, 2, 14.0, 10.0))
 		else:
 			_status_lbl.text = "ROTATE PCB TRACES TO LOCK ALL %d LOAD NODES" % total_c
-			_style_label(_status_lbl, &"display_semibold", 13, COL_GOLD_BRIGHT)
+			_style_label(_status_lbl, &"display_semibold", 13, COL_PURDUE_GOLD_MATTE)
+			if _status_panel != null:
+				_status_panel.add_theme_stylebox_override(&"panel", _make_editorial_panel_stylebox(COL_MATTE_BG_DEEP, COL_HAIRLINE_SUBTLE, COL_PURDUE_GOLD_MATTE, 2, 2, 14.0, 10.0))
 	if _result_lbl != null:
 		if _finished and _won:
-			_result_lbl.text = "MEDAL: %s  |  SCORE: %s  |  +%d GRIT  |  +25%% WEAPON OVERCHARGE ACTIVE (60s)" % [
+			_result_lbl.text = "%s MEDAL  ·  SCORE %s  ·  +%d GRIT  ·  +25%% WEAPON OVERCHARGE (60s)" % [
 				_medal.to_upper(),
 				_format_int_commas(_score),
 				_reward_grit,
 			]
 			_style_label(_result_lbl, &"mono_bold", 12, _medal_color(_medal))
 		elif _finished:
-			_result_lbl.text = "CLICK RESET BOARD OR SELECT ANOTHER LAB TO TRY AGAIN"
-			_style_label(_result_lbl, &"mono_regular", 12, COL_TEXT_MUTED, false)
+			_result_lbl.text = "SELECT RESET BOARD OR ANOTHER LAB TO TRY AGAIN"
+			_style_label(_result_lbl, &"mono_regular", 12, COL_SLATE_MUTED, false)
 		else:
 			_result_lbl.text = "Tolerance: +/-0.25V per load. Solve to engage +25% Weapon Overcharge (60s)."
-			_style_label(_result_lbl, &"body_regular", 12, COL_TEXT_MUTED, false)
+			_style_label(_result_lbl, &"body_regular", 12, COL_SLATE_MUTED, false)
 
 	if _next_lab_btn != null:
 		_next_lab_btn.visible = _finished and _won and _board_index < 3
@@ -1506,12 +1515,11 @@ func _update_timer_label() -> void:
 	if _timer_val_lbl == null:
 		return
 	_timer_val_lbl.text = "%.1fs" % _time_remaining
-	var t_col: Color = COL_CYAN
-	if _time_remaining <= 10.0:
-		t_col = COL_CRIMSON
-	elif _time_remaining <= 20.0:
-		t_col = COL_GOLD_BRIGHT
-	_style_label(_timer_val_lbl, &"mono_bold", 18, t_col)
+	var tier: int = 2 if _time_remaining <= 10.0 else (1 if _time_remaining <= 20.0 else 0)
+	if tier != _last_timer_color_tier:
+		_last_timer_color_tier = tier
+		var t_col: Color = COL_CRIMSON_MUTED if tier == 2 else (COL_PURDUE_GOLD_MATTE if tier == 1 else COL_OFF_WHITE)
+		_style_label(_timer_val_lbl, &"mono_bold", 18, t_col)
 
 
 func _on_canvas_tile_clicked(row: int, col: int, steps: int) -> void:

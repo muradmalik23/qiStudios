@@ -1141,6 +1141,7 @@ func _apply_visual_hygiene(root: Node) -> void:
 	if root == null or not is_instance_valid(root):
 		return
 	var vis_end: float = VISIBILITY_UNDERGROUND_M if is_underground_npc() else VISIBILITY_SURFACE_M
+	var is_headless: bool = DisplayServer.get_name() == "headless"
 	var stack: Array[Node] = [root]
 	while not stack.is_empty():
 		var cur: Node = stack.pop_back()
@@ -1149,6 +1150,24 @@ func _apply_visual_hygiene(root: Node) -> void:
 			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			gi.visibility_range_end = vis_end
 			gi.visibility_range_end_margin = 6.0
+		if not is_headless and cur is MeshInstance3D:
+			var mi: MeshInstance3D = cur as MeshInstance3D
+			if mi.mesh != null and mi.material_override == null:
+				for s: int in range(mi.mesh.get_surface_count()):
+					var mat: Material = mi.get_active_material(s)
+					if mat is StandardMaterial3D:
+						var sm: StandardMaterial3D = mat as StandardMaterial3D
+						var mlow: String = sm.resource_name.to_lower()
+						if (
+							sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED
+							and not sm.emission_enabled
+							and sm.roughness < 0.58
+							and not mlow.contains("eye")
+							and not mlow.contains("lens")
+						):
+							var dup: StandardMaterial3D = sm.duplicate(false) as StandardMaterial3D
+							dup.roughness = 0.58
+							mi.set_surface_override_material(s, dup)
 		for ch: Node in cur.get_children():
 			stack.append(ch)
 

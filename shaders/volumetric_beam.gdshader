@@ -55,7 +55,7 @@ void fragment() {
 	// Double-feathered volumetric scatter: gossamer atmospheric rain-mist halo + soft axial core
 	float ndotv = clamp(abs(dot(n_dir, v_dir)), 0.0, 1.0);
 	float safe_edge_soft = max(edge_softness, 0.001);
-	float outer_feather = smoothstep(0.22, 0.98, ndotv);
+	float outer_feather = smoothstep(0.18, 0.98, ndotv);
 	float edge = outer_feather > 1e-5 ? pow(outer_feather, safe_edge_soft * 1.65) : 0.0;
 	float hot_core = ndotv > 1e-5 ? pow(ndotv, safe_edge_soft * 2.8 + 1.6) : 0.0;
 
@@ -122,13 +122,13 @@ void fragment() {
 
 	// Subtle atmospheric desaturation + warm white shift inside the concentrated axial beam heart
 	float beam_luma = dot(safe_rgb, vec3(0.2126, 0.7152, 0.0722));
-	vec3 calmed_rgb = mix(safe_rgb, vec3(beam_luma), 0.22);
+	vec3 calmed_rgb = mix(safe_rgb, vec3(beam_luma), 0.16);
 	vec3 beam_tint = mix(calmed_rgb, vec3(1.0, 0.96, 0.90), clamp(hot_core * 0.40 + rain_motes * 0.20, 0.0, 0.60));
 
 	float volumetric_shape = clamp((edge * 0.28 * axial + hot_core * 0.38 * core_axial) * mist_mod + rain_motes * 0.14 * axial, 0.0, 1.0);
-	float intensity = clamp(volumetric_shape * safe_alpha * 0.52 * rain_shimmer * depth_fade * cam_fade, 0.0, 0.38);
+	float intensity = clamp(volumetric_shape * safe_alpha * 0.52 * rain_shimmer * depth_fade * cam_fade, 0.0, 0.36);
 
 	// Godot 4.6 Forward+ blend_add uses (SRC_ALPHA, ONE) => dst += ALBEDO * ALPHA
-	ALBEDO = beam_tint * (min(safe_energy, 1.8) * 0.58);
+	ALBEDO = beam_tint * (min(safe_energy, 1.95) * 0.56);
 	ALPHA = intensity;
 }

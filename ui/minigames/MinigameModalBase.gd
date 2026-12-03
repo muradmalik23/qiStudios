@@ -1,31 +1,47 @@
 class_name MinigameModalBase
 extends Control
-## Shared AAA Diegetic Modal Foundation for Playable UI Minigames (M_CONTENT_NPCS).
+## Shared Editorial Minimalism Modal Foundation for Playable UI Minigames (M_REMASTER_UI).
 ## Mounts inside HUDRoot/OverlaySlot (PRESET_FULL_RECT, z_index = 30, visible = false)
 ## and works standalone via .new() under headless/Dummy drivers.
-## Pure analytic-SDF chamfered smoked glass via dynamic UIThemeFactory.gd (0 screen-copy shaders).
+## Matte frosted charcoal sheet via dynamic UIThemeFactory.gd (0 screen-copy shaders).
 
 const UI_THEME_FACTORY_PATH: String = "res://ui/UIThemeFactory.gd"
 const INPUT_BOOTSTRAP_PATH: String = "res://core/InputBootstrap.gd"
 const BLOCKING_MODAL_GROUP: StringName = &"blocking_ui_modal"
 
-# Frozen Purdue Academic Noir x Tactical Cyberpunk Semantic Palette
-const COL_SCRIM: Color = Color(0.012, 0.020, 0.034, 0.78)
-const COL_GLASS_TOP: Color = Color(0.039, 0.063, 0.094, 0.90)
-const COL_GLASS_BOT: Color = Color(0.020, 0.031, 0.051, 0.95)
-const COL_SURFACE_WELL: Color = Color(0.051, 0.078, 0.122, 0.94)
-const COL_SURFACE_DEEP: Color = Color(0.028, 0.044, 0.072, 0.96)
-const COL_GOLD_PURDUE: Color = Color(0.847, 0.710, 0.416, 1.00)
-const COL_GOLD_BRIGHT: Color = Color(0.941, 0.769, 0.318, 1.00)
-const COL_GOLD_DIM: Color = Color(0.420, 0.353, 0.212, 0.88)
-const COL_CYAN: Color = Color(0.306, 0.886, 1.000, 1.00)
-const COL_CRIMSON: Color = Color(1.000, 0.231, 0.306, 1.00)
-const COL_EMERALD: Color = Color(0.235, 0.878, 0.608, 1.00)
-const COL_AMBER: Color = Color(0.965, 0.659, 0.220, 1.00)
-const COL_SILVER: Color = Color(0.835, 0.875, 0.935, 1.00)
-const COL_BRONZE: Color = Color(0.820, 0.545, 0.310, 1.00)
-const COL_TEXT_PRIMARY: Color = Color(0.957, 0.949, 0.925, 1.00)
-const COL_TEXT_MUTED: Color = Color(0.561, 0.608, 0.682, 1.00)
+# Editorial Minimalism Semantic Palette (GTA VI x Control — ZERO neon cyan!)
+const COL_MATTE_BG_PRIMARY: Color = Color(0.055, 0.067, 0.086, 0.82)
+const COL_MATTE_BG_ELEVATED: Color = Color(0.071, 0.086, 0.110, 0.86)
+const COL_MATTE_BG_DEEP: Color = Color(0.043, 0.055, 0.075, 0.86)
+const COL_MATTE_BG_SUBTLE: Color = Color(0.055, 0.067, 0.086, 0.62)
+const COL_SURFACE_HOVER: Color = Color(0.118, 0.141, 0.180, 0.92)
+const COL_HAIRLINE_SUBTLE: Color = Color(1.000, 1.000, 1.000, 0.12)
+const COL_HAIRLINE_STRONG: Color = Color(1.000, 1.000, 1.000, 0.22)
+const COL_OFF_WHITE: Color = Color(0.953, 0.941, 0.918, 1.00)
+const COL_SLATE_MUTED: Color = Color(0.608, 0.639, 0.686, 1.00)
+const COL_STEEL_ARMOR: Color = Color(0.569, 0.635, 0.710, 1.00)
+const COL_PURDUE_GOLD_MATTE: Color = Color(0.812, 0.655, 0.322, 1.00)
+const COL_GOLD_SUBTLE_FILL: Color = Color(0.812, 0.655, 0.322, 0.14)
+const COL_CRIMSON_MUTED: Color = Color(0.788, 0.275, 0.275, 1.00)
+const COL_SAGE_OK: Color = Color(0.420, 0.690, 0.565, 1.00)
+
+# Subclass-compatible semantic aliases mapped cleanly to Editorial tokens.
+const COL_SCRIM: Color = Color(0.031, 0.039, 0.055, 0.68)
+const COL_GLASS_TOP: Color = Color(0.055, 0.067, 0.086, 0.82)
+const COL_GLASS_BOT: Color = Color(0.055, 0.067, 0.086, 0.86)
+const COL_SURFACE_WELL: Color = COL_MATTE_BG_ELEVATED
+const COL_SURFACE_DEEP: Color = COL_MATTE_BG_DEEP
+const COL_GOLD_PURDUE: Color = COL_PURDUE_GOLD_MATTE
+const COL_GOLD_BRIGHT: Color = Color(0.875, 0.733, 0.427, 1.00)
+const COL_GOLD_DIM: Color = Color(0.486, 0.396, 0.204, 0.82)
+const COL_CYAN: Color = COL_STEEL_ARMOR
+const COL_CRIMSON: Color = COL_CRIMSON_MUTED
+const COL_EMERALD: Color = COL_SAGE_OK
+const COL_AMBER: Color = Color(0.835, 0.600, 0.275, 1.00)
+const COL_SILVER: Color = Color(0.784, 0.816, 0.859, 1.00)
+const COL_BRONZE: Color = Color(0.745, 0.525, 0.341, 1.00)
+const COL_TEXT_PRIMARY: Color = COL_OFF_WHITE
+const COL_TEXT_MUTED: Color = COL_SLATE_MUTED
 
 signal minigame_opened(minigame_id: StringName)
 signal minigame_completed(minigame_id: StringName, score: int, medal: String, reward_grit: int, metadata: Dictionary)
@@ -34,7 +50,7 @@ signal minigame_closed(minigame_id: StringName)
 static var _global_open_seq: int = 0
 
 var minigame_id: StringName = &"minigame_base"
-var _accent_color: Color = COL_GOLD_BRIGHT
+var _accent_color: Color = COL_PURDUE_GOLD_MATTE
 var _paused_by_self: bool = false
 var _ui_built: bool = false
 var _showcase_mode: bool = false
@@ -192,8 +208,8 @@ func _on_modal_closed() -> void:
 
 
 func _get_card_size_for_viewport(vp_size: Vector2) -> Vector2:
-	var w: float = clampf(vp_size.x * 0.62, 760.0, 1180.0)
-	var h: float = clampf(vp_size.y * 0.72, 540.0, 800.0)
+	var w: float = clampf(vp_size.x * 0.64, 880.0, 1280.0)
+	var h: float = clampf(vp_size.y * 0.76, 620.0, 860.0)
 	return Vector2(w, h)
 
 
@@ -218,25 +234,30 @@ func _build_shell() -> void:
 
 	_main_card = PanelContainer.new()
 	_main_card.name = "MainCard"
-	_main_card.custom_minimum_size = Vector2(960.0, 640.0)
+	_main_card.custom_minimum_size = Vector2(960.0, 660.0)
 	_main_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	_apply_glass_panel(_main_card, _accent_color, {
-		"chamfer_tl": 18.0,
-		"chamfer_tr": 6.0,
-		"chamfer_bl": 6.0,
-		"chamfer_br": 18.0,
-		"border_color": Color(_accent_color.r, _accent_color.g, _accent_color.b, 0.88),
 		"bg_top_color": COL_GLASS_TOP,
 		"bg_bottom_color": COL_GLASS_BOT,
-		"border_thickness": 1.4,
-		"bracket_length": 20.0,
-		"top_accent_width": 0.36,
-		"scanline_strength": 0.028,
-		"glow_intensity": 0.28,
-		"pad_left": 24.0,
-		"pad_right": 24.0,
-		"pad_top": 20.0,
-		"pad_bottom": 20.0,
+		"border_color": COL_HAIRLINE_SUBTLE,
+		"border_thickness": 1.0,
+		"corner_radius": 2.0,
+		"left_accent_width": 0.0,
+		"top_accent_width": 1.0,
+		"chamfer_tl": 0.0,
+		"chamfer_tr": 0.0,
+		"chamfer_bl": 0.0,
+		"chamfer_br": 0.0,
+		"bracket_length": 0.0,
+		"scanline_strength": 0.0,
+		"glow_intensity": 0.0,
+		"pulse_speed": 0.0,
+		"pad_h": 28.0,
+		"pad_v": 22.0,
+		"pad_left": 28.0,
+		"pad_right": 28.0,
+		"pad_top": 22.0,
+		"pad_bottom": 22.0,
 	})
 	_center_frame.add_child(_main_card)
 
@@ -244,7 +265,7 @@ func _build_shell() -> void:
 	_card_vbox.name = "CardBody"
 	_card_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_card_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_card_vbox.add_theme_constant_override("separation", 12)
+	_card_vbox.add_theme_constant_override("separation", 14)
 	_main_card.add_child(_card_vbox)
 
 
@@ -478,10 +499,9 @@ func _apply_glass_panel(panel: Control, accent: Color, opts: Dictionary = {}) ->
 	var pad_r: float = float(opts.get("pad_right", opts.get("pad_h", 16.0)))
 	var pad_t: float = float(opts.get("pad_top", opts.get("pad_v", 14.0)))
 	var pad_b: float = float(opts.get("pad_bottom", opts.get("pad_v", 14.0)))
-	var border_col: Color = opts.get("border_color", accent) as Color if opts.get("border_color", null) is Color else accent
+	var border_col: Color = opts.get("border_color", COL_HAIRLINE_SUBTLE) as Color if opts.get("border_color", null) is Color else COL_HAIRLINE_SUBTLE
 	var bg_col: Color = opts.get("bg_bottom_color", COL_GLASS_BOT) as Color if opts.get("bg_bottom_color", null) is Color else COL_GLASS_BOT
-	var chamfer_px: int = int(opts.get("chamfer_tl", 10.0))
-	var sb: StyleBoxFlat = _make_chamfered_stylebox(bg_col, border_col, 1, 3, chamfer_px, pad_l, pad_t)
+	var sb: StyleBoxFlat = _make_editorial_panel_stylebox(bg_col, border_col, Color(0.0, 0.0, 0.0, 0.0), 0, 2, pad_l, pad_t)
 	sb.content_margin_left = pad_l
 	sb.content_margin_right = pad_r
 	sb.content_margin_top = pad_t
@@ -489,7 +509,7 @@ func _apply_glass_panel(panel: Control, accent: Color, opts: Dictionary = {}) ->
 	panel.add_theme_stylebox_override(&"panel", sb)
 
 
-func _update_glass_accent(panel: Control, accent: Color, border_alpha: float = 0.80, pulse_speed: float = -1.0) -> void:
+func _update_glass_accent(panel: Control, accent: Color, border_alpha: float = 0.12, pulse_speed: float = -1.0) -> void:
 	if panel == null:
 		return
 	var tf: GDScript = _get_theme_factory()
@@ -507,15 +527,15 @@ func _style_label(lbl: Control, role: StringName, font_px: int, color: Color, sh
 	lbl.add_theme_font_size_override(&"font_size", maxi(font_px, 1))
 	lbl.add_theme_color_override(&"font_color", color)
 	if shadow:
-		lbl.add_theme_color_override(&"font_shadow_color", Color(0.0, 0.0, 0.0, 0.78))
-		lbl.add_theme_constant_override(&"shadow_offset_x", 1)
+		lbl.add_theme_color_override(&"font_shadow_color", Color(0.020, 0.024, 0.032, 0.76))
+		lbl.add_theme_constant_override(&"shadow_offset_x", 0)
 		lbl.add_theme_constant_override(&"shadow_offset_y", 1)
 		lbl.add_theme_constant_override(&"shadow_outline_size", 2)
 
 
 func _style_button(
 	btn: Button,
-	accent: Color = COL_GOLD_PURDUE,
+	accent: Color = COL_PURDUE_GOLD_MATTE,
 	is_active: bool = false,
 	is_disabled_style: bool = false,
 	font_px: int = 14
@@ -526,22 +546,34 @@ func _style_button(
 	if tf != null and tf.has_method(&"style_button"):
 		tf.call(&"style_button", btn, accent, is_active, is_disabled_style, font_px)
 		return
-	var bg: Color = Color(0.039, 0.055, 0.082, 0.65) if is_disabled_style else (Color(0.118, 0.098, 0.059, 0.96) if is_active else COL_SURFACE_WELL)
-	var border: Color = COL_GOLD_DIM if is_disabled_style else (accent if is_active else Color(accent.r, accent.g, accent.b, 0.60))
-	var left_w: int = 2 if is_disabled_style else (4 if is_active else 3)
-	btn.add_theme_stylebox_override(&"normal", _make_chamfered_stylebox(bg, border, 1, left_w, 6, 12.0, 7.0))
-	btn.add_theme_stylebox_override(&"hover", _make_chamfered_stylebox(Color(0.086, 0.118, 0.165, 0.96), accent, 1, 4, 6, 12.0, 7.0))
-	btn.add_theme_stylebox_override(&"pressed", _make_chamfered_stylebox(Color(0.125, 0.105, 0.065, 0.98), accent.lightened(0.18), 1, 4, 6, 12.0, 7.0))
-	btn.add_theme_stylebox_override(&"focus", _make_chamfered_stylebox(Color(0.086, 0.118, 0.165, 0.96), COL_GOLD_BRIGHT, 2, 4, 6, 12.0, 7.0))
-	btn.add_theme_stylebox_override(&"disabled", _make_chamfered_stylebox(Color(0.039, 0.055, 0.082, 0.65), COL_GOLD_DIM, 1, 2, 6, 12.0, 7.0))
+	var active_bg := Color(
+		lerpf(COL_MATTE_BG_ELEVATED.r, accent.r, 0.14),
+		lerpf(COL_MATTE_BG_ELEVATED.g, accent.g, 0.14),
+		lerpf(COL_MATTE_BG_ELEVATED.b, accent.b, 0.14),
+		0.92
+	)
+	var disabled_bg := Color(COL_MATTE_BG_SUBTLE.r, COL_MATTE_BG_SUBTLE.g, COL_MATTE_BG_SUBTLE.b, 0.56)
+	var disabled_border := Color(1.0, 1.0, 1.0, 0.06)
+	var normal_sb: StyleBoxFlat
+	if is_disabled_style:
+		normal_sb = _make_editorial_panel_stylebox(disabled_bg, disabled_border, Color(0.0, 0.0, 0.0, 0.0), 0, 2, 14.0, 8.0)
+	elif is_active:
+		normal_sb = _make_editorial_panel_stylebox(active_bg, COL_HAIRLINE_SUBTLE, accent, 2, 2, 14.0, 8.0)
+	else:
+		normal_sb = _make_editorial_panel_stylebox(COL_MATTE_BG_ELEVATED, COL_HAIRLINE_SUBTLE, Color(0.0, 0.0, 0.0, 0.0), 0, 2, 14.0, 8.0)
+	btn.add_theme_stylebox_override(&"normal", normal_sb)
+	btn.add_theme_stylebox_override(&"hover", _make_editorial_panel_stylebox(COL_SURFACE_HOVER, COL_HAIRLINE_STRONG, accent if is_active else Color(0.0, 0.0, 0.0, 0.0), 2 if is_active else 0, 2, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"pressed", _make_editorial_panel_stylebox(COL_SURFACE_HOVER, COL_HAIRLINE_STRONG, accent, 2, 2, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"focus", _make_editorial_panel_stylebox(COL_SURFACE_HOVER, COL_HAIRLINE_STRONG, accent, 2, 2, 14.0, 8.0))
+	btn.add_theme_stylebox_override(&"disabled", _make_editorial_panel_stylebox(disabled_bg, disabled_border, Color(0.0, 0.0, 0.0, 0.0), 0, 2, 14.0, 8.0))
 	btn.add_theme_font_size_override(&"font_size", maxi(font_px, 1))
-	btn.add_theme_color_override(&"font_color", COL_TEXT_MUTED if is_disabled_style else (accent.lightened(0.24) if is_active else COL_TEXT_PRIMARY))
-	btn.add_theme_color_override(&"font_hover_color", accent.lightened(0.32))
-	btn.add_theme_color_override(&"font_pressed_color", Color.WHITE)
-	btn.add_theme_color_override(&"font_disabled_color", Color(COL_TEXT_MUTED.r, COL_TEXT_MUTED.g, COL_TEXT_MUTED.b, 0.62))
+	btn.add_theme_color_override(&"font_color", Color(COL_SLATE_MUTED.r, COL_SLATE_MUTED.g, COL_SLATE_MUTED.b, 0.58) if is_disabled_style else COL_OFF_WHITE)
+	btn.add_theme_color_override(&"font_hover_color", Color(1.0, 0.992, 0.976, 1.0))
+	btn.add_theme_color_override(&"font_pressed_color", Color(1.0, 1.0, 1.0, 1.0))
+	btn.add_theme_color_override(&"font_disabled_color", Color(COL_SLATE_MUTED.r, COL_SLATE_MUTED.g, COL_SLATE_MUTED.b, 0.55))
 
 
-func _style_progress_bar(bar: ProgressBar, fill_col: Color, bg_col: Color = COL_SURFACE_WELL, chamfer_px: int = 3) -> void:
+func _style_progress_bar(bar: ProgressBar, fill_col: Color, bg_col: Color = COL_MATTE_BG_DEEP, chamfer_px: int = 1) -> void:
 	if bar == null:
 		return
 	var tf: GDScript = _get_theme_factory()
@@ -549,8 +581,51 @@ func _style_progress_bar(bar: ProgressBar, fill_col: Color, bg_col: Color = COL_
 		tf.call(&"style_progress_bar", bar, fill_col, bg_col, chamfer_px)
 		return
 	bar.show_percentage = false
-	bar.add_theme_stylebox_override(&"background", _make_chamfered_stylebox(bg_col, Color(fill_col.r, fill_col.g, fill_col.b, 0.34), 1, 1, chamfer_px, 0.0, 0.0))
-	bar.add_theme_stylebox_override(&"fill", _make_chamfered_stylebox(fill_col, fill_col.lightened(0.26), 0, 0, chamfer_px, 0.0, 0.0))
+	var safe_r: int = mini(maxi(chamfer_px, 0), 2)
+	bar.add_theme_stylebox_override(&"background", _make_editorial_panel_stylebox(bg_col, Color(0.0, 0.0, 0.0, 0.0), Color(0.0, 0.0, 0.0, 0.0), 0, safe_r, 0.0, 0.0))
+	bar.add_theme_stylebox_override(&"fill", _make_editorial_panel_stylebox(fill_col, Color(0.0, 0.0, 0.0, 0.0), Color(0.0, 0.0, 0.0, 0.0), 0, safe_r, 0.0, 0.0))
+
+
+func _make_editorial_panel_stylebox(
+	bg: Color = COL_MATTE_BG_PRIMARY,
+	border: Color = COL_HAIRLINE_SUBTLE,
+	left_accent: Color = Color(0.0, 0.0, 0.0, 0.0),
+	left_w: int = 0,
+	radius_px: int = 2,
+	pad_h: float = 12.0,
+	pad_v: float = 10.0
+) -> StyleBoxFlat:
+	var tf: GDScript = _get_theme_factory()
+	if tf != null and tf.has_method(&"make_editorial_panel_stylebox"):
+		var res: Variant = tf.call(&"make_editorial_panel_stylebox", bg, border, left_accent, left_w, radius_px, pad_h, pad_v)
+		if res is StyleBoxFlat:
+			return res as StyleBoxFlat
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	var safe_r: int = clampi(radius_px, 0, 8)
+	if left_w > 0 and left_accent.a > 0.005:
+		sb.border_color = left_accent
+		sb.border_width_left = maxi(left_w, 1)
+		sb.border_width_top = 0
+		sb.border_width_right = 0
+		sb.border_width_bottom = 0
+	elif border.a > 0.005:
+		sb.border_color = border
+		sb.border_width_left = 1
+		sb.border_width_top = 1
+		sb.border_width_right = 1
+		sb.border_width_bottom = 1
+	sb.corner_detail = 4
+	sb.corner_radius_top_left = safe_r
+	sb.corner_radius_top_right = safe_r
+	sb.corner_radius_bottom_left = safe_r
+	sb.corner_radius_bottom_right = safe_r
+	sb.anti_aliasing = true
+	sb.content_margin_left = pad_h
+	sb.content_margin_right = pad_h
+	sb.content_margin_top = pad_v
+	sb.content_margin_bottom = pad_v
+	return sb
 
 
 func _make_chamfered_stylebox(
@@ -558,7 +633,7 @@ func _make_chamfered_stylebox(
 	border: Color,
 	border_w: int = 1,
 	left_w: int = 2,
-	chamfer_px: int = 6,
+	chamfer_px: int = 2,
 	pad_h: float = 10.0,
 	pad_v: float = 6.0
 ) -> StyleBoxFlat:
@@ -570,17 +645,16 @@ func _make_chamfered_stylebox(
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
-	sb.border_width_left = maxi(left_w, 0)
-	sb.border_width_top = maxi(border_w, 0)
-	sb.border_width_right = maxi(border_w, 0)
-	sb.border_width_bottom = maxi(border_w, 0)
-	sb.corner_detail = 1
-	var c: int = maxi(chamfer_px, 0)
-	var sub_c: int = mini(c, maxi(int(c / 2), 2)) if c > 0 else 0
-	sb.corner_radius_top_left = c
-	sb.corner_radius_top_right = sub_c
-	sb.corner_radius_bottom_left = sub_c
-	sb.corner_radius_bottom_right = c
+	sb.border_width_left = clampi(left_w, 0, 3)
+	sb.border_width_top = clampi(border_w, 0, 2)
+	sb.border_width_right = clampi(border_w, 0, 2)
+	sb.border_width_bottom = clampi(border_w, 0, 2)
+	sb.corner_detail = 4
+	var r: int = mini(maxi(chamfer_px, 0), 3)
+	sb.corner_radius_top_left = r
+	sb.corner_radius_top_right = r
+	sb.corner_radius_bottom_left = r
+	sb.corner_radius_bottom_right = r
 	sb.anti_aliasing = true
 	sb.content_margin_left = pad_h
 	sb.content_margin_right = pad_h
@@ -589,25 +663,40 @@ func _make_chamfered_stylebox(
 	return sb
 
 
-func _make_accent_divider(node_name: String, primary: Color, secondary: Color) -> HBoxContainer:
-	var bar := HBoxContainer.new()
-	bar.name = node_name
-	bar.add_theme_constant_override("separation", 4)
-	bar.custom_minimum_size = Vector2(0.0, 2.0)
+func _make_hairline_divider(
+	node_name: String = "HairlineDivider",
+	col: Color = COL_HAIRLINE_SUBTLE,
+	thickness: float = 1.0,
+	vertical: bool = false
+) -> ColorRect:
+	var tf: GDScript = _get_theme_factory()
+	if tf != null and tf.has_method(&"make_hairline_divider"):
+		var res: Variant = tf.call(&"make_hairline_divider", node_name, col, thickness, vertical)
+		if res is ColorRect:
+			return res as ColorRect
+	var rect := ColorRect.new()
+	rect.name = node_name if not node_name.is_empty() else "HairlineDivider"
+	rect.color = col
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var safe_t: float = clampf(thickness, 1.0, 4.0) if is_finite(thickness) else 1.0
+	if vertical:
+		rect.custom_minimum_size = Vector2(safe_t, 0.0)
+		rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	else:
+		rect.custom_minimum_size = Vector2(0.0, safe_t)
+		rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return rect
 
-	var main_rail := ColorRect.new()
-	main_rail.name = "PrimaryRail"
-	main_rail.custom_minimum_size = Vector2(0.0, 2.0)
-	main_rail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	main_rail.color = primary
-	bar.add_child(main_rail)
 
-	var tip := ColorRect.new()
-	tip.name = "AccentTip"
-	tip.custom_minimum_size = Vector2(56.0, 2.0)
-	tip.color = secondary
-	bar.add_child(tip)
-	return bar
+func _make_accent_divider(node_name: String, _primary: Color = COL_HAIRLINE_SUBTLE, _secondary: Color = Color(0.0, 0.0, 0.0, 0.0)) -> Control:
+	return _make_hairline_divider(node_name, COL_HAIRLINE_SUBTLE, 1.0, false)
+
+
+func _sanitize_editorial_text(text: String) -> String:
+	var tf: GDScript = _get_theme_factory()
+	if tf != null and tf.has_method(&"sanitize_editorial_text"):
+		return String(tf.call(&"sanitize_editorial_text", text))
+	return text
 
 
 func _format_int_commas(value: int) -> String:

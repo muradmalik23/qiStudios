@@ -253,8 +253,8 @@ class SpectrumBarCanvas extends Control:
 			var bh: float = h * norm_h
 			var bx: float = float(i) * (bw + gap)
 			var by: float = h - bh
-			var t: float = float(i) / float(maxi(1, bar_count - 1))
-			var col: Color = Color(0.306, 0.886, 1.0, 0.92).lerp(Color(0.941, 0.769, 0.318, 0.95), t)
+			var t: float = clampf((norm_h - 0.14) / 0.82, 0.0, 1.0)
+			var col: Color = Color(0.608, 0.639, 0.686, 0.45).lerp(Color(0.812, 0.655, 0.322, 0.85), t)
 			draw_rect(Rect2(bx, by, bw, bh), col, true)
 
 
@@ -276,6 +276,7 @@ var _reward_grit: int = 0
 var _finished: bool = false
 var _won: bool = false
 var _spectrum_phase: float = 0.0
+var _last_timer_color_tier: int = -1
 var _rng := RandomNumberGenerator.new()
 
 # UI References
@@ -308,7 +309,7 @@ func _init() -> void:
 	super._init()
 	name = "BoilermakerTriviaMinigame"
 	minigame_id = MINIGAME_ID
-	_accent_color = COL_CYAN
+	_accent_color = COL_PURDUE_GOLD_MATTE
 
 
 func _process(delta: float) -> void:
@@ -437,11 +438,11 @@ func answer_choice(display_idx: int) -> Dictionary:
 			_play_sfx(&"weakpoint_crit", -3.0, 1.04)
 		else:
 			_play_sfx(&"sfx_brightspace_chime", -3.5, 1.02)
-		_set_host_quote(str(q.get("sable_correct", "Locked in! Clean answer, Zero-Day.")), COL_EMERALD)
+		_set_host_quote(str(q.get("sable_correct", "Locked in! Clean answer, Zero-Day.")), COL_SAGE_OK)
 	else:
 		_streak = 0
 		_play_sfx(&"hack_error", -3.5, 0.94)
-		_set_host_quote(str(q.get("sable_wrong", "Static on the line! Better luck on the next drop.")), COL_CRIMSON)
+		_set_host_quote(str(q.get("sable_wrong", "Static on the line! Better luck on the next drop.")), COL_CRIMSON_MUTED)
 
 	_phase = PHASE_REVEAL
 	_reveal_timer = REVEAL_DELAY_SEC
@@ -513,7 +514,7 @@ func stage_showcase_state() -> void:
 	_streak = 3
 	_best_streak = 3
 	_time_remaining = 11.4
-	_set_host_quote("Three straight hits on 99.9 FM! Keep the streak rolling for that 2.0x multiplier, Zero-Day!", COL_CYAN)
+	_set_host_quote("Three straight hits on 99.9 FM! Keep the streak rolling for that 2.0x multiplier, Zero-Day!", COL_PURDUE_GOLD_MATTE)
 	_refresh_ui()
 
 
@@ -580,7 +581,7 @@ func _load_current_question() -> void:
 	_phase = PHASE_QUESTION
 	_time_remaining = QUESTION_TIME_SEC
 	_reveal_timer = 0.0
-	_set_host_quote("LIVE ON 99.9 FM // Lock your answer [1]-[4] before the dead-air timer drops!", COL_CYAN)
+	_set_host_quote("99.9 FM LIVE  ·  Select [1]–[4] before the clock expires.", COL_PURDUE_GOLD_MATTE)
 	_refresh_ui()
 
 
@@ -592,7 +593,7 @@ func _handle_timeout() -> void:
 	_play_sfx(&"hack_error", -3.5, 0.88)
 	var q: Dictionary = _round_questions[_question_index]
 	var right_txt: String = _displayed_choices[_correct_display_idx] if _correct_display_idx < _displayed_choices.size() else ""
-	_set_host_quote("Dead air! Time's up — the right call was '%s'. %s" % [right_txt, str(q.get("sable_wrong", ""))], COL_CRIMSON)
+	_set_host_quote("Dead air! Time's up — the right call was '%s'. %s" % [right_txt, str(q.get("sable_wrong", ""))], COL_CRIMSON_MUTED)
 	_phase = PHASE_REVEAL
 	_reveal_timer = REVEAL_DELAY_SEC
 	_refresh_ui()
@@ -666,14 +667,14 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 
 	var heading := Label.new()
 	heading.name = "HeadingLbl"
-	heading.text = "99.9 FM // BOILERMAKER TRIVIA"
-	_style_label(heading, &"display_bold", 24, COL_CYAN)
+	heading.text = "BOILERMAKER TRIVIA  ·  99.9 FM"
+	_style_label(heading, &"display_bold", 22, COL_OFF_WHITE)
 	head_left.add_child(heading)
 
 	var subheading := Label.new()
 	subheading.name = "SubHeadingLbl"
-	subheading.text = "RADIO FREE CHAUNCEY  //  HOST: SABLE (GHOST-OF-WALC)  //  20 VERIFIED ARCHIVE DROPS"
-	_style_label(subheading, &"micro", 11, COL_GOLD_PURDUE, false)
+	subheading.text = "RADIO FREE CHAUNCEY  ·  HOSTED BY SABLE  ·  20 QUESTIONS"
+	_style_label(subheading, &"micro", 10, COL_SLATE_MUTED, false)
 	head_left.add_child(subheading)
 
 	_spectrum_canvas = SpectrumBarCanvas.new()
@@ -683,14 +684,14 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 	close_btn.name = "CloseBtn"
 	close_btn.text = "ESC"
 	close_btn.custom_minimum_size = Vector2(58.0, 34.0)
-	_style_button(close_btn, COL_CRIMSON, false, false, 12)
+	_style_button(close_btn, COL_CRIMSON_MUTED, false, false, 12)
 	close_btn.pressed.connect(func() -> void:
 		_play_sfx(&"sfx_ui_click", -5.0, 0.94)
 		close_modal()
 	)
 	header_row.add_child(close_btn)
 
-	root_vbox.add_child(_make_accent_divider("HeaderDivider", COL_CYAN, COL_GOLD_BRIGHT))
+	root_vbox.add_child(_make_hairline_divider("HeaderDivider", COL_HAIRLINE_SUBTLE, 1.0, false))
 
 	# 2. Telemetry Row
 	var telem_row := HBoxContainer.new()
@@ -698,31 +699,24 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 	telem_row.add_theme_constant_override("separation", 10)
 	root_vbox.add_child(telem_row)
 
-	var prog_card := _make_quiz_stat("ProgressCard", "QUESTION", "1 / 8", COL_GOLD_BRIGHT, 0.85)
+	var prog_card := _make_quiz_stat("ProgressCard", "QUESTION", "1 / 8", COL_OFF_WHITE, 0.85)
 	_progress_val_lbl = prog_card.get_meta(&"val_lbl") as Label
 	telem_row.add_child(prog_card)
 
-	var score_card := _make_quiz_stat("ScoreCard", "BROADCAST SCORE", "0", COL_CYAN, 1.0)
+	var score_card := _make_quiz_stat("ScoreCard", "BROADCAST SCORE", "0", COL_PURDUE_GOLD_MATTE, 1.0)
 	_score_val_lbl = score_card.get_meta(&"val_lbl") as Label
 	telem_row.add_child(score_card)
 
-	var streak_card := _make_quiz_stat("StreakCard", "STREAK // MULT", "x0  (1.00x)", COL_EMERALD, 1.05)
+	var streak_card := _make_quiz_stat("StreakCard", "STREAK  ·  MULT", "x0  (1.00x)", COL_SAGE_OK, 1.05)
 	_streak_val_lbl = streak_card.get_meta(&"val_lbl") as Label
 	telem_row.add_child(streak_card)
 
-	# Timer Card with countdown bar
+	# Timer Card with countdown bar (tier-cached styling for zero per-frame StyleBox churn)
 	var timer_card := PanelContainer.new()
 	timer_card.name = "TimerCard"
 	timer_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	timer_card.size_flags_stretch_ratio = 1.25
-	_apply_glass_panel(timer_card, COL_CYAN, {
-		"chamfer_tl": 8.0,
-		"chamfer_br": 8.0,
-		"bracket_length": 8.0,
-		"top_accent_width": 0.34,
-		"pad_h": 12.0,
-		"pad_v": 8.0,
-	})
+	timer_card.add_theme_stylebox_override(&"panel", _make_editorial_panel_stylebox(COL_MATTE_BG_ELEVATED, COL_HAIRLINE_SUBTLE, Color(0.0, 0.0, 0.0, 0.0), 0, 2, 12.0, 8.0))
 	telem_row.add_child(timer_card)
 
 	var tvb := VBoxContainer.new()
@@ -738,22 +732,23 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 	tcap.name = "TimerCapLbl"
 	tcap.text = "ON-AIR CLOCK"
 	tcap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_style_label(tcap, &"micro", 10, COL_TEXT_MUTED, false)
+	_style_label(tcap, &"micro", 10, COL_SLATE_MUTED, false)
 	ttop.add_child(tcap)
 
 	_timer_val_lbl = Label.new()
 	_timer_val_lbl.name = "TimerValLbl"
 	_timer_val_lbl.text = "15.0s"
-	_style_label(_timer_val_lbl, &"mono_bold", 18, COL_CYAN)
+	_style_label(_timer_val_lbl, &"mono_bold", 18, COL_PURDUE_GOLD_MATTE)
 	ttop.add_child(_timer_val_lbl)
 
 	_timer_bar = ProgressBar.new()
 	_timer_bar.name = "TimerBar"
-	_timer_bar.custom_minimum_size = Vector2(0.0, 8.0)
+	_timer_bar.custom_minimum_size = Vector2(0.0, 6.0)
 	_timer_bar.min_value = 0.0
 	_timer_bar.max_value = QUESTION_TIME_SEC
 	_timer_bar.value = QUESTION_TIME_SEC
-	_style_progress_bar(_timer_bar, COL_CYAN, COL_SURFACE_DEEP, 3)
+	_last_timer_color_tier = -1
+	_style_progress_bar(_timer_bar, COL_PURDUE_GOLD_MATTE, COL_MATTE_BG_DEEP, 1)
 	tvb.add_child(_timer_bar)
 
 	# 3. Active Question Workspace
@@ -766,14 +761,7 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 
 	var q_panel := PanelContainer.new()
 	q_panel.name = "QuestionPanel"
-	_apply_glass_panel(q_panel, COL_GOLD_PURDUE, {
-		"chamfer_tl": 12.0,
-		"chamfer_br": 12.0,
-		"bracket_length": 14.0,
-		"top_accent_width": 0.38,
-		"pad_h": 18.0,
-		"pad_v": 14.0,
-	})
+	q_panel.add_theme_stylebox_override(&"panel", _make_editorial_panel_stylebox(COL_MATTE_BG_DEEP, COL_HAIRLINE_SUBTLE, Color(0.0, 0.0, 0.0, 0.0), 0, 2, 20.0, 16.0))
 	_quiz_container.add_child(q_panel)
 
 	var q_vb := VBoxContainer.new()
@@ -787,15 +775,16 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 
 	_category_badge_lbl = Label.new()
 	_category_badge_lbl.name = "CategoryBadge"
-	_category_badge_lbl.text = "CATEGORY // PURDUE HISTORY"
+	_category_badge_lbl.text = "PURDUE HISTORY"
 	_category_badge_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_style_label(_category_badge_lbl, &"micro", 11, COL_GOLD_BRIGHT, false)
+	_style_label(_category_badge_lbl, &"micro", 11, COL_PURDUE_GOLD_MATTE, false)
 	cat_row.add_child(_category_badge_lbl)
 
 	_question_num_lbl = Label.new()
 	_question_num_lbl.name = "QuestionNumLbl"
-	_question_num_lbl.text = "DROP #01"
-	_style_label(_question_num_lbl, &"mono_bold", 12, COL_CYAN, false)
+	_question_num_lbl.text = "01 / 08"
+	_question_num_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_style_label(_question_num_lbl, &"mono_regular", 12, COL_SLATE_MUTED, false)
 	cat_row.add_child(_question_num_lbl)
 
 	_question_body_lbl = Label.new()
@@ -803,7 +792,7 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 	_question_body_lbl.text = ""
 	_question_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_question_body_lbl.custom_minimum_size = Vector2(0.0, 56.0)
-	_style_label(_question_body_lbl, &"display_semibold", 20, COL_TEXT_PRIMARY)
+	_style_label(_question_body_lbl, &"display_bold", 20, COL_OFF_WHITE)
 	q_vb.add_child(_question_body_lbl)
 
 	var choices_vb := VBoxContainer.new()
@@ -821,15 +810,15 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 		cbtn.custom_minimum_size = Vector2(0.0, 48.0)
 		cbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cbtn.focus_mode = Control.FOCUS_NONE
-		_style_button(cbtn, COL_CYAN, false, false, 15)
+		_style_choice_button(cbtn, "default")
 		cbtn.pressed.connect(_on_choice_btn_pressed.bind(i))
 		choices_vb.add_child(cbtn)
 		_choice_buttons.append(cbtn)
 
-	# Sable Commentary Strip
+	# Sable Commentary Strip (MATTE_BG_DEEP + 2px editorial left quote rule)
 	_host_panel = PanelContainer.new()
 	_host_panel.name = "HostPanel"
-	_host_panel.add_theme_stylebox_override(&"panel", _make_chamfered_stylebox(COL_SURFACE_DEEP, COL_CYAN, 1, 4, 6, 14.0, 10.0))
+	_host_panel.add_theme_stylebox_override(&"panel", _make_editorial_panel_stylebox(COL_MATTE_BG_DEEP, COL_HAIRLINE_SUBTLE, COL_PURDUE_GOLD_MATTE, 2, 2, 16.0, 11.0))
 	_quiz_container.add_child(_host_panel)
 
 	var h_vb := VBoxContainer.new()
@@ -839,15 +828,15 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 
 	var h_tag := Label.new()
 	h_tag.name = "HostTagLbl"
-	h_tag.text = "SABLE // 99.9 FM LIVE BOOTH"
-	_style_label(h_tag, &"micro", 10, COL_CYAN, false)
+	h_tag.text = "SABLE  ·  99.9 FM BOOTH"
+	_style_label(h_tag, &"micro", 10, COL_PURDUE_GOLD_MATTE, false)
 	h_vb.add_child(h_tag)
 
 	_host_quote_lbl = Label.new()
 	_host_quote_lbl.name = "HostQuoteLbl"
 	_host_quote_lbl.text = ""
 	_host_quote_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_label(_host_quote_lbl, &"body_medium", 14, COL_TEXT_PRIMARY)
+	_style_label(_host_quote_lbl, &"body_medium", 14, COL_OFF_WHITE)
 	h_vb.add_child(_host_quote_lbl)
 
 	# 4. Final Scorecard Panel (shown on PHASE_SUMMARY)
@@ -856,14 +845,7 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 	_summary_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_summary_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_summary_panel.visible = false
-	_apply_glass_panel(_summary_panel, COL_GOLD_BRIGHT, {
-		"chamfer_tl": 14.0,
-		"chamfer_br": 14.0,
-		"bracket_length": 16.0,
-		"top_accent_width": 0.40,
-		"pad_h": 24.0,
-		"pad_v": 20.0,
-	})
+	_summary_panel.add_theme_stylebox_override(&"panel", _make_editorial_panel_stylebox(COL_MATTE_BG_DEEP, COL_HAIRLINE_SUBTLE, COL_PURDUE_GOLD_MATTE, 2, 2, 28.0, 24.0))
 	root_vbox.add_child(_summary_panel)
 
 	var sum_vb := VBoxContainer.new()
@@ -877,21 +859,21 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 	_summary_head_lbl.name = "SummaryHeadLbl"
 	_summary_head_lbl.text = "99.9 FM BROADCAST SCORECARD"
 	_summary_head_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_style_label(_summary_head_lbl, &"display_bold", 26, COL_GOLD_BRIGHT)
+	_style_label(_summary_head_lbl, &"display_bold", 24, COL_OFF_WHITE)
 	sum_vb.add_child(_summary_head_lbl)
 
 	_summary_medal_lbl = Label.new()
 	_summary_medal_lbl.name = "SummaryMedalLbl"
-	_summary_medal_lbl.text = "MEDAL: GOLD"
+	_summary_medal_lbl.text = "GOLD MEDAL  ·  +0 GRIT"
 	_summary_medal_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_style_label(_summary_medal_lbl, &"mono_bold", 22, COL_GOLD_BRIGHT)
+	_style_label(_summary_medal_lbl, &"mono_bold", 22, COL_PURDUE_GOLD_MATTE)
 	sum_vb.add_child(_summary_medal_lbl)
 
 	_summary_stats_lbl = Label.new()
 	_summary_stats_lbl.name = "SummaryStatsLbl"
 	_summary_stats_lbl.text = ""
 	_summary_stats_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_style_label(_summary_stats_lbl, &"mono_bold", 16, COL_TEXT_PRIMARY)
+	_style_label(_summary_stats_lbl, &"mono_bold", 15, COL_OFF_WHITE)
 	sum_vb.add_child(_summary_stats_lbl)
 
 	_summary_host_lbl = Label.new()
@@ -899,7 +881,7 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 	_summary_host_lbl.text = ""
 	_summary_host_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_summary_host_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_label(_summary_host_lbl, &"body_medium", 15, COL_CYAN)
+	_style_label(_summary_host_lbl, &"body_medium", 15, COL_OFF_WHITE)
 	sum_vb.add_child(_summary_host_lbl)
 
 	# 5. Footer Controls
@@ -913,7 +895,7 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 	_next_btn.text = "NEXT QUESTION  [SPACE]"
 	_next_btn.custom_minimum_size = Vector2(220.0, 38.0)
 	_next_btn.visible = false
-	_style_button(_next_btn, COL_CYAN, true, false, 13)
+	_style_button(_next_btn, COL_PURDUE_GOLD_MATTE, true, false, 13)
 	_next_btn.pressed.connect(func() -> void: advance_question())
 	footer_row.add_child(_next_btn)
 
@@ -921,7 +903,7 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 	_replay_btn.name = "ReplayBtn"
 	_replay_btn.text = "NEW BROADCAST  [R]"
 	_replay_btn.custom_minimum_size = Vector2(200.0, 38.0)
-	_style_button(_replay_btn, COL_GOLD_PURDUE, false, false, 13)
+	_style_button(_replay_btn, COL_PURDUE_GOLD_MATTE, false, false, 13)
 	_replay_btn.pressed.connect(func() -> void:
 		_play_sfx(&"sfx_ui_click", -5.0, 1.04)
 		_showcase_mode = false
@@ -938,7 +920,7 @@ func _build_content(root_vbox: VBoxContainer) -> void:
 	exit_btn.name = "ExitBtn"
 	exit_btn.text = "SIGN OFF  [ESC]"
 	exit_btn.custom_minimum_size = Vector2(160.0, 38.0)
-	_style_button(exit_btn, COL_CRIMSON, false, false, 13)
+	_style_button(exit_btn, COL_CRIMSON_MUTED, false, false, 13)
 	exit_btn.pressed.connect(func() -> void:
 		_play_sfx(&"sfx_ui_click", -5.0, 0.94)
 		close_modal()
@@ -951,14 +933,7 @@ func _make_quiz_stat(node_name: String, cap: String, val_text: String, accent: C
 	card.name = node_name
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.size_flags_stretch_ratio = stretch
-	_apply_glass_panel(card, accent, {
-		"chamfer_tl": 8.0,
-		"chamfer_br": 8.0,
-		"bracket_length": 8.0,
-		"top_accent_width": 0.30,
-		"pad_h": 12.0,
-		"pad_v": 8.0,
-	})
+	card.add_theme_stylebox_override(&"panel", _make_editorial_panel_stylebox(COL_MATTE_BG_ELEVATED, COL_HAIRLINE_SUBTLE, Color(0.0, 0.0, 0.0, 0.0), 0, 2, 12.0, 8.0))
 	var vb := VBoxContainer.new()
 	vb.name = node_name + "_VBox"
 	vb.add_theme_constant_override("separation", 2)
@@ -967,7 +942,7 @@ func _make_quiz_stat(node_name: String, cap: String, val_text: String, accent: C
 	var cap_lbl := Label.new()
 	cap_lbl.name = node_name + "_Cap"
 	cap_lbl.text = cap
-	_style_label(cap_lbl, &"micro", 10, COL_TEXT_MUTED, false)
+	_style_label(cap_lbl, &"micro", 10, COL_SLATE_MUTED, false)
 	vb.add_child(cap_lbl)
 
 	var val_lbl := Label.new()
@@ -980,11 +955,84 @@ func _make_quiz_stat(node_name: String, cap: String, val_text: String, accent: C
 	return card
 
 
+func _style_choice_button(btn: Button, state: String) -> void:
+	if btn == null:
+		return
+	var font_res: Font = _get_theme_font(&"body_medium")
+	if font_res != null:
+		btn.add_theme_font_override(&"font", font_res)
+	btn.add_theme_font_size_override(&"font_size", 15)
+
+	if state == "default":
+		var normal_sb: StyleBoxFlat = _make_editorial_panel_stylebox(COL_MATTE_BG_ELEVATED, COL_HAIRLINE_SUBTLE, Color(0.0, 0.0, 0.0, 0.0), 0, 2, 16.0, 10.0)
+		var hover_sb: StyleBoxFlat = _make_editorial_panel_stylebox(COL_SURFACE_HOVER, COL_HAIRLINE_STRONG, COL_PURDUE_GOLD_MATTE, 2, 2, 16.0, 10.0)
+		var pressed_bg := Color(
+			lerpf(COL_SURFACE_HOVER.r, COL_PURDUE_GOLD_MATTE.r, 0.16),
+			lerpf(COL_SURFACE_HOVER.g, COL_PURDUE_GOLD_MATTE.g, 0.16),
+			lerpf(COL_SURFACE_HOVER.b, COL_PURDUE_GOLD_MATTE.b, 0.16),
+			0.96
+		)
+		var pressed_sb: StyleBoxFlat = _make_editorial_panel_stylebox(pressed_bg, COL_HAIRLINE_STRONG, COL_PURDUE_GOLD_MATTE, 2, 2, 16.0, 10.0)
+		var dis_sb: StyleBoxFlat = _make_editorial_panel_stylebox(Color(COL_MATTE_BG_DEEP.r, COL_MATTE_BG_DEEP.g, COL_MATTE_BG_DEEP.b, 0.66), Color(1.0, 1.0, 1.0, 0.06), Color(0.0, 0.0, 0.0, 0.0), 0, 2, 16.0, 10.0)
+		btn.add_theme_stylebox_override(&"normal", normal_sb)
+		btn.add_theme_stylebox_override(&"hover", hover_sb)
+		btn.add_theme_stylebox_override(&"pressed", pressed_sb)
+		btn.add_theme_stylebox_override(&"focus", hover_sb)
+		btn.add_theme_stylebox_override(&"disabled", dis_sb)
+		btn.add_theme_color_override(&"font_color", COL_OFF_WHITE)
+		btn.add_theme_color_override(&"font_hover_color", Color(1.0, 0.992, 0.976, 1.0))
+		btn.add_theme_color_override(&"font_pressed_color", Color(1.0, 1.0, 1.0, 1.0))
+		btn.add_theme_color_override(&"font_focus_color", COL_OFF_WHITE)
+		btn.add_theme_color_override(&"font_disabled_color", Color(COL_SLATE_MUTED.r, COL_SLATE_MUTED.g, COL_SLATE_MUTED.b, 0.55))
+	elif state == "correct":
+		var ok_bg := Color(
+			lerpf(COL_MATTE_BG_DEEP.r, COL_SAGE_OK.r, 0.18),
+			lerpf(COL_MATTE_BG_DEEP.g, COL_SAGE_OK.g, 0.18),
+			lerpf(COL_MATTE_BG_DEEP.b, COL_SAGE_OK.b, 0.18),
+			0.95
+		)
+		var ok_sb: StyleBoxFlat = _make_editorial_panel_stylebox(ok_bg, COL_HAIRLINE_SUBTLE, COL_SAGE_OK, 2, 2, 16.0, 10.0)
+		btn.add_theme_stylebox_override(&"normal", ok_sb)
+		btn.add_theme_stylebox_override(&"hover", ok_sb)
+		btn.add_theme_stylebox_override(&"pressed", ok_sb)
+		btn.add_theme_stylebox_override(&"focus", ok_sb)
+		btn.add_theme_stylebox_override(&"disabled", ok_sb)
+		var ok_txt: Color = COL_SAGE_OK.lightened(0.26)
+		btn.add_theme_color_override(&"font_color", ok_txt)
+		btn.add_theme_color_override(&"font_disabled_color", ok_txt)
+	elif state == "wrong":
+		var err_bg := Color(
+			lerpf(COL_MATTE_BG_DEEP.r, COL_CRIMSON_MUTED.r, 0.20),
+			lerpf(COL_MATTE_BG_DEEP.g, COL_CRIMSON_MUTED.g, 0.20),
+			lerpf(COL_MATTE_BG_DEEP.b, COL_CRIMSON_MUTED.b, 0.20),
+			0.95
+		)
+		var err_sb: StyleBoxFlat = _make_editorial_panel_stylebox(err_bg, COL_HAIRLINE_SUBTLE, COL_CRIMSON_MUTED, 2, 2, 16.0, 10.0)
+		btn.add_theme_stylebox_override(&"normal", err_sb)
+		btn.add_theme_stylebox_override(&"hover", err_sb)
+		btn.add_theme_stylebox_override(&"pressed", err_sb)
+		btn.add_theme_stylebox_override(&"focus", err_sb)
+		btn.add_theme_stylebox_override(&"disabled", err_sb)
+		var err_txt: Color = COL_CRIMSON_MUTED.lightened(0.28)
+		btn.add_theme_color_override(&"font_color", err_txt)
+		btn.add_theme_color_override(&"font_disabled_color", err_txt)
+	else:
+		var dim_sb: StyleBoxFlat = _make_editorial_panel_stylebox(Color(COL_MATTE_BG_DEEP.r, COL_MATTE_BG_DEEP.g, COL_MATTE_BG_DEEP.b, 0.62), Color(1.0, 1.0, 1.0, 0.06), Color(0.0, 0.0, 0.0, 0.0), 0, 2, 16.0, 10.0)
+		btn.add_theme_stylebox_override(&"normal", dim_sb)
+		btn.add_theme_stylebox_override(&"hover", dim_sb)
+		btn.add_theme_stylebox_override(&"pressed", dim_sb)
+		btn.add_theme_stylebox_override(&"focus", dim_sb)
+		btn.add_theme_stylebox_override(&"disabled", dim_sb)
+		var dim_txt := Color(COL_SLATE_MUTED.r, COL_SLATE_MUTED.g, COL_SLATE_MUTED.b, 0.50)
+		btn.add_theme_color_override(&"font_color", dim_txt)
+		btn.add_theme_color_override(&"font_disabled_color", dim_txt)
+
+
 func _set_host_quote(quote: String, border_col: Color) -> void:
 	if _host_quote_lbl != null:
-		_host_quote_lbl.text = quote
+		_host_quote_lbl.text = _sanitize_editorial_text(quote)
 	if _host_panel != null:
-		_host_panel.add_theme_stylebox_override(&"panel", _make_chamfered_stylebox(COL_SURFACE_DEEP, border_col, 1, 4, 6, 14.0, 10.0))
+		_host_panel.add_theme_stylebox_override(&"panel", _make_editorial_panel_stylebox(COL_MATTE_BG_DEEP, COL_HAIRLINE_SUBTLE, border_col, 2, 2, 16.0, 11.0))
 
 
 func _refresh_ui() -> void:
@@ -1014,10 +1062,10 @@ func _refresh_ui() -> void:
 	if is_summary:
 		var m_col: Color = _medal_color(_medal)
 		if _summary_medal_lbl != null:
-			_summary_medal_lbl.text = "MEDAL: %s  //  +%d GRIT TOKENS" % [_medal.to_upper(), _reward_grit]
+			_summary_medal_lbl.text = "%s MEDAL  ·  +%d GRIT" % [_medal.to_upper(), _reward_grit]
 			_style_label(_summary_medal_lbl, &"mono_bold", 22, m_col)
 		if _summary_stats_lbl != null:
-			_summary_stats_lbl.text = "SCORE: %s   |   CORRECT: %d / %d   |   BEST STREAK: x%d" % [
+			_summary_stats_lbl.text = "SCORE %s  ·  CORRECT %d / %d  ·  BEST STREAK x%d" % [
 				_format_int_commas(_score),
 				_correct_count,
 				total_q,
@@ -1038,9 +1086,9 @@ func _refresh_ui() -> void:
 		return
 	var q: Dictionary = _round_questions[_question_index]
 	if _category_badge_lbl != null:
-		_category_badge_lbl.text = "CATEGORY // %s" % str(q.get("category", "PURDUE"))
+		_category_badge_lbl.text = "%s" % str(q.get("category", "PURDUE"))
 	if _question_num_lbl != null:
-		_question_num_lbl.text = "DROP #%02d OF %02d" % [disp_q, total_q]
+		_question_num_lbl.text = "%02d / %02d" % [disp_q, total_q]
 	if _question_body_lbl != null:
 		_question_body_lbl.text = str(q.get("question", ""))
 
@@ -1051,33 +1099,28 @@ func _refresh_ui() -> void:
 		btn.disabled = (_phase != PHASE_QUESTION)
 
 		if _phase == PHASE_QUESTION:
-			_style_button(btn, COL_CYAN, false, false, 15)
+			_style_choice_button(btn, "default")
 		else:
 			if i == _correct_display_idx:
-				_style_button(btn, COL_EMERALD, true, false, 15)
-				btn.add_theme_stylebox_override(&"disabled", _make_chamfered_stylebox(Color(0.055, 0.22, 0.155, 0.96), COL_EMERALD, 2, 4, 7, 12.0, 7.0))
-				btn.add_theme_color_override(&"font_disabled_color", COL_EMERALD.lightened(0.32))
+				_style_choice_button(btn, "correct")
 			elif i == _chosen_display_idx:
-				_style_button(btn, COL_CRIMSON, true, false, 15)
-				btn.add_theme_stylebox_override(&"disabled", _make_chamfered_stylebox(Color(0.22, 0.05, 0.07, 0.96), COL_CRIMSON, 2, 4, 7, 12.0, 7.0))
-				btn.add_theme_color_override(&"font_disabled_color", COL_CRIMSON.lightened(0.28))
+				_style_choice_button(btn, "wrong")
 			else:
-				_style_button(btn, COL_TEXT_MUTED, false, true, 15)
+				_style_choice_button(btn, "dimmed")
 
 
 func _update_timer_ui() -> void:
 	if _timer_val_lbl == null or _timer_bar == null:
 		return
 	_timer_val_lbl.text = "%.1fs" % _time_remaining
-	var col: Color = COL_CYAN
-	if _time_remaining <= 4.0:
-		col = COL_CRIMSON
-	elif _time_remaining <= 8.0:
-		col = COL_GOLD_BRIGHT
-	_style_label(_timer_val_lbl, &"mono_bold", 18, col)
 	_timer_bar.max_value = QUESTION_TIME_SEC
 	_timer_bar.value = _time_remaining
-	_style_progress_bar(_timer_bar, col, COL_SURFACE_DEEP, 3)
+	var tier: int = 1 if _time_remaining <= 4.0 else 0
+	if tier != _last_timer_color_tier:
+		_last_timer_color_tier = tier
+		var col: Color = COL_CRIMSON_MUTED if tier == 1 else COL_PURDUE_GOLD_MATTE
+		_style_label(_timer_val_lbl, &"mono_bold", 18, col)
+		_style_progress_bar(_timer_bar, col, COL_MATTE_BG_DEEP, 1)
 
 
 func _on_choice_btn_pressed(idx: int) -> void:

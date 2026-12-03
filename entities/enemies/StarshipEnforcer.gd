@@ -72,6 +72,7 @@ var uses_gravity: bool:
 
 var _weakpoint_area: Area3D = null
 var _wheel_nodes: Array[Node3D] = []
+var _wheels_mmi: MultiMeshInstance3D = null
 var _hull_mesh: MeshInstance3D = null
 var _mast_mesh: MeshInstance3D = null
 var _hull_emissive_surfaces: Array[int] = []
@@ -733,6 +734,7 @@ func _animate_wheels(dt: float) -> void:
 		return
 
 	var valid_wheels: Array[Node3D] = []
+	var has_mmi: bool = _wheels_mmi != null and is_instance_valid(_wheels_mmi) and _wheels_mmi.multimesh != null
 	for wheel: Node3D in _wheel_nodes:
 		if wheel == null or not is_instance_valid(wheel):
 			continue
@@ -741,6 +743,11 @@ func _animate_wheels(dt: float) -> void:
 		if is_finite(next_rx):
 			wheel.rotation.x = next_rx
 	_wheel_nodes = valid_wheels
+	if has_mmi:
+		var mm: MultiMesh = _wheels_mmi.multimesh
+		var count: int = mini(mm.instance_count, _wheel_nodes.size())
+		for i: int in range(count):
+			mm.set_instance_transform(i, _wheel_nodes[i].transform)
 
 
 func _update_kamikaze_visuals(dt: float) -> void:
@@ -919,6 +926,7 @@ func _ensure_socket(socket_name: StringName, fallback_offset: Vector3, meta_entr
 
 func _cache_visual_parts() -> void:
 	_wheel_nodes.clear()
+	_wheels_mmi = null
 	_hull_mesh = null
 	_mast_mesh = null
 	_hull_emissive_surfaces.clear()
@@ -931,11 +939,43 @@ func _cache_visual_parts() -> void:
 	var wheels_container: Node = visual_root.find_child("Wheels", true, false)
 	if wheels_container != null:
 		for child: Node in wheels_container.get_children():
-			if child is Node3D:
+			if child is Node3D and child.name != "WheelsBatchedMMI":
 				_wheel_nodes.append(child as Node3D)
 
 	if _wheel_nodes.is_empty():
 		_collect_wheels_fallback(visual_root)
+
+	# Batch all 6 identical 5-surface Wheel_* meshes into 1 MultiMeshInstance3D (30 -> 5 draw calls/bot)
+	if wheels_container != null and _wheel_nodes.size() >= 2:
+		var first_w: MeshInstance3D = _wheel_nodes[0] as MeshInstance3D
+		if first_w != null and first_w.mesh != null:
+			var all_mesh_wheels: bool = true
+			for w: Node3D in _wheel_nodes:
+				if not (w is MeshInstance3D) or (w as MeshInstance3D).mesh == null:
+					all_mesh_wheels = false
+					break
+			if all_mesh_wheels:
+				var existing_mmi: Node = wheels_container.get_node_or_null("WheelsBatchedMMI")
+				if existing_mmi is MultiMeshInstance3D:
+					_wheels_mmi = existing_mmi as MultiMeshInstance3D
+				else:
+					var mmi := MultiMeshInstance3D.new()
+					mmi.name = "WheelsBatchedMMI"
+					mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+					mmi.visibility_range_end = 95.0
+					mmi.visibility_range_end_margin = 10.0
+					var mm := MultiMesh.new()
+					mm.transform_format = MultiMesh.TRANSFORM_3D
+					mm.mesh = first_w.mesh
+					mm.instance_count = _wheel_nodes.size()
+					for i: int in range(_wheel_nodes.size()):
+						mm.set_instance_transform(i, _wheel_nodes[i].transform)
+					mmi.multimesh = mm
+					wheels_container.add_child(mmi)
+					_wheels_mmi = mmi
+				for w: Node3D in _wheel_nodes:
+					w.visible = false
 
 	var hull_node: Node = visual_root.find_child("HullMesh", true, false)
 	if hull_node is MeshInstance3D:
@@ -944,6 +984,15 @@ func _cache_visual_parts() -> void:
 	var mast_node: Node = visual_root.find_child("LidarMastMesh", true, false)
 	if mast_node is MeshInstance3D:
 		_mast_mesh = mast_node as MeshInstance3D
+
+	# Prune 4-cascade PSSM shadow draw calls on tiny wheels/antenna sub-meshes (keep primary hull shadow!)
+	var sh_stack: Array[Node] = [visual_root]
+	while not sh_stack.is_empty():
+		var scur: Node = sh_stack.pop_back()
+		if scur is MeshInstance3D and scur != _hull_mesh:
+			(scur as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for sch: Node in scur.get_children():
+			sh_stack.append(sch)
 
 	_hull_emissive_surfaces = _collect_emissive_surface_indices(_hull_mesh, HULL_VISOR_SURFACE_IDX)
 	_mast_emissive_surfaces = _collect_emissive_surface_indices(_mast_mesh, MAST_FLAG_SURFACE_IDX)

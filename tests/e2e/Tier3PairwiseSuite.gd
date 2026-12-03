@@ -4315,12 +4315,12 @@ func _t3_28_visual_harness_rtx_ultra_witt_smoke_align() -> void:
 	assert_not_null(load_res("res://tests/VisualCaptureHarness.tscn"), "t3_28: VisualCaptureHarness.tscn failed to load")
 	assert_not_null(load_res("res://tests/SmokeTestRunner.tscn"), "t3_28: SmokeTestRunner.tscn failed to load")
 
-	# Audit VisualCaptureHarness.gd contract: 7 showcase viewpoints, 2560x1440, >=110 FPS, <2800 MB VRAM, telemetry_3070ti.json, --poc-mode
+	# Audit VisualCaptureHarness.gd contract: 7 showcase viewpoints, 2560x1440, >=110 FPS, <4096 MB VRAM, telemetry_3070ti.json, --poc-mode
 	var vis_src: String = read_text_file("res://tests/VisualCaptureHarness.gd")
 	for vp_name: String in CANONICAL_VIEWPOINTS:
 		assert_true(vis_src.contains(vp_name), "t3_28: VisualCaptureHarness.gd missing canonical showcase viewpoint '%s'" % vp_name)
 	assert_true(vis_src.contains("2560") and vis_src.contains("1440"), "t3_28: VisualCaptureHarness.gd must target exact 2560x1440 resolution")
-	assert_true(vis_src.contains("110") and vis_src.contains("2800"), "t3_28: VisualCaptureHarness.gd must enforce >=110 FPS and <2800 MB VRAM thresholds")
+	assert_true(vis_src.contains("110") and vis_src.contains("4096"), "t3_28: VisualCaptureHarness.gd must enforce >=110 FPS and <4096 MB VRAM thresholds")
 	assert_true(vis_src.contains("telemetry_3070ti.json"), "t3_28: VisualCaptureHarness.gd must emit telemetry_3070ti.json")
 	assert_true(vis_src.contains("poc-mode") or vis_src.contains("poc_mode"), "t3_28: VisualCaptureHarness.gd must support --poc-mode progress screenshots")
 

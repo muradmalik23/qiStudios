@@ -11,8 +11,8 @@ extends Node3D
 
 const SAMPLE_RATE: float = 44100.0
 const INV_SR: float = 1.0 / 44100.0
-const BUFFER_LENGTH_SEC: float = 0.045
-const MAX_PUSH_FRAMES_PER_TICK: int = 2048
+const BUFFER_LENGTH_SEC: float = 0.20
+const MAX_PUSH_FRAMES_PER_TICK: int = 4096
 const MAX_BUFFER_FRAMES: int = 262144
 const BUS_VEHICLES: StringName = &"Vehicles"
 
@@ -30,6 +30,8 @@ var allow_dummy_driver_playback: bool = false
 var _player: AudioStreamPlayer3D = null
 var _profile_id: StringName = PROFILE_UTILITY_TWIN
 var _has_train_horn: bool = false
+var _engine_active: bool = false
+var _live_gain_smooth: float = 0.0
 
 # Telemetry state (sanitized)
 var _rpm_norm: float = 0.15
@@ -76,8 +78,8 @@ var _rng_state: int = 0x13579bdf
 
 func _ready() -> void:
 	_ensure_player()
-	if _should_call_native_play() and _player != null and _player.is_inside_tree():
-		_player.play()
+	if _engine_active and _should_call_native_play() and _player != null and _player.is_inside_tree():
+		_start_live_playback_prefilled()
 
 
 func _exit_tree() -> void:
@@ -98,7 +100,22 @@ func _process(delta: float) -> void:
 	else:
 		_bov_env = 0.0
 
-	if _player == null or not _player.is_inside_tree() or not _player.playing or not _player.has_stream_playback():
+	var wants_audio: bool = _engine_active or _speed_mps >= 0.35 or _throttle >= 0.02 or _horn_timer > 0.0
+	var target_gain: float = 1.0 if wants_audio else 0.0
+	_live_gain_smooth = move_toward(_live_gain_smooth, target_gain, dt * 4.5)
+
+	if _player == null or not _player.is_inside_tree():
+		return
+	if not wants_audio and _live_gain_smooth <= 0.001:
+		if _player.playing:
+			_player.stop()
+		return
+	if wants_audio and not _player.playing:
+		if not _should_call_native_play():
+			return
+		_start_live_playback_prefilled()
+		return
+	if not _player.playing or not _player.has_stream_playback():
 		return
 	var pb := _player.get_stream_playback() as AudioStreamGeneratorPlayback
 	if pb == null:
@@ -107,6 +124,29 @@ func _process(delta: float) -> void:
 	if avail <= 0:
 		return
 	pb.push_buffer(_render_live_chunk(avail))
+
+
+func set_engine_active(active: bool) -> void:
+	_engine_active = active
+	if _engine_active and _should_call_native_play() and _player != null and _player.is_inside_tree() and not _player.playing:
+		_start_live_playback_prefilled()
+
+
+func is_engine_active() -> bool:
+	return _engine_active
+
+
+func _start_live_playback_prefilled() -> void:
+	if _player == null or not _player.is_inside_tree() or not _should_call_native_play():
+		return
+	if not _player.playing:
+		_player.play()
+	if _player.has_stream_playback():
+		var pb := _player.get_stream_playback() as AudioStreamGeneratorPlayback
+		if pb != null:
+			var avail: int = mini(pb.get_frames_available(), MAX_PUSH_FRAMES_PER_TICK)
+			if avail > 0:
+				pb.push_buffer(_render_live_chunk(avail))
 
 
 func configure_profile(profile_id: StringName, has_train_horn: bool = false) -> void:
@@ -508,9 +548,9 @@ func _ensure_player() -> void:
 	_player.stream = gen
 	_player.bus = BUS_VEHICLES if AudioServer.get_bus_index(BUS_VEHICLES) >= 0 else &"Master"
 	_player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	_player.unit_size = 10.0
-	_player.max_distance = 160.0
-	_player.max_db = 4.0
+	_player.unit_size = 6.0
+	_player.max_distance = 65.0
+	_player.max_db = -4.0
 	add_child(_player)
 
 
@@ -528,7 +568,8 @@ func _render_live_chunk(frame_count: int) -> PackedVector2Array:
 	var safe_skid: float = clampf(_skid, 0.0, 1.0)
 	var speed_gain: float = clampf(_speed_mps / 10.0, 0.25, 1.0)
 	var a_horn_lp: float = clampf(TAU * 2400.0 * INV_SR / (1.0 + TAU * 2400.0 * INV_SR), 0.05, 0.55)
-	var eng_duck: float = 0.25 if horn_on else 1.0
+	var idle_drive_scale: float = clampf(0.18 + 0.82 * maxf(safe_thr, _speed_mps / 20.0), 0.18, 1.0)
+	var eng_duck: float = (0.25 if horn_on else 1.0) * idle_drive_scale * _live_gain_smooth
 
 	var f_skid1: float = clampf(1120.0 + 280.0 * safe_skid, 200.0, 12000.0)
 	var f_skid2: float = clampf(2340.0 + 410.0 * safe_skid, 200.0, 15000.0)

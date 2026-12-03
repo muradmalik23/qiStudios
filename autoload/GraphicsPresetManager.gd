@@ -13,14 +13,16 @@ const GameStateScript = preload("res://autoload/GameState.gd")
 const EventBusScript = preload("res://autoload/EventBus.gd")
 
 const _STORM_SKY_SHADER_PATH: String = "res://shaders/storm_sky.gdshader"
+const _BLUE_HOUR_HDRI_4K_PATH: String = "res://assets/textures/sky/west_lafayette_blue_hour_dusk_4k.hdr"
+const _BLUE_HOUR_HDRI_2K_PATH: String = "res://assets/textures/sky/west_lafayette_blue_hour_dusk_2k.hdr"
 const _FILMIC_LUT_PATH: String = "res://assets/textures/luts/wet_night_filmic_lut_33.png"
 const _FILMIC_LUT_SIZE: int = 33
 
 const _FILMIC_LENS_OVERLAY_SHADER_CODE: String = """shader_type canvas_item;
 render_mode unshaded, blend_mix;
 
-uniform float vignette_strength : hint_range(0.0, 0.30) = 0.135;
-uniform float grain_strength : hint_range(0.0, 0.08) = 0.018;
+uniform float vignette_strength : hint_range(0.0, 0.30) = 0.095;
+uniform float grain_strength : hint_range(0.0, 0.08) = 0.015;
 
 float _hash12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -33,9 +35,9 @@ void fragment() {
 	vec2 centered = (SCREEN_UV - vec2(0.5)) * vec2(aspect_x, 1.0);
 	float r2 = dot(centered, centered);
 
-	// 1. Subtle anamorphic-inspired optical corner vignette (0% center, <= 13.5% outer corners)
+	// 1. Subtle anamorphic-inspired optical corner vignette (0% center, <= 9.5% outer corners)
 	float vig = smoothstep(0.36, 1.38, r2) * clamp(vignette_strength, 0.0, 0.30);
-	vec3 vig_col = vec3(0.012, 0.018, 0.028);
+	vec3 vig_col = vec3(0.024, 0.032, 0.048);
 
 	// 2. 24 fps photochemical 35mm monochrome micro-grain (kills residual 8-bit fog/sky banding)
 	float frame_id = floor(TIME * 24.0);
@@ -135,6 +137,8 @@ var detected_adapter_name: String = ""
 var _world_env_ref: WeakRef = null
 var _sun_light_ref: WeakRef = null
 var _filmic_lut_3d: Texture3D = null
+var _blue_hour_hdri_4k_tex: Texture2D = null
+var _blue_hour_hdri_2k_tex: Texture2D = null
 var _filmic_lens_layer: CanvasLayer = null
 var _filmic_lens_rect: ColorRect = null
 var _filmic_lens_mat: ShaderMaterial = null
@@ -176,6 +180,7 @@ func _ready() -> void:
 	current_preset_name = get_preset_name(current_preset)
 	_apply_rendering_server_settings(current_preset)
 	_apply_viewport_settings(current_preset)
+	_sync_material_library_preset_lod(current_preset)
 	var gs: GameStateScript = _game_state()
 	if gs != null:
 		gs.graphics_preset = current_preset_name
@@ -185,10 +190,16 @@ func _exit_tree() -> void:
 	var active_we: WorldEnvironment = world_environment
 	if active_we != null and active_we.environment != null:
 		active_we.environment.adjustment_color_correction = null
+		if active_we.environment.sky != null and active_we.environment.sky.sky_material is ShaderMaterial:
+			var smat: ShaderMaterial = active_we.environment.sky.sky_material as ShaderMaterial
+			if smat.shader != null and smat.shader.resource_path == _STORM_SKY_SHADER_PATH:
+				smat.set_shader_parameter(&"hdri_tex", null)
 	_world_env_ref = null
 	_sun_light_ref = null
 	_destroy_filmic_lens_overlay()
 	_filmic_lut_3d = null
+	_blue_hour_hdri_4k_tex = null
+	_blue_hour_hdri_2k_tex = null
 
 
 func _query_video_adapter_name() -> String:
@@ -272,6 +283,7 @@ func apply_preset(preset: Preset) -> void:
 
 	_apply_rendering_server_settings(current_preset)
 	_apply_viewport_settings(current_preset)
+	_sync_material_library_preset_lod(current_preset)
 
 	var active_we: WorldEnvironment = world_environment
 	var active_sun: DirectionalLight3D = directional_light
@@ -504,18 +516,21 @@ static func _grade_filmic_pixel_srgb(r_in: float, g_in: float, b_in: float) -> V
 	var cb: float = clampf(b_in, 0.0, 1.0)
 	var lum: float = 0.2126 * cr + 0.7152 * cg + 0.0722 * cb
 
-	# 1. Midnight slate-teal shadow toe lift (#09101a tint, decaying above L=0.055)
-	var toe_decay: float = exp(-lum / 0.055)
-	cr += 0.016 * toe_decay * (1.0 - cr)
-	cg += 0.026 * toe_decay * (1.0 - cg)
-	cb += 0.041 * toe_decay * (1.0 - cb)
+	# 1. Atmospheric Slate-Blue Toe Lift (#070a11 black floor, decaying above L=0.085)
+	var toe_decay: float = exp(-lum / 0.085)
+	cr = clampf(cr + 0.028 * toe_decay * (1.0 - cr), 0.0, 1.0)
+	cg = clampf(cg + 0.042 * toe_decay * (1.0 - cg), 0.0, 1.0)
+	cb = clampf(cb + 0.064 * toe_decay * (1.0 - cb), 0.0, 1.0)
 	var lum1: float = 0.2126 * cr + 0.7152 * cg + 0.0722 * cb
 
-	# 2. Nocturnal-pivot filmic S-curve (~1.06 contrast @ pivot=0.22) + Kodak 2383 highlight shoulder
-	var s_delta: float = 0.036 * sin(PI * clampf(lum1, 0.0, 1.0)) * tanh((lum1 - 0.22) * 3.4)
-	var hi_excess: float = maxf(lum1 - 0.72, 0.0) / 0.28
-	var shoulder_delta: float = -0.022 * (hi_excess * hi_excess) * (1.0 - hi_excess * 0.65)
-	var lum_target: float = clampf(lum1 + s_delta + shoulder_delta, 0.0, 1.0)
+	# 2. Overcast Dusk S-Curve + Mid-Shadow Open-Up + Kodak 2383 Highlight Shoulder
+	var sin_l1: float = sin(PI * clampf(lum1, 0.0, 1.0))
+	var s_delta: float = 0.022 * sin_l1 * tanh((lum1 - 0.28) * 2.8)
+	var mid_t: float = (lum1 - 0.24) / 0.22
+	var mid_lift: float = 0.018 * sin_l1 * exp(-(mid_t * mid_t))
+	var hi_excess: float = maxf(lum1 - 0.68, 0.0) / 0.32
+	var shoulder_delta: float = -0.024 * (hi_excess * hi_excess) * (1.0 - hi_excess * 0.60)
+	var lum_target: float = clampf(lum1 + s_delta + mid_lift + shoulder_delta, 0.0, 1.0)
 	var lum_scale: float = (lum_target / maxf(lum1, 1e-5)) if lum1 > 1e-5 else 1.0
 	var chroma_safe: float = smoothstep(0.02, 0.14, lum1)
 	var lum_diff: float = lum_target - lum1
@@ -524,25 +539,25 @@ static func _grade_filmic_pixel_srgb(r_in: float, g_in: float, b_in: float) -> V
 	cb = clampf((cb + lum_diff) * (1.0 - chroma_safe) + (cb * lum_scale) * chroma_safe, 0.0, 1.0)
 	var lum2: float = 0.2126 * cr + 0.7152 * cg + 0.0722 * cb
 
-	# 3. Natural midtone saturation discipline + anti-neon extreme-chroma soft roll-off
+	# 3. Natural Overcast Saturation & Anti-Neon Restraint
 	var mx: float = maxf(cr, maxf(cg, cb))
 	var mn: float = minf(cr, minf(cg, cb))
 	var sat: float = ((mx - mn) / maxf(mx, 1e-4)) if mx > 1e-4 else 0.0
-	var mid_w: float = smoothstep(0.05, 0.22, lum2) * (1.0 - smoothstep(0.72, 0.96, lum2))
-	var neon_excess: float = smoothstep(0.52, 0.94, sat)
-	var sat_factor: float = 1.0 - 0.055 * mid_w - 0.085 * neon_excess
+	var mid_w: float = smoothstep(0.06, 0.24, lum2) * (1.0 - smoothstep(0.70, 0.95, lum2))
+	var neon_excess: float = smoothstep(0.48, 0.92, sat)
+	var sat_factor: float = 1.0 - 0.045 * mid_w - 0.105 * neon_excess
 	cr = clampf(lum2 + (cr - lum2) * sat_factor, 0.0, 1.0)
 	cg = clampf(lum2 + (cg - lum2) * sat_factor, 0.0, 1.0)
 	cb = clampf(lum2 + (cb - lum2) * sat_factor, 0.0, 1.0)
 
-	# 4. Wet-night split-toning: cool midnight slate-teal shadows + warm 2900K-3200K tungsten highlights
-	var shadow_w: float = (1.0 - smoothstep(0.04, 0.34, lum2)) * smoothstep(0.0, 0.05, lum2)
-	var hi_w: float = smoothstep(0.40, 0.86, lum2) * (1.0 - 0.50 * smoothstep(0.92, 1.0, lum2))
-	var sw70: float = shadow_w * 0.70
-	var hw65: float = hi_w * 0.65
-	cr *= (1.0 - sw70 + 0.925 * sw70) * (1.0 - hw65 + 1.055 * hw65)
-	cg *= (1.0 - sw70 + 0.985 * sw70) * (1.0 - hw65 + 1.012 * hw65)
-	cb *= (1.0 - sw70 + 1.080 * sw70) * (1.0 - hw65 + 0.920 * hw65)
+	# 4. Blue-Hour vs. Warm Tungsten Split-Toning
+	var shadow_w: float = (1.0 - smoothstep(0.05, 0.38, lum2)) * smoothstep(0.0, 0.06, lum2)
+	var hi_w: float = smoothstep(0.44, 0.86, lum2) * (1.0 - 0.45 * smoothstep(0.92, 1.0, lum2))
+	var sw65: float = shadow_w * 0.65
+	var hw58: float = hi_w * 0.58
+	cr *= (1.0 + (0.935 - 1.0) * sw65) * (1.0 + (1.048 - 1.0) * hw58)
+	cg *= (1.0 + (0.990 - 1.0) * sw65) * (1.0 + (1.010 - 1.0) * hw58)
+	cb *= (1.0 + (1.085 - 1.0) * sw65) * (1.0 + (0.932 - 1.0) * hw58)
 	return Vector3(clampf(cr, 0.0, 1.0), clampf(cg, 0.0, 1.0), clampf(cb, 0.0, 1.0))
 
 
@@ -575,11 +590,11 @@ func _sync_filmic_lens_overlay(preset: Preset) -> void:
 
 	if _filmic_lens_mat != null:
 		if preset == Preset.RTX_ULTRA:
-			_filmic_lens_mat.set_shader_parameter(&"vignette_strength", 0.135)
-			_filmic_lens_mat.set_shader_parameter(&"grain_strength", 0.018)
-		else:
-			_filmic_lens_mat.set_shader_parameter(&"vignette_strength", 0.115)
+			_filmic_lens_mat.set_shader_parameter(&"vignette_strength", 0.095)
 			_filmic_lens_mat.set_shader_parameter(&"grain_strength", 0.015)
+		else:
+			_filmic_lens_mat.set_shader_parameter(&"vignette_strength", 0.080)
+			_filmic_lens_mat.set_shader_parameter(&"grain_strength", 0.013)
 
 
 func _destroy_filmic_lens_overlay() -> void:
@@ -598,13 +613,18 @@ func apply_to_environment(env: Environment, preset: int = -1) -> void:
 		return
 
 	var target: Preset = current_preset if preset < 0 else _sanitize_preset(preset)
+	if preset < 0 or target == current_preset:
+		_sync_material_library_preset_lod(target)
 
 	env.background_mode = Environment.BG_SKY
 	if env.sky == null:
 		env.sky = _create_default_night_sky()
 	_apply_storm_sky_preset(env.sky, target)
 
-	# AgX Tonemapper + Grounded Filmic Wet-Night 33^3 3D LUT Color Grading
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+
+	# AgX Tonemapper + Rainy Blue-Hour Overcast Dusk 33^3 3D LUT Color Grading
 	# Neutral BCS (1.0/1.0/1.0) avoids double-stacked 0.5-pivot shadow crush while the 3D LUT owns grading.
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.adjustment_enabled = true
@@ -615,34 +635,38 @@ func apply_to_environment(env: Environment, preset: int = -1) -> void:
 
 	match target:
 		Preset.RTX_ULTRA:
-			env.tonemap_exposure = 1.05
+			env.ambient_light_color = Color(0.36, 0.44, 0.58, 1.0)
+			env.ambient_light_energy = 0.92
+			env.ambient_light_sky_contribution = 0.90
+
+			env.tonemap_exposure = 1.08
 			env.tonemap_white = 8.0
-			env.tonemap_agx_white = 6.5
-			env.tonemap_agx_contrast = 1.24
+			env.tonemap_agx_white = 5.8
+			env.tonemap_agx_contrast = 1.14
 
 			# SDFGI: set sdfgi_cascades FIRST and sdfgi_min_cell_size SECOND.
 			# Never write sdfgi_max_distance afterward (auto-derived: c0=12.8, max=819.2).
 			env.sdfgi_enabled = true
 			env.sdfgi_cascades = 6
 			env.sdfgi_min_cell_size = 0.2
-			env.sdfgi_bounce_feedback = 0.58
-			env.sdfgi_energy = 1.20
+			env.sdfgi_bounce_feedback = 0.64
+			env.sdfgi_energy = 1.32
 			env.sdfgi_normal_bias = 1.35
 			env.sdfgi_probe_bias = 1.15
 			env.sdfgi_use_occlusion = true
 			env.sdfgi_read_sky_light = true
 			env.sdfgi_y_scale = Environment.SDFGI_Y_SCALE_75_PERCENT
 
-			# 64^3 Froxel Volumetric Fog: grounded cool wet-night rain mist, zero milky washout.
+			# 64^3 Froxel Volumetric Fog: luminous rainy blue-hour dusk air, zero milky washout.
 			env.volumetric_fog_enabled = true
 			env.volumetric_fog_density = 0.0145
 			env.volumetric_fog_anisotropy = 0.56
-			env.volumetric_fog_gi_inject = 0.65
-			env.volumetric_fog_albedo = Color(0.46, 0.52, 0.60, 1.0)
-			env.volumetric_fog_emission = Color(0.012, 0.016, 0.024, 1.0)
-			env.volumetric_fog_emission_energy = 0.022
-			env.volumetric_fog_ambient_inject = 0.14
-			env.volumetric_fog_sky_affect = 0.18
+			env.volumetric_fog_gi_inject = 0.72
+			env.volumetric_fog_albedo = Color(0.55, 0.63, 0.74, 1.0)
+			env.volumetric_fog_emission = Color(0.018, 0.024, 0.036, 1.0)
+			env.volumetric_fog_emission_energy = 0.018
+			env.volumetric_fog_ambient_inject = 0.22
+			env.volumetric_fog_sky_affect = 0.26
 			env.volumetric_fog_length = 220.0
 			env.volumetric_fog_detail_spread = 2.2
 			env.volumetric_fog_temporal_reprojection_enabled = true
@@ -650,7 +674,10 @@ func apply_to_environment(env: Environment, preset: int = -1) -> void:
 			env.fog_enabled = false
 			env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 			env.fog_density = 0.0042
-			env.fog_aerial_perspective = 0.62
+			env.fog_light_color = Color(0.26, 0.32, 0.42, 1.0)
+			env.fog_light_energy = 0.88
+			env.fog_sky_affect = 0.48
+			env.fog_aerial_perspective = 0.70
 
 			# Hi-Z Temporal SSR (full-res via RenderingServer.environment_set_ssr_half_size(false)).
 			env.ssr_enabled = true
@@ -659,45 +686,49 @@ func apply_to_environment(env: Environment, preset: int = -1) -> void:
 			env.ssr_fade_out = 1.8
 			env.ssr_depth_tolerance = 0.22
 
-			# Precision Crevice-Grounding SSAO (keeping ENV_SSAO_QUALITY_MEDIUM half-res!) + Realistic SSIL.
+			# Natural Crevice-Grounding SSAO (keeping ENV_SSAO_QUALITY_MEDIUM half-res!) + Realistic SSIL.
 			env.ssao_enabled = true
 			env.ssao_radius = 0.90
-			env.ssao_intensity = 1.85
-			env.ssao_power = 1.65
+			env.ssao_intensity = 1.55
+			env.ssao_power = 1.48
 			env.ssao_detail = 0.88
 			env.ssao_horizon = 0.08
 			env.ssao_sharpness = 0.98
 			env.ssao_light_affect = 0.10
-			env.ssao_ao_channel_affect = 0.45
+			env.ssao_ao_channel_affect = 0.42
 			env.ssil_enabled = true
-			env.ssil_radius = 5.0
-			env.ssil_intensity = 0.85
+			env.ssil_radius = 5.5
+			env.ssil_intensity = 0.95
 			env.ssil_normal_rejection = 1.0
 
 			# AgX Energy-Conserving Normalized Optical Halation (0-based level indices 0..6).
 			env.glow_enabled = true
 			env.glow_normalized = true
 			env.glow_blend_mode = Environment.GLOW_BLEND_MODE_MIX
-			env.glow_mix = 0.040
-			env.glow_bloom = 0.028
-			env.glow_intensity = 0.42
-			env.glow_strength = 0.76
-			env.glow_hdr_threshold = 1.45
+			env.glow_mix = 0.032
+			env.glow_bloom = 0.024
+			env.glow_intensity = 0.36
+			env.glow_strength = 0.72
+			env.glow_hdr_threshold = 1.50
 			env.glow_hdr_scale = 2.0
 			_apply_glow_levels(env, _GLOW_LEVELS_ULTRA)
 
 		Preset.HIGH:
-			env.tonemap_exposure = 1.05
+			env.ambient_light_color = Color(0.36, 0.44, 0.58, 1.0)
+			env.ambient_light_energy = 0.90
+			env.ambient_light_sky_contribution = 0.88
+
+			env.tonemap_exposure = 1.08
 			env.tonemap_white = 8.0
-			env.tonemap_agx_white = 6.5
-			env.tonemap_agx_contrast = 1.24
+			env.tonemap_agx_white = 5.8
+			env.tonemap_agx_contrast = 1.14
 
 			# SDFGI: 4 cascades + 0.25 min cell size (auto-derived: c0=16.0, max=256.0).
 			env.sdfgi_enabled = true
 			env.sdfgi_cascades = 4
 			env.sdfgi_min_cell_size = 0.25
-			env.sdfgi_bounce_feedback = 0.55
-			env.sdfgi_energy = 1.15
+			env.sdfgi_bounce_feedback = 0.60
+			env.sdfgi_energy = 1.24
 			env.sdfgi_normal_bias = 1.40
 			env.sdfgi_probe_bias = 1.20
 			env.sdfgi_use_occlusion = true
@@ -708,12 +739,12 @@ func apply_to_environment(env: Environment, preset: int = -1) -> void:
 			env.volumetric_fog_enabled = true
 			env.volumetric_fog_density = 0.0140
 			env.volumetric_fog_anisotropy = 0.54
-			env.volumetric_fog_gi_inject = 0.58
-			env.volumetric_fog_albedo = Color(0.46, 0.52, 0.60, 1.0)
-			env.volumetric_fog_emission = Color(0.012, 0.016, 0.024, 1.0)
-			env.volumetric_fog_emission_energy = 0.022
-			env.volumetric_fog_ambient_inject = 0.14
-			env.volumetric_fog_sky_affect = 0.18
+			env.volumetric_fog_gi_inject = 0.64
+			env.volumetric_fog_albedo = Color(0.55, 0.63, 0.74, 1.0)
+			env.volumetric_fog_emission = Color(0.018, 0.024, 0.036, 1.0)
+			env.volumetric_fog_emission_energy = 0.018
+			env.volumetric_fog_ambient_inject = 0.20
+			env.volumetric_fog_sky_affect = 0.24
 			env.volumetric_fog_length = 150.0
 			env.volumetric_fog_detail_spread = 2.0
 			env.volumetric_fog_temporal_reprojection_enabled = true
@@ -721,7 +752,10 @@ func apply_to_environment(env: Environment, preset: int = -1) -> void:
 			env.fog_enabled = false
 			env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 			env.fog_density = 0.0042
-			env.fog_aerial_perspective = 0.62
+			env.fog_light_color = Color(0.26, 0.32, 0.42, 1.0)
+			env.fog_light_energy = 0.88
+			env.fog_sky_affect = 0.48
+			env.fog_aerial_perspective = 0.70
 
 			# Half-res Hi-Z SSR.
 			env.ssr_enabled = true
@@ -733,65 +767,72 @@ func apply_to_environment(env: Environment, preset: int = -1) -> void:
 			# Medium Crevice-Grounding SSAO, SSIL disabled.
 			env.ssao_enabled = true
 			env.ssao_radius = 0.90
-			env.ssao_intensity = 1.65
-			env.ssao_power = 1.60
+			env.ssao_intensity = 1.45
+			env.ssao_power = 1.45
 			env.ssao_detail = 0.72
 			env.ssao_horizon = 0.08
 			env.ssao_sharpness = 0.98
 			env.ssao_light_affect = 0.10
-			env.ssao_ao_channel_affect = 0.38
+			env.ssao_ao_channel_affect = 0.36
 			env.ssil_enabled = false
 
 			# AgX Energy-Conserving Normalized Optical Halation.
 			env.glow_enabled = true
 			env.glow_normalized = true
 			env.glow_blend_mode = Environment.GLOW_BLEND_MODE_MIX
-			env.glow_mix = 0.034
-			env.glow_bloom = 0.022
-			env.glow_intensity = 0.36
-			env.glow_strength = 0.70
-			env.glow_hdr_threshold = 1.52
+			env.glow_mix = 0.028
+			env.glow_bloom = 0.020
+			env.glow_intensity = 0.32
+			env.glow_strength = 0.68
+			env.glow_hdr_threshold = 1.55
 			env.glow_hdr_scale = 2.0
 			_apply_glow_levels(env, _GLOW_LEVELS_HIGH)
 
 		Preset.LAPTOP:
-			env.tonemap_exposure = 1.06
+			env.ambient_light_color = Color(0.38, 0.46, 0.60, 1.0)
+			env.ambient_light_energy = 0.96
+			env.ambient_light_sky_contribution = 0.85
+
+			env.tonemap_exposure = 1.10
 			env.tonemap_white = 6.5
-			env.tonemap_agx_white = 6.2
-			env.tonemap_agx_contrast = 1.20
+			env.tonemap_agx_white = 5.6
+			env.tonemap_agx_contrast = 1.12
 
 			# Heavy GPU features off for iGPU / laptop 60-90 FPS target.
 			env.sdfgi_enabled = false
 			env.volumetric_fog_enabled = false
 
-			# Analytical exponential aerial fog fallback.
+			# Analytical exponential aerial blue-hour fog fallback.
 			env.fog_enabled = true
 			env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 			env.fog_density = 0.0042
-			env.fog_aerial_perspective = 0.62
+			env.fog_light_color = Color(0.26, 0.32, 0.42, 1.0)
+			env.fog_light_energy = 0.92
+			env.fog_sky_affect = 0.50
+			env.fog_aerial_perspective = 0.72
 
 			env.ssr_enabled = false
 
 			# Fast low-cost Crevice SSAO, SSIL off.
 			env.ssao_enabled = true
 			env.ssao_radius = 0.82
-			env.ssao_intensity = 1.35
-			env.ssao_power = 1.52
+			env.ssao_intensity = 1.25
+			env.ssao_power = 1.42
 			env.ssao_detail = 0.50
 			env.ssao_horizon = 0.08
 			env.ssao_sharpness = 0.98
 			env.ssao_light_affect = 0.08
-			env.ssao_ao_channel_affect = 0.30
+			env.ssao_ao_channel_affect = 0.28
 			env.ssil_enabled = false
 
 			# Lightweight 3-mip Normalized Physical Screen Bloom.
 			env.glow_enabled = true
 			env.glow_normalized = true
 			env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
-			env.glow_bloom = 0.018
-			env.glow_intensity = 0.30
-			env.glow_strength = 0.65
-			env.glow_hdr_threshold = 1.60
+			env.glow_bloom = 0.016
+			env.glow_intensity = 0.28
+			env.glow_strength = 0.62
+			env.glow_hdr_threshold = 1.62
 			env.glow_hdr_scale = 2.0
 			_apply_glow_levels(env, _GLOW_LEVELS_LAPTOP)
 
@@ -808,26 +849,27 @@ func create_default_night_environment(preset_override: StringName = &"") -> Envi
 	env.background_energy_multiplier = 1.0
 	env.sky = _create_default_night_sky()
 
-	# Grounded Midwest storm-night overcast sky ambient & reflection response:
-	# lifts unlit masonry, limestone, and oak foliage out of pitch-black voids.
+	# Rainy blue-hour overcast dusk sky ambient & reflection response:
+	# lifts masonry, limestone, vehicles, and faces out of crushed black shadows.
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_color = Color(0.24, 0.29, 0.38, 1.0)
-	env.ambient_light_energy = 0.62
-	env.ambient_light_sky_contribution = 0.82
+	env.ambient_light_color = Color(0.36, 0.44, 0.58, 1.0)
+	env.ambient_light_energy = 0.92
+	env.ambient_light_sky_contribution = 0.90
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
-	# Grounded cool wet-night volumetric & analytical fog tint catching warm streetlamps
+	# Luminous cool rainy twilight volumetric & analytical fog catching warm streetlamps
 	# and Panopticon searchlights without milky washout.
-	env.volumetric_fog_albedo = Color(0.46, 0.52, 0.60, 1.0)
-	env.volumetric_fog_emission = Color(0.012, 0.016, 0.024, 1.0)
-	env.volumetric_fog_emission_energy = 0.022
-	env.volumetric_fog_ambient_inject = 0.14
-	env.volumetric_fog_sky_affect = 0.18
+	env.volumetric_fog_albedo = Color(0.55, 0.63, 0.74, 1.0)
+	env.volumetric_fog_emission = Color(0.018, 0.024, 0.036, 1.0)
+	env.volumetric_fog_emission_energy = 0.018
+	env.volumetric_fog_ambient_inject = 0.22
+	env.volumetric_fog_sky_affect = 0.26
 
-	env.fog_light_color = Color(0.16, 0.19, 0.24, 1.0)
-	env.fog_light_energy = 0.78
+	env.fog_light_color = Color(0.26, 0.32, 0.42, 1.0)
+	env.fog_light_energy = 0.88
 	env.fog_sun_scatter = 0.16
-	env.fog_sky_affect = 0.36
+	env.fog_sky_affect = 0.48
+	env.fog_aerial_perspective = 0.70
 
 	apply_to_environment(env, target)
 	return env
@@ -853,51 +895,58 @@ func get_preset_summary(preset: int = -1) -> Dictionary:
 				"shadow_atlas_size": 4096,
 				"implemented": true,
 				"tonemap_mode": "AGX",
-				"tonemap_exposure": 1.05,
+				"tonemap_exposure": 1.08,
 				"tonemap_white": 8.0,
-				"tonemap_agx_white": 6.5,
-				"tonemap_agx_contrast": 1.24,
+				"tonemap_agx_white": 5.8,
+				"tonemap_agx_contrast": 1.14,
 				"adjustment_contrast": 1.00,
 				"adjustment_saturation": 1.00,
 				"adjustment_lut_size": _FILMIC_LUT_SIZE,
 				"filmic_lens_overlay": true,
-				"ambient_light_energy": 0.62,
+				"ambient_light_energy": 0.92,
+				"ambient_light_sky_contribution": 0.90,
 				"sdfgi_enabled": true,
 				"sdfgi_min_cell_size": 0.2,
-				"sdfgi_bounce_feedback": 0.58,
-				"sdfgi_energy": 1.20,
+				"sdfgi_bounce_feedback": 0.64,
+				"sdfgi_energy": 1.32,
 				"sdfgi_normal_bias": 1.35,
 				"sdfgi_probe_bias": 1.15,
 				"volumetric_fog_size": 64,
 				"volumetric_fog_density": 0.0145,
 				"volumetric_fog_length": 220.0,
 				"volumetric_fog_anisotropy": 0.56,
-				"volumetric_fog_gi_inject": 0.65,
+				"volumetric_fog_gi_inject": 0.72,
+				"volumetric_fog_ambient_inject": 0.22,
+				"volumetric_fog_sky_affect": 0.26,
 				"analytical_fog": false,
 				"ssr_enabled": true,
 				"ssr_half_size": false,
 				"ssr_max_steps": 96,
 				"ssao_quality": "MEDIUM",
 				"ssao_radius": 0.90,
-				"ssao_intensity": 1.85,
-				"ssao_power": 1.65,
+				"ssao_intensity": 1.55,
+				"ssao_power": 1.48,
 				"ssao_detail": 0.88,
 				"ssao_horizon": 0.08,
 				"ssao_light_affect": 0.10,
-				"ssao_ao_channel_affect": 0.45,
+				"ssao_ao_channel_affect": 0.42,
 				"ssil_quality": "VERY_LOW",
-				"ssil_radius": 5.0,
-				"ssil_intensity": 0.85,
+				"ssil_radius": 5.5,
+				"ssil_intensity": 0.95,
 				"glow_normalized": true,
-				"glow_intensity": 0.42,
-				"glow_strength": 0.76,
-				"glow_hdr_threshold": 1.45,
+				"glow_mix": 0.032,
+				"glow_bloom": 0.024,
+				"glow_intensity": 0.36,
+				"glow_strength": 0.72,
+				"glow_hdr_threshold": 1.50,
 				"glow_bicubic_upscale": true,
 				"msaa_3d": "MSAA_2X",
 				"use_taa": true,
 				"screen_space_aa": "DISABLED",
 				"directional_shadow_splits": 2,
 				"directional_shadow_max_distance": 150.0,
+				"directional_shadow_blur": 2.15,
+				"directional_light_angular_distance": 1.8,
 			}
 		Preset.HIGH:
 			return {
@@ -910,51 +959,58 @@ func get_preset_summary(preset: int = -1) -> Dictionary:
 				"shadow_atlas_size": 4096,
 				"implemented": true,
 				"tonemap_mode": "AGX",
-				"tonemap_exposure": 1.05,
+				"tonemap_exposure": 1.08,
 				"tonemap_white": 8.0,
-				"tonemap_agx_white": 6.5,
-				"tonemap_agx_contrast": 1.24,
+				"tonemap_agx_white": 5.8,
+				"tonemap_agx_contrast": 1.14,
 				"adjustment_contrast": 1.00,
 				"adjustment_saturation": 1.00,
 				"adjustment_lut_size": _FILMIC_LUT_SIZE,
 				"filmic_lens_overlay": true,
-				"ambient_light_energy": 0.62,
+				"ambient_light_energy": 0.90,
+				"ambient_light_sky_contribution": 0.88,
 				"sdfgi_enabled": true,
 				"sdfgi_min_cell_size": 0.25,
-				"sdfgi_bounce_feedback": 0.55,
-				"sdfgi_energy": 1.15,
+				"sdfgi_bounce_feedback": 0.60,
+				"sdfgi_energy": 1.24,
 				"sdfgi_normal_bias": 1.40,
 				"sdfgi_probe_bias": 1.20,
 				"volumetric_fog_size": 64,
 				"volumetric_fog_density": 0.0140,
 				"volumetric_fog_length": 150.0,
 				"volumetric_fog_anisotropy": 0.54,
-				"volumetric_fog_gi_inject": 0.58,
+				"volumetric_fog_gi_inject": 0.64,
+				"volumetric_fog_ambient_inject": 0.20,
+				"volumetric_fog_sky_affect": 0.24,
 				"analytical_fog": false,
 				"ssr_enabled": true,
 				"ssr_half_size": true,
 				"ssr_max_steps": 48,
 				"ssao_quality": "MEDIUM",
 				"ssao_radius": 0.90,
-				"ssao_intensity": 1.65,
-				"ssao_power": 1.60,
+				"ssao_intensity": 1.45,
+				"ssao_power": 1.45,
 				"ssao_detail": 0.72,
 				"ssao_horizon": 0.08,
 				"ssao_light_affect": 0.10,
-				"ssao_ao_channel_affect": 0.38,
+				"ssao_ao_channel_affect": 0.36,
 				"ssil_quality": "DISABLED",
 				"ssil_radius": 0.0,
 				"ssil_intensity": 0.0,
 				"glow_normalized": true,
-				"glow_intensity": 0.36,
-				"glow_strength": 0.70,
-				"glow_hdr_threshold": 1.52,
+				"glow_mix": 0.028,
+				"glow_bloom": 0.020,
+				"glow_intensity": 0.32,
+				"glow_strength": 0.68,
+				"glow_hdr_threshold": 1.55,
 				"glow_bicubic_upscale": true,
 				"msaa_3d": "MSAA_2X",
 				"use_taa": true,
 				"screen_space_aa": "DISABLED",
 				"directional_shadow_splits": 4,
 				"directional_shadow_max_distance": 170.0,
+				"directional_shadow_blur": 1.75,
+				"directional_light_angular_distance": 1.4,
 			}
 		_:
 			return {
@@ -967,15 +1023,16 @@ func get_preset_summary(preset: int = -1) -> Dictionary:
 				"shadow_atlas_size": 2048,
 				"implemented": true,
 				"tonemap_mode": "AGX",
-				"tonemap_exposure": 1.06,
+				"tonemap_exposure": 1.10,
 				"tonemap_white": 6.5,
-				"tonemap_agx_white": 6.2,
-				"tonemap_agx_contrast": 1.20,
+				"tonemap_agx_white": 5.6,
+				"tonemap_agx_contrast": 1.12,
 				"adjustment_contrast": 1.00,
 				"adjustment_saturation": 1.00,
 				"adjustment_lut_size": _FILMIC_LUT_SIZE,
 				"filmic_lens_overlay": false,
-				"ambient_light_energy": 0.62,
+				"ambient_light_energy": 0.96,
+				"ambient_light_sky_contribution": 0.85,
 				"sdfgi_enabled": false,
 				"sdfgi_min_cell_size": 0.0,
 				"sdfgi_bounce_feedback": 0.0,
@@ -987,31 +1044,36 @@ func get_preset_summary(preset: int = -1) -> Dictionary:
 				"volumetric_fog_length": 0.0,
 				"volumetric_fog_anisotropy": 0.0,
 				"volumetric_fog_gi_inject": 0.0,
+				"volumetric_fog_ambient_inject": 0.0,
+				"volumetric_fog_sky_affect": 0.0,
 				"analytical_fog": true,
 				"ssr_enabled": false,
 				"ssr_half_size": true,
 				"ssr_max_steps": 0,
 				"ssao_quality": "LOW",
 				"ssao_radius": 0.82,
-				"ssao_intensity": 1.35,
-				"ssao_power": 1.52,
+				"ssao_intensity": 1.25,
+				"ssao_power": 1.42,
 				"ssao_detail": 0.50,
 				"ssao_horizon": 0.08,
 				"ssao_light_affect": 0.08,
-				"ssao_ao_channel_affect": 0.30,
+				"ssao_ao_channel_affect": 0.28,
 				"ssil_quality": "DISABLED",
 				"ssil_radius": 0.0,
 				"ssil_intensity": 0.0,
 				"glow_normalized": true,
-				"glow_intensity": 0.30,
-				"glow_strength": 0.65,
-				"glow_hdr_threshold": 1.60,
+				"glow_bloom": 0.016,
+				"glow_intensity": 0.28,
+				"glow_strength": 0.62,
+				"glow_hdr_threshold": 1.62,
 				"glow_bicubic_upscale": false,
 				"msaa_3d": "MSAA_DISABLED",
 				"use_taa": false,
 				"screen_space_aa": "FXAA",
 				"directional_shadow_splits": 2,
 				"directional_shadow_max_distance": 120.0,
+				"directional_shadow_blur": 1.20,
+				"directional_light_angular_distance": 0.8,
 			}
 
 
@@ -1036,6 +1098,70 @@ func _sanitize_preset(preset: int) -> Preset:
 			return Preset.HIGH
 
 
+func _has_imported_texture_artifact(path: String) -> bool:
+	if OS.has_feature("standalone"):
+		return ResourceLoader.exists(path)
+	var import_path: String = path + ".import"
+	if not FileAccess.file_exists(import_path):
+		return false
+	var cfg := ConfigFile.new()
+	if cfg.load(import_path) != OK:
+		return false
+	var dest_files: Variant = cfg.get_value("deps", "dest_files", [])
+	if dest_files is Array and not (dest_files as Array).is_empty():
+		for df_var: Variant in (dest_files as Array):
+			var df: String = str(df_var)
+			if not df.is_empty() and FileAccess.file_exists(df):
+				return true
+		return false
+	if cfg.has_section("remap"):
+		for rkey: String in cfg.get_section_keys("remap"):
+			if rkey == "path" or rkey.begins_with("path."):
+				var mapped: String = str(cfg.get_value("remap", rkey, ""))
+				if not mapped.is_empty() and FileAccess.file_exists(mapped):
+					return true
+	return false
+
+
+func _load_optional_hdri_texture(path: String) -> Texture2D:
+	if path.is_empty():
+		return null
+	var can_load: bool = ResourceLoader.exists(path) and (
+		OS.has_feature("standalone") or FileAccess.file_exists(path + ".import")
+	) and _has_imported_texture_artifact(path)
+	if not can_load:
+		return null
+	var loaded: Resource = ResourceLoader.load(path)
+	if loaded is Texture2D:
+		return loaded as Texture2D
+	return null
+
+
+func _load_blue_hour_hdri(prefer_4k: bool) -> Texture2D:
+	if prefer_4k:
+		if _blue_hour_hdri_4k_tex == null:
+			_blue_hour_hdri_4k_tex = _load_optional_hdri_texture(_BLUE_HOUR_HDRI_4K_PATH)
+		if _blue_hour_hdri_4k_tex != null:
+			return _blue_hour_hdri_4k_tex
+	if _blue_hour_hdri_2k_tex == null:
+		_blue_hour_hdri_2k_tex = _load_optional_hdri_texture(_BLUE_HOUR_HDRI_2K_PATH)
+	return _blue_hour_hdri_2k_tex
+
+
+func _sync_material_library_preset_lod(preset: Preset) -> void:
+	const MAT_LIB_PATH: String = "res://materials/MaterialLibrary.gd"
+	if not ResourceLoader.exists(MAT_LIB_PATH):
+		return
+	var mat_lib: Script = ResourceLoader.load(MAT_LIB_PATH) as Script
+	if mat_lib == null:
+		return
+	var preset_name: StringName = get_preset_name(preset)
+	for method_info: Dictionary in mat_lib.get_script_method_list():
+		if str(method_info.get("name", "")) == "apply_graphics_preset_lod":
+			mat_lib.call(&"apply_graphics_preset_lod", preset_name)
+			return
+
+
 func _create_default_night_sky() -> Sky:
 	var sky: Sky = Sky.new()
 	# PROCESS_MODE_INCREMENTAL prevents TIME-driven storm_sky.gdshader from re-baking
@@ -1048,32 +1174,43 @@ func _create_default_night_sky() -> Sky:
 		if storm_shader != null:
 			var sky_mat: ShaderMaterial = ShaderMaterial.new()
 			sky_mat.shader = storm_shader
-			sky_mat.set_shader_parameter(&"zenith_color", Color(0.032, 0.044, 0.068, 1.0))
-			sky_mat.set_shader_parameter(&"horizon_color", Color(0.115, 0.132, 0.162, 1.0))
-			sky_mat.set_shader_parameter(&"city_glow_color", Color(0.56, 0.44, 0.34, 1.0))
-			sky_mat.set_shader_parameter(&"cloud_dark_color", Color(0.052, 0.064, 0.088, 1.0))
-			sky_mat.set_shader_parameter(&"cloud_lit_color", Color(0.19, 0.24, 0.31, 1.0))
+			sky_mat.set_shader_parameter(&"zenith_color", Color(0.105, 0.155, 0.255, 1.0))
+			sky_mat.set_shader_parameter(&"horizon_color", Color(0.285, 0.345, 0.435, 1.0))
+			sky_mat.set_shader_parameter(&"city_glow_color", Color(0.68, 0.50, 0.34, 1.0))
+			sky_mat.set_shader_parameter(&"cloud_dark_color", Color(0.145, 0.185, 0.255, 1.0))
+			sky_mat.set_shader_parameter(&"cloud_lit_color", Color(0.38, 0.45, 0.56, 1.0))
 			sky_mat.set_shader_parameter(&"moon_dir", Vector3(-0.42, 0.61, 0.67))
-			sky_mat.set_shader_parameter(&"moon_color", Color(0.76, 0.83, 0.92, 1.0))
-			sky_mat.set_shader_parameter(&"cloud_coverage", 0.72)
+			sky_mat.set_shader_parameter(&"moon_color", Color(0.80, 0.87, 0.96, 1.0))
+			sky_mat.set_shader_parameter(&"cloud_coverage", 0.78)
 			sky_mat.set_shader_parameter(&"cloud_speed", 0.016)
-			sky_mat.set_shader_parameter(&"city_glow_intensity", 0.24)
+			sky_mat.set_shader_parameter(&"city_glow_intensity", 0.28)
 			sky_mat.set_shader_parameter(&"lightning_flash", 0.0)
 			sky_mat.set_shader_parameter(&"heat_crimson_tint", 0.0)
-			sky_mat.set_shader_parameter(&"sky_energy", 1.00)
+			sky_mat.set_shader_parameter(&"sky_energy", 1.05)
+
+			var prefer_4k: bool = (current_preset != Preset.LAPTOP)
+			var hdri_tex: Texture2D = _load_blue_hour_hdri(prefer_4k)
+			sky_mat.set_shader_parameter(&"hdri_tex", hdri_tex)
+			sky_mat.set_shader_parameter(&"use_hdri", hdri_tex != null)
+			sky_mat.set_shader_parameter(&"hdri_exposure", 0.56)
+			sky_mat.set_shader_parameter(&"hdri_rotation", 0.35)
+			sky_mat.set_shader_parameter(&"hdri_tint", Color(0.76, 0.87, 1.04, 1.0))
+			sky_mat.set_shader_parameter(&"hdri_ibl_boost", 1.35)
+			sky_mat.set_shader_parameter(&"cloud_drift_overlay", 0.22 if prefer_4k else 0.14)
+
 			sky.sky_material = sky_mat
 			return sky
 
 	# Graceful fallback ONLY if storm_sky.gdshader fails to load.
 	var fallback_mat: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
-	fallback_mat.sky_top_color = Color(0.032, 0.044, 0.068, 1.0)
-	fallback_mat.sky_horizon_color = Color(0.115, 0.132, 0.162, 1.0)
+	fallback_mat.sky_top_color = Color(0.105, 0.155, 0.255, 1.0)
+	fallback_mat.sky_horizon_color = Color(0.285, 0.345, 0.435, 1.0)
 	fallback_mat.sky_curve = 0.20
-	fallback_mat.sky_energy_multiplier = 1.00
-	fallback_mat.ground_bottom_color = Color(0.045, 0.046, 0.055, 1.0)
-	fallback_mat.ground_horizon_color = Color(0.095, 0.105, 0.125, 1.0)
+	fallback_mat.sky_energy_multiplier = 1.05
+	fallback_mat.ground_bottom_color = Color(0.085, 0.095, 0.118, 1.0)
+	fallback_mat.ground_horizon_color = Color(0.16, 0.19, 0.24, 1.0)
 	fallback_mat.ground_curve = 0.05
-	fallback_mat.ground_energy_multiplier = 0.78
+	fallback_mat.ground_energy_multiplier = 0.90
 	fallback_mat.sun_angle_max = 18.0
 	fallback_mat.sun_curve = 0.22
 	fallback_mat.use_debanding = true
@@ -1087,16 +1224,40 @@ func _apply_storm_sky_preset(sky: Sky, preset: Preset) -> void:
 	var smat: ShaderMaterial = sky.sky_material as ShaderMaterial
 	if smat.shader == null or smat.shader.resource_path != _STORM_SKY_SHADER_PATH:
 		return
+
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
+
+	smat.set_shader_parameter(&"zenith_color", Color(0.105, 0.155, 0.255, 1.0))
+	smat.set_shader_parameter(&"horizon_color", Color(0.285, 0.345, 0.435, 1.0))
+	smat.set_shader_parameter(&"city_glow_color", Color(0.68, 0.50, 0.34, 1.0))
+	smat.set_shader_parameter(&"cloud_dark_color", Color(0.145, 0.185, 0.255, 1.0))
+	smat.set_shader_parameter(&"cloud_lit_color", Color(0.38, 0.45, 0.56, 1.0))
+	smat.set_shader_parameter(&"moon_color", Color(0.80, 0.87, 0.96, 1.0))
+	smat.set_shader_parameter(&"city_glow_intensity", 0.28)
+
+	var prefer_4k: bool = (preset != Preset.LAPTOP)
+	var hdri_tex: Texture2D = _load_blue_hour_hdri(prefer_4k)
+	smat.set_shader_parameter(&"hdri_tex", hdri_tex)
+	smat.set_shader_parameter(&"use_hdri", hdri_tex != null)
+	smat.set_shader_parameter(&"hdri_exposure", 0.56)
+	smat.set_shader_parameter(&"hdri_rotation", 0.35)
+	smat.set_shader_parameter(&"hdri_tint", Color(0.76, 0.87, 1.04, 1.0))
+	smat.set_shader_parameter(&"hdri_ibl_boost", 1.35)
+
 	match preset:
 		Preset.RTX_ULTRA:
-			smat.set_shader_parameter(&"cloud_coverage", 0.72)
-			smat.set_shader_parameter(&"sky_energy", 1.00)
+			smat.set_shader_parameter(&"cloud_coverage", 0.78)
+			smat.set_shader_parameter(&"sky_energy", 1.05)
+			smat.set_shader_parameter(&"cloud_drift_overlay", 0.22)
 		Preset.HIGH:
-			smat.set_shader_parameter(&"cloud_coverage", 0.66)
-			smat.set_shader_parameter(&"sky_energy", 0.98)
+			smat.set_shader_parameter(&"cloud_coverage", 0.72)
+			smat.set_shader_parameter(&"sky_energy", 1.02)
+			smat.set_shader_parameter(&"cloud_drift_overlay", 0.22)
 		Preset.LAPTOP:
-			smat.set_shader_parameter(&"cloud_coverage", 0.58)
-			smat.set_shader_parameter(&"sky_energy", 0.95)
+			smat.set_shader_parameter(&"cloud_coverage", 0.64)
+			smat.set_shader_parameter(&"sky_energy", 0.98)
+			smat.set_shader_parameter(&"cloud_drift_overlay", 0.14)
 
 
 func _apply_glow_levels(env: Environment, levels: PackedFloat32Array) -> void:
@@ -1124,10 +1285,10 @@ func _apply_rendering_server_settings(preset: Preset) -> void:
 		Preset.RTX_ULTRA:
 			RenderingServer.directional_shadow_atlas_set_size(4096, false)
 			RenderingServer.directional_soft_shadow_filter_set_quality(
-				RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM
+				RenderingServer.SHADOW_QUALITY_SOFT_LOW
 			)
 			RenderingServer.positional_soft_shadow_filter_set_quality(
-				RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM
+				RenderingServer.SHADOW_QUALITY_SOFT_LOW
 			)
 			RenderingServer.environment_set_volumetric_fog_volume_size(64, 64)
 			RenderingServer.environment_set_volumetric_fog_filter_active(true)
@@ -1247,7 +1408,8 @@ func _apply_directional_light_settings(sun_light: DirectionalLight3D, preset: Pr
 			sun_light.directional_shadow_blend_splits = false
 			sun_light.directional_shadow_fade_start = 0.85
 			sun_light.directional_shadow_split_1 = 0.24
-			sun_light.shadow_blur = 1.25
+			sun_light.shadow_blur = 2.15
+			sun_light.light_angular_distance = 1.8
 
 		Preset.HIGH:
 			sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
@@ -1257,7 +1419,8 @@ func _apply_directional_light_settings(sun_light: DirectionalLight3D, preset: Pr
 			sun_light.directional_shadow_split_1 = 0.10
 			sun_light.directional_shadow_split_2 = 0.25
 			sun_light.directional_shadow_split_3 = 0.55
-			sun_light.shadow_blur = 1.0
+			sun_light.shadow_blur = 1.75
+			sun_light.light_angular_distance = 1.4
 
 		Preset.LAPTOP:
 			sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -1265,4 +1428,5 @@ func _apply_directional_light_settings(sun_light: DirectionalLight3D, preset: Pr
 			sun_light.directional_shadow_blend_splits = false
 			sun_light.directional_shadow_fade_start = 0.75
 			sun_light.directional_shadow_split_1 = 0.25
-			sun_light.shadow_blur = 0.8
+			sun_light.shadow_blur = 1.20
+			sun_light.light_angular_distance = 0.8
