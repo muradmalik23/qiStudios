@@ -1,8 +1,8 @@
 extends Node
 
 # Permanent Tier-5 White-Box Adversarial Test Suite for Protocol: Boilermaker (M6 Phase 2).
-# Covers all 38 adversarial tests (T5_01..T5_38) spanning C1-C7, all 33 fixed bugs (B01-B33),
-# all 5 post-E2E waves (M_WITT_NPC, M_GUI_AAA, M_AAA_FINISH, M_DENSITY, M_CONTENT_NPCS),
+# Covers all 44 adversarial tests (T5_01..T5_44) spanning C1-C7, all 37 fixed bugs (B01-B37),
+# all 6 post-E2E waves (M_WITT_NPC, M_GUI_AAA, M_AAA_FINISH, M_DENSITY, M_CONTENT_NPCS, M_AAA_REMASTER),
 # and core robustness/teardown/signal-leak/orphan-node invariants.
 #
 # Strict typing & dynamic loading: zero compile-time preload() coupling to external scripts,
@@ -125,6 +125,12 @@ func _register_all_tests() -> void:
 	_add_test("T5_36", "Detached & Off-Tree WeaponRig & CyberDeckAbility Safety (B31)", _t5_36_detached_weapon_rig_and_cyberdeck_offtree_safety)
 	_add_test("T5_37", "MinimapSubViewport Detach & Re-Attach Full-Map Recovery (B32)", _t5_37_minimap_detach_reattach_fullmap_recovery)
 	_add_test("T5_38", "Tampered Save Canonical Weapon/Quickhack/Vehicle/Mission/Log/Ending Allowlists (B33)", _t5_38_tampered_save_canonical_id_allowlists)
+	_add_test("T5_39", "M_AAA_REMASTER CC0 PBR (27 Maps), HDRIs, Export, BC7/BC6H, 10 Shaders, LOD/HDRI Switch & Credits", _t5_39_remaster_pbr_hdri_export_shaders_credits)
+	_add_test("T5_40", "24 Solid-Masonry BoxOccluder3Ds Invariant, Enclosed Colliders, Zero Conflicts & Teardown Parity", _t5_40_landmark_box_occluders_invariant)
+	_add_test("T5_41", "M_REMASTER_UI 6 OFL Fonts, 3D Witt Busts, 4096MB VRAM, Live Vulkan, 1080p/1440p HUD & B37 Re-Attach", _t5_41_editorial_ui_fonts_hud_and_reattach)
+	_add_test("T5_42", "3 User Audio Fixes (CLI Dummy/Live, Parked Silence Gate, 0.20s/4096 Buffers) & B34 Audio Re-Attach", _t5_42_audio_fixes_silence_gate_and_reattach)
+	_add_test("T5_43", "VehicleController Deferred Area3D, External Cam Cockpit Proximity Hygiene & B35 Freed-Driver Safety", _t5_43_vehicle_deferred_area_proximity_and_freed_driver)
+	_add_test("T5_44", "B36 Freed-Instance Guards, Zero Reversed Guards Repo-Wide & PedestrianCrowdManager Compact GPU LOD", _t5_44_freed_instance_guards_and_crowd_compact_lod)
 
 
 func _add_test(t_id: String, t_title: String, fn: Callable) -> void:
@@ -2355,7 +2361,7 @@ func _t5_28_tampered_save_stunt_allowlist_and_resilience() -> void:
 	mm.call(&"cleanup_provost_spawns")
 	if not had_fr_ctrl:
 		var fr_lazy: Variant = mm.get("_freeroam_controller")
-		if fr_lazy is Node and is_instance_valid(fr_lazy):
+		if is_instance_valid(fr_lazy) and fr_lazy is Node:
 			mm.set("_freeroam_controller", null)
 			(fr_lazy as Node).queue_free()
 			await _step_frames(2)
@@ -3421,3 +3427,1095 @@ func _t5_38_tampered_save_canonical_id_allowlists() -> void:
 		var tmp_abs: String = slot_abs_path + ".tmp"
 		if FileAccess.file_exists(tmp_abs):
 			DirAccess.remove_absolute(tmp_abs)
+
+
+# ==============================================================================
+# T5_39: M_AAA_REMASTER CC0 PBR (27 Maps), HDRIs, Export, BC7/BC6H, 10 Shaders,
+#        GraphicsPresetManager LOD/HDRI Switching & 5 CC0 Credit Manifests
+# ==============================================================================
+
+func _t5_39_remaster_pbr_hdri_export_shaders_credits() -> void:
+	# 1. export_presets.cfg must include *.hdr, *.exr + all canonical runtime extensions & excludes
+	var cfg := ConfigFile.new()
+	if _assert_eq(cfg.load("res://export_presets.cfg"), OK, "T5_39: export_presets.cfg must load"):
+		var inc_raw: String = str(cfg.get_value("preset.0", "include_filter", ""))
+		var exc_raw: String = str(cfg.get_value("preset.0", "exclude_filter", ""))
+		var inc_tokens: Array[String] = []
+		for tok: String in inc_raw.split(",", false):
+			inc_tokens.append(tok.strip_edges())
+		var exc_tokens: Array[String] = []
+		for tok: String in exc_raw.split(",", false):
+			exc_tokens.append(tok.strip_edges())
+
+		var req_inc: Array[String] = [
+			"*.hdr", "*.exr", "*.ttf", "*.otf", "*.glb", "*.png", "*.jpg",
+			"*.wav", "*.ogg", "*.tres", "*.gdshader", "*.gd", "*.tscn", "*.json",
+		]
+		for req: String in req_inc:
+			_assert_true(inc_tokens.has(req), "T5_39: export_presets.cfg include_filter missing '%s'" % req)
+
+		var req_exc: Array[String] = [
+			".tools/*", "tests/*", "qa_captures/*", "docs/*", "build/*",
+			".agents/*", "*.mp4", "*.ps1", "LICENSE",
+		]
+		for req_e: String in req_exc:
+			_assert_true(exc_tokens.has(req_e), "T5_39: export_presets.cfg exclude_filter missing '%s'" % req_e)
+
+	# 2. All 9 CC0 photogrammetry PBR sets (27/27 maps) + 2 Blue-Hour HDRIs + 33^3 Filmic LUT
+	var mat_lib: Script = _load_script("res://materials/MaterialLibrary.gd")
+	var gpm: Node = _get_autoload(&"GraphicsPresetManager")
+	if mat_lib == null or not _assert_not_null(gpm, "T5_39: GraphicsPresetManager missing"):
+		return
+
+	var cc0_sets: Array[StringName] = [
+		&"purdue_brick", &"indiana_limestone", &"wet_asphalt",
+		&"campus_concrete_paver", &"campus_turf", &"brushed_metal",
+		&"painted_steel", &"weathered_timber", &"worn_leather",
+	]
+	var loaded_pbr_maps: int = 0
+	var bc_import_paths: Array[String] = []
+	for sid: StringName in cc0_sets:
+		var set_var: Variant = mat_lib.call(&"get_cc0_pbr_texture_set", sid)
+		if _assert_true(set_var is Dictionary and (set_var as Dictionary).size() == 3,
+				"T5_39: CC0 PBR set '%s' must return 3 maps" % String(sid)):
+			var sdict: Dictionary = set_var as Dictionary
+			for slot_key: String in ["albedo", "normal_gl", "arm"]:
+				var tex_var: Variant = sdict.get(slot_key, null)
+				if _assert_true(tex_var is Texture2D, "T5_39: CC0 PBR '%s.%s' failed to load" % [String(sid), slot_key]):
+					var tex: Texture2D = tex_var as Texture2D
+					_assert_gt(float(tex.get_width()), 0.0, "T5_39: '%s.%s' width must be > 0" % [String(sid), slot_key])
+					_assert_gt(float(tex.get_height()), 0.0, "T5_39: '%s.%s' height must be > 0" % [String(sid), slot_key])
+					loaded_pbr_maps += 1
+					if not tex.resource_path.is_empty():
+						bc_import_paths.append(tex.resource_path + ".import")
+	_assert_eq(loaded_pbr_maps, 27, "T5_39: Expected exact 27/27 CC0 PBR texture maps loaded")
+
+	var hdri_4k_path: String = "res://assets/textures/sky/west_lafayette_blue_hour_dusk_4k.hdr"
+	var hdri_2k_path: String = "res://assets/textures/sky/west_lafayette_blue_hour_dusk_2k.hdr"
+	var lut_path: String = "res://assets/textures/luts/wet_night_filmic_lut_33.png"
+	for hpath: String in [hdri_4k_path, hdri_2k_path]:
+		var hres: Resource = ResourceLoader.load(hpath)
+		_assert_true(hres is Texture2D, "T5_39: Blue-Hour HDRI must load as Texture2D: %s" % hpath)
+		bc_import_paths.append(hpath + ".import")
+	var lut_res: Resource = ResourceLoader.load(lut_path)
+	_assert_true(lut_res is Texture2D or lut_res is Texture3D, "T5_39: Filmic LUT must load as Texture2D/Texture3D")
+
+	# Verify all 29 BC7/BC6H .import sidecars have compress/mode=2 & mipmaps/generate=true
+	_assert_eq(bc_import_paths.size(), 29, "T5_39: Expected 29 BC7/BC6H .import sidecars (27 PBR + 2 HDRI)")
+	for imp_path: String in bc_import_paths:
+		var icfg := ConfigFile.new()
+		if _assert_eq(icfg.load(imp_path), OK, "T5_39: Failed to load .import sidecar: %s" % imp_path):
+			_assert_eq(int(icfg.get_value("params", "compress/mode", -1)), 2,
+				"T5_39: Expected VRAM compression compress/mode=2 in %s" % imp_path)
+			_assert_eq(bool(icfg.get_value("params", "mipmaps/generate", false)), true,
+				"T5_39: Expected mipmaps/generate=true in %s" % imp_path)
+
+	# 3. MaterialLibrary.validate_all_shaders() + all 10 remastered .gdshader RIDs
+	var val_var: Variant = mat_lib.call(&"validate_all_shaders")
+	if _assert_true(val_var is Dictionary, "T5_39: validate_all_shaders() must return Dictionary"):
+		_assert_true(bool((val_var as Dictionary).get("ok", false)),
+			"T5_39: MaterialLibrary.validate_all_shaders()['ok'] must be true")
+
+	var remastered_shaders: Array[String] = [
+		"res://shaders/purdue_brick.gdshader",
+		"res://shaders/indiana_limestone.gdshader",
+		"res://shaders/wet_asphalt.gdshader",
+		"res://shaders/wet_concrete_paver.gdshader",
+		"res://shaders/wet_campus_turf.gdshader",
+		"res://shaders/storm_sky.gdshader",
+		"res://shaders/volumetric_beam.gdshader",
+		"res://shaders/tactical_visor_postfx.gdshader",
+		"res://shaders/hud_glass_panel.gdshader",
+		"res://shaders/advisor_portrait_comm.gdshader",
+	]
+	for spath: String in remastered_shaders:
+		var sres: Resource = ResourceLoader.load(spath)
+		if _assert_true(sres is Shader, "T5_39: Remastered shader failed to load: %s" % spath):
+			var sh: Shader = sres as Shader
+			_assert_true(sh.get_rid().is_valid(), "T5_39: Remastered shader has invalid RID: %s" % spath)
+			_assert_false(sh.code.strip_edges().is_empty(), "T5_39: Remastered shader has empty code: %s" % spath)
+
+	# 4. GraphicsPresetManager RTX_ULTRA <-> LAPTOP tex_lod_bias + live sky HDRI 4k <-> 2k switching
+	var sb: Node3D = _get_sandbox()
+	var brick_var: Variant = mat_lib.call(&"get_purdue_brick")
+	var we := WorldEnvironment.new()
+	we.name = "T5_39_WorldEnv"
+	var env_var: Variant = gpm.call(&"create_default_night_environment", &"RTX_ULTRA")
+	if env_var is Environment:
+		we.environment = env_var as Environment
+	sb.add_child(we)
+	gpm.call(&"register_world_environment", we, null, true)
+	gpm.call(&"apply_preset_by_name", &"RTX_ULTRA")
+
+	var sky_mat: ShaderMaterial = null
+	if we.environment != null and we.environment.sky != null and we.environment.sky.sky_material is ShaderMaterial:
+		sky_mat = we.environment.sky.sky_material as ShaderMaterial
+
+	if _assert_true(brick_var is ShaderMaterial, "T5_39: get_purdue_brick() must return ShaderMaterial") and _assert_not_null(sky_mat, "T5_39: WorldEnvironment sky_material must be ShaderMaterial"):
+		var bmat: ShaderMaterial = brick_var as ShaderMaterial
+		_assert_true(is_equal_approx(float(bmat.get_shader_parameter(&"tex_lod_bias")), 0.0),
+			"T5_39: RTX_ULTRA brick tex_lod_bias must be 0.0")
+		var hdri_ultra: Variant = sky_mat.get_shader_parameter(&"hdri_tex")
+		_assert_true(hdri_ultra is Texture2D and (hdri_ultra as Texture2D).resource_path.ends_with("west_lafayette_blue_hour_dusk_4k.hdr"),
+			"T5_39: RTX_ULTRA live sky hdri_tex must bind 4k HDRI")
+
+		gpm.call(&"apply_preset_by_name", &"LAPTOP")
+		_assert_true(is_equal_approx(float(bmat.get_shader_parameter(&"tex_lod_bias")), 1.25),
+			"T5_39: LAPTOP brick tex_lod_bias must switch to 1.25")
+		var hdri_laptop: Variant = sky_mat.get_shader_parameter(&"hdri_tex")
+		_assert_true(hdri_laptop is Texture2D and (hdri_laptop as Texture2D).resource_path.ends_with("west_lafayette_blue_hour_dusk_2k.hdr"),
+			"T5_39: LAPTOP live sky hdri_tex must switch to 2k HDRI")
+
+		gpm.call(&"apply_preset_by_name", &"RTX_ULTRA")
+		_assert_true(is_equal_approx(float(bmat.get_shader_parameter(&"tex_lod_bias")), 0.0),
+			"T5_39: Returning to RTX_ULTRA must restore brick tex_lod_bias to 0.0")
+		var hdri_back: Variant = sky_mat.get_shader_parameter(&"hdri_tex")
+		_assert_true(hdri_back is Texture2D and (hdri_back as Texture2D).resource_path.ends_with("west_lafayette_blue_hour_dusk_4k.hdr"),
+			"T5_39: Returning to RTX_ULTRA must restore live sky 4k HDRI")
+
+	gpm.call(&"unregister_world_environment")
+	we.queue_free()
+	await _step_frames(1)
+
+	# 5. All 5 docs/CC0_ASSET_CREDITS*.md manifests exist & non-empty
+	var credit_docs: Array[String] = [
+		"res://docs/CC0_ASSET_CREDITS.md",
+		"res://docs/CC0_ASSET_CREDITS_PBR_SKY.md",
+		"res://docs/CC0_ASSET_CREDITS_HUMANS.md",
+		"res://docs/CC0_ASSET_CREDITS_FLAIR.md",
+		"res://docs/CC0_ASSET_CREDITS_UI.md",
+	]
+	for dpath: String in credit_docs:
+		_assert_true(FileAccess.file_exists(dpath), "T5_39: Missing CC0 attribution manifest: %s" % dpath)
+		if FileAccess.file_exists(dpath):
+			var txt: String = FileAccess.get_file_as_string(dpath)
+			_assert_gt(float(txt.strip_edges().length()), 100.0,
+				"T5_39: CC0 attribution manifest unexpectedly empty/tiny: %s" % dpath)
+
+
+# ==============================================================================
+# T5_40: 24 Solid-Masonry BoxOccluder3Ds Invariant (Occ_WALC Absent, Enclosed in
+#        Solid Colliders, Zero Gameplay/Tunnel/WALC/Pedestrian Conflicts)
+# ==============================================================================
+
+func _t5_40_landmark_box_occluders_invariant() -> void:
+	_assert_eq(bool(ProjectSettings.get_setting("rendering/occlusion_culling/use_occlusion_culling", false)), true,
+		"T5_40: project.godot must enable rendering/occlusion_culling/use_occlusion_culling")
+
+	var sb: Node3D = _get_sandbox()
+	var eb_pre: int = _count_event_bus_connections()
+	var orph_pre: int = _get_orphan_count()
+
+	var mw: Node = _instantiate_scene("res://world/MainWorld.tscn", sb)
+	if mw == null:
+		return
+	await _step_frames(2)
+
+	var landmarks_root: Node = mw.get_node_or_null("LandmarksRoot")
+	var occ_root: Node = mw.get_node_or_null("LandmarksRoot/LandmarkOccluders")
+	if _assert_not_null(landmarks_root, "T5_40: MainWorld missing LandmarksRoot") and _assert_not_null(occ_root, "T5_40: MainWorld missing LandmarksRoot/LandmarkOccluders"):
+		var occ_children: Array[Node] = occ_root.get_children()
+		_assert_eq(occ_children.size(), 24,
+			"T5_40: Expected exact 24 BoxOccluder3D instances under LandmarksRoot/LandmarkOccluders")
+		_assert_true(occ_root.get_node_or_null("Occ_WALC") == null,
+			"T5_40: Occ_WALC must be absent (WALC has accessible playable interior)")
+
+		var occ_aabbs: Array[Dictionary] = []
+		var walc_interior := AABB(Vector3(76.0, 0.0, 17.0), Vector3(58.0, 22.0, 76.0))
+		for ch: Node in occ_children:
+			var cname: String = String(ch.name)
+			_assert_false(cname.to_lower().contains("walc"),
+				"T5_40: Occluder must not target WALC: %s" % cname)
+			if not _assert_true(ch is OccluderInstance3D, "T5_40: Child is not OccluderInstance3D: %s" % cname):
+				continue
+			var oi: OccluderInstance3D = ch as OccluderInstance3D
+			if not _assert_true(oi.occluder is BoxOccluder3D, "T5_40: Occluder is not BoxOccluder3D: %s" % cname):
+				continue
+			var box: BoxOccluder3D = oi.occluder as BoxOccluder3D
+			var sz: Vector3 = box.size
+			var pos: Vector3 = oi.global_position
+			_assert_true(sz.is_finite() and sz.x > 0.0 and sz.y > 0.0 and sz.z > 0.0,
+				"T5_40: BoxOccluder3D size must be finite & positive: %s" % cname)
+			_assert_finite_vec3(pos, "T5_40: BoxOccluder3D global_position must be finite: %s" % cname)
+			var aabb := AABB(pos - sz * 0.5, sz)
+			_assert_ge(aabb.position.y, 0.0,
+				"T5_40: Occluder min_y must be >= 0.0 (zero -12m Steam Tunnel overlap): %s" % cname)
+			_assert_false(aabb.intersects(walc_interior),
+				"T5_40: Occluder overlaps WALC playable interior: %s" % cname)
+			occ_aabbs.append({"name": cname, "aabb": aabb})
+
+		# Collect all solid StaticBody3D BoxShape3D colliders under LandmarksRoot
+		var solid_boxes: Array[Dictionary] = []
+		var stack: Array[Node] = [landmarks_root]
+		while not stack.is_empty():
+			var cur: Node = stack.pop_back()
+			if cur == occ_root:
+				continue
+			if cur is CollisionShape3D:
+				var cs: CollisionShape3D = cur as CollisionShape3D
+				var pnode: Node = cs.get_parent()
+				if pnode is StaticBody3D and cs.shape is BoxShape3D and not cs.disabled:
+					solid_boxes.append({
+						"inv_xf": cs.global_transform.affine_inverse(),
+						"half": (cs.shape as BoxShape3D).size * 0.5,
+					})
+			for c2: Node in cur.get_children():
+				stack.append(c2)
+
+		_assert_gt(float(solid_boxes.size()), 0.0, "T5_40: LandmarksRoot must contain solid StaticBody3D BoxShape3D colliders")
+
+		# Verify all 8 corners of all 24 occluders are strictly enclosed inside solid landmark colliders
+		var unenclosed_corners: int = 0
+		for orec: Dictionary in occ_aabbs:
+			var oa: AABB = orec["aabb"] as AABB
+			for ci: int in range(8):
+				var corner: Vector3 = oa.get_endpoint(ci)
+				var enclosed: bool = false
+				for sbox: Dictionary in solid_boxes:
+					var inv_xf: Transform3D = sbox["inv_xf"] as Transform3D
+					var half: Vector3 = sbox["half"] as Vector3
+					var lp: Vector3 = inv_xf * corner
+					if absf(lp.x) <= half.x + 0.05 and absf(lp.y) <= half.y + 0.05 and absf(lp.z) <= half.z + 0.05:
+						enclosed = true
+						break
+				if not enclosed:
+					unenclosed_corners += 1
+		_assert_eq(unenclosed_corners, 0,
+			"T5_40: All 8 corners of all 24 BoxOccluder3Ds must lie inside solid LandmarksRoot colliders")
+
+		# Verify 0 overlaps with gameplay nodes (Player, Vehicles, Interactables, NPCs, TargetGallery, StuntJumps)
+		var gameplay_nodes: Array[Node3D] = []
+		var player_n: Node = mw.get_node_or_null("Player")
+		if player_n is Node3D:
+			gameplay_nodes.append(player_n as Node3D)
+		for grp_name: StringName in [
+			&"vehicles", &"blue_light_callbox", &"boiler_key_doors",
+			&"hackable_terminals", &"audio_logs", &"professor_witt_npc",
+			&"story_ally_npc", &"activity_hub_marker", &"mission_coronas",
+		]:
+			for gn: Node in get_tree().get_nodes_in_group(grp_name):
+				if is_instance_valid(gn) and gn is Node3D and mw.is_ancestor_of(gn):
+					gameplay_nodes.append(gn as Node3D)
+		var intr_root: Node = mw.get_node_or_null("InteractablesRoot")
+		if intr_root != null:
+			for ich: Node in intr_root.get_children():
+				if ich is Node3D:
+					gameplay_nodes.append(ich as Node3D)
+		var stunts_n: Node = mw.get_node_or_null("StuntJumpManager")
+		if stunts_n != null:
+			for sch: Node in stunts_n.get_children():
+				if sch is Node3D:
+					gameplay_nodes.append(sch as Node3D)
+
+		var gameplay_overlaps: int = 0
+		for g3: Node3D in gameplay_nodes:
+			var gp: Vector3 = g3.global_position
+			if not gp.is_finite():
+				continue
+			for orec: Dictionary in occ_aabbs:
+				var oa: AABB = orec["aabb"] as AABB
+				if oa.has_point(gp):
+					gameplay_overlaps += 1
+					break
+		_assert_eq(gameplay_overlaps, 0,
+			"T5_40: Zero gameplay nodes (player/vehicles/interactables/NPCs/ramps) may overlap BoxOccluder3Ds")
+
+		# Verify 0 pedestrian spawn overlaps
+		var crowd_node: Node = mw.find_child("PedestrianCrowdManager", true, false)
+		if _assert_not_null(crowd_node, "T5_40: MainWorld missing PedestrianCrowdManager"):
+			var peds_var: Variant = crowd_node.call(&"get_pedestrian_positions")
+			var ped_overlaps: int = 0
+			if peds_var is Array:
+				for pv: Variant in (peds_var as Array):
+					if pv is Vector3 and (pv as Vector3).is_finite():
+						var ped_pos: Vector3 = pv as Vector3
+						for orec: Dictionary in occ_aabbs:
+							if (orec["aabb"] as AABB).has_point(ped_pos):
+								ped_overlaps += 1
+								break
+			_assert_eq(ped_overlaps, 0, "T5_40: Zero pedestrian spawns may overlap BoxOccluder3Ds")
+
+	mw.queue_free()
+	await _step_frames(3)
+	var eb_post: int = _count_event_bus_connections()
+	var orph_post: int = _get_orphan_count()
+	_assert_eq(eb_post, eb_pre, "T5_40: MainWorld teardown leaked EventBus connections (before=%d after=%d)" % [eb_pre, eb_post])
+	_assert_true(orph_post <= orph_pre, "T5_40: MainWorld teardown leaked orphan nodes (before=%d after=%d)" % [orph_pre, orph_post])
+
+
+# ==============================================================================
+# T5_41: M_REMASTER_UI 6 OFL Fonts, Zero Legacy Fonts, 3D Witt Bust Portraits,
+#        [F2] 4096MB VRAM & Live Vulkan Badge, 0 Slop, 1080p/1440p HUD & B37
+# ==============================================================================
+
+func _t5_41_editorial_ui_fonts_hud_and_reattach() -> void:
+	var ui_tf: Script = _load_script("res://ui/UIThemeFactory.gd")
+	var eb: Node = _get_autoload(&"EventBus")
+	var witt: Node = _get_autoload(&"ProfessorWittAdvisor")
+	if ui_tf == null or not _assert_not_null(eb, "EventBus missing") or not _assert_not_null(witt, "ProfessorWittAdvisor missing"):
+		return
+
+	# 1. Exact 6 static SIL OFL TTF fonts on disk & zero deleted legacy fonts
+	var expected_fonts: Array[String] = [
+		"res://assets/fonts/IBMPlexMono-Bold.ttf",
+		"res://assets/fonts/IBMPlexMono-Regular.ttf",
+		"res://assets/fonts/Inter-Medium.ttf",
+		"res://assets/fonts/Inter-Regular.ttf",
+		"res://assets/fonts/SpaceGrotesk-Bold.ttf",
+		"res://assets/fonts/SpaceGrotesk-SemiBold.ttf",
+	]
+	expected_fonts.sort()
+	var found_fonts: Array[String] = _find_files_recursive("res://assets/fonts", ".ttf")
+	_assert_eq(found_fonts, expected_fonts, "T5_41: assets/fonts must contain exact 6 SIL OFL TTF files")
+
+	var deleted_legacy_fonts: Array[String] = [
+		"res://assets/fonts/ChakraPetch-Bold.ttf",
+		"res://assets/fonts/ChakraPetch-SemiBold.ttf",
+		"res://assets/fonts/JetBrainsMono-Bold.ttf",
+		"res://assets/fonts/JetBrainsMono-Regular.ttf",
+		"res://assets/fonts/SpaceGrotesk-Medium.ttf",
+		"res://assets/fonts/SpaceGrotesk-Regular.ttf",
+	]
+	for leg_path: String in deleted_legacy_fonts:
+		_assert_false(FileAccess.file_exists(leg_path), "T5_41: Deleted legacy font still exists: %s" % leg_path)
+
+	var inter_reg_var: Variant = ui_tf.call(&"get_font", &"body_regular")
+	_assert_true(inter_reg_var is Font, "T5_41: UIThemeFactory body_regular must return Font")
+	for role_sn: StringName in [&"display_bold", &"display_semibold", &"mono_bold", &"mono_regular"]:
+		var f_var: Variant = ui_tf.call(&"get_font", role_sn)
+		if _assert_true(f_var is FontFile, "T5_41: Role '%s' must load FontFile" % String(role_sn)):
+			var ff: FontFile = f_var as FontFile
+			_assert_true(ff.fallbacks.has(inter_reg_var),
+				"T5_41: Role '%s' must include Inter-Regular fallback" % String(role_sn))
+
+	# 2. All 6 1500x2000 3D Witt bust portraits load cleanly in AdvisorPanel
+	var sb: Node3D = _get_sandbox()
+	var adv_panel: Node = _instantiate_scene("res://ui/AdvisorPanel.tscn", sb)
+	if adv_panel != null:
+		await _step_frames(1)
+		var exprs: Array[StringName] = [&"calm", &"encouraging", &"concerned", &"skeptical", &"profile_left", &"profile_right"]
+		for expr: StringName in exprs:
+			var ptex_var: Variant = witt.call(&"get_portrait_texture", expr)
+			if _assert_true(ptex_var is Texture2D, "T5_41: Witt portrait missing for '%s'" % String(expr)):
+				var ptex: Texture2D = ptex_var as Texture2D
+				_assert_eq(ptex.get_width(), 1500, "T5_41: Witt 3D bust '%s' width must be 1500" % String(expr))
+				_assert_eq(ptex.get_height(), 2000, "T5_41: Witt 3D bust '%s' height must be 2000" % String(expr))
+			adv_panel.call(&"show_advisor_message", expr, "Check telemetry near Knoy Hall.", 4.0, true)
+			var prect: TextureRect = adv_panel.get("_portrait_rect") as TextureRect
+			if _assert_not_null(prect, "T5_41: AdvisorPanel missing _portrait_rect"):
+				_assert_true(prect.texture is Texture2D, "T5_41: AdvisorPanel _portrait_rect must bind texture for '%s'" % String(expr))
+		_assert_no_editorial_slop_in_tree(adv_panel, "AdvisorPanel")
+		adv_panel.queue_free()
+		await _step_frames(1)
+
+	# 3. GraphicsMenu 4096 MB VRAM budget, live Vulkan badge (no "1.3"), and 0 slop across Title/Menus/Minigames
+	var gm_script: Script = _load_script("res://ui/GraphicsMenu.gd")
+	if gm_script != null:
+		_assert_eq(float(gm_script.get("VRAM_BUDGET_MB")), 4096.0,
+			"T5_41: GraphicsMenu.VRAM_BUDGET_MB must be 4096.0")
+
+	var title_node: Node = _instantiate_scene("res://ui/TitleScreen.tscn", sb)
+	if title_node != null:
+		await _step_frames(1)
+		_assert_no_editorial_slop_in_tree(title_node, "TitleScreen")
+		title_node.queue_free()
+		await _step_frames(2)
+
+	var gm_standalone: Node = _instantiate_script_node("res://ui/GraphicsMenu.gd", sb)
+	if gm_standalone != null:
+		await _step_frames(1)
+		var badge: String = str(gm_standalone.call(&"_get_vulkan_renderer_badge"))
+		_assert_true(badge.contains("VULKAN"), "T5_41: GraphicsMenu Vulkan badge must mention VULKAN")
+		_assert_false(badge.contains("1.3"), "T5_41: GraphicsMenu Vulkan badge must NOT hardcode '1.3' (got '%s')" % badge)
+		gm_standalone.call(&"open_menu")
+		await _step_frames(1)
+		_assert_no_editorial_slop_in_tree(gm_standalone, "GraphicsMenu")
+		gm_standalone.call(&"close_menu")
+		gm_standalone.queue_free()
+		await _step_frames(1)
+
+	# 4. 1080p & 1440p unclipped HUD + dynamic AureliusBanner / BossHealthBar offset & collapse return + Menus/Modal/Minigames slop check
+	var svp := SubViewport.new()
+	svp.name = "T5_41_HUDViewport"
+	svp.size = Vector2i(1920, 1080)
+	svp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	sb.add_child(svp)
+
+	var hud: Node = _instantiate_scene("res://ui/HUD.tscn", svp)
+	if hud == null:
+		return
+	await _step_frames(2)
+
+	# Check MenusOverlay (all 5 tabs), StoryAllyModal & all 3 minigame modals for 0 slop
+	var mo_var: Variant = hud.call(&"get_menus_overlay")
+	if _assert_true(mo_var is Control, "T5_41: HUD missing MenusOverlay"):
+		var mo_ctrl: Control = mo_var as Control
+		for tab_sn: StringName in [&"pause", &"garage", &"logs", &"provost", &"activities"]:
+			mo_ctrl.call(&"open_menu", tab_sn)
+			await _step_frames(1)
+			_assert_no_editorial_slop_in_tree(mo_ctrl, "MenusOverlay[%s]" % String(tab_sn))
+		mo_ctrl.call(&"close_menu")
+
+	hud.call(&"open_npc_modal", {"ally_id": &"elena_vance", "pause_tree": false})
+	await _step_frames(1)
+	var sam_var: Variant = hud.get("_story_ally_modal")
+	if _assert_true(sam_var is Control, "T5_41: HUD missing StoryAllyModal"):
+		_assert_no_editorial_slop_in_tree(sam_var as Node, "StoryAllyModal")
+		(sam_var as Control).call(&"close_modal")
+
+	for mg_id: StringName in [&"boilerkey_breach", &"circuit_overclock", &"boilermaker_trivia"]:
+		hud.call(&"open_minigame", mg_id, {"pause_tree": false})
+		await _step_frames(1)
+		var mg_ctrl_var: Variant = hud.call(&"get_minigame_modal", mg_id)
+		if _assert_true(mg_ctrl_var is Control, "T5_41: HUD missing minigame modal '%s'" % String(mg_id)):
+			_assert_no_editorial_slop_in_tree(mg_ctrl_var as Node, "Minigame[%s]" % String(mg_id))
+			(mg_ctrl_var as Control).call(&"close_modal")
+
+	# Long multi-line AureliusBanner + visible BossHealthBar at 1920x1080 and 2560x1440
+	var banner_var: Variant = hud.call(&"get_aurelius_banner")
+	var boss_panel: Control = hud.get_node_or_null("HUDRoot/BossHealthBar") as Control
+	var long_pa: String = "Academic Probation Directive 18: Present BoilerKey credentials immediately at Hovde Hall checkpoint or face full autonomous containment across Memorial Mall and Engineering Mall."
+
+	for vp_sz: Vector2i in [Vector2i(1920, 1080), Vector2i(2560, 1440)]:
+		svp.size = vp_sz
+		var hud_root: Control = hud.get_node_or_null("HUDRoot") as Control
+		if hud_root != null:
+			hud_root.size = Vector2(vp_sz)
+		await _step_frames(2)
+		if boss_panel != null:
+			boss_panel.visible = true
+		if banner_var is Control:
+			(banner_var as Control).call(&"show_broadcast", "AURELIUS", long_pa, 3, 8.0)
+		await _step_frames(2)
+
+		var zones_var: Variant = hud.call(&"get_hud_zone_rects")
+		if zones_var is Dictionary:
+			var zones: Dictionary = zones_var as Dictionary
+			var vp_rect := Rect2(Vector2.ZERO, Vector2(vp_sz))
+			for zname: Variant in zones.keys():
+				var zrect: Rect2 = zones[zname] as Rect2
+				var zctrl: Control = hud_root.get_node_or_null(str(zname)) as Control if hud_root != null else null
+				if zctrl == null or not zctrl.visible:
+					continue
+				_assert_true(
+					zrect.position.x >= -1.0 and zrect.position.y >= -1.0
+					and zrect.end.x <= vp_rect.size.x + 1.0 and zrect.end.y <= vp_rect.size.y + 1.0,
+					"T5_41: HUD zone '%s' clipped outside %dx%d viewport (rect=%s)" % [str(zname), vp_sz.x, vp_sz.y, str(zrect)]
+				)
+			if zones.has("AureliusBanner") and zones.has("BossHealthBar"):
+				var br: Rect2 = zones["AureliusBanner"] as Rect2
+				var bhr: Rect2 = zones["BossHealthBar"] as Rect2
+				_assert_ge(bhr.position.y, br.end.y - 0.5,
+					"T5_41: BossHealthBar overlaps expanded AureliusBanner at %dx%d (banner_end=%.1f boss_top=%.1f)" % [
+						vp_sz.x, vp_sz.y, br.end.y, bhr.position.y
+					])
+
+		if banner_var is Control:
+			(banner_var as Control).call(&"dismiss")
+		await _step_frames(2)
+		if boss_panel != null:
+			_assert_true(is_equal_approx(boss_panel.offset_top, 108.0),
+				"T5_41: BossHealthBar must return to baseline offset_top=108.0 on banner dismiss (got %.1f)" % boss_panel.offset_top)
+
+	_assert_no_editorial_slop_in_tree(hud, "HUD")
+	hud.queue_free()
+	svp.queue_free()
+	await _step_frames(2)
+
+	# 5. B37: Detach & Re-Attach EventBus + Viewport.size_changed + Minimap draw recovery with 0 leaks
+	var eb_b37_pre: int = _count_event_bus_connections()
+	var orph_b37_pre: int = _get_orphan_count()
+
+	var hud2: Node = _instantiate_scene("res://ui/HUD.tscn", sb)
+	if hud2 == null:
+		return
+	await _step_frames(1)
+
+	var mo2: Control = hud2.call(&"get_menus_overlay") as Control
+	var gm2: Control = hud2.call(&"get_graphics_menu") as Control
+	var sam2: Control = hud2.get("_story_ally_modal") as Control
+	var mm2: Node = hud2.call(&"get_minimap") as Node
+	var mm2_ov: Control = hud2.get_node_or_null("HUDRoot/MinimapSlot/MinimapOverlay") as Control
+	var root_vp: Viewport = get_viewport()
+
+	var hud_eb_before: int = _count_event_bus_connections_for_target(hud2)
+	var mo_eb_before: int = _count_event_bus_connections_for_target(mo2)
+	var gm_eb_before: int = _count_event_bus_connections_for_target(gm2)
+	var mm_eb_before: int = _count_event_bus_connections_for_target(mm2)
+
+	_assert_gt(float(hud_eb_before), 0.0, "T5_41(B37): HUD must have EventBus connections before detach")
+	_assert_gt(float(mo_eb_before), 0.0, "T5_41(B37): MenusOverlay must have EventBus connections before detach")
+	_assert_gt(float(gm_eb_before), 0.0, "T5_41(B37): GraphicsMenu must have EventBus connections before detach")
+	_assert_gt(float(mm_eb_before), 0.0, "T5_41(B37): MinimapSubViewport must have EventBus connections before detach")
+
+	# Detach entire HUD subtree
+	sb.remove_child(hud2)
+	_assert_eq(_count_event_bus_connections_for_target(hud2), 0, "T5_41(B37): HUD must disconnect EventBus on detach")
+	_assert_eq(_count_event_bus_connections_for_target(mo2), 0, "T5_41(B37): MenusOverlay must disconnect EventBus on detach")
+	_assert_eq(_count_event_bus_connections_for_target(gm2), 0, "T5_41(B37): GraphicsMenu must disconnect EventBus on detach")
+	_assert_eq(_count_event_bus_connections_for_target(mm2), 0, "T5_41(B37): MinimapSubViewport must disconnect EventBus on detach")
+	if root_vp != null:
+		_assert_false(root_vp.size_changed.is_connected(Callable(mo2, &"_sync_standalone_rect")),
+			"T5_41(B37): MenusOverlay must disconnect vp.size_changed on detach")
+		_assert_false(root_vp.size_changed.is_connected(Callable(gm2, &"_sync_standalone_rect")),
+			"T5_41(B37): GraphicsMenu must disconnect vp.size_changed on detach")
+		_assert_false(root_vp.size_changed.is_connected(Callable(sam2, &"_sync_viewport_layout")),
+			"T5_41(B37): StoryAllyModal must disconnect vp.size_changed on detach")
+	if mm2_ov != null and mm2 != null:
+		_assert_false(mm2_ov.draw.is_connected(Callable(mm2, &"_draw_minimap_radar")),
+			"T5_41(B37): MinimapSubViewport must disconnect _mini_overlay.draw on detach")
+
+	# Re-attach entire HUD subtree
+	sb.add_child(hud2)
+	await _step_frames(1)
+	_assert_eq(_count_event_bus_connections_for_target(hud2), hud_eb_before,
+		"T5_41(B37): HUD must restore exact EventBus connections on re-attach")
+	_assert_eq(_count_event_bus_connections_for_target(mo2), mo_eb_before,
+		"T5_41(B37): MenusOverlay must restore exact EventBus connections on re-attach")
+	_assert_eq(_count_event_bus_connections_for_target(gm2), gm_eb_before,
+		"T5_41(B37): GraphicsMenu must restore exact EventBus connections on re-attach")
+	_assert_eq(_count_event_bus_connections_for_target(mm2), mm_eb_before,
+		"T5_41(B37): MinimapSubViewport must restore exact EventBus connections on re-attach")
+	if root_vp != null:
+		_assert_true(root_vp.size_changed.is_connected(Callable(mo2, &"_sync_standalone_rect")),
+			"T5_41(B37): MenusOverlay must reconnect vp.size_changed on re-attach")
+		_assert_true(root_vp.size_changed.is_connected(Callable(gm2, &"_sync_standalone_rect")),
+			"T5_41(B37): GraphicsMenu must reconnect vp.size_changed on re-attach")
+		_assert_true(root_vp.size_changed.is_connected(Callable(sam2, &"_sync_viewport_layout")),
+			"T5_41(B37): StoryAllyModal must reconnect vp.size_changed on re-attach")
+	if mm2_ov != null and mm2 != null:
+		_assert_true(mm2_ov.draw.is_connected(Callable(mm2, &"_draw_minimap_radar")),
+			"T5_41(B37): MinimapSubViewport must reconnect _mini_overlay.draw on re-attach")
+
+	# Verify live signal reactivity after re-attach
+	eb.emit_signal(&"heat_level_changed", 3, 450.0)
+	_assert_eq(int(hud2.get("_heat_stars")), 3, "T5_41(B37): Re-attached HUD must react to EventBus.heat_level_changed")
+	eb.emit_signal(&"garage_opened", &"veh_pupd_interceptor")
+	_assert_true(mo2.visible, "T5_41(B37): Re-attached MenusOverlay must react to EventBus.garage_opened")
+	mo2.call(&"close_menu")
+	eb.emit_signal(&"graphics_preset_changed", &"HIGH")
+	_assert_true(gm2.has_method(&"refresh_telemetry"), "T5_41(B37): Re-attached GraphicsMenu must stay responsive")
+
+	hud2.queue_free()
+	await _step_frames(2)
+	_assert_eq(_count_event_bus_connections(), eb_b37_pre, "T5_41(B37): HUD re-attach test leaked EventBus connections")
+	_assert_true(_get_orphan_count() <= orph_b37_pre, "T5_41(B37): HUD re-attach test leaked orphan nodes")
+
+
+func _assert_no_editorial_slop_in_tree(root: Node, label_ctx: String) -> void:
+	var slash_pair: String = "/" + "/"
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		var txt: String = ""
+		if cur is Label:
+			txt = (cur as Label).text
+		elif cur is Button:
+			txt = (cur as Button).text
+		elif cur is RichTextLabel:
+			txt = (cur as RichTextLabel).text
+		if not txt.is_empty():
+			var upper: String = txt.to_upper()
+			_assert_false(txt.contains(slash_pair),
+				"T5_41: Forbidden '//' slop in %s (%s): '%s'" % [label_ctx, cur.name, txt])
+			_assert_false(upper.contains("VULKAN 1.3"),
+				"T5_41: Forbidden hardcoded 'VULKAN 1.3' in %s (%s): '%s'" % [label_ctx, cur.name, txt])
+			_assert_false(upper.contains("2800 MB") or upper.contains("2,800 MB"),
+				"T5_41: Forbidden legacy '2800 MB' cap in %s (%s): '%s'" % [label_ctx, cur.name, txt])
+		for ch: Node in cur.get_children():
+			stack.append(ch)
+
+
+# ==============================================================================
+# T5_42: All 3 User Audio Fixes (CLI Live vs Dummy, 0.20s/4096 Buffers,
+#        Grounded Parked-Vehicle Silence Gate) & B34 Audio Detach/Re-Attach
+# ==============================================================================
+
+func _t5_42_audio_fixes_silence_gate_and_reattach() -> void:
+	# 1. CLI Audio Driver Contracts: run_game.bat live vs run_e2e_suite.ps1 & run_tier5.ps1 Dummy
+	var bat_text: String = FileAccess.get_file_as_string("res://run_game.bat")
+	_assert_false(bat_text.is_empty(), "T5_42: run_game.bat must exist and be non-empty")
+	_assert_false(bat_text.to_lower().contains("--audio-driver") and bat_text.to_lower().contains("dummy"),
+		"T5_42: run_game.bat MUST keep real live audio (no --audio-driver Dummy)")
+
+	var e2e_ps1: String = FileAccess.get_file_as_string("res://tests/run_e2e_suite.ps1")
+	var vis_idx: int = e2e_ps1.find("function Invoke-VisualPhase")
+	_assert_ge(float(vis_idx), 0.0, "T5_42: tests/run_e2e_suite.ps1 missing Invoke-VisualPhase")
+	if vis_idx >= 0:
+		var vis_slice: String = e2e_ps1.substr(vis_idx, mini(2500, e2e_ps1.length() - vis_idx))
+		_assert_true(vis_slice.contains("--audio-driver") and vis_slice.contains("Dummy"),
+			"T5_42: Invoke-VisualPhase in run_e2e_suite.ps1 must enforce --audio-driver Dummy")
+
+	var t5_ps1: String = FileAccess.get_file_as_string("res://tests/tier5/run_tier5.ps1")
+	_assert_true(t5_ps1.contains("--audio-driver") and t5_ps1.contains("Dummy"),
+		"T5_42: tests/tier5/run_tier5.ps1 must enforce --audio-driver Dummy")
+
+	# 2. BUFFER_LENGTH_SEC == 0.20 & MAX_PUSH_FRAMES_PER_TICK == 4096 across all 3 generators
+	var eng_scr: Script = _load_script("res://audio/EngineAudioNode3D.gd")
+	var seq_scr: Script = _load_script("res://audio/SynthwaveSequencer.gd")
+	var voc_scr: Script = _load_script("res://audio/AureliusVocoder.gd")
+	if eng_scr == null or seq_scr == null or voc_scr == null:
+		return
+	for pair: Array in [
+		["EngineAudioNode3D", eng_scr],
+		["SynthwaveSequencer", seq_scr],
+		["AureliusVocoder", voc_scr],
+	]:
+		var sname: String = str(pair[0])
+		var scr: Script = pair[1] as Script
+		_assert_true(is_equal_approx(float(scr.get("BUFFER_LENGTH_SEC")), 0.20),
+			"T5_42: %s.BUFFER_LENGTH_SEC must be 0.20" % sname)
+		_assert_eq(int(scr.get("MAX_PUSH_FRAMES_PER_TICK")), 4096,
+			"T5_42: %s.MAX_PUSH_FRAMES_PER_TICK must be 4096" % sname)
+
+	# 3. Grounded parked-vehicle silence gate across all 4 vehicles + offline PCM parity + NaN/INF resilience
+	var sb: Node3D = _get_sandbox()
+	var vehicle_specs: Array[Array] = [
+		["BoilermakerSpecial", "res://entities/vehicles/BoilermakerSpecial.tscn", &"locomotive_v8"],
+		["InterceptorEV", "res://entities/vehicles/InterceptorEV.tscn", &"pursuit_ev"],
+		["StarshipCarrier", "res://entities/vehicles/StarshipCarrier.tscn", &"utility_twin"],
+		["HoverMicro", "res://entities/vehicles/HoverMicro.tscn", &"scooter_ev"],
+	]
+	for vspec: Array in vehicle_specs:
+		var vlabel: String = str(vspec[0])
+		var vpath: String = str(vspec[1])
+		var prof_id: StringName = vspec[2] as StringName
+		var veh: Node = _instantiate_scene(vpath, sb)
+		if veh == null:
+			continue
+		await _step_frames(1)
+		var ea: Node = veh.get("_engine_audio") as Node
+		if _assert_not_null(ea, "T5_42: %s missing _engine_audio" % vlabel):
+			ea.set("allow_dummy_driver_playback", true)
+			await _step_frames(2)
+			var pl: AudioStreamPlayer3D = ea.get("_player") as AudioStreamPlayer3D
+			_assert_false(bool(ea.call(&"is_engine_active")), "T5_42: %s parked engine must start inactive" % vlabel)
+			_assert_true(pl != null and not pl.playing, "T5_42: %s parked vehicle must be strictly silent on spawn" % vlabel)
+
+			# Wake on enter_driver -> stop on exit_driver
+			var drv := Node3D.new()
+			sb.add_child(drv)
+			_assert_true(bool(veh.call(&"enter_driver", drv)), "T5_42: %s enter_driver() must succeed" % vlabel)
+			_assert_true(bool(ea.call(&"is_engine_active")), "T5_42: %s engine must wake on enter_driver()" % vlabel)
+			_assert_true(pl != null and pl.playing and pl.has_stream_playback(),
+				"T5_42: %s live playback must engage on enter_driver()" % vlabel)
+			veh.call(&"exit_driver")
+			_assert_false(bool(ea.call(&"is_engine_active")), "T5_42: %s engine must deactivate on exit_driver()" % vlabel)
+			for _k: int in range(8):
+				ea.call(&"_process", 0.08)
+			_assert_true(pl != null and not pl.playing, "T5_42: %s parked engine must return to stopped silence after exit_driver()" % vlabel)
+			drv.free()
+
+			# Wake on throttle/movement/horn -> return to stopped silence
+			ea.call(&"update_telemetry", 0.5, 0.4, 0.0, 6.0)
+			ea.call(&"_process", 0.05)
+			_assert_true(pl != null and pl.playing, "T5_42: %s must wake on throttle/movement" % vlabel)
+			ea.call(&"update_telemetry", 0.15, 0.0, 0.0, 0.0)
+			for _k2: int in range(8):
+				ea.call(&"_process", 0.08)
+			_assert_true(pl != null and not pl.playing, "T5_42: %s must return to silence when stationary" % vlabel)
+
+			ea.call(&"trigger_horn", false)
+			ea.call(&"_process", 0.05)
+			_assert_true(pl != null and pl.playing, "T5_42: %s must wake on horn trigger" % vlabel)
+			ea.call(&"stop_horn")
+			for _k3: int in range(8):
+				ea.call(&"_process", 0.08)
+			_assert_true(pl != null and not pl.playing, "T5_42: %s must return to silence after horn expiry" % vlabel)
+
+			# NaN/INF resilience
+			ea.call(&"update_telemetry", NAN, INF, -INF, NAN)
+			ea.call(&"_process", NAN)
+			ea.call(&"_process", INF)
+			_assert_finite_float(float(ea.get("_rpm_norm")), "T5_42: %s _rpm_norm must stay finite" % vlabel)
+
+			# Offline PCM parity (2048 finite frames, RMS > 0.1)
+			var pcm_var: Variant = eng_scr.call(&"synthesize_profile_buffer", prof_id, 2048, 0.65, false, false, 0.0, 18.0)
+			if _assert_true(pcm_var is PackedVector2Array, "T5_42: %s offline PCM must return PackedVector2Array" % vlabel):
+				var pcm: PackedVector2Array = pcm_var as PackedVector2Array
+				_assert_eq(pcm.size(), 2048, "T5_42: %s offline PCM must have 2048 frames" % vlabel)
+				var sum_sq: float = 0.0
+				var all_fin: bool = true
+				for f: Vector2 in pcm:
+					if not is_finite(f.x) or not is_finite(f.y):
+						all_fin = false
+						break
+					sum_sq += 0.5 * (f.x * f.x + f.y * f.y)
+				_assert_true(all_fin, "T5_42: %s offline PCM contains non-finite samples" % vlabel)
+				_assert_gt(sqrt(sum_sq / maxf(1.0, float(pcm.size()))), 0.1,
+					"T5_42: %s offline PCM RMS must exceed 0.1" % vlabel)
+
+		veh.queue_free()
+		await _step_frames(1)
+
+	# 4. B34: Detach & Re-Attach Recovery across EngineAudioNode3D, SynthwaveSequencer, AureliusVocoder & InterceptorEV
+	var eb: Node = _get_autoload(&"EventBus")
+	var eb_b34_pre: int = _count_event_bus_connections()
+
+	# 4A: EngineAudioNode3D standalone
+	var eng: Node = _instantiate_script_node("res://audio/EngineAudioNode3D.gd", sb)
+	if eng != null:
+		eng.set("allow_dummy_driver_playback", true)
+		await _step_frames(1)
+		eng.call(&"set_engine_active", true)
+		var epl: AudioStreamPlayer3D = eng.get("_player") as AudioStreamPlayer3D
+		_assert_true(epl != null and epl.playing and epl.has_stream_playback(),
+			"T5_42(B34): EngineAudioNode3D must play before detach")
+		sb.remove_child(eng)
+		_assert_true(epl != null and epl.stream == null, "T5_42(B34): EngineAudioNode3D._exit_tree() must release stream")
+		_assert_eq(float(eng.get("_live_gain_smooth")), 0.0, "T5_42(B34): _exit_tree() must zero _live_gain_smooth")
+		_assert_eq(float(eng.get("_horn_timer")), 0.0, "T5_42(B34): _exit_tree() must zero _horn_timer")
+		sb.add_child(eng)
+		await _step_frames(1)
+		_assert_true(epl != null and epl.stream is AudioStreamGenerator and is_equal_approx((epl.stream as AudioStreamGenerator).buffer_length, 0.20),
+			"T5_42(B34): EngineAudioNode3D re-attach must restore AudioStreamGenerator(0.20)")
+		eng.call(&"set_engine_active", true)
+		_assert_true(epl != null and epl.playing and epl.has_stream_playback(),
+			"T5_42(B34): EngineAudioNode3D must restore native playback after re-attach")
+		eng.queue_free()
+
+	# 4B: SynthwaveSequencer standalone + EventBus recovery
+	var seq: Node = _instantiate_script_node("res://audio/SynthwaveSequencer.gd", sb)
+	if seq != null and eb != null:
+		seq.set("allow_dummy_driver_playback", true)
+		await _step_frames(1)
+		seq.call(&"start")
+		var spl: AudioStreamPlayer = seq.get("_player") as AudioStreamPlayer
+		eb.emit_signal(&"heat_level_changed", 3, 450.0)
+		_assert_eq(int(seq.call(&"get_heat_level")), 3, "T5_42(B34): SynthwaveSequencer heat before detach must be 3")
+		sb.remove_child(seq)
+		_assert_true(spl != null and spl.stream == null, "T5_42(B34): SynthwaveSequencer._exit_tree() must release stream")
+		_assert_eq(_count_event_bus_connections_for_target(seq), 0, "T5_42(B34): SynthwaveSequencer must disconnect EventBus on detach")
+		sb.add_child(seq)
+		await _step_frames(1)
+		_assert_true(spl != null and spl.stream is AudioStreamGenerator and is_equal_approx((spl.stream as AudioStreamGenerator).buffer_length, 0.20),
+			"T5_42(B34): SynthwaveSequencer re-attach must restore AudioStreamGenerator(0.20)")
+		eb.emit_signal(&"heat_level_changed", 5, 950.0)
+		_assert_eq(int(seq.call(&"get_heat_level")), 5,
+			"T5_42(B34): Re-attached SynthwaveSequencer must track EventBus.heat_level_changed")
+		seq.call(&"start")
+		_assert_true(spl != null and spl.playing and spl.has_stream_playback(),
+			"T5_42(B34): Re-attached SynthwaveSequencer must restore native playback")
+		seq.queue_free()
+
+	# 4C: AureliusVocoder standalone
+	var voc: Node = _instantiate_script_node("res://audio/AureliusVocoder.gd", sb)
+	if voc != null:
+		voc.set("allow_dummy_driver_playback", true)
+		await _step_frames(1)
+		voc.call(&"speak", "Protocol Boilermaker diagnostic active.", 2.0)
+		var vpl: AudioStreamPlayer = voc.get("_player") as AudioStreamPlayer
+		_assert_true(vpl != null and vpl.playing and vpl.has_stream_playback(),
+			"T5_42(B34): AureliusVocoder must play before detach")
+		sb.remove_child(voc)
+		_assert_true(vpl != null and vpl.stream == null, "T5_42(B34): AureliusVocoder._exit_tree() must release stream")
+		sb.add_child(voc)
+		await _step_frames(1)
+		_assert_true(vpl != null and vpl.stream is AudioStreamGenerator and is_equal_approx((vpl.stream as AudioStreamGenerator).buffer_length, 0.20),
+			"T5_42(B34): AureliusVocoder re-attach must restore AudioStreamGenerator(0.20)")
+		voc.call(&"speak", "Resuming campus broadcast.", 2.0)
+		_assert_true(vpl != null and vpl.playing and vpl.has_stream_playback(),
+			"T5_42(B34): Re-attached AureliusVocoder must restore native playback")
+		voc.queue_free()
+
+	# 4D: Re-attached InterceptorEV.tscn starts strictly silent & plays on enter_driver()
+	var iev: Node = _instantiate_scene("res://entities/vehicles/InterceptorEV.tscn", sb)
+	if iev != null:
+		await _step_frames(1)
+		var iea: Node = iev.get("_engine_audio") as Node
+		if iea != null:
+			iea.set("allow_dummy_driver_playback", true)
+			var ipl: AudioStreamPlayer3D = iea.get("_player") as AudioStreamPlayer3D
+			sb.remove_child(iev)
+			sb.add_child(iev)
+			await _step_frames(2)
+			_assert_true(ipl != null and ipl.stream is AudioStreamGenerator and is_equal_approx((ipl.stream as AudioStreamGenerator).buffer_length, 0.20),
+				"T5_42(B34): Re-attached InterceptorEV must restore AudioStreamGenerator(0.20)")
+			_assert_true(ipl != null and not ipl.playing,
+				"T5_42(B34): Re-attached parked InterceptorEV must start strictly silent")
+			var drv_iev := Node3D.new()
+			sb.add_child(drv_iev)
+			_assert_true(bool(iev.call(&"enter_driver", drv_iev)), "T5_42(B34): Re-attached InterceptorEV enter_driver() must succeed")
+			_assert_true(ipl != null and ipl.playing and ipl.has_stream_playback(),
+				"T5_42(B34): Re-attached InterceptorEV must play live engine audio on enter_driver()")
+			iev.call(&"exit_driver")
+			drv_iev.free()
+		iev.queue_free()
+
+	await _step_frames(2)
+	_assert_eq(_count_event_bus_connections(), eb_b34_pre, "T5_42(B34): Audio re-attach tests leaked EventBus connections")
+
+
+# ==============================================================================
+# T5_43: VehicleController Deferred Area3D, External Camera Proximity Cockpit
+#        Hygiene & B35 Freed-Driver Safety
+# ==============================================================================
+
+func _t5_43_vehicle_deferred_area_proximity_and_freed_driver() -> void:
+	var sb: Node3D = _get_sandbox()
+	var orph_pre: int = _get_orphan_count()
+
+	# 1. BoilermakerSpecial deferred Area3D (_entry_zone & _cowcatcher_area) 0-error frame-0 / valid frame-1
+	var bms: Node = _instantiate_scene("res://entities/vehicles/BoilermakerSpecial.tscn", sb)
+	if bms == null:
+		return
+	await _step_frames(1)
+
+	var ez: Area3D = bms.get("_entry_zone") as Area3D
+	var cc: Area3D = bms.get("_cowcatcher_area") as Area3D
+	if _assert_not_null(ez, "T5_43: BoilermakerSpecial missing _entry_zone"):
+		_assert_true(ez.monitoring, "T5_43: _entry_zone.monitoring must be true on frame 1")
+		_assert_true(ez.monitorable, "T5_43: _entry_zone.monitorable must be true on frame 1")
+	if _assert_not_null(cc, "T5_43: BoilermakerSpecial missing _cowcatcher_area"):
+		_assert_true(cc.monitoring, "T5_43: _cowcatcher_area.monitoring must be true on frame 1")
+		_assert_false(cc.monitorable, "T5_43: _cowcatcher_area.monitorable must be false on frame 1")
+
+	# 2. _is_fp_cockpit_active() external camera proximity hide/restore & NaN camera safety
+	var cp_cam: Camera3D = bms.call(&"get_cockpit_camera") as Camera3D
+	if _assert_not_null(cp_cam, "T5_43: BoilermakerSpecial missing cockpit camera"):
+		var ext_cam := Camera3D.new()
+		ext_cam.name = "T5_43_ExternalCam"
+		sb.add_child(ext_cam)
+		ext_cam.make_current()
+
+		# Move external active camera right onto cockpit cam (<= 0.4m)
+		ext_cam.global_position = cp_cam.global_position
+		bms.call(&"_process", 0.016)
+		_assert_true(bool(bms.call(&"_is_fp_cockpit_active")),
+			"T5_43: _is_fp_cockpit_active() must trigger when active external Camera3D is <= 0.4m from cockpit")
+		_assert_true(bool(bms.get("_cockpit_ssr_overrides_applied")),
+			"T5_43: Cockpit SSR/mesh hide hygiene must apply when external cam enters cockpit proximity")
+		var hidden_list: Array = bms.get("_cockpit_hidden_saved") as Array
+		_assert_gt(float(hidden_list.size()), 0.0,
+			"T5_43: Exterior/wheel meshes must be hidden while in FP cockpit proximity")
+		var tracked_hidden_nodes: Array[Node3D] = []
+		for hrec_v: Variant in hidden_list:
+			if hrec_v is Dictionary:
+				var hn: Variant = (hrec_v as Dictionary).get("node", null)
+				if is_instance_valid(hn) and hn is Node3D:
+					var hn3: Node3D = hn as Node3D
+					_assert_false(hn3.visible, "T5_43: Tracked exterior/wheel mesh must be hidden in cockpit mode")
+					tracked_hidden_nodes.append(hn3)
+
+		# Move external camera far away -> 100% restored
+		ext_cam.global_position = cp_cam.global_position + Vector3(0.0, 6.0, 24.0)
+		bms.call(&"_process", 0.016)
+		_assert_false(bool(bms.call(&"_is_fp_cockpit_active")),
+			"T5_43: _is_fp_cockpit_active() must clear when external camera leaves proximity")
+		_assert_false(bool(bms.get("_cockpit_ssr_overrides_applied")),
+			"T5_43: Cockpit SSR hygiene must revert when external camera leaves proximity")
+		for hn3: Node3D in tracked_hidden_nodes:
+			_assert_true(hn3.visible, "T5_43: Hidden exterior/wheel mesh must restore visible == true")
+
+		# NaN camera position safety
+		ext_cam.global_position = Vector3(NAN, NAN, NAN)
+		_assert_false(bool(bms.call(&"_is_fp_cockpit_active")),
+			"T5_43: NaN external camera global_position must safely return false")
+		bms.call(&"_process", 0.016)
+		ext_cam.clear_current(false)
+		ext_cam.free()
+
+	bms.queue_free()
+	await _step_frames(1)
+
+	# 3. B35: Freed non-Player driver zero-SCRIPT ERROR auto-cleanup & manual exit_driver() recovery
+	var veh: Node = _instantiate_scene("res://entities/vehicles/InterceptorEV.tscn", sb)
+	if veh == null:
+		return
+	await _step_frames(1)
+	var ea: Node = veh.get("_engine_audio") as Node
+	var vcp: Camera3D = veh.call(&"get_cockpit_camera") as Camera3D
+	if ea != null:
+		ea.set("allow_dummy_driver_playback", true)
+
+	# 3A: Direct compute_safe_exit_position() + exit_driver() after driver.free()
+	var drv1 := Node3D.new()
+	sb.add_child(drv1)
+	_assert_true(bool(veh.call(&"enter_driver", drv1)), "T5_43(B35-A): enter_driver(drv1) must succeed")
+	_assert_true(bool(veh.get("_cockpit_ssr_overrides_applied")), "T5_43(B35-A): Cockpit SSR overrides must be active while seated")
+	drv1.free()
+
+	var safe_pos: Variant = veh.call(&"compute_safe_exit_position")
+	_assert_true(safe_pos is Vector3 and (safe_pos as Vector3).is_finite(),
+		"T5_43(B35-A): compute_safe_exit_position() with freed driver must return finite Vector3 with 0 SCRIPT ERRORs")
+	var exit_pos: Variant = veh.call(&"exit_driver")
+	_assert_true(exit_pos is Vector3 and (exit_pos as Vector3).is_finite(),
+		"T5_43(B35-A): exit_driver() with freed driver must return finite Vector3")
+	_assert_false(bool(veh.get("_has_driver")), "T5_43(B35-A): _has_driver must clear")
+	_assert_true(veh.get("_current_driver") == null, "T5_43(B35-A): _current_driver must clear")
+	if ea != null:
+		_assert_false(bool(ea.call(&"is_engine_active")), "T5_43(B35-A): _engine_audio must silence on freed-driver exit")
+	if vcp != null:
+		_assert_false(vcp.current, "T5_43(B35-A): _cockpit_cam.current must clear on freed-driver exit")
+	_assert_false(bool(veh.get("_cockpit_ssr_overrides_applied")),
+		"T5_43(B35-A): Wheels & exterior meshes must restore on freed-driver exit")
+	_assert_true(bool(veh.call(&"can_enter")), "T5_43(B35-A): Vehicle must become enterable again")
+
+	# 3B: Auto-cleanup on _physics_process() after driver.free()
+	var drv2 := Node3D.new()
+	sb.add_child(drv2)
+	_assert_true(bool(veh.call(&"enter_driver", drv2)), "T5_43(B35-B): enter_driver(drv2) must succeed")
+	drv2.free()
+	veh.call(&"_physics_process", 1.0 / 60.0)
+	_assert_false(bool(veh.get("_has_driver")), "T5_43(B35-B): _physics_process() must auto-clear freed driver")
+	if ea != null:
+		_assert_false(bool(ea.call(&"is_engine_active")), "T5_43(B35-B): _physics_process() auto-cleanup must silence engine audio")
+	if vcp != null:
+		_assert_false(vcp.current, "T5_43(B35-B): _physics_process() auto-cleanup must clear _cockpit_cam.current")
+	_assert_false(bool(veh.get("_cockpit_ssr_overrides_applied")),
+		"T5_43(B35-B): _physics_process() auto-cleanup must restore hidden wheels & exterior meshes")
+	_assert_true(bool(veh.call(&"can_enter")), "T5_43(B35-B): Vehicle must be enterable after auto-cleanup")
+
+	# 3C: Auto-cleanup on _process() and set_camera_mode() after driver.free()
+	var drv3 := Node3D.new()
+	sb.add_child(drv3)
+	_assert_true(bool(veh.call(&"enter_driver", drv3)), "T5_43(B35-C): enter_driver(drv3) must succeed")
+	drv3.free()
+	veh.call(&"set_camera_mode", true)
+	veh.call(&"_process", 0.016)
+	_assert_false(bool(veh.get("_has_driver")), "T5_43(B35-C): set_camera_mode()/_process() must auto-clear freed driver")
+	if ea != null:
+		_assert_false(bool(ea.call(&"is_engine_active")), "T5_43(B35-C): set_camera_mode() auto-cleanup must silence engine audio")
+	_assert_false(bool(veh.get("_cockpit_ssr_overrides_applied")),
+		"T5_43(B35-C): set_camera_mode() auto-cleanup must restore wheels & exterior meshes")
+	_assert_true(bool(veh.call(&"can_enter")), "T5_43(B35-C): Vehicle must remain enterable")
+
+	veh.queue_free()
+	await _step_frames(2)
+	_assert_true(_get_orphan_count() <= orph_pre, "T5_43: Vehicle test leaked orphan nodes")
+
+
+# ==============================================================================
+# T5_44: B36 Freed-Instance Guards, Zero Reversed Guards Repo-Wide &
+#        PedestrianCrowdManager Compact GPU LOD Edge Cases
+# ==============================================================================
+
+func _t5_44_freed_instance_guards_and_crowd_compact_lod() -> void:
+	var cd: Node = _get_autoload(&"CampusDirector")
+	if not _assert_not_null(cd, "CampusDirector missing"):
+		return
+	var sb: Node3D = _get_sandbox()
+
+	# 1. B36: CampusDirector.check_curse_protocol(freed_node3d) returns false with 0 SCRIPT ERRORs
+	var freed_n3d := Node3D.new()
+	freed_n3d.position = Vector3.ZERO
+	freed_n3d.free()
+	_assert_false(bool(cd.call(&"check_curse_protocol", freed_n3d)),
+		"T5_44(B36): CampusDirector.check_curse_protocol(freed_node3d) must return false with 0 SCRIPT ERRORs")
+
+	# 2. B36: StoryAllyModal.open_for_ally with freed npc_ref & actor opens cleanly with null refs
+	var modal_node: Node = _instantiate_script_node("res://ui/StoryAllyModal.gd", sb)
+	if modal_node != null:
+		await _step_frames(1)
+		var freed_npc := Node.new()
+		var freed_actor := Node.new()
+		freed_npc.free()
+		freed_actor.free()
+		modal_node.call(&"open_for_ally", {
+			"ally_id": &"elena_vance",
+			"npc_ref": freed_npc,
+			"actor": freed_actor,
+			"pause_tree": false,
+		})
+		_assert_true((modal_node as CanvasItem).visible,
+			"T5_44(B36): StoryAllyModal.open_for_ally() with freed refs must complete and set visible == true")
+		_assert_true(modal_node.get("_npc_ref") == null,
+			"T5_44(B36): StoryAllyModal must null freed _npc_ref")
+		_assert_true(modal_node.get("_actor_ref") == null,
+			"T5_44(B36): StoryAllyModal must null freed _actor_ref")
+		modal_node.call(&"close_modal")
+		modal_node.queue_free()
+		await _step_frames(1)
+
+	# 3. Repo-wide static lock: 0 reversed `is ... and is_instance_valid(...)` patterns in production .gd scripts
+	var re_rev := RegEx.new()
+	re_rev.compile("\\bis\\b.*is_instance_valid")
+	var prod_dirs: Array[String] = [
+		"res://autoload", "res://core", "res://audio", "res://entities",
+		"res://materials", "res://missions", "res://procgen", "res://ui",
+		"res://world", "res://tests/tier5",
+	]
+	var reversed_hits: Array[String] = []
+	for pdir: String in prod_dirs:
+		for gd_path: String in _find_files_recursive(pdir, ".gd"):
+			var src_text: String = FileAccess.get_file_as_string(gd_path)
+			var src_lines: PackedStringArray = src_text.split("\n")
+			for li: int in range(src_lines.size()):
+				var code_line: String = src_lines[li]
+				var hash_pos: int = code_line.find("#")
+				if hash_pos >= 0:
+					code_line = code_line.substr(0, hash_pos)
+				if re_rev.search(code_line) != null:
+					reversed_hits.append("%s:%d" % [gd_path, li + 1])
+	_assert_eq(reversed_hits.size(), 0,
+		"T5_44(B36): Production .gd scripts must have 0 reversed type-before-validity guards (found: %s)" % ", ".join(reversed_hits))
+
+	# 4. PedestrianCrowdManager compact GPU LOD visible_instance_count (0, partial, -1)
+	var crowd: Node = _instantiate_script_node("res://world/PedestrianCrowdManager.gd", sb)
+	if crowd == null:
+		return
+	await _step_frames(1)
+
+	var total_agents: int = int(crowd.call(&"get_crowd_count"))
+	_assert_gt(float(total_agents), 0.0, "T5_44: PedestrianCrowdManager must spawn agents")
+
+	var mmi_r: MultiMeshInstance3D = crowd.get("_mmi_raincoat") as MultiMeshInstance3D
+	var mmi_u: MultiMeshInstance3D = crowd.get("_mmi_umbrella") as MultiMeshInstance3D
+	var mmi_j: MultiMeshInstance3D = crowd.get("_mmi_jacket") as MultiMeshInstance3D
+	var mmi_s: MultiMeshInstance3D = crowd.get("_mmi_shadow") as MultiMeshInstance3D
+	if (
+		_assert_not_null(mmi_r, "T5_44: Missing _mmi_raincoat")
+		and _assert_not_null(mmi_u, "T5_44: Missing _mmi_umbrella")
+		and _assert_not_null(mmi_j, "T5_44: Missing _mmi_jacket")
+		and _assert_not_null(mmi_s, "T5_44: Missing _mmi_shadow")
+	):
+		var mm_r: MultiMesh = mmi_r.multimesh
+		var mm_u: MultiMesh = mmi_u.multimesh
+		var mm_j: MultiMesh = mmi_j.multimesh
+		var mm_s: MultiMesh = mmi_s.multimesh
+
+		# Case A: All-far -> visible_instance_count == 0 on all 4 MultiMeshes
+		var dists_far := PackedFloat32Array()
+		dists_far.resize(total_agents)
+		dists_far.fill(999999.0)
+		crowd.set("_cam_dist_sq", dists_far)
+		crowd.call(&"_update_multimesh_transforms_internal", true, true, Vector3(9999.0, 0.0, 9999.0), false)
+		_assert_eq(mm_r.visible_instance_count, 0, "T5_44: All-far raincoat visible_instance_count must be 0")
+		_assert_eq(mm_u.visible_instance_count, 0, "T5_44: All-far umbrella visible_instance_count must be 0")
+		_assert_eq(mm_j.visible_instance_count, 0, "T5_44: All-far jacket visible_instance_count must be 0")
+		_assert_eq(mm_s.visible_instance_count, 0, "T5_44: All-far shadow visible_instance_count must be 0")
+
+		# Case B: Partial-near (even indices close, odd indices far) -> 0 < vis < instance_count
+		var dists_half := PackedFloat32Array()
+		dists_half.resize(total_agents)
+		var expected_near: int = 0
+		for i: int in range(total_agents):
+			if (i & 1) == 0:
+				dists_half[i] = 25.0
+				expected_near += 1
+			else:
+				dists_half[i] = 999999.0
+		crowd.set("_cam_dist_sq", dists_half)
+		crowd.call(&"_update_multimesh_transforms_internal", true, true, Vector3.ZERO, false)
+		for mm_pair: Array in [["raincoat", mm_r], ["umbrella", mm_u], ["jacket", mm_j], ["shadow", mm_s]]:
+			var mlabel: String = str(mm_pair[0])
+			var mm: MultiMesh = mm_pair[1] as MultiMesh
+			if mm.instance_count > 1:
+				_assert_true(mm.visible_instance_count > 0 and mm.visible_instance_count < mm.instance_count,
+					"T5_44: Partial-near %s visible_instance_count must satisfy 0 < %d < %d" % [
+						mlabel, mm.visible_instance_count, mm.instance_count
+					])
+		_assert_eq(mm_r.visible_instance_count + mm_u.visible_instance_count + mm_j.visible_instance_count, expected_near,
+			"T5_44: Partial-near visible pedestrian sum must equal exact near agent count")
+		_assert_eq(mm_s.visible_instance_count, expected_near,
+			"T5_44: Partial-near visible shadow count must equal exact near agent count")
+
+		# Case C: use_cam_lod == false -> visible_instance_count == -1 on all 4 MultiMeshes
+		crowd.call(&"_update_multimesh_transforms_internal", true, false, Vector3.ZERO, false)
+		_assert_eq(mm_r.visible_instance_count, -1, "T5_44: use_cam_lod=false raincoat visible_instance_count must be -1")
+		_assert_eq(mm_u.visible_instance_count, -1, "T5_44: use_cam_lod=false umbrella visible_instance_count must be -1")
+		_assert_eq(mm_j.visible_instance_count, -1, "T5_44: use_cam_lod=false jacket visible_instance_count must be -1")
+		_assert_eq(mm_s.visible_instance_count, -1, "T5_44: use_cam_lod=false shadow visible_instance_count must be -1")
+
+	crowd.queue_free()
+	await _step_frames(2)

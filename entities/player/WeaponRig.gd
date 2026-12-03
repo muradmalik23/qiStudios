@@ -151,7 +151,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	for entry: Dictionary in _active_vfx:
 		var node_var: Variant = entry.get("node", null)
-		if node_var is Node and is_instance_valid(node_var):
+		if is_instance_valid(node_var) and node_var is Node:
 			var vfx_node: Node = node_var as Node
 			if not vfx_node.is_queued_for_deletion():
 				vfx_node.queue_free()
@@ -159,7 +159,7 @@ func _exit_tree() -> void:
 
 	for g_entry: Dictionary in _active_grenades:
 		var orb_var: Variant = g_entry.get("node", null)
-		if orb_var is Node and is_instance_valid(orb_var):
+		if is_instance_valid(orb_var) and orb_var is Node:
 			var orb_node: Node = orb_var as Node
 			if not orb_node.is_queued_for_deletion():
 				orb_node.queue_free()
@@ -1211,7 +1211,7 @@ func _resolve_hit_target(collider: Object) -> Dictionary:
 	# 1. Explicit damage_owner metadata
 	if node.has_meta(&"damage_owner"):
 		var raw_owner: Variant = node.get_meta(&"damage_owner")
-		if raw_owner is Node and is_instance_valid(raw_owner):
+		if is_instance_valid(raw_owner) and raw_owner is Node:
 			result["owner"] = raw_owner
 			return result
 		if raw_owner is NodePath:
@@ -1321,7 +1321,7 @@ func _find_radius_targets(center: Vector3, radius: float, include_props: bool) -
 		for h: Dictionary in hits:
 			var resolved: Dictionary = _resolve_hit_target(h.get("collider", null))
 			var target_node: Node = resolved["owner"]
-			if target_node is Node3D and is_instance_valid(target_node):
+			if is_instance_valid(target_node) and target_node is Node3D:
 				var tid: int = target_node.get_instance_id()
 				if tid != player_id and not seen_ids.has(tid):
 					seen_ids[tid] = true
@@ -1332,7 +1332,7 @@ func _find_radius_targets(center: Vector3, radius: float, include_props: bool) -
 		var radius_sq: float = radius * radius
 		for grp: StringName in [&"enemies", &"vehicles"]:
 			for node: Node in get_tree().get_nodes_in_group(grp):
-				if not (node is Node3D) or not is_instance_valid(node):
+				if not is_instance_valid(node) or not (node is Node3D):
 					continue
 				var n3d: Node3D = node as Node3D
 				var nid: int = n3d.get_instance_id()
@@ -1729,7 +1729,7 @@ func _get_space_state() -> PhysicsDirectSpaceState3D:
 
 func _get_owner_exclude_rids() -> Array[RID]:
 	var out: Array[RID] = []
-	if _owner_player is CollisionObject3D and is_instance_valid(_owner_player):
+	if is_instance_valid(_owner_player) and _owner_player is CollisionObject3D:
 		out.append((_owner_player as CollisionObject3D).get_rid())
 	return out
 

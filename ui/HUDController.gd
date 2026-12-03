@@ -227,6 +227,21 @@ var _gs_last_pin_pos: Vector3 = Vector3.ZERO
 var _gs_last_pin_label: String = ""
 
 
+func _enter_tree() -> void:
+	if not is_node_ready():
+		return
+	if _crosshair != null and is_instance_valid(_crosshair):
+		var cb_ch := Callable(self, &"_draw_crosshair")
+		if not _crosshair.draw.is_connected(cb_ch):
+			_crosshair.draw.connect(cb_ch)
+		_crosshair.queue_redraw()
+	_attach_bar_tick_overlays()
+	_connect_banner_layout_signals()
+	_sync_boss_bar_vertical_layout()
+	_connect_event_bus()
+	_connect_optional_overlay_signals()
+
+
 func _ready() -> void:
 	layer = 10
 	if not is_in_group(&"hud"):
@@ -428,13 +443,13 @@ func get_minigame_modal(minigame_id: StringName) -> Control:
 		return null
 	if _minigame_modals.has(canonical):
 		var existing: Variant = _minigame_modals[canonical]
-		if existing is Control and is_instance_valid(existing):
+		if is_instance_valid(existing) and existing is Control:
 			return existing as Control
 		_minigame_modals.erase(canonical)
 	_try_mount_minigame_modals()
 	if _minigame_modals.has(canonical):
 		var mounted: Variant = _minigame_modals[canonical]
-		if mounted is Control and is_instance_valid(mounted):
+		if is_instance_valid(mounted) and mounted is Control:
 			return mounted as Control
 	return null
 
@@ -679,7 +694,7 @@ func _try_mount_minigame_modals() -> void:
 		var mid: StringName = spec["id"] as StringName
 		if _minigame_modals.has(mid):
 			var ex: Variant = _minigame_modals[mid]
-			if ex is Control and is_instance_valid(ex):
+			if is_instance_valid(ex) and ex is Control:
 				continue
 			_minigame_modals.erase(mid)
 		var ctrl: Control = _instantiate_overlay_control_script(str(spec["path"]), str(spec["name"]))
@@ -727,6 +742,28 @@ func _normalize_minigame_id(raw: StringName) -> StringName:
 			return &""
 
 
+func _connect_optional_overlay_signals() -> void:
+	if _graphics_menu != null and is_instance_valid(_graphics_menu):
+		var cb_gfx := Callable(self, &"_on_graphics_menu_opened")
+		if _graphics_menu.has_signal(&"menu_opened") and not _graphics_menu.is_connected(&"menu_opened", cb_gfx):
+			_graphics_menu.connect(&"menu_opened", cb_gfx)
+	if _menus_overlay != null and is_instance_valid(_menus_overlay):
+		var cb_menus := Callable(self, &"_on_menus_overlay_opened")
+		if _menus_overlay.has_signal(&"menu_opened") and not _menus_overlay.is_connected(&"menu_opened", cb_menus):
+			_menus_overlay.connect(&"menu_opened", cb_menus)
+	var cb_aux := Callable(self, &"_on_auxiliary_modal_opened")
+	if _story_ally_modal != null and is_instance_valid(_story_ally_modal):
+		for sig_name: StringName in [&"modal_opened", &"ally_modal_opened", &"menu_opened"]:
+			if _story_ally_modal.has_signal(sig_name) and not _story_ally_modal.is_connected(sig_name, cb_aux):
+				_story_ally_modal.connect(sig_name, cb_aux)
+	for mid: Variant in _minigame_modals.keys():
+		var modal: Variant = _minigame_modals[mid]
+		if is_instance_valid(modal) and modal is Node:
+			var mnode: Node = modal as Node
+			if mnode.has_signal(&"minigame_opened") and not mnode.is_connected(&"minigame_opened", cb_aux):
+				mnode.connect(&"minigame_opened", cb_aux)
+
+
 func _disconnect_optional_overlay_signals() -> void:
 	if _graphics_menu != null and is_instance_valid(_graphics_menu):
 		var cb_gfx := Callable(self, &"_on_graphics_menu_opened")
@@ -743,7 +780,7 @@ func _disconnect_optional_overlay_signals() -> void:
 				_story_ally_modal.disconnect(sig_name, cb_aux)
 	for mid: Variant in _minigame_modals.keys():
 		var modal: Variant = _minigame_modals[mid]
-		if modal is Node and is_instance_valid(modal):
+		if is_instance_valid(modal) and modal is Node:
 			var mnode: Node = modal as Node
 			if mnode.has_signal(&"minigame_opened") and mnode.is_connected(&"minigame_opened", cb_aux):
 				mnode.disconnect(&"minigame_opened", cb_aux)
@@ -775,7 +812,7 @@ func _is_blocking_modal_open() -> bool:
 		return true
 	for mid: Variant in _minigame_modals.keys():
 		var modal: Variant = _minigame_modals[mid]
-		if modal is CanvasItem and is_instance_valid(modal) and (modal as CanvasItem).visible:
+		if is_instance_valid(modal) and modal is CanvasItem and (modal as CanvasItem).visible:
 			return true
 	if is_inside_tree() and get_tree() != null:
 		for bnode: Node in get_tree().get_nodes_in_group(&"blocking_ui_modal"):
@@ -1147,7 +1184,7 @@ func _poll_gamestate_dirty_fields() -> void:
 func _get_live_player_world_pos(gs: Node) -> Vector3:
 	if not _in_vehicle and is_inside_tree() and get_tree() != null:
 		var pnode: Node = get_tree().get_first_node_in_group(&"player")
-		if pnode is Node3D and is_instance_valid(pnode):
+		if is_instance_valid(pnode) and pnode is Node3D:
 			var gp: Vector3 = (pnode as Node3D).global_position
 			if gp.is_finite():
 				return gp
@@ -2287,6 +2324,18 @@ func _attach_single_bar_overlay(bar: ProgressBar, segments: int, leading_col: Co
 		return
 	var existing_ov: Control = bar.get_node_or_null("TickOverlay") as Control
 	if existing_ov != null:
+		if not _bar_overlays.has(bar):
+			var cb_ex := Callable(self, &"_draw_bar_overlay").bind(bar)
+			if not existing_ov.draw.is_connected(cb_ex):
+				existing_ov.draw.connect(cb_ex)
+			_bar_overlays[bar] = {
+				"overlay": existing_ov,
+				"callable": cb_ex,
+				"segments": segments,
+				"color": leading_col,
+				"is_boss_hp": is_boss_hp,
+			}
+			existing_ov.queue_redraw()
 		return
 	var ov := Control.new()
 	ov.name = "TickOverlay"

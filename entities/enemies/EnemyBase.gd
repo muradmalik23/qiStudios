@@ -383,7 +383,7 @@ func apply_quickhack(hack_id: StringName, source: Node = null, params: Dictionar
 				var radius_sq: float = arc_radius * arc_radius
 				var candidates: Array[Dictionary] = []
 				for node: Node in tree_ref.get_nodes_in_group(&"enemies"):
-					if not (node is Node3D) or not is_instance_valid(node) or node == self:
+					if not is_instance_valid(node) or not (node is Node3D) or node == self:
 						continue
 					var cid: int = node.get_instance_id()
 					if visited.has(cid):
@@ -638,7 +638,7 @@ func acquire_target() -> Node3D:
 
 	var search_group: StringName = &"enemies" if is_iff_frenzied() else &"player"
 	for node: Node in tree.get_nodes_in_group(search_group):
-		if not (node is Node3D) or not is_instance_valid(node) or node == self:
+		if not is_instance_valid(node) or not (node is Node3D) or node == self:
 			continue
 		if node.has_method(&"is_alive") and not bool(node.call(&"is_alive")):
 			continue

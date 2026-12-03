@@ -1089,7 +1089,7 @@ func _notify_transformer_destroyed() -> void:
 
 func _arm_anvil_choice(actor_node: Node) -> void:
 	ending_choice_armed = true
-	if actor_node is Node3D and is_instance_valid(actor_node):
+	if is_instance_valid(actor_node) and actor_node is Node3D:
 		_armed_actor = actor_node as Node3D
 		_has_armed_actor = true
 	else:
@@ -1099,7 +1099,7 @@ func _arm_anvil_choice(actor_node: Node) -> void:
 	if _suspended_weapon_rig == null and actor_node != null and is_instance_valid(actor_node):
 		if actor_node.has_method(&"get_weapon_rig"):
 			var rig_var: Variant = actor_node.call(&"get_weapon_rig")
-			if rig_var is Node and is_instance_valid(rig_var):
+			if is_instance_valid(rig_var) and rig_var is Node:
 				var rig: Node = rig_var as Node
 				if rig.has_method(&"set_combat_enabled"):
 					rig.call(&"set_combat_enabled", false)
@@ -1341,7 +1341,7 @@ func _refill_cryo_scatter_cells(actor: Variant) -> void:
 		var rig: Node = null
 		if actor_node.has_method(&"get_weapon_rig"):
 			var rig_var: Variant = actor_node.call(&"get_weapon_rig")
-			if rig_var is Node and is_instance_valid(rig_var):
+			if is_instance_valid(rig_var) and rig_var is Node:
 				rig = rig_var as Node
 		if rig != null:
 			var fb_var: Variant = rig.get(&"_fallback_ammo")
@@ -1557,12 +1557,12 @@ func _instantiate_terminal_glb(asset_id: StringName) -> Node3D:
 	)
 	if reg_has_glb and reg.has_method(&"instantiate_visual"):
 		var inst_var: Variant = reg.call(&"instantiate_visual", asset_id, Callable())
-		if inst_var is Node3D and is_instance_valid(inst_var):
+		if is_instance_valid(inst_var) and inst_var is Node3D:
 			var inst_3d: Node3D = inst_var as Node3D
 			if _subtree_has_mesh(inst_3d):
 				return inst_3d
 			inst_3d.free()
-		elif inst_var is Node and is_instance_valid(inst_var):
+		elif is_instance_valid(inst_var) and inst_var is Node:
 			(inst_var as Node).free()
 
 	var glb_path: String = "res://assets/models/%s.glb" % String(asset_id)
@@ -1750,7 +1750,7 @@ func _refresh_visual_state() -> void:
 	if has_glb_override and not _glb_holo_slots.is_empty():
 		for slot: Dictionary in _glb_holo_slots:
 			var mi_var: Variant = slot.get("mesh_instance", null)
-			if mi_var is MeshInstance3D and is_instance_valid(mi_var):
+			if is_instance_valid(mi_var) and mi_var is MeshInstance3D:
 				var mi: MeshInstance3D = mi_var as MeshInstance3D
 				var surf_idx: int = int(slot.get("surface", 0))
 				mi.visible = holo_vis

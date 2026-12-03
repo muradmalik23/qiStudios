@@ -1252,7 +1252,7 @@ func _trigger_arc_pin_chain(
 	var candidates: Array[Dictionary] = []
 	for group_name: StringName in [&"enemies", &"hackable"]:
 		for node: Node in get_tree().get_nodes_in_group(group_name):
-			if not (node is Node3D) or not is_instance_valid(node):
+			if not is_instance_valid(node) or not (node is Node3D):
 				continue
 			var nid: int = node.get_instance_id()
 			if seen.has(nid):
@@ -1360,7 +1360,7 @@ func _discover_detonation_targets(
 		var radius_sq: float = safe_radius * safe_radius
 		for group_name: StringName in [&"enemies", &"vehicles", &"hackable", &"player"]:
 			for node: Node in get_tree().get_nodes_in_group(group_name):
-				if not (node is Node3D) or not is_instance_valid(node):
+				if not is_instance_valid(node) or not (node is Node3D):
 					continue
 				var n3d: Node3D = node as Node3D
 				if not n3d.global_position.is_finite():

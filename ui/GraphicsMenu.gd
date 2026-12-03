@@ -79,6 +79,16 @@ func _init() -> void:
 	visible = false
 
 
+func _enter_tree() -> void:
+	if not is_node_ready() and not _ui_built:
+		return
+	_sync_standalone_rect()
+	var vp: Viewport = get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_sync_standalone_rect):
+		vp.size_changed.connect(_sync_standalone_rect)
+	_connect_event_bus()
+
+
 func _ready() -> void:
 	_ensure_input_actions()
 	if embedded_mode:

@@ -386,7 +386,7 @@ func get_active_targets() -> Array[Node3D]:
 	var out: Array[Node3D] = []
 	if _active_targets_root != null and is_instance_valid(_active_targets_root):
 		for ch: Node in _active_targets_root.get_children():
-			if ch is Node3D and is_instance_valid(ch) and not ch.is_queued_for_deletion():
+			if is_instance_valid(ch) and ch is Node3D and not ch.is_queued_for_deletion():
 				out.append(ch as Node3D)
 	return out
 
@@ -589,7 +589,7 @@ func _step_active_targets(dt: float) -> void:
 		return
 	var children: Array[Node] = _active_targets_root.get_children()
 	for ch: Node in children:
-		if ch is _RangeTargetNode and is_instance_valid(ch) and not ch.is_queued_for_deletion():
+		if is_instance_valid(ch) and ch is _RangeTargetNode and not ch.is_queued_for_deletion():
 			(ch as _RangeTargetNode).step_target(dt)
 
 
@@ -1343,7 +1343,7 @@ static func _add_quad(
 # ==============================================================================
 
 func _resolve_player_actor(actor: Node) -> Node3D:
-	if actor is Node3D and is_instance_valid(actor):
+	if is_instance_valid(actor) and actor is Node3D:
 		return actor as Node3D
 	if not is_inside_tree():
 		return null
@@ -1351,7 +1351,7 @@ func _resolve_player_actor(actor: Node) -> Node3D:
 	if tree == null:
 		return null
 	var p: Node = tree.get_first_node_in_group(&"player")
-	return p as Node3D if (p is Node3D and is_instance_valid(p)) else null
+	return p as Node3D if (is_instance_valid(p) and p is Node3D) else null
 
 
 func _load_theme_factory() -> GDScript:

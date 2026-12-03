@@ -553,7 +553,7 @@ func _fire_standalone_bolt_fallback(
 		if not hit.is_empty():
 			var collider_var: Variant = hit.get("collider", null)
 			var hit_pos: Vector3 = sanitize_vec3(hit.get("position", aim_pos) as Vector3)
-			if collider_var is Node and is_instance_valid(collider_var):
+			if is_instance_valid(collider_var) and collider_var is Node:
 				var col_node: Node = collider_var as Node
 				var dmg_target: Node = _resolve_damage_owner(col_node)
 				if dmg_target != null and dmg_target != self:

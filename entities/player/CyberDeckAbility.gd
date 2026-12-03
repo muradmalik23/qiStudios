@@ -129,7 +129,7 @@ func _exit_tree() -> void:
 			bus.disconnect(&"enemy_eliminated", cb)
 	for entry: Dictionary in _active_beams:
 		var node_var: Variant = entry.get("node", null)
-		if node_var is Node and is_instance_valid(node_var):
+		if is_instance_valid(node_var) and node_var is Node:
 			var beam_node: Node = node_var as Node
 			if not beam_node.is_queued_for_deletion():
 				beam_node.queue_free()
@@ -775,7 +775,7 @@ func _execute_rain_puddle_arc(primary_id: int, origin_pos: Vector3, wetness: flo
 	var radius_sq: float = SHORT_CIRCUIT_RAIN_ARC_RADIUS * SHORT_CIRCUIT_RAIN_ARC_RADIUS
 
 	for node: Node in get_tree().get_nodes_in_group(&"enemies"):
-		if not (node is Node3D) or not is_instance_valid(node) or not node.is_inside_tree():
+		if not is_instance_valid(node) or not (node is Node3D) or not node.is_inside_tree():
 			continue
 		var n3d: Node3D = node as Node3D
 		var nid: int = n3d.get_instance_id()
@@ -823,7 +823,7 @@ func _raycast_hack_target(max_range: float) -> Dictionary:
 	var origin: Vector3 = aim["origin"]
 	var forward: Vector3 = aim["dir"]
 	var exclude_rids: Array[RID] = []
-	if _owner_player is CollisionObject3D and is_instance_valid(_owner_player):
+	if is_instance_valid(_owner_player) and _owner_player is CollisionObject3D:
 		exclude_rids.append((_owner_player as CollisionObject3D).get_rid())
 
 	var query: PhysicsRayQueryParameters3D = PhysicsLayersScript.make_ray_query(
@@ -855,7 +855,7 @@ func _resolve_hack_collider(collider: Object) -> Node3D:
 	# 1. Explicit vehicle_owner metadata (EntryZone Area3D)
 	if node.has_meta(&"vehicle_owner"):
 		var raw_veh: Variant = node.get_meta(&"vehicle_owner")
-		if raw_veh is Node3D and is_instance_valid(raw_veh):
+		if is_instance_valid(raw_veh) and raw_veh is Node3D:
 			return raw_veh as Node3D
 		if raw_veh is NodePath:
 			var resolved_v: Node = node.get_node_or_null(raw_veh as NodePath)
@@ -865,7 +865,7 @@ func _resolve_hack_collider(collider: Object) -> Node3D:
 	# 2. Explicit damage_owner metadata (Weakpoint Area3D)
 	if node.has_meta(&"damage_owner"):
 		var raw_owner: Variant = node.get_meta(&"damage_owner")
-		if raw_owner is Node3D and is_instance_valid(raw_owner):
+		if is_instance_valid(raw_owner) and raw_owner is Node3D:
 			return raw_owner as Node3D
 		if raw_owner is NodePath:
 			var resolved_o: Node = node.get_node_or_null(raw_owner as NodePath)

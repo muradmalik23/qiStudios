@@ -782,7 +782,7 @@ func _resolve_traversal_actor(actor: Variant) -> Node3D:
 	if is_inside_tree():
 		var players: Array[Node] = get_tree().get_nodes_in_group(&"player")
 		for p: Node in players:
-			if p is Node3D and is_instance_valid(p) and p.is_inside_tree() and not p.is_queued_for_deletion():
+			if is_instance_valid(p) and p is Node3D and p.is_inside_tree() and not p.is_queued_for_deletion():
 				return p as Node3D
 	return null
 
@@ -1025,12 +1025,12 @@ func _instantiate_hatch_glb() -> Node3D:
 	)
 	if reg_has_glb and registry.has_method(&"instantiate_visual"):
 		var glb_var: Variant = registry.call(&"instantiate_visual", OPTIONAL_HATCH_GLB_ID, Callable())
-		if glb_var is Node3D and is_instance_valid(glb_var):
+		if is_instance_valid(glb_var) and glb_var is Node3D:
 			var glb_3d: Node3D = glb_var as Node3D
 			if _subtree_has_mesh(glb_3d):
 				return glb_3d
 			glb_3d.free()
-		elif glb_var is Node and is_instance_valid(glb_var):
+		elif is_instance_valid(glb_var) and glb_var is Node:
 			(glb_var as Node).free()
 
 	var glb_path: String = OPTIONAL_HATCH_GLB_PATH

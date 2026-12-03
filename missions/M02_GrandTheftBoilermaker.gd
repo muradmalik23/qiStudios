@@ -517,7 +517,7 @@ func fail_mission(reason: String = "") -> void:
 
 	if bool(_ctx.get("managed_by_mission_manager", false)):
 		var mm_var: Variant = _ctx.get("mission_manager", null)
-		if mm_var is Object and is_instance_valid(mm_var):
+		if is_instance_valid(mm_var) and mm_var is Object:
 			var mm: Object = mm_var as Object
 			if mm.has_method(&"reconcile_controller_failure"):
 				mm.call(&"reconcile_controller_failure", MISSION_ID)
@@ -1073,8 +1073,8 @@ func _on_player_health_changed(current: float, _maximum: float, _armor: float) -
 			var mm_var: Variant = _ctx.get("mission_manager", null)
 			var bus_obj: Object = _event_bus()
 			if (
-				mm_var is Object
-				and is_instance_valid(mm_var)
+				is_instance_valid(mm_var)
+				and mm_var is Object
 				and (mm_var as Object).has_method(&"_on_player_health_changed")
 				and bus_obj != null
 				and bus_obj.has_signal(&"player_health_changed")
@@ -1302,11 +1302,11 @@ func _get_spawn_parent() -> Node3D:
 		if _ctx.has("spawn_enemies") and not bool(_ctx["spawn_enemies"]):
 			return null
 		var sp: Variant = _ctx["spawn_parent"]
-		if sp is Node3D and is_instance_valid(sp):
+		if is_instance_valid(sp) and sp is Node3D:
 			return sp as Node3D
 	if _ctx.has("world") and bool(_ctx.get("spawn_enemies", false)):
 		var w: Variant = _ctx["world"]
-		if w is Node3D and is_instance_valid(w):
+		if is_instance_valid(w) and w is Node3D:
 			return w as Node3D
 	return null
 
@@ -1314,12 +1314,12 @@ func _get_spawn_parent() -> Node3D:
 func _get_service(autoload_name: StringName, ctx_key: String = "") -> Object:
 	if not ctx_key.is_empty() and _ctx.has(ctx_key):
 		var override_obj: Variant = _ctx.get(ctx_key, null)
-		if override_obj is Object and is_instance_valid(override_obj):
+		if is_instance_valid(override_obj) and override_obj is Object:
 			return override_obj as Object
 	var key_str: String = String(autoload_name)
 	if _ctx.has(key_str):
 		var direct_obj: Variant = _ctx.get(key_str, null)
-		if direct_obj is Object and is_instance_valid(direct_obj):
+		if is_instance_valid(direct_obj) and direct_obj is Object:
 			return direct_obj as Object
 	var main_loop: MainLoop = Engine.get_main_loop()
 	if main_loop is SceneTree:

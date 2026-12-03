@@ -900,7 +900,7 @@ func try_launch_breach_minigame() -> bool:
 		return false
 	if hud.has_method(&"get_minigame_modal"):
 		var modal_var: Variant = hud.call(&"get_minigame_modal", &"boilerkey_breach")
-		if modal_var is Node and is_instance_valid(modal_var):
+		if is_instance_valid(modal_var) and modal_var is Node:
 			var modal_node: Node = modal_var as Node
 			_breach_modal_ref = weakref(modal_node)
 			if modal_node.has_signal(&"minigame_closed"):
@@ -944,14 +944,14 @@ func _find_hud() -> Node:
 	while cur != null:
 		if cur.has_method(&"get_hud"):
 			var found: Variant = cur.call(&"get_hud")
-			if found is Node and is_instance_valid(found):
+			if is_instance_valid(found) and found is Node:
 				return found as Node
 		cur = cur.get_parent()
 	var cur_scene: Node = tree.current_scene
 	if cur_scene != null:
 		if cur_scene.has_method(&"get_hud"):
 			var scene_hud: Variant = cur_scene.call(&"get_hud")
-			if scene_hud is Node and is_instance_valid(scene_hud):
+			if is_instance_valid(scene_hud) and scene_hud is Node:
 				return scene_hud as Node
 		var child_hud: Node = cur_scene.find_child("HUD", true, false)
 		if child_hud != null and is_instance_valid(child_hud):
@@ -1029,7 +1029,7 @@ func find_nearest_enterable_vehicle() -> Node3D:
 	var best: Node3D = null
 	var best_dist_sq: float = INF
 	for node: Node in get_tree().get_nodes_in_group(&"vehicles"):
-		if not (node is Node3D) or not is_instance_valid(node):
+		if not is_instance_valid(node) or not (node is Node3D):
 			continue
 		var v: Node3D = node as Node3D
 		if not _is_vehicle_enterable(v):
@@ -1048,7 +1048,7 @@ func _resolve_vehicle_from_object(collider: Object) -> Node3D:
 	var node: Node = collider as Node
 	if node.has_meta(&"vehicle_owner"):
 		var raw: Variant = node.get_meta(&"vehicle_owner")
-		if raw is Node3D and is_instance_valid(raw):
+		if is_instance_valid(raw) and raw is Node3D:
 			return raw as Node3D
 		if raw is NodePath:
 			var resolved: Node = node.get_node_or_null(raw as NodePath)

@@ -72,6 +72,15 @@ func _init() -> void:
 	visible = false
 
 
+func _enter_tree() -> void:
+	if not is_node_ready() and not _ui_built:
+		return
+	_sync_viewport_layout()
+	var vp: Viewport = get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_sync_viewport_layout):
+		vp.size_changed.connect(_sync_viewport_layout)
+
+
 func _ready() -> void:
 	_ensure_input_actions()
 	if not is_in_group(BLOCKING_MODAL_GROUP):

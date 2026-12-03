@@ -692,7 +692,7 @@ func _update_player_pose() -> void:
 		var players: Array[Node] = get_tree().get_nodes_in_group(&"player")
 		var found_node: bool = false
 		for n: Node in players:
-			if n is Node3D and is_instance_valid(n):
+			if is_instance_valid(n) and n is Node3D:
 				var p3: Node3D = n as Node3D
 				if p3.global_position.is_finite():
 					_player_pos = p3.global_position
@@ -745,26 +745,26 @@ func _refresh_live_entity_markers() -> void:
 	var tree: SceneTree = get_tree()
 	for grp: StringName in [&"enemies", &"enemy"]:
 		for n: Node in tree.get_nodes_in_group(grp):
-			if n is Node3D and is_instance_valid(n):
+			if is_instance_valid(n) and n is Node3D:
 				var p: Vector3 = (n as Node3D).global_position
 				if p.is_finite():
 					_enemy_markers.append(Vector2(p.x, p.z))
 	for grp_b: StringName in [&"boss", &"bosses"]:
 		for n: Node in tree.get_nodes_in_group(grp_b):
-			if n is Node3D and is_instance_valid(n):
+			if is_instance_valid(n) and n is Node3D:
 				var p: Vector3 = (n as Node3D).global_position
 				if p.is_finite():
 					_boss_markers.append(Vector2(p.x, p.z))
 	for grp_v: StringName in [&"vehicles", &"vehicle"]:
 		for n: Node in tree.get_nodes_in_group(grp_v):
-			if n is Node3D and is_instance_valid(n):
+			if is_instance_valid(n) and n is Node3D:
 				var p: Vector3 = (n as Node3D).global_position
 				if p.is_finite():
 					_vehicle_markers.append(Vector2(p.x, p.z))
 
 	# Primary O(1) Professor Witt 3D Mentor NPC query (M_WITT_NPC contract).
 	for n: Node in tree.get_nodes_in_group(&"professor_witt_npc"):
-		if n is Node3D and is_instance_valid(n):
+		if is_instance_valid(n) and n is Node3D:
 			_append_witt_marker_from_node(n as Node3D)
 
 	# Throttled 2.0s fallback lookup only when group query is empty.
@@ -775,19 +775,19 @@ func _refresh_live_entity_markers() -> void:
 			_witt_fallback_accum = 0.0
 			if tree.root != null:
 				var found: Node = tree.root.find_child("ProfessorWittNPC", true, false)
-				if found is Node3D and is_instance_valid(found):
+				if is_instance_valid(found) and found is Node3D:
 					_cached_witt_fallback = found as Node3D
 		if _cached_witt_fallback != null and is_instance_valid(_cached_witt_fallback):
 			_append_witt_marker_from_node(_cached_witt_fallback)
 
 	# Story Ally 3D NPCs (M_CONTENT_NPCS contract — separate from professor_witt_npc).
 	for an: Node in tree.get_nodes_in_group(&"story_ally_npc"):
-		if an is Node3D and is_instance_valid(an):
+		if is_instance_valid(an) and an is Node3D:
 			_append_story_ally_marker_from_node(an as Node3D)
 
 	# Activity Hub Markers (Circuit Workbench & Railgun Target Gallery).
 	for hn: Node in tree.get_nodes_in_group(&"activity_hub_marker"):
-		if hn is Node3D and is_instance_valid(hn):
+		if is_instance_valid(hn) and hn is Node3D:
 			_append_activity_hub_marker_from_node(hn as Node3D)
 
 

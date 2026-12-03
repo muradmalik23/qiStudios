@@ -195,18 +195,17 @@ func _ensure_player_health_listener_last() -> void:
 func _cleanup_controllers() -> void:
 	for key_var: Variant in _mission_controllers.keys():
 		var ctrl_var: Variant = _mission_controllers.get(key_var, null)
-		if ctrl_var is Object:
-			var ctrl_obj: Object = ctrl_var
-			if is_instance_valid(ctrl_obj):
-				_invoke_controller_method(ctrl_obj, &"cleanup", [])
-				_invoke_controller_method(ctrl_obj, &"reset_mission", [])
-				if ctrl_obj is Node:
-					var ctrl_node: Node = ctrl_obj as Node
-					if not ctrl_node.is_inside_tree():
-						var ctrl_parent: Node = ctrl_node.get_parent()
-						if ctrl_parent != null and is_instance_valid(ctrl_parent):
-							ctrl_parent.remove_child(ctrl_node)
-						ctrl_node.free()
+		if is_instance_valid(ctrl_var) and ctrl_var is Object:
+			var ctrl_obj: Object = ctrl_var as Object
+			_invoke_controller_method(ctrl_obj, &"cleanup", [])
+			_invoke_controller_method(ctrl_obj, &"reset_mission", [])
+			if ctrl_obj is Node:
+				var ctrl_node: Node = ctrl_obj as Node
+				if not ctrl_node.is_inside_tree():
+					var ctrl_parent: Node = ctrl_node.get_parent()
+					if ctrl_parent != null and is_instance_valid(ctrl_parent):
+						ctrl_parent.remove_child(ctrl_node)
+					ctrl_node.free()
 	_mission_controllers.clear()
 	_active_controller = null
 	_active_controller_mission_id = &""
@@ -254,7 +253,7 @@ func _ensure_catalog() -> void:
 func _get_or_create_mission_controller(mission_id: StringName) -> Object:
 	if _mission_controllers.has(mission_id):
 		var cached_var: Variant = _mission_controllers.get(mission_id, null)
-		if cached_var is Object and is_instance_valid(cached_var as Object):
+		if is_instance_valid(cached_var) and cached_var is Object:
 			return cached_var as Object
 		_mission_controllers.erase(mission_id)
 
@@ -2191,7 +2190,7 @@ func unregister_corona(corona_node: Node3D) -> void:
 
 func register_mission_coronas(coronas: Array) -> void:
 	for item: Variant in coronas:
-		if item is Node3D and is_instance_valid(item):
+		if is_instance_valid(item) and item is Node3D:
 			var corona_node: Node3D = item as Node3D
 			if not _registered_coronas.has(corona_node):
 				_registered_coronas.append(corona_node)

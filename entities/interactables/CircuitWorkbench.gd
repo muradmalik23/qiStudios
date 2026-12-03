@@ -398,7 +398,7 @@ func _resolve_hud() -> Node:
 	var mw: Node = tree.get_first_node_in_group(&"main_world")
 	if mw != null and mw.has_method(&"get_hud"):
 		var h: Variant = mw.call(&"get_hud")
-		if h is Node and is_instance_valid(h):
+		if is_instance_valid(h) and h is Node:
 			return h as Node
 	var grp_hud: Node = tree.get_first_node_in_group(&"hud")
 	if grp_hud != null and is_instance_valid(grp_hud):
@@ -421,7 +421,7 @@ func _find_player_node() -> Node3D:
 	if tree == null:
 		return null
 	var p: Node = tree.get_first_node_in_group(&"player")
-	if p is Node3D and is_instance_valid(p):
+	if is_instance_valid(p) and p is Node3D:
 		_cached_player = p as Node3D
 		return _cached_player
 	return null

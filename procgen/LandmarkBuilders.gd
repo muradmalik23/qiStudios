@@ -2191,12 +2191,12 @@ static func _try_instantiate_glb(asset_id: StringName) -> Node3D:
 			reg_has_glb = bool(reg.call(&"has_glb_override", asset_id))
 	if reg != null and reg.has_method(&"instantiate_visual") and (import_ready or reg_has_glb):
 		var inst_var: Variant = reg.call(&"instantiate_visual", asset_id, Callable())
-		if inst_var is Node3D and is_instance_valid(inst_var):
+		if is_instance_valid(inst_var) and inst_var is Node3D:
 			var n3: Node3D = inst_var as Node3D
 			if _subtree_has_valid_mesh(n3):
 				return n3
 			n3.free()
-		elif inst_var is Node and is_instance_valid(inst_var):
+		elif is_instance_valid(inst_var) and inst_var is Node:
 			(inst_var as Node).free()
 	if import_ready:
 		var res: Resource = ResourceLoader.load(glb_path)

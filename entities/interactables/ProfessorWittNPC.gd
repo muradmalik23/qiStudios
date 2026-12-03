@@ -409,9 +409,9 @@ func _mount_character_visual() -> void:
 			MODEL_ASSET_ID,
 			Callable(self, "_build_procedural_fallback")
 		)
-		if inst_var is Node3D and is_instance_valid(inst_var):
+		if is_instance_valid(inst_var) and inst_var is Node3D:
 			built = inst_var as Node3D
-		elif inst_var is Node and is_instance_valid(inst_var):
+		elif is_instance_valid(inst_var) and inst_var is Node:
 			(inst_var as Node).free()
 
 	if built == null and _is_glb_import_ready(MODEL_GLB_PATH):
@@ -908,7 +908,7 @@ func _find_player_node() -> Node3D:
 	if tree == null:
 		return null
 	var p: Node = tree.get_first_node_in_group(&"player")
-	if p is Node3D and is_instance_valid(p):
+	if is_instance_valid(p) and p is Node3D:
 		_cached_player = p as Node3D
 		return _cached_player
 	return null

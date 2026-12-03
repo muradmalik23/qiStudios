@@ -980,7 +980,7 @@ func _enter_step_survive_school_spirit() -> void:
 				_top_up_railgun_ammo(gs)
 			if player.has_method(&"get_weapon_rig"):
 				var rig_var: Variant = player.call(&"get_weapon_rig")
-				if rig_var is Object and is_instance_valid(rig_var as Object):
+				if is_instance_valid(rig_var) and rig_var is Object:
 					var rig: Object = rig_var as Object
 					if rig.has_method(&"equip_weapon"):
 						rig.call(&"equip_weapon", SchemasScript.WEAPON_LORENTZ_RAILGUN)
@@ -1075,7 +1075,7 @@ func _revoke_temporary_railgun_loan() -> void:
 	var player: Node = _resolve_player()
 	if player != null and player.has_method(&"get_weapon_rig"):
 		var rig_var: Variant = player.call(&"get_weapon_rig")
-		if rig_var is Object and is_instance_valid(rig_var as Object):
+		if is_instance_valid(rig_var) and rig_var is Object:
 			var rig: Object = rig_var as Object
 			if rig.has_method(&"equip_weapon"):
 				var should_re_equip: bool = true
@@ -1142,7 +1142,7 @@ func _try_spawn_fountain_drones() -> void:
 
 func _try_bind_or_spawn_pete_omega() -> void:
 	var ctx_boss_var: Variant = _ctx.get("boss", null)
-	if ctx_boss_var is Node and is_instance_valid(ctx_boss_var as Node) and not (ctx_boss_var as Node).is_queued_for_deletion():
+	if is_instance_valid(ctx_boss_var) and ctx_boss_var is Node and not (ctx_boss_var as Node).is_queued_for_deletion():
 		_active_boss = ctx_boss_var as Node
 		return
 
@@ -1176,7 +1176,7 @@ func _cleanup_boss_and_summons(defer_free: bool = false) -> void:
 			var summons_var: Variant = _active_boss.call(&"get_active_summons")
 			if summons_var is Array:
 				for s_var: Variant in (summons_var as Array):
-					if s_var is Node and is_instance_valid(s_var as Node):
+					if is_instance_valid(s_var) and s_var is Node:
 						_spawned_nodes.erase(s_var as Node)
 						_free_node_safe(s_var as Node, should_defer)
 		if _spawned_nodes.has(_active_boss):
@@ -1248,7 +1248,7 @@ func _disconnect_all_signals() -> void:
 		var emitter_var: Variant = entry.get("emitter", null)
 		var sig_name: StringName = SchemasScript.safe_string_name(entry.get("signal", &""), &"", true)
 		var cb_var: Variant = entry.get("callable", Callable())
-		if emitter_var is Object and is_instance_valid(emitter_var as Object) and cb_var is Callable:
+		if is_instance_valid(emitter_var) and emitter_var is Object and cb_var is Callable:
 			var emitter: Object = emitter_var as Object
 			var cb: Callable = cb_var as Callable
 			if emitter.is_connected(sig_name, cb):
@@ -1347,7 +1347,7 @@ func _find_step_index_by_id(upper_id: String) -> int:
 func _resolve_autoload(ctx_key: String, autoload_name: StringName) -> Node:
 	if _ctx.has(ctx_key):
 		var override_var: Variant = _ctx.get(ctx_key, null)
-		if override_var is Node and is_instance_valid(override_var as Node):
+		if is_instance_valid(override_var) and override_var is Node:
 			return override_var as Node
 	var ml: MainLoop = Engine.get_main_loop()
 	if ml is SceneTree:
@@ -1372,7 +1372,7 @@ func _resolve_advisor() -> Node:
 func _resolve_player() -> Node:
 	if _ctx.has("player"):
 		var p_var: Variant = _ctx.get("player", null)
-		if p_var is Node and is_instance_valid(p_var as Node):
+		if is_instance_valid(p_var) and p_var is Node:
 			return p_var as Node
 	var ml: MainLoop = Engine.get_main_loop()
 	if ml is SceneTree:
@@ -1388,7 +1388,7 @@ func _resolve_spawn_parent() -> Node:
 	for key: String in ["spawn_parent", "world"]:
 		if _ctx.has(key):
 			var sp_var: Variant = _ctx.get(key, null)
-			if sp_var is Node and is_instance_valid(sp_var as Node) and (sp_var as Node).is_inside_tree():
+			if is_instance_valid(sp_var) and sp_var is Node and (sp_var as Node).is_inside_tree():
 				return sp_var as Node
 	return null
 
@@ -1404,7 +1404,7 @@ func _is_delegated_by_mission_manager() -> bool:
 	if not SchemasScript.safe_bool(_ctx.get("managed_by_mission_manager", false), false) or _ctx.has("event_bus"):
 		return false
 	var mm_var: Variant = _ctx.get("mission_manager", null)
-	if not (mm_var is Node) or not is_instance_valid(mm_var as Node):
+	if not is_instance_valid(mm_var) or not (mm_var is Node):
 		return false
 	var mm: Node = mm_var as Node
 	if mm.has_method(&"get_active_mission_controller") and mm.call(&"get_active_mission_controller") != self:

@@ -1273,7 +1273,7 @@ func _resolve_rain_anchor_pos() -> Vector3:
 	if _player != null and is_instance_valid(_player) and _player.is_inside_tree():
 		if "_in_vehicle_seat" in _player and bool(_player.get("_in_vehicle_seat")):
 			var active_veh: Variant = _player.get("_active_vehicle")
-			if active_veh is Node3D and is_instance_valid(active_veh):
+			if is_instance_valid(active_veh) and active_veh is Node3D:
 				var veh_node: Node3D = active_veh as Node3D
 				if veh_node.is_inside_tree() and veh_node.global_position.is_finite():
 					return veh_node.global_position

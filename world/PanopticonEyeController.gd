@@ -410,7 +410,7 @@ func has_line_of_sight(world_pos: Vector3, target_node: Node3D = null) -> bool:
 		if target_node.has_method(&"is_in_vehicle") and bool(target_node.call(&"is_in_vehicle")):
 			if target_node.has_method(&"get_active_vehicle"):
 				var veh_var: Variant = target_node.call(&"get_active_vehicle")
-				if veh_var is Node3D and is_instance_valid(veh_var):
+				if is_instance_valid(veh_var) and veh_var is Node3D:
 					active_vehicle = veh_var as Node3D
 					if active_vehicle is CollisionObject3D:
 						exclude_rids.append((active_vehicle as CollisionObject3D).get_rid())
@@ -612,7 +612,7 @@ func trigger_curse_protocol(target_or_pos: Variant = null) -> void:
 			if cb.has_method(&"is_in_vehicle") and bool(cb.call(&"is_in_vehicle")):
 				if cb.has_method(&"get_active_vehicle"):
 					var veh_var: Variant = cb.call(&"get_active_vehicle")
-					if veh_var is RigidBody3D and is_instance_valid(veh_var):
+					if is_instance_valid(veh_var) and veh_var is RigidBody3D:
 						var veh_rb: RigidBody3D = veh_var as RigidBody3D
 						veh_rb.apply_central_impulse(
 							(outward * CURSE_RIGIDBODY_IMPULSE_HORIZ + Vector3.UP * CURSE_RIGIDBODY_IMPULSE_UP) * maxf(veh_rb.mass, 1.0)
@@ -1115,7 +1115,7 @@ func _update_beam_visuals(dt: float) -> void:
 
 	if _tower_eye_light_ref != null:
 		var glow_var: Variant = _tower_eye_light_ref.get_ref()
-		if glow_var is Light3D and is_instance_valid(glow_var):
+		if is_instance_valid(glow_var) and glow_var is Light3D:
 			var glow: Light3D = glow_var as Light3D
 			glow.visible = not hidden
 			if not hidden:
@@ -1180,12 +1180,13 @@ func _on_under_arch_body_entered(body: Node3D) -> void:
 
 
 func _resolve_curse_target(target_or_pos: Variant) -> Dictionary:
-	if target_or_pos is Node3D:
+	if typeof(target_or_pos) == TYPE_OBJECT and not is_instance_valid(target_or_pos):
+		return {"valid": false, "pos": Vector3.ZERO, "node": null}
+	if is_instance_valid(target_or_pos) and target_or_pos is Node3D:
 		var n3: Node3D = target_or_pos as Node3D
-		if is_instance_valid(n3):
-			var p: Vector3 = n3.global_position if n3.is_inside_tree() else n3.position
-			if p.is_finite():
-				return {"valid": true, "pos": p, "node": n3}
+		var p: Vector3 = n3.global_position if n3.is_inside_tree() else n3.position
+		if p.is_finite():
+			return {"valid": true, "pos": p, "node": n3}
 		return {"valid": false, "pos": Vector3.ZERO, "node": null}
 
 	if target_or_pos is Vector3:
@@ -1204,6 +1205,8 @@ func _resolve_curse_target(target_or_pos: Variant) -> Dictionary:
 
 
 func _resolve_coupler_index(coupler_or_index: Variant) -> int:
+	if typeof(coupler_or_index) == TYPE_OBJECT and not is_instance_valid(coupler_or_index):
+		return -1
 	if coupler_or_index == null:
 		for i: int in range(COUPLER_COUNT):
 			if not _coupler_destroyed[i]:
@@ -1222,10 +1225,8 @@ func _resolve_coupler_index(coupler_or_index: Variant) -> int:
 			return -1
 		return _match_coupler_by_position(pos)
 
-	if coupler_or_index is Node3D:
+	if is_instance_valid(coupler_or_index) and coupler_or_index is Node3D:
 		var node: Node3D = coupler_or_index as Node3D
-		if not is_instance_valid(node):
-			return -1
 		var prop_idx: Variant = node.get(&"coupler_index")
 		if prop_idx is int:
 			var pi: int = int(prop_idx)
@@ -1283,7 +1284,7 @@ func _resolve_target_node() -> Node3D:
 		return null
 	var players: Array[Node] = get_tree().get_nodes_in_group(&"player")
 	for p: Node in players:
-		if p is Node3D and is_instance_valid(p):
+		if is_instance_valid(p) and p is Node3D:
 			return p as Node3D
 	return null
 
@@ -1318,7 +1319,7 @@ func _is_bell_tower_self_collider(col_node: Node, hit_pos: Vector3) -> bool:
 	var is_tower_descendant: bool = false
 	if _bell_tower_ref != null:
 		var tower_var: Variant = _bell_tower_ref.get_ref()
-		if tower_var is Node and is_instance_valid(tower_var):
+		if is_instance_valid(tower_var) and tower_var is Node:
 			var tower_node: Node = tower_var as Node
 			is_tower_descendant = (col_node == tower_node or tower_node.is_ancestor_of(col_node))
 		else:

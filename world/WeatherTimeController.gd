@@ -1267,7 +1267,7 @@ func _resolve_rain_anchor_position() -> Vector3:
 					return c_pos
 		var players: Array[Node] = get_tree().get_nodes_in_group(&"player")
 		for p: Node in players:
-			if p is Node3D and is_instance_valid(p):
+			if is_instance_valid(p) and p is Node3D:
 				var p_node: Node3D = p as Node3D
 				var p_pos: Vector3 = p_node.global_position if p_node.is_inside_tree() else p_node.position
 				if p_pos.is_finite():
@@ -1307,11 +1307,11 @@ func _auto_discover_scene_bindings() -> void:
 	var gpm: Node = _get_autoload(&"GraphicsPresetManager")
 	if _world_env_ref == null and _direct_env == null and gpm != null:
 		var we_var: Variant = gpm.get(&"world_environment")
-		if we_var is WorldEnvironment and is_instance_valid(we_var):
+		if is_instance_valid(we_var) and we_var is WorldEnvironment:
 			_world_env_ref = weakref(we_var as WorldEnvironment)
 	if _dir_light_ref == null and gpm != null:
 		var dl_var: Variant = gpm.get(&"directional_light")
-		if dl_var is DirectionalLight3D and is_instance_valid(dl_var):
+		if is_instance_valid(dl_var) and dl_var is DirectionalLight3D:
 			_dir_light_ref = weakref(dl_var as DirectionalLight3D)
 
 	var p: Node = get_parent()

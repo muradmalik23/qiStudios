@@ -1054,9 +1054,9 @@ func _enter_step(step_index: int) -> void:
 		3:
 			if _locomotive == null or not is_instance_valid(_locomotive):
 				var ctx_loco_var: Variant = _ctx.get("locomotive", null)
-				if ctx_loco_var is Node:
+				if is_instance_valid(ctx_loco_var) and ctx_loco_var is Node:
 					var ctx_loco: Node = ctx_loco_var as Node
-					if is_instance_valid(ctx_loco) and not ctx_loco.is_queued_for_deletion():
+					if not ctx_loco.is_queued_for_deletion():
 						bind_locomotive(ctx_loco)
 			_emit_objective_updated(3)
 			_trigger_sable_radio_hype()
@@ -1176,9 +1176,9 @@ func _try_bind_or_spawn_locomotive() -> void:
 		return
 
 	var ctx_loco_var: Variant = _ctx.get("locomotive", null)
-	if ctx_loco_var is Node:
+	if is_instance_valid(ctx_loco_var) and ctx_loco_var is Node:
 		var ctx_loco: Node = ctx_loco_var as Node
-		if is_instance_valid(ctx_loco) and not ctx_loco.is_queued_for_deletion():
+		if not ctx_loco.is_queued_for_deletion():
 			_bind_external_locomotive_locked(ctx_loco)
 			return
 
@@ -1336,7 +1336,7 @@ func _disconnect_all_signals() -> void:
 		var emitter_var: Variant = entry.get("emitter", null)
 		var sig_name: StringName = SchemasScript.safe_string_name(entry.get("signal", &""), &"", true)
 		var cb_var: Variant = entry.get("callable", Callable())
-		if emitter_var is Object and is_instance_valid(emitter_var as Object) and cb_var is Callable:
+		if is_instance_valid(emitter_var) and emitter_var is Object and cb_var is Callable:
 			var emitter: Object = emitter_var as Object
 			var cb: Callable = cb_var as Callable
 			if emitter.is_connected(sig_name, cb):
@@ -1447,7 +1447,7 @@ func _find_step_index_by_id(upper_id: String) -> int:
 func _resolve_autoload(ctx_key: String, autoload_name: StringName) -> Node:
 	if _ctx.has(ctx_key):
 		var override_var: Variant = _ctx.get(ctx_key, null)
-		if override_var is Node and is_instance_valid(override_var as Node):
+		if is_instance_valid(override_var) and override_var is Node:
 			return override_var as Node
 	var ml: MainLoop = Engine.get_main_loop()
 	if ml is SceneTree:
@@ -1477,7 +1477,7 @@ func _resolve_spawn_parent() -> Node:
 	for key: String in ["spawn_parent", "world"]:
 		if _ctx.has(key):
 			var sp_var: Variant = _ctx.get(key, null)
-			if sp_var is Node and is_instance_valid(sp_var as Node) and (sp_var as Node).is_inside_tree():
+			if is_instance_valid(sp_var) and sp_var is Node and (sp_var as Node).is_inside_tree():
 				return sp_var as Node
 	return null
 
@@ -1500,7 +1500,7 @@ func _is_delegated_by_mission_manager() -> bool:
 	if not SchemasScript.safe_bool(_ctx.get("managed_by_mission_manager", false), false) or _ctx.has("event_bus"):
 		return false
 	var mm_var: Variant = _ctx.get("mission_manager", null)
-	if not (mm_var is Node) or not is_instance_valid(mm_var as Node):
+	if not is_instance_valid(mm_var) or not (mm_var is Node):
 		return false
 	var mm: Node = mm_var as Node
 	if mm.has_method(&"get_active_mission_controller") and mm.call(&"get_active_mission_controller") != self:

@@ -363,6 +363,16 @@ func _init() -> void:
 	visible = false
 
 
+func _enter_tree() -> void:
+	if not is_node_ready() and not _ui_built:
+		return
+	var vp: Viewport = get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_sync_standalone_rect):
+		vp.size_changed.connect(_sync_standalone_rect)
+	_sync_standalone_rect()
+	_connect_event_bus()
+
+
 func _ready() -> void:
 	add_to_group(&"blocking_ui_modal")
 	_ensure_input_actions()
@@ -385,7 +395,7 @@ func _exit_tree() -> void:
 	_disconnect_event_bus()
 	for mid: Variant in _standalone_minigame_modals.keys():
 		var modal: Variant = _standalone_minigame_modals[mid]
-		if modal is Node and is_instance_valid(modal):
+		if is_instance_valid(modal) and modal is Node:
 			var mnode: Node = modal as Node
 			if mnode.has_signal(&"minigame_closed") and mnode.is_connected(&"minigame_closed", _on_standalone_minigame_closed):
 				mnode.disconnect(&"minigame_closed", _on_standalone_minigame_closed)
@@ -3516,7 +3526,7 @@ func _resolve_npc_hub_position(spec: Dictionary, player_pos: Vector3) -> Vector3
 		var best_witt: Vector3 = fallback
 		var found_any: bool = false
 		for wn: Node in get_tree().get_nodes_in_group(&"professor_witt_npc"):
-			if not (wn is Node3D) or not is_instance_valid(wn):
+			if not is_instance_valid(wn) or not (wn is Node3D):
 				continue
 			var wp_var: Variant = wn.get("world_position")
 			var wpos: Vector3 = (wp_var as Vector3) if (wp_var is Vector3 and (wp_var as Vector3).is_finite()) else (wn as Node3D).global_position
@@ -3532,7 +3542,7 @@ func _resolve_npc_hub_position(spec: Dictionary, player_pos: Vector3) -> Vector3
 		return best_witt
 
 	for an: Node in get_tree().get_nodes_in_group(&"story_ally_npc"):
-		if not (an is Node3D) or not is_instance_valid(an):
+		if not is_instance_valid(an) or not (an is Node3D):
 			continue
 		var aid_var: Variant = an.call(&"get_ally_id") if an.has_method(&"get_ally_id") else an.get("ally_id")
 		var aid_sn: StringName = aid_var as StringName if aid_var is StringName else StringName(str(aid_var).strip_edges())
@@ -3562,7 +3572,7 @@ func _resolve_activity_hub_position(pin_id: String, fallback: Vector3) -> Vector
 				return (gal as Node3D).global_position
 
 	for mnode: Node in get_tree().get_nodes_in_group(&"activity_hub_marker"):
-		if not (mnode is Node3D) or not is_instance_valid(mnode):
+		if not is_instance_valid(mnode) or not (mnode is Node3D):
 			continue
 		var mid_meta: String = ""
 		if mnode.has_meta(&"id"):
@@ -3580,7 +3590,7 @@ func _resolve_activity_hub_position(pin_id: String, fallback: Vector3) -> Vector
 
 func _get_live_player_position() -> Vector3:
 	var pnode: Node = _find_live_player_node()
-	if pnode is Node3D and is_instance_valid(pnode):
+	if is_instance_valid(pnode) and pnode is Node3D:
 		var gp: Vector3 = (pnode as Node3D).global_position
 		if gp.is_finite():
 			return gp
@@ -3625,7 +3635,7 @@ func _find_minimap_node() -> Node:
 	var hud: Node = _find_hud_controller()
 	if hud != null and hud.has_method(&"get_minimap"):
 		var mm: Variant = hud.call(&"get_minimap")
-		if mm is Node and is_instance_valid(mm):
+		if is_instance_valid(mm) and mm is Node:
 			return mm as Node
 	return _find_node_by_script_suffix("MinimapSubViewport.gd")
 
@@ -3633,7 +3643,7 @@ func _find_minimap_node() -> Node:
 func _get_or_create_standalone_minigame(minigame_id: StringName) -> Control:
 	if _standalone_minigame_modals.has(minigame_id):
 		var existing: Variant = _standalone_minigame_modals[minigame_id]
-		if existing is Control and is_instance_valid(existing):
+		if is_instance_valid(existing) and existing is Control:
 			return existing as Control
 		_standalone_minigame_modals.erase(minigame_id)
 

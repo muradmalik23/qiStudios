@@ -101,6 +101,14 @@ var _hp_hat_prev: float = 0.0
 var _rng_state: int = 0x2468ace1
 
 
+func _enter_tree() -> void:
+	if not is_node_ready():
+		return
+	_ensure_player()
+	if auto_connect_event_bus:
+		_connect_event_bus()
+
+
 func _ready() -> void:
 	_ensure_player()
 	if auto_connect_event_bus:
@@ -377,16 +385,16 @@ func generate_pcm_buffer(frame_count: int = 2048, heat_stars: int = 2) -> Packed
 
 
 func _ensure_player() -> void:
-	if _player != null:
-		return
-	_player = AudioStreamPlayer.new()
-	_player.name = "SynthwaveStreamPlayer"
-	var gen := AudioStreamGenerator.new()
-	gen.mix_rate = SAMPLE_RATE
-	gen.buffer_length = BUFFER_LENGTH_SEC
-	_player.stream = gen
-	_player.bus = BUS_MUSIC if AudioServer.get_bus_index(BUS_MUSIC) >= 0 else &"Master"
-	add_child(_player)
+	if _player == null or not is_instance_valid(_player):
+		_player = AudioStreamPlayer.new()
+		_player.name = "SynthwaveStreamPlayer"
+		_player.bus = BUS_MUSIC if AudioServer.get_bus_index(BUS_MUSIC) >= 0 else &"Master"
+		add_child(_player)
+	if _player.stream == null:
+		var gen := AudioStreamGenerator.new()
+		gen.mix_rate = SAMPLE_RATE
+		gen.buffer_length = BUFFER_LENGTH_SEC
+		_player.stream = gen
 
 
 func _should_call_native_play() -> bool:

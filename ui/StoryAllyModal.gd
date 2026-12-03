@@ -69,6 +69,15 @@ func _init() -> void:
 	visible = false
 
 
+func _enter_tree() -> void:
+	if not is_node_ready() and not _ui_built:
+		return
+	_sync_viewport_layout()
+	var vp: Viewport = get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_sync_viewport_layout):
+		vp.size_changed.connect(_sync_viewport_layout)
+
+
 func _ready() -> void:
 	_ensure_input_actions()
 	if not is_in_group(BLOCKING_MODAL_GROUP):
@@ -152,9 +161,9 @@ func open_for_ally(npc_data: Dictionary) -> void:
 
 	_npc_data_cache = npc_data.duplicate(false)
 	var raw_npc: Variant = npc_data.get("npc_ref", null)
-	_npc_ref = raw_npc as Object if (raw_npc is Object and is_instance_valid(raw_npc)) else null
+	_npc_ref = raw_npc as Object if (is_instance_valid(raw_npc) and raw_npc is Object) else null
 	var raw_actor: Variant = npc_data.get("actor", null)
-	_actor_ref = raw_actor as Node if (raw_actor is Node and is_instance_valid(raw_actor)) else null
+	_actor_ref = raw_actor as Node if (is_instance_valid(raw_actor) and raw_actor is Node) else null
 	_ally_id = StringName(str(npc_data.get("ally_id", npc_data.get("npc_id", &"elena_vance"))))
 	var defaults: Dictionary = _default_profile_for_ally(_ally_id)
 
@@ -348,7 +357,7 @@ func _dispatch_builtin_action(act_id: StringName, act: Dictionary) -> bool:
 		var hud: Node = _find_hud_controller()
 		if hud != null and hud.has_method(&"get_menus_overlay"):
 			var menus: Variant = hud.call(&"get_menus_overlay")
-			if menus is Node and is_instance_valid(menus) and (menus as Node).has_method(&"open_garage"):
+			if is_instance_valid(menus) and menus is Node and (menus as Node).has_method(&"open_garage"):
 				(menus as Node).call(&"open_garage", &"")
 				return true
 		var bus: Node = _event_bus()

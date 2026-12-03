@@ -659,7 +659,7 @@ func check_curse_protocol(target_or_pos: Variant) -> bool:
 	if target_or_pos is Vector3:
 		pos = target_or_pos as Vector3
 		has_pos = true
-	elif target_or_pos is Node3D and is_instance_valid(target_or_pos):
+	elif is_instance_valid(target_or_pos) and target_or_pos is Node3D:
 		var n3d: Node3D = target_or_pos as Node3D
 		pos = n3d.global_position if n3d.is_inside_tree() else n3d.position
 		has_pos = true
@@ -1281,7 +1281,7 @@ func _find_live_player() -> Node3D:
 	if tree == null:
 		return null
 	var p: Node = tree.get_first_node_in_group(&"player")
-	if p is Node3D and is_instance_valid(p) and p.is_inside_tree():
+	if is_instance_valid(p) and p is Node3D and p.is_inside_tree():
 		return p as Node3D
 	return null
 

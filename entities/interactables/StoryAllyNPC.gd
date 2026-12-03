@@ -636,13 +636,13 @@ func open_garage_upgrades() -> bool:
 	var hud: Node = _resolve_hud()
 	if hud != null and hud.has_method(&"get_menus_overlay"):
 		var menus: Variant = hud.call(&"get_menus_overlay")
-		if menus is Node and is_instance_valid(menus) and (menus as Node).has_method(&"open_garage"):
+		if is_instance_valid(menus) and menus is Node and (menus as Node).has_method(&"open_garage"):
 			(menus as Node).call(&"open_garage")
 			return true
 	var mw: Node = _resolve_main_world()
 	if mw != null and mw.has_method(&"get_garage"):
 		var garage: Variant = mw.call(&"get_garage")
-		if garage is Node and is_instance_valid(garage) and (garage as Node).has_method(&"open_garage_ui"):
+		if is_instance_valid(garage) and garage is Node and (garage as Node).has_method(&"open_garage_ui"):
 			(garage as Node).call(&"open_garage_ui", &"")
 			return true
 	return false
@@ -1065,9 +1065,9 @@ func _mount_character_visual() -> void:
 			asset_id,
 			Callable(self, "_build_sculpted_fallback")
 		)
-		if inst_var is Node3D and is_instance_valid(inst_var):
+		if is_instance_valid(inst_var) and inst_var is Node3D:
 			built = inst_var as Node3D
-		elif inst_var is Node and is_instance_valid(inst_var):
+		elif is_instance_valid(inst_var) and inst_var is Node:
 			(inst_var as Node).free()
 
 	var glb_path: String = "res://assets/models/%s.glb" % String(asset_id)
@@ -1582,7 +1582,7 @@ func _repair_nearest_or_active_vehicle(actor: Node) -> bool:
 	var p_node: Node3D = _resolve_actor_player(actor)
 	if p_node != null and p_node.has_method(&"get_active_vehicle"):
 		var active_v: Variant = p_node.call(&"get_active_vehicle")
-		if active_v is Node and is_instance_valid(active_v):
+		if is_instance_valid(active_v) and active_v is Node:
 			target_veh = active_v as Node
 
 	if target_veh == null and is_inside_tree():
@@ -1598,7 +1598,7 @@ func _repair_nearest_or_active_vehicle(actor: Node) -> bool:
 		var best_dist: float = 42.0
 		var ref_pos: Vector3 = world_position
 		for cv: Variant in candidates:
-			if cv is Node3D and is_instance_valid(cv):
+			if is_instance_valid(cv) and cv is Node3D:
 				var v3: Node3D = cv as Node3D
 				var d: float = ref_pos.distance_to(v3.global_position if v3.is_inside_tree() else v3.position)
 				if is_finite(d) and d < best_dist:
@@ -1608,7 +1608,7 @@ func _repair_nearest_or_active_vehicle(actor: Node) -> bool:
 	var mw_g: Node = _resolve_main_world()
 	if mw_g != null and mw_g.has_method(&"get_garage"):
 		var garage: Variant = mw_g.call(&"get_garage")
-		if garage is Node and is_instance_valid(garage) and (garage as Node).has_method(&"repair_vehicle"):
+		if is_instance_valid(garage) and garage is Node and (garage as Node).has_method(&"repair_vehicle"):
 			if bool((garage as Node).call(&"repair_vehicle", target_veh)):
 				return true
 
@@ -1634,7 +1634,7 @@ func _refresh_prompt_meta() -> void:
 
 
 func _resolve_actor_player(actor: Node) -> Node3D:
-	if actor is Node3D and is_instance_valid(actor):
+	if is_instance_valid(actor) and actor is Node3D:
 		return actor as Node3D
 	return _find_player_node()
 
@@ -1649,7 +1649,7 @@ func _find_player_node() -> Node3D:
 	if tree == null:
 		return null
 	var p: Node = tree.get_first_node_in_group(&"player")
-	if p is Node3D and is_instance_valid(p):
+	if is_instance_valid(p) and p is Node3D:
 		_cached_player = p as Node3D
 		return _cached_player
 	return null
@@ -1668,7 +1668,7 @@ func _resolve_hud() -> Node:
 	var mw: Node = _resolve_main_world()
 	if mw != null and mw.has_method(&"get_hud"):
 		var h: Variant = mw.call(&"get_hud")
-		if h is Node and is_instance_valid(h):
+		if is_instance_valid(h) and h is Node:
 			return h as Node
 	if not is_inside_tree() or get_tree() == null:
 		return null

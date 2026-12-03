@@ -77,6 +77,11 @@ var _live_delay_ring: PackedFloat32Array = PackedFloat32Array()
 var _live_delay_pos: int = 0
 
 
+func _enter_tree() -> void:
+	if is_node_ready():
+		_ensure_player()
+
+
 func _ready() -> void:
 	_ensure_player()
 	_live_delay_ring.resize(18)
@@ -418,16 +423,16 @@ func generate_pcm_buffer(text: String, frame_count: int = 4096) -> PackedVector2
 
 
 func _ensure_player() -> void:
-	if _player != null:
-		return
-	_player = AudioStreamPlayer.new()
-	_player.name = "AureliusVocoderPlayer"
-	var gen := AudioStreamGenerator.new()
-	gen.mix_rate = SAMPLE_RATE
-	gen.buffer_length = BUFFER_LENGTH_SEC
-	_player.stream = gen
-	_player.bus = BUS_VOICE_AURELIUS if AudioServer.get_bus_index(BUS_VOICE_AURELIUS) >= 0 else &"Master"
-	add_child(_player)
+	if _player == null or not is_instance_valid(_player):
+		_player = AudioStreamPlayer.new()
+		_player.name = "AureliusVocoderPlayer"
+		_player.bus = BUS_VOICE_AURELIUS if AudioServer.get_bus_index(BUS_VOICE_AURELIUS) >= 0 else &"Master"
+		add_child(_player)
+	if _player.stream == null:
+		var gen := AudioStreamGenerator.new()
+		gen.mix_rate = SAMPLE_RATE
+		gen.buffer_length = BUFFER_LENGTH_SEC
+		_player.stream = gen
 
 
 func _should_call_native_play() -> bool:

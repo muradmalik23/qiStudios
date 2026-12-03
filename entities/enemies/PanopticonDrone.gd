@@ -631,7 +631,7 @@ func _fire_standalone_laser_fallback(
 		if not hit.is_empty():
 			var collider_var: Variant = hit.get("collider", null)
 			var hit_pos: Vector3 = sanitize_vec3(hit.get("position", aim_pos) as Vector3)
-			if collider_var is Node and is_instance_valid(collider_var):
+			if is_instance_valid(collider_var) and collider_var is Node:
 				var col_node: Node = collider_var as Node
 				var dmg_target: Node = _resolve_damage_owner(col_node)
 				if dmg_target != null and dmg_target != self:
@@ -824,7 +824,7 @@ func _handle_crash_floor_impact() -> void:
 	var emp_source: Node = null
 	if _emp_source_ref != null:
 		var src_v: Variant = _emp_source_ref.get_ref()
-		if src_v is Node and is_instance_valid(src_v):
+		if is_instance_valid(src_v) and src_v is Node:
 			emp_source = src_v as Node
 
 	var impact_dmg: float = maxf(0.0, crash_impact_damage if is_finite(crash_impact_damage) else 30.0)

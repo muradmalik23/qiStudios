@@ -892,7 +892,7 @@ func _resolve_target_vehicle(candidate: Node) -> Node:
 			return candidate
 		if candidate.has_method(&"get_active_vehicle"):
 			var active_v: Variant = candidate.call(&"get_active_vehicle")
-			if active_v is Node and is_instance_valid(active_v as Node):
+			if is_instance_valid(active_v) and active_v is Node:
 				return active_v as Node
 
 	if _bay_vehicle != null and is_instance_valid(_bay_vehicle):
@@ -905,7 +905,7 @@ func _resolve_target_vehicle(candidate: Node) -> Node:
 		var nearest_driven: Node3D = null
 		var nearest_driven_dist: float = MAX_REPAIR_PROXIMITY_M
 		for v_node: Node in vehicles:
-			if not (v_node is Node3D) or not is_instance_valid(v_node):
+			if not is_instance_valid(v_node) or not (v_node is Node3D):
 				continue
 			var v3: Node3D = v_node as Node3D
 			if not v3.is_inside_tree():
@@ -921,7 +921,7 @@ func _resolve_target_vehicle(candidate: Node) -> Node:
 		var nearest: Node3D = null
 		var nearest_dist: float = MAX_REPAIR_PROXIMITY_M
 		for v_node: Node in vehicles:
-			if v_node is Node3D and is_instance_valid(v_node):
+			if is_instance_valid(v_node) and v_node is Node3D:
 				var v3: Node3D = v_node as Node3D
 				if not v3.is_inside_tree():
 					continue
@@ -950,10 +950,8 @@ func _resolve_vehicle_id(vehicle_or_id: Variant) -> StringName:
 		var s: String = (vehicle_or_id as String).strip_edges()
 		return StringName(s) if not s.is_empty() else &""
 
-	if vehicle_or_id is Node:
+	if is_instance_valid(vehicle_or_id) and vehicle_or_id is Node:
 		var node: Node = vehicle_or_id as Node
-		if not is_instance_valid(node):
-			return &""
 		if _has_object_property(node, "vehicle_spec_id"):
 			var v1: Variant = node.get("vehicle_spec_id")
 			var sn1: StringName = _resolve_vehicle_id(v1)
@@ -970,7 +968,7 @@ func _resolve_vehicle_id(vehicle_or_id: Variant) -> StringName:
 				return sn3
 		if node.has_method(&"get_vehicle_spec"):
 			var spec_var: Variant = node.call(&"get_vehicle_spec")
-			if spec_var != null and spec_var is Object:
+			if is_instance_valid(spec_var) and spec_var is Object:
 				var spec_obj: Object = spec_var as Object
 				if _has_object_property(spec_obj, "id"):
 					var sn4: StringName = _resolve_vehicle_id(spec_obj.get("id"))
@@ -1082,7 +1080,7 @@ func _has_occupied_overlap(candidates: Array[Node3D], origin: Vector3) -> bool:
 		if not _vehicle_overlaps_origin(existing, origin):
 			continue
 		var driver: Variant = existing.call(&"get_driver") if existing.has_method(&"get_driver") else null
-		if driver != null and (not (driver is Object) or is_instance_valid(driver)):
+		if driver != null and (typeof(driver) != TYPE_OBJECT or is_instance_valid(driver)):
 			return true
 	return false
 
@@ -1102,7 +1100,7 @@ func _resolve_spawn_overlaps(target_xform: Transform3D, spawn_parent: Node) -> D
 		if not _vehicle_overlaps_origin(existing, target_xform.origin):
 			continue
 		var driver: Variant = existing.call(&"get_driver") if existing.has_method(&"get_driver") else null
-		if driver != null and (not (driver is Object) or is_instance_valid(driver)):
+		if driver != null and (typeof(driver) != TYPE_OBJECT or is_instance_valid(driver)):
 			continue
 
 		register_vehicle(existing)

@@ -76,6 +76,11 @@ var _dc_y1_r: float = 0.0
 var _rng_state: int = 0x13579bdf
 
 
+func _enter_tree() -> void:
+	if is_node_ready():
+		_ensure_player()
+
+
 func _ready() -> void:
 	_ensure_player()
 	if _engine_active and _should_call_native_play() and _player != null and _player.is_inside_tree():
@@ -87,6 +92,9 @@ func _exit_tree() -> void:
 		if _player.playing:
 			_player.stop()
 		_player.stream = null
+	_live_gain_smooth = 0.0
+	_horn_timer = 0.0
+	_horn_is_train = _has_train_horn
 
 
 func _process(delta: float) -> void:
@@ -137,6 +145,7 @@ func is_engine_active() -> bool:
 
 
 func _start_live_playback_prefilled() -> void:
+	_ensure_player()
 	if _player == null or not _player.is_inside_tree() or not _should_call_native_play():
 		return
 	if not _player.playing:
@@ -538,20 +547,20 @@ static func synthesize_skid_buffer(
 
 
 func _ensure_player() -> void:
-	if _player != null:
-		return
-	_player = AudioStreamPlayer3D.new()
-	_player.name = "EngineAudioStreamPlayer3D"
-	var gen := AudioStreamGenerator.new()
-	gen.mix_rate = SAMPLE_RATE
-	gen.buffer_length = BUFFER_LENGTH_SEC
-	_player.stream = gen
-	_player.bus = BUS_VEHICLES if AudioServer.get_bus_index(BUS_VEHICLES) >= 0 else &"Master"
-	_player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	_player.unit_size = 6.0
-	_player.max_distance = 65.0
-	_player.max_db = -4.0
-	add_child(_player)
+	if _player == null or not is_instance_valid(_player):
+		_player = AudioStreamPlayer3D.new()
+		_player.name = "EngineAudioStreamPlayer3D"
+		_player.bus = BUS_VEHICLES if AudioServer.get_bus_index(BUS_VEHICLES) >= 0 else &"Master"
+		_player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+		_player.unit_size = 6.0
+		_player.max_distance = 65.0
+		_player.max_db = -4.0
+		add_child(_player)
+	if _player.stream == null:
+		var gen := AudioStreamGenerator.new()
+		gen.mix_rate = SAMPLE_RATE
+		gen.buffer_length = BUFFER_LENGTH_SEC
+		_player.stream = gen
 
 
 func _should_call_native_play() -> bool:

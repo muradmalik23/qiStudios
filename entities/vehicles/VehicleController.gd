@@ -122,6 +122,7 @@ var current_hp: float = 650.0
 var _is_destroyed: bool = false
 
 var _current_driver: Node3D = null
+var _has_driver: bool = false
 var _is_third_person: bool = false
 
 var _programmatic_control_active: bool = false
@@ -241,7 +242,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	var had_driver: bool = (_current_driver != null)
+	var had_driver: bool = _has_driver or is_instance_valid(_current_driver)
+	_has_driver = false
 	_current_driver = null
 	_programmatic_control_active = false
 	_cmd_throttle = 0.0
@@ -1032,6 +1034,8 @@ func _mark_input_handled() -> void:
 func _physics_process(delta: float) -> void:
 	if not is_finite(delta) or delta <= 0.0:
 		return
+	if _has_driver and not is_instance_valid(_current_driver):
+		exit_driver(true)
 	if _pending_spawn_ground_snap:
 		_run_deferred_spawn_ground_snap()
 	elif _spawn_snap_physics_retry:
@@ -1465,6 +1469,8 @@ func _update_telemetry(delta: float, fwd_speed: float, throttle_in: float) -> vo
 func _process(delta: float) -> void:
 	if not is_finite(delta) or delta <= 0.0:
 		return
+	if _has_driver and not is_instance_valid(_current_driver):
+		exit_driver(true)
 	var want_cockpit_hygiene: bool = _is_fp_cockpit_active()
 	if want_cockpit_hygiene != _cockpit_ssr_overrides_applied:
 		_set_cockpit_interior_ssr_hygiene(want_cockpit_hygiene)
@@ -1587,6 +1593,7 @@ func enter_driver(player: Node3D) -> bool:
 		return false
 
 	_current_driver = player
+	_has_driver = true
 	_pending_spawn_ground_snap = false
 	_spawn_snap_physics_retry = false
 	_prev_horn_pressed = Input.is_action_pressed(&"vehicle_horn")
@@ -1637,9 +1644,11 @@ func enter_driver(player: Node3D) -> bool:
 
 func exit_driver(_force_eject: bool = false) -> Vector3:
 	var exit_pos: Vector3 = compute_safe_exit_position()
-	if _current_driver == null:
+	if not _has_driver and not is_instance_valid(_current_driver):
+		_current_driver = null
 		return exit_pos
 	var was_third_person: bool = _is_third_person
+	_has_driver = false
 	_current_driver = null
 	_programmatic_control_active = false
 	_cmd_throttle = 0.0
@@ -1713,7 +1722,7 @@ func compute_safe_exit_position() -> Vector3:
 
 	var ray_exclude: Array[RID] = [get_rid()]
 	var capsule_exclude: Array[RID] = []
-	if _current_driver is CollisionObject3D and is_instance_valid(_current_driver):
+	if is_instance_valid(_current_driver) and _current_driver is CollisionObject3D:
 		var driver_rid: RID = (_current_driver as CollisionObject3D).get_rid()
 		ray_exclude.append(driver_rid)
 		capsule_exclude.append(driver_rid)
@@ -1843,7 +1852,7 @@ func _snap_exit_to_floor(
 
 
 func get_driver() -> Node3D:
-	return _current_driver
+	return _current_driver if is_instance_valid(_current_driver) else null
 
 
 func get_cockpit_camera() -> Camera3D:
@@ -1863,9 +1872,11 @@ func is_third_person_camera() -> bool:
 
 
 func _is_fp_cockpit_active() -> bool:
+	if _has_driver and not is_instance_valid(_current_driver):
+		exit_driver(true)
 	if _is_third_person:
 		return false
-	if _current_driver != null:
+	if is_instance_valid(_current_driver):
 		return true
 	if _cockpit_cam != null and is_instance_valid(_cockpit_cam):
 		if _cockpit_cam.current:
@@ -1877,14 +1888,20 @@ func _is_fp_cockpit_active() -> bool:
 				if active_cam != null and is_instance_valid(active_cam):
 					if active_cam == _cockpit_cam:
 						return true
-					if active_cam.global_position.distance_squared_to(_cockpit_cam.global_position) <= 0.16:
+					if (
+						active_cam.global_position.is_finite()
+						and _cockpit_cam.global_position.is_finite()
+						and active_cam.global_position.distance_squared_to(_cockpit_cam.global_position) <= 0.16
+					):
 						return true
 	return false
 
 
 func set_camera_mode(third_person: bool) -> void:
+	if _has_driver and not is_instance_valid(_current_driver):
+		exit_driver(true)
 	_is_third_person = third_person
-	if _current_driver != null:
+	if is_instance_valid(_current_driver):
 		_apply_camera_current(_is_third_person)
 	else:
 		_set_cockpit_interior_ssr_hygiene(_is_fp_cockpit_active())
@@ -2259,10 +2276,10 @@ func _handle_vehicle_destroyed() -> void:
 	_refresh_visual_feedback()
 	_play_world_sfx(&"sfx_vehicle_disabled", global_position if is_inside_tree() else position)
 
-	if _current_driver != null:
-		var ejected_driver: Node3D = _current_driver
+	if _has_driver or is_instance_valid(_current_driver):
+		var ejected_driver: Node3D = _current_driver if is_instance_valid(_current_driver) else null
 		var exit_pos: Vector3 = exit_driver(true)
-		if is_instance_valid(ejected_driver) and ejected_driver.has_method(&"on_vehicle_force_ejected"):
+		if ejected_driver != null and is_instance_valid(ejected_driver) and ejected_driver.has_method(&"on_vehicle_force_ejected"):
 			ejected_driver.call(&"on_vehicle_force_ejected", self, exit_pos)
 
 

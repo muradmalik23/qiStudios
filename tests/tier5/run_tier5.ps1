@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 
 # Headless Tier-5 Adversarial Suite Runner for Protocol: Boilermaker (M6 Phase 2).
 # Pure 7-bit ASCII, Windows PowerShell 5.1 compatible, sandboxed APPDATA temp dir
-# cleaned in finally, file-redirected stdout/stderr with 90s timeout kill guard.
+# cleaned in finally, file-redirected stdout/stderr with 120s timeout kill guard.
 
 $ScriptDir = Split-Path -Parent $PSCommandPath
 $TestsDir = Split-Path -Parent $ScriptDir
@@ -66,7 +66,7 @@ try {
     $proc = Start-Process -FilePath $GodotExe -ArgumentList $ArgList -WorkingDirectory $ProjectRoot -NoNewWindow -PassThru -RedirectStandardOutput $StdOutFile -RedirectStandardError $StdErrFile
     $null = $proc.Handle
 
-    $finished = $proc.WaitForExit(90000)
+    $finished = $proc.WaitForExit(120000)
     $timedOut = $false
     if (-not $finished) {
         $timedOut = $true
@@ -93,13 +93,13 @@ try {
 
     $failedChecks = @()
     if ($timedOut) {
-        $failedChecks += 'Tier5Runner timed out after 90000 ms'
+        $failedChecks += 'Tier5Runner timed out after 120000 ms'
     }
     if ($procCode -ne 0) {
         $failedChecks += "Godot process exited with code $procCode (expected 0)"
     }
-    if ($stdOutText -notmatch 'TIER5_RESULT:\s*PASSED=38/38\s+FAILED=0') {
-        $failedChecks += 'Missing expected TIER5_RESULT: PASSED=38/38 FAILED=0 line in stdout'
+    if ($stdOutText -notmatch 'TIER5_RESULT:\s*PASSED=44/44\s+FAILED=0') {
+        $failedChecks += 'Missing expected TIER5_RESULT: PASSED=44/44 FAILED=0 line in stdout'
     }
     if ($stdErrText -match '(?m)(^|\s)(ERROR:|SCRIPT ERROR:|Parse Error|Compile Error|SHADER ERROR|Error calling method|RID allocations|resources still in use|ObjectDB instances leaked)') {
         $failedChecks += 'Fatal error or RID/resource leak detected in stderr'
@@ -114,7 +114,7 @@ try {
         }
         $ExitCode = 1
     } else {
-        Write-Host '[TIER5 GATE] PASS (38/38 tests, EXIT=0, 0 stderr errors/RID leaks, B07 warning verified)'
+        Write-Host '[TIER5 GATE] PASS (44/44 tests, EXIT=0, 0 stderr errors/RID leaks, B07 warning verified)'
         $ExitCode = 0
     }
 } finally {

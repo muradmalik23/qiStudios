@@ -467,12 +467,12 @@ static func _try_instantiate_glb(asset_id: StringName) -> Node3D:
 	)
 	if reg_has_glb and reg.has_method(&"instantiate_visual"):
 		var inst_var: Variant = reg.call(&"instantiate_visual", asset_id, Callable())
-		if inst_var is Node3D and is_instance_valid(inst_var):
+		if is_instance_valid(inst_var) and inst_var is Node3D:
 			var inst_3d: Node3D = inst_var as Node3D
 			if _subtree_has_mesh(inst_3d):
 				return inst_3d
 			inst_3d.free()
-		elif inst_var is Node and is_instance_valid(inst_var):
+		elif is_instance_valid(inst_var) and inst_var is Node:
 			(inst_var as Node).free()
 
 	var glb_path: String = _resolve_glb_path(asset_id)

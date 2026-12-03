@@ -839,14 +839,14 @@ func _finish_round(did_win: bool, reason: String) -> void:
 		_commit_minigame_result(MINIGAME_ID, _score, _medal, did_win, _reward_grit, _best_streak, extra)
 
 	# Notify paired campus HackableTerminal if launched via [H] Deep Breach
-	if did_win and _terminal_ref != null and not _terminal_notified:
+	if did_win and is_instance_valid(_terminal_ref) and not _terminal_notified:
 		_terminal_notified = true
 		var term_obj: Object = null
 		if _terminal_ref is WeakRef:
 			term_obj = (_terminal_ref as WeakRef).get_ref()
 		elif _terminal_ref is Object:
 			term_obj = _terminal_ref as Object
-		if term_obj != null and is_instance_valid(term_obj) and term_obj.has_method(&"complete_breach_minigame"):
+		if is_instance_valid(term_obj) and term_obj.has_method(&"complete_breach_minigame"):
 			term_obj.call(&"complete_breach_minigame", true, _score)
 
 	_refresh_ui()

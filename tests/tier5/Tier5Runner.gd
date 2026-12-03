@@ -1,12 +1,12 @@
 extends Node
 
 # Headless Tier-5 Adversarial Test Runner for Protocol: Boilermaker (Milestone M6 Phase 2).
-# Executes all 38 white-box adversarial tests (T5_01..T5_38) in isolated per-test sandboxes,
+# Executes all 44 white-box adversarial tests (T5_01..T5_44) in isolated per-test sandboxes,
 # verifies zero orphan-node deltas and zero EventBus listener leaks, prints per-test status
-# plus machine-readable TIER5_RESULT, and exits cleanly with 0 only on 38/38 PASS.
+# plus machine-readable TIER5_RESULT, and exits cleanly with 0 only on 44/44 PASS.
 
 const SUITE_SCRIPT_PATH: String = "res://tests/tier5/Tier5AdversarialSuite.gd"
-const EXPECTED_TEST_COUNT: int = 38
+const EXPECTED_TEST_COUNT: int = 44
 
 
 func _ready() -> void:
