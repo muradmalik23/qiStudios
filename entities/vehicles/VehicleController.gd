@@ -20,6 +20,10 @@ const VehicleMeshBuilderScript = preload("res://procgen/VehicleMeshBuilder.gd")
 
 const MPS_TO_MPH: float = 2.23693629
 const TELEMETRY_INTERVAL_SEC: float = 1.0 / 30.0
+const ICE_UPSHIFT_THRESHOLDS: Array[float] = [0.22, 0.42, 0.63, 0.84]
+const ICE_DOWNSHIFT_THRESHOLDS: Array[float] = [0.14, 0.32, 0.52, 0.73]
+const ICE_GEAR_LOWS: Array[float] = [0.00, 0.12, 0.28, 0.47, 0.67]
+const ICE_GEAR_HIGHS: Array[float] = [0.24, 0.45, 0.66, 0.87, 1.10]
 const HORN_STUN_RADIUS_M: float = 35.0
 const HORN_STUN_DURATION_SEC: float = 3.0
 const HORN_STUN_DAMAGE: float = 15.0
@@ -176,6 +180,9 @@ var _last_visual_special: bool = false
 var _last_speed_mph: float = 0.0
 var _last_rpm_norm: float = 0.12
 var _last_gear: int = 0
+var _flywheel_rpm: float = 0.12
+var _ice_gear: int = 1
+var _shift_cut_timer: float = 0.0
 
 var _wheels: Array[VehicleWheel3D] = []
 var _rear_wheels: Array[VehicleWheel3D] = []
@@ -253,6 +260,9 @@ func _exit_tree() -> void:
 	_cmd_boost = false
 	_is_boosting = false
 	_is_third_person = false
+	_flywheel_rpm = 0.12
+	_ice_gear = 1
+	_shift_cut_timer = 0.0
 	if _cockpit_cam != null and is_instance_valid(_cockpit_cam):
 		if _cockpit_cam.is_inside_tree():
 			_cockpit_cam.clear_current(false)
@@ -265,8 +275,11 @@ func _exit_tree() -> void:
 			_chase_cam.current = false
 	if had_driver or _cockpit_ssr_overrides_applied:
 		_set_cockpit_interior_ssr_hygiene(false)
-	if _engine_audio != null and is_instance_valid(_engine_audio) and _engine_audio.has_method(&"set_engine_active"):
-		_engine_audio.call(&"set_engine_active", false)
+	if is_instance_valid(_engine_audio):
+		if _engine_audio.has_method(&"set_engine_active"):
+			_engine_audio.call(&"set_engine_active", false)
+		if _engine_audio.has_method(&"update_telemetry"):
+			_engine_audio.call(&"update_telemetry", 0.12, 0.0, 0.0, 0.0)
 
 
 func _load_vehicle_spec() -> void:
@@ -956,7 +969,7 @@ func _configure_cowcatcher() -> void:
 
 
 func _try_attach_engine_audio() -> void:
-	if _engine_audio != null:
+	if is_instance_valid(_engine_audio):
 		return
 	if not ResourceLoader.exists("res://audio/EngineAudioNode3D.gd"):
 		return
@@ -1195,6 +1208,10 @@ func _physics_process(delta: float) -> void:
 			brake = 0.0
 			_clear_per_wheel_brakes()
 			_is_braking = handbrake_drift_active
+			var is_ev: bool = (
+				vehicle_spec_id == SchemasScript.VEH_PUPD_INTERCEPTOR
+				or vehicle_spec_id == SchemasScript.VEH_SPIN_SCOOTER
+			)
 			var per_wheel_engine: float = max_force_total / float(_traction_wheel_count)
 			if throttle_in > 0.01:
 				var cap: float = top_speed * top_mult
@@ -1205,6 +1222,8 @@ func _physics_process(delta: float) -> void:
 				elif vehicle_spec_id == SchemasScript.VEH_SPIN_SCOOTER:
 					launch_mult = lerpf(1.75, 1.0, clampf(abs_speed / 8.0, 0.0, 1.0))
 				engine_force = per_wheel_engine * throttle_in * force_mult * launch_mult * gov
+				if not is_ev and _shift_cut_timer > 0.0 and not _is_boosting:
+					engine_force *= 0.35
 			elif throttle_in < -0.01:
 				var rev_cap: float = minf(top_speed * 0.35, 11.0)
 				var rev_gov: float = clampf(1.0 - maxf(0.0, (-fwd_speed - rev_cap * 0.85) / maxf(0.5, rev_cap * 0.15)), 0.0, 1.0)
@@ -1265,6 +1284,8 @@ func _tick_timers(delta: float) -> void:
 		_horn_visual_timer = maxf(0.0, _horn_visual_timer - delta)
 	if _boost_regen_delay > 0.0:
 		_boost_regen_delay = maxf(0.0, _boost_regen_delay - delta)
+	if _shift_cut_timer > 0.0:
+		_shift_cut_timer = maxf(0.0, _shift_cut_timer - delta)
 
 	if _cryo_decay_timer > 0.0:
 		_cryo_decay_timer = maxf(0.0, _cryo_decay_timer - delta)
@@ -1430,16 +1451,83 @@ func _update_telemetry(delta: float, fwd_speed: float, throttle_in: float) -> vo
 
 	var top_speed: float = _spec.top_speed_mps if _spec != null else 28.0
 	var norm_spd: float = clampf(speed_mps / maxf(1.0, top_speed), 0.0, 1.25)
+	var safe_thr: float = throttle_in if is_finite(throttle_in) else 0.0
+	var abs_thr: float = clampf(absf(safe_thr), 0.0, 1.0)
+	var is_ev: bool = (
+		vehicle_spec_id == SchemasScript.VEH_PUPD_INTERCEPTOR
+		or vehicle_spec_id == SchemasScript.VEH_SPIN_SCOOTER
+	)
+	var audio_thr: float = abs_thr
 
-	if fwd_speed < -0.5:
-		_last_gear = -1
-	elif speed_mps < 0.35 and absf(throttle_in) < 0.05:
-		_last_gear = 0
+	if is_ev:
+		if fwd_speed < -0.5:
+			_last_gear = -1
+		elif speed_mps < 0.35 and abs_thr < 0.05:
+			_last_gear = 0
+		else:
+			_last_gear = 1
+
+		var ev_target_rpm: float = 0.12
+		if not (speed_mps < 0.35 and abs_thr < 0.03):
+			ev_target_rpm = clampf(
+				0.12 + pow(clampf(norm_spd, 0.0, 1.2), 0.75) * 0.66 + abs_thr * 0.24,
+				0.10,
+				1.0
+			)
+		var ev_rate: float = 6.0 if ev_target_rpm >= _flywheel_rpm else 3.4
+		var ev_alpha: float = clampf(1.0 - exp(-delta * ev_rate), 0.0, 1.0)
+		_flywheel_rpm = lerpf(_flywheel_rpm, ev_target_rpm, ev_alpha)
+		if not is_finite(_flywheel_rpm):
+			_flywheel_rpm = 0.12
+		_last_rpm_norm = clampf(_flywheel_rpm, 0.10, 1.0)
+		audio_thr = abs_thr
 	else:
-		_last_gear = clampi(int(floor(norm_spd * 5.0)) + 1, 1, 5)
+		if fwd_speed < -0.5:
+			_ice_gear = 1
+			_last_gear = -1
+		elif speed_mps < 0.35 and abs_thr < 0.05:
+			_ice_gear = 1
+			_last_gear = 0
+		else:
+			_ice_gear = clampi(_ice_gear, 1, 5)
+			while _ice_gear < 5 and norm_spd >= ICE_UPSHIFT_THRESHOLDS[_ice_gear - 1]:
+				_ice_gear += 1
+				if safe_thr > 0.15:
+					_shift_cut_timer = 0.16
+			while _ice_gear > 1 and norm_spd <= ICE_DOWNSHIFT_THRESHOLDS[_ice_gear - 2]:
+				_ice_gear -= 1
+			_last_gear = _ice_gear
 
-	var gear_band: float = fmod(norm_spd * 5.0, 1.0)
-	_last_rpm_norm = clampf(0.14 + gear_band * 0.72 + absf(throttle_in) * 0.14, 0.10, 1.0)
+		audio_thr = 0.0 if _shift_cut_timer > 0.0 else abs_thr
+		var ice_target_rpm: float = 0.15
+		if _last_gear == 0 and abs_thr < 0.05:
+			ice_target_rpm = 0.15
+		elif _last_gear == -1:
+			ice_target_rpm = clampf(
+				0.16 + clampf(norm_spd / 0.38, 0.0, 1.0) * 0.62 + abs_thr * 0.14,
+				0.12,
+				0.90
+			)
+		else:
+			var gear_idx: int = clampi(_ice_gear - 1, 0, 4)
+			var g_lo: float = ICE_GEAR_LOWS[gear_idx]
+			var g_hi: float = ICE_GEAR_HIGHS[gear_idx]
+			var gear_u: float = clampf((norm_spd - g_lo) / maxf(0.08, g_hi - g_lo), 0.0, 1.12)
+			ice_target_rpm = clampf(0.16 + gear_u * 0.68 + audio_thr * 0.16, 0.12, 1.0)
+
+		var is_heavy_v8: bool = (vehicle_spec_id == SchemasScript.VEH_BOILERMAKER_SPECIAL)
+		var spin_up_rate: float = 4.4 if is_heavy_v8 else 6.2
+		var spin_down_rate: float = (
+			(3.8 if _shift_cut_timer > 0.0 else 2.6)
+			if is_heavy_v8
+			else (5.2 if _shift_cut_timer > 0.0 else 3.8)
+		)
+		var ice_rate: float = spin_up_rate if ice_target_rpm >= _flywheel_rpm else spin_down_rate
+		var ice_alpha: float = clampf(1.0 - exp(-delta * ice_rate), 0.0, 1.0)
+		_flywheel_rpm = lerpf(_flywheel_rpm, ice_target_rpm, ice_alpha)
+		if not is_finite(_flywheel_rpm):
+			_flywheel_rpm = 0.15
+		_last_rpm_norm = clampf(_flywheel_rpm, 0.10, 1.0)
 
 	var avg_skid: float = 0.0
 	var contact_count: int = 0
@@ -1450,8 +1538,17 @@ func _update_telemetry(delta: float, fwd_speed: float, throttle_in: float) -> vo
 	if contact_count > 0:
 		avg_skid /= float(contact_count)
 
-	if _engine_audio != null and _engine_audio.has_method(&"update_telemetry"):
-		_engine_audio.call(&"update_telemetry", _last_rpm_norm, absf(throttle_in), avg_skid, speed_mps)
+	var audio_spd: float = speed_mps
+	if not _has_driver and not is_instance_valid(_current_driver) and not _programmatic_control_active:
+		audio_spd = (
+			Vector2(linear_velocity.x, linear_velocity.z).length()
+			if (contact_count > 0 and linear_velocity.is_finite())
+			else 0.0
+		)
+		audio_thr = 0.0
+
+	if is_instance_valid(_engine_audio) and _engine_audio.has_method(&"update_telemetry"):
+		_engine_audio.call(&"update_telemetry", _last_rpm_norm, audio_thr, avg_skid, audio_spd)
 
 	_telemetry_accum += delta
 	if _telemetry_accum >= TELEMETRY_INTERVAL_SEC:
@@ -1662,8 +1759,18 @@ func exit_driver(_force_eject: bool = false) -> Vector3:
 	engine_force = 0.0
 	steering = 0.0
 	brake = _get_per_wheel_brake_impulse() * (2.5 if _is_destroyed else 1.0)
-	if _engine_audio != null and is_instance_valid(_engine_audio) and _engine_audio.has_method(&"set_engine_active"):
-		_engine_audio.call(&"set_engine_active", false)
+	var exit_audio_spd: float = (
+		Vector2(linear_velocity.x, linear_velocity.z).length()
+		if (is_inside_tree() and _is_grounded() and linear_velocity.is_finite())
+		else 0.0
+	)
+	if exit_audio_spd < 0.35:
+		exit_audio_spd = 0.0
+	if is_instance_valid(_engine_audio):
+		if _engine_audio.has_method(&"set_engine_active"):
+			_engine_audio.call(&"set_engine_active", false)
+		if _engine_audio.has_method(&"update_telemetry"):
+			_engine_audio.call(&"update_telemetry", 0.12, 0.0, 0.0, exit_audio_spd)
 
 	if _cockpit_cam != null and is_instance_valid(_cockpit_cam):
 		if _cockpit_cam.is_inside_tree():
@@ -2116,9 +2223,10 @@ func trigger_horn_action() -> void:
 			_apply_train_horn_stun_wave()
 		return
 
-	if _engine_audio != null and _engine_audio.has_method(&"trigger_horn"):
+	if is_instance_valid(_engine_audio) and _engine_audio is Node3D and _engine_audio.has_method(&"trigger_horn"):
 		_engine_audio.call(&"trigger_horn", false)
-	_play_world_sfx(&"sfx_vehicle_horn", sfx_pos)
+	else:
+		_play_world_sfx(&"sfx_vehicle_horn", sfx_pos)
 
 
 func _apply_train_horn_stun_wave() -> void:
@@ -2260,6 +2368,9 @@ func _handle_vehicle_destroyed() -> void:
 	_cmd_brake = 1.0
 	_cmd_handbrake = false
 	_cmd_boost = false
+	_flywheel_rpm = 0.12
+	_ice_gear = 1
+	_shift_cut_timer = 0.0
 	engine_force = 0.0
 	steering = 0.0
 	_current_steer_rad = 0.0
@@ -2273,6 +2384,13 @@ func _handle_vehicle_destroyed() -> void:
 		_cabin_fill_light.light_energy = 0.0
 	if _headlight_cones_mmi != null and is_instance_valid(_headlight_cones_mmi):
 		_headlight_cones_mmi.visible = false
+	if is_instance_valid(_engine_audio):
+		if _engine_audio.has_method(&"set_engine_active"):
+			_engine_audio.call(&"set_engine_active", false)
+		if _engine_audio.has_method(&"stop_horn"):
+			_engine_audio.call(&"stop_horn")
+		if _engine_audio.has_method(&"update_telemetry"):
+			_engine_audio.call(&"update_telemetry", 0.12, 0.0, 0.0, 0.0)
 	_refresh_visual_feedback()
 	_play_world_sfx(&"sfx_vehicle_disabled", global_position if is_inside_tree() else position)
 
@@ -2348,6 +2466,9 @@ func repair_full() -> void:
 	_is_brittle_frozen = false
 	_boost_fuel = 1.0
 	_is_braking = false
+	_flywheel_rpm = 0.12
+	_ice_gear = 1
+	_shift_cut_timer = 0.0
 	brake = 0.0
 	_clear_per_wheel_brakes()
 	if _cabin_fill_light != null:
@@ -2408,8 +2529,9 @@ func _play_world_sfx(patch_id: StringName, pos: Vector3) -> void:
 
 
 func _play_train_horn_sfx() -> void:
-	if _engine_audio != null and _engine_audio.has_method(&"trigger_horn"):
+	if is_instance_valid(_engine_audio) and _engine_audio is Node3D and _engine_audio.has_method(&"trigger_horn"):
 		_engine_audio.call(&"trigger_horn", true)
+		return
 	if not is_inside_tree():
 		return
 	var synth: Node = get_node_or_null("/root/AudioSynthesizer")

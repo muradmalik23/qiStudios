@@ -186,8 +186,8 @@ const NATURAL_DURATIONS_SEC: Dictionary = {
 	&"sfx_carillon_curse": 0.95,
 	&"sfx_carillon_bell": 0.90,
 	&"sfx_heat_escalate": 0.36,
-	&"sfx_vehicle_enter": 0.26,
-	&"sfx_vehicle_exit": 0.24,
+	&"sfx_vehicle_enter": 0.28,
+	&"sfx_vehicle_exit": 0.25,
 	&"sfx_weapon_switch": 0.16,
 	&"sfx_quickhack_select": 0.12,
 	&"sfx_mission_start": 0.65,
@@ -236,7 +236,9 @@ static func get_wav_stream(patch_id: StringName) -> AudioStreamWAV:
 	var canonical: StringName = normalize_patch_id(patch_id)
 	var cache_key: StringName = canonical if canonical != &"" else &"__fallback__"
 	if _wav_cache.has(cache_key):
-		return _wav_cache[cache_key] as AudioStreamWAV
+		var cached: Variant = _wav_cache[cache_key]
+		if is_instance_valid(cached) and cached is AudioStreamWAV:
+			return cached as AudioStreamWAV
 	var pcm: PackedVector2Array = generate_patch_pcm(cache_key, -1)
 	var wav: AudioStreamWAV = to_wav_stream(pcm, SAMPLE_RATE)
 	_wav_cache[cache_key] = wav
@@ -349,7 +351,7 @@ static func generate_patch_pcm(patch_id: StringName, frame_count: int = -1) -> P
 		&"train_horn":
 			_synth_train_horn(out, n)
 			attack_samples = 220
-			drive = 1.35
+			drive = 1.15
 		&"sfx_brightspace_chime":
 			_synth_brightspace_chime(out, n)
 			attack_samples = 24
@@ -368,11 +370,11 @@ static func generate_patch_pcm(patch_id: StringName, frame_count: int = -1) -> P
 			drive = 1.20
 		&"sfx_vehicle_enter":
 			_synth_vehicle_enter(out, n, seed_val)
-			attack_samples = 16
+			attack_samples = 12
 			drive = 1.15
 		&"sfx_vehicle_exit":
 			_synth_vehicle_exit(out, n, seed_val)
-			attack_samples = 16
+			attack_samples = 12
 			drive = 1.15
 		&"sfx_weapon_switch":
 			_synth_weapon_switch(out, n, seed_val)
@@ -408,8 +410,8 @@ static func generate_patch_pcm(patch_id: StringName, frame_count: int = -1) -> P
 			drive = 1.15
 		&"sfx_siren_wail":
 			_synth_siren_wail(out, n)
-			attack_samples = 48
-			drive = 1.18
+			attack_samples = 36
+			drive = 1.12
 		&"sfx_callbox_wipe":
 			_synth_callbox_wipe(out, n)
 			attack_samples = 24
@@ -473,6 +475,35 @@ static func _condition_buffer(
 		if not is_finite(sr):
 			sr = 0.0
 		buf[i] = Vector2(sl, sr)
+
+	if n >= 32:
+		var sum_l: float = 0.0
+		var sum_r: float = 0.0
+		var sum_w: float = 0.0
+		for i: int in range(n):
+			var w: float = 1.0
+			if i < att:
+				w *= float(i + 1) / float(att)
+			if i >= rel_start:
+				w *= float(n - 1 - i) / float(rel)
+			sum_l += buf[i].x
+			sum_r += buf[i].y
+			sum_w += w
+		if sum_w > 0.001:
+			var mean_l: float = sum_l / float(n)
+			var mean_r: float = sum_r / float(n)
+			if absf(mean_l) > 0.005 or absf(mean_r) > 0.005:
+				var corr_l: float = sum_l / sum_w
+				var corr_r: float = sum_r / sum_w
+				for i: int in range(n):
+					var w: float = 1.0
+					if i < att:
+						w *= float(i + 1) / float(att)
+					if i >= rel_start:
+						w *= float(n - 1 - i) / float(rel)
+					var cl: float = clampf(buf[i].x - corr_l * w, -0.96, 0.96)
+					var cr: float = clampf(buf[i].y - corr_r * w, -0.96, 0.96)
+					buf[i] = Vector2(cl, cr)
 
 
 # ==============================================================================
@@ -812,8 +843,8 @@ static func _synth_train_horn(out: PackedVector2Array, n: int) -> void:
 		var c2: float = _brass_harmonic(p2) * 0.78 + sin(d2) * 0.22
 		var c3: float = _brass_harmonic(p3) * 0.78 + sin(d3) * 0.22
 
-		var raw_l: float = (c0 * 0.32 + c1 * 0.23 + c2 * 0.30 + c3 * 0.20) * 1.15
-		var raw_r: float = (c0 * 0.22 + c1 * 0.31 + c2 * 0.21 + c3 * 0.31) * 1.15
+		var raw_l: float = (c0 * 0.32 + c1 * 0.23 + c2 * 0.30 + c3 * 0.20) * 0.92
+		var raw_r: float = (c0 * 0.22 + c1 * 0.31 + c2 * 0.21 + c3 * 0.31) * 0.92
 		lp_l += a_lp * (raw_l - lp_l)
 		lp_r += a_lp * (raw_r - lp_r)
 
@@ -902,30 +933,189 @@ static func _synth_heat_escalate(out: PackedVector2Array, n: int) -> void:
 
 
 static func _synth_vehicle_enter(out: PackedVector2Array, n: int, seed_val: int) -> void:
-	var rng: int = seed_val
-	var phi: float = 0.0
+	# Stage 1 (0..22 ms): crisp metallic exterior door handle/latch click (bandpassed noise + damped pawl/pin, LP < 2.2 kHz).
+	# Stage 2 (24 ms+, or 8 ms+ on short preview buffers): heavy 62 -> 36 Hz cabin closure thud + damped panel + weatherstrip seal.
+	var rng_l: int = seed_val
+	var rng_r: int = (seed_val * 2654435761) & 0x7fffffff
+	var t_thud: float = 0.024 if n > 2400 else 0.008
+	var t_detent: float = 0.009 if n > 2400 else 0.003
+
+	var phi_pawl: float = 0.0
+	var phi_pin: float = 0.0
+	var phi_det: float = 0.0
+	var bp_lp1800: float = 0.0
+	var bp_lp700: float = 0.0
+	var latch_lp_l: float = 0.0
+	var latch_lp_r: float = 0.0
+
+	var phi_thud: float = 0.0
+	var phi_body_l: float = 0.0
+	var phi_body_r: float = 0.0
+	var body_lp_l: float = 0.0
+	var body_lp_r: float = 0.0
+	var seal_lp_l: float = 0.0
+	var seal_lp_r: float = 0.0
+
+	var a_lp1800: float = clampf(TAU * 1800.0 * INV_SR / (1.0 + TAU * 1800.0 * INV_SR), 0.02, 0.45)
+	var a_lp700: float = clampf(TAU * 700.0 * INV_SR / (1.0 + TAU * 700.0 * INV_SR), 0.01, 0.30)
+	var a_latch_lp: float = clampf(TAU * 2150.0 * INV_SR / (1.0 + TAU * 2150.0 * INV_SR), 0.05, 0.45)
+	var a_body_lp: float = clampf(TAU * 420.0 * INV_SR / (1.0 + TAU * 420.0 * INV_SR), 0.01, 0.25)
+	var a_seal_lp: float = clampf(TAU * 240.0 * INV_SR / (1.0 + TAU * 240.0 * INV_SR), 0.005, 0.15)
+
 	for i: int in range(n):
 		var t: float = float(i) * INV_SR
-		rng = (rng * 1664525 + 1013904223) & 0x7fffffff
-		var white: float = float(rng) * (2.0 / 2147483647.0) - 1.0
-		phi += TAU * (85.0 + 105.0 * exp(-t / 0.02)) * INV_SR
-		var latch: float = (sin(phi) * 0.75 + white * 0.25) * exp(-t / 0.03)
-		var chime_f: float = 523.25 if t < 0.08 else 783.99
-		var chime: float = sin(TAU * chime_f * t) * exp(-t / 0.14) * 0.45
-		out[i] = Vector2(latch + chime, latch * 0.92 + chime * 1.05)
+		rng_l = (rng_l * 1664525 + 1013904223) & 0x7fffffff
+		var nl: float = float(rng_l) * (2.0 / 2147483647.0) - 1.0
+		rng_r = (rng_r * 1664525 + 1013904223) & 0x7fffffff
+		var nr: float = float(rng_r) * (2.0 / 2147483647.0) - 1.0
+
+		bp_lp1800 += a_lp1800 * (nl - bp_lp1800)
+		bp_lp700 += a_lp700 * (nl - bp_lp700)
+		var bp_burst: float = (bp_lp1800 - bp_lp700) * exp(-t / 0.006) * 0.95
+
+		var f_pawl: float = 240.0 + 150.0 * exp(-t / 0.0045)
+		phi_pawl += TAU * f_pawl * INV_SR
+		phi_pin += TAU * 1120.0 * INV_SR
+		var pawl_snap: float = sin(phi_pawl) * exp(-t / 0.0072) * 0.52
+		var pin_snap: float = sin(phi_pin) * exp(-t / 0.0050) * 0.22
+
+		var det_snap: float = 0.0
+		if t >= t_detent:
+			var td: float = t - t_detent
+			phi_det += TAU * (260.0 + 110.0 * exp(-td / 0.0035)) * INV_SR
+			det_snap = (sin(phi_det) * 0.30 + (bp_lp1800 - bp_lp700) * 0.45) * exp(-td / 0.0042)
+
+		var latch_raw_l: float = bp_burst + pawl_snap + pin_snap + det_snap
+		var latch_raw_r: float = bp_burst * 0.86 + pawl_snap * 0.92 - pin_snap * 0.65 + det_snap * 0.90
+		latch_lp_l += a_latch_lp * (latch_raw_l - latch_lp_l)
+		latch_lp_r += a_latch_lp * (latch_raw_r - latch_lp_r)
+
+		var sl: float = latch_lp_l
+		var sr: float = latch_lp_r
+
+		if t >= t_thud:
+			var dt: float = t - t_thud
+			var onset: float = 0.5 - 0.5 * cos(PI * clampf(dt / 0.0024, 0.0, 1.0))
+
+			var f_thud: float = 36.0 + 26.0 * exp(-dt / 0.042)
+			phi_thud += TAU * f_thud * INV_SR
+			var thud: float = sin(phi_thud) * exp(-dt / 0.085) * 0.88 * onset
+
+			var f_body: float = 112.0 + 48.0 * exp(-dt / 0.022)
+			phi_body_l += TAU * f_body * INV_SR
+			phi_body_r += TAU * (f_body * 1.008) * INV_SR
+			var body_raw_l: float = (sin(phi_body_l) + 0.20 * sin(2.0 * phi_body_l)) * exp(-dt / 0.045) * 0.38 * onset
+			var body_raw_r: float = (sin(phi_body_r) + 0.20 * sin(2.0 * phi_body_r + 0.25)) * exp(-dt / 0.045) * 0.38 * onset
+			body_lp_l += a_body_lp * (body_raw_l - body_lp_l)
+			body_lp_r += a_body_lp * (body_raw_r - body_lp_r)
+
+			seal_lp_l += a_seal_lp * (nl - seal_lp_l)
+			seal_lp_r += a_seal_lp * (nr - seal_lp_r)
+			var seal_env: float = exp(-dt / 0.032) * 0.30 * onset
+			var seal_l: float = seal_lp_l * 2.2 * seal_env
+			var seal_r: float = seal_lp_r * 2.2 * seal_env
+
+			sl += thud + body_lp_l + seal_l
+			sr += thud * 0.98 + body_lp_r * 0.96 + seal_r
+
+		out[i] = Vector2(sl, sr)
 
 
 static func _synth_vehicle_exit(out: PackedVector2Array, n: int, seed_val: int) -> void:
-	var rng: int = seed_val
-	var phi: float = 0.0
+	# Stage 1 (0..20 ms): crisp interior latch release + dual-pawl metallic click (t=0 pawl + t=10ms striker, LP < 2.1 kHz).
+	# Stage 2 (22 ms+, or 7 ms+ on short preview buffers): heavy 62 -> 36 Hz exterior door-shut thud + 128 Hz door-skin + air puff.
+	var rng_l: int = seed_val
+	var rng_r: int = (seed_val * 2246822519) & 0x7fffffff
+	var t_striker: float = 0.010 if n > 2400 else 0.0035
+	var t_thud: float = 0.022 if n > 2400 else 0.007
+
+	var phi_c1a: float = 0.0
+	var phi_c1b: float = 0.0
+	var phi_c2a: float = 0.0
+	var phi_c2b: float = 0.0
+	var bp_lp1750: float = 0.0
+	var bp_lp650: float = 0.0
+	var click_lp_l: float = 0.0
+	var click_lp_r: float = 0.0
+
+	var phi_thud: float = 0.0
+	var phi_skin_l: float = 0.0
+	var phi_skin_r: float = 0.0
+	var skin_lp_l: float = 0.0
+	var skin_lp_r: float = 0.0
+	var puff_lp_l: float = 0.0
+	var puff_lp_r: float = 0.0
+
+	var a_lp1750: float = clampf(TAU * 1750.0 * INV_SR / (1.0 + TAU * 1750.0 * INV_SR), 0.02, 0.45)
+	var a_lp650: float = clampf(TAU * 650.0 * INV_SR / (1.0 + TAU * 650.0 * INV_SR), 0.01, 0.30)
+	var a_click_lp: float = clampf(TAU * 2050.0 * INV_SR / (1.0 + TAU * 2050.0 * INV_SR), 0.05, 0.45)
+	var a_skin_lp: float = clampf(TAU * 480.0 * INV_SR / (1.0 + TAU * 480.0 * INV_SR), 0.01, 0.28)
+	var a_puff_lp: float = clampf(TAU * 280.0 * INV_SR / (1.0 + TAU * 280.0 * INV_SR), 0.005, 0.16)
+
 	for i: int in range(n):
 		var t: float = float(i) * INV_SR
-		rng = (rng * 1664525 + 1013904223) & 0x7fffffff
-		var white: float = float(rng) * (2.0 / 2147483647.0) - 1.0
-		phi += TAU * (140.0 + 480.0 * exp(-t / 0.09)) * INV_SR
-		var servo: float = sin(phi) * exp(-t / 0.11) * 0.68
-		var click: float = white * exp(-t / 0.012) * 0.48
-		out[i] = Vector2(servo + click, servo * 0.95 + click * 0.82)
+		rng_l = (rng_l * 1664525 + 1013904223) & 0x7fffffff
+		var nl: float = float(rng_l) * (2.0 / 2147483647.0) - 1.0
+		rng_r = (rng_r * 1664525 + 1013904223) & 0x7fffffff
+		var nr: float = float(rng_r) * (2.0 / 2147483647.0) - 1.0
+
+		bp_lp1750 += a_lp1750 * (nl - bp_lp1750)
+		bp_lp650 += a_lp650 * (nl - bp_lp650)
+		var bp_sig: float = bp_lp1750 - bp_lp650
+
+		phi_c1a += TAU * 340.0 * INV_SR
+		phi_c1b += TAU * 980.0 * INV_SR
+		var pawl1: float = (
+			0.48 * sin(phi_c1a) * exp(-t / 0.0052)
+			+ 0.24 * sin(phi_c1b) * exp(-t / 0.0036)
+			+ bp_sig * exp(-t / 0.0045) * 0.85
+		)
+
+		var pawl2: float = 0.0
+		if t >= t_striker:
+			var ts: float = t - t_striker
+			phi_c2a += TAU * 315.0 * INV_SR
+			phi_c2b += TAU * 940.0 * INV_SR
+			pawl2 = (
+				0.44 * sin(phi_c2a) * exp(-ts / 0.0048)
+				+ 0.26 * sin(phi_c2b) * exp(-ts / 0.0034)
+				+ bp_sig * exp(-ts / 0.0042) * 0.78
+			)
+
+		var click_raw_l: float = pawl1 + pawl2 * 0.92
+		var click_raw_r: float = pawl1 * 0.90 + pawl2
+		click_lp_l += a_click_lp * (click_raw_l - click_lp_l)
+		click_lp_r += a_click_lp * (click_raw_r - click_lp_r)
+
+		var sl: float = click_lp_l
+		var sr: float = click_lp_r
+
+		if t >= t_thud:
+			var dt: float = t - t_thud
+			var onset: float = 0.5 - 0.5 * cos(PI * clampf(dt / 0.0022, 0.0, 1.0))
+
+			var f_thud: float = 36.0 + 26.0 * exp(-dt / 0.036)
+			phi_thud += TAU * f_thud * INV_SR
+			var thud: float = sin(phi_thud) * exp(-dt / 0.072) * 0.84 * onset
+
+			var f_skin: float = 128.0 + 34.0 * exp(-dt / 0.016)
+			phi_skin_l += TAU * f_skin * INV_SR
+			phi_skin_r += TAU * (f_skin * 1.006) * INV_SR
+			var skin_raw_l: float = (sin(phi_skin_l) + 0.16 * sin(2.0 * phi_skin_l)) * exp(-dt / 0.038) * 0.34 * onset
+			var skin_raw_r: float = (sin(phi_skin_r) + 0.16 * sin(2.0 * phi_skin_r + 0.2)) * exp(-dt / 0.038) * 0.34 * onset
+			skin_lp_l += a_skin_lp * (skin_raw_l - skin_lp_l)
+			skin_lp_r += a_skin_lp * (skin_raw_r - skin_lp_r)
+
+			puff_lp_l += a_puff_lp * (nl - puff_lp_l)
+			puff_lp_r += a_puff_lp * (nr - puff_lp_r)
+			var puff_env: float = exp(-dt / 0.026) * 0.28 * onset
+			var puff_l: float = puff_lp_l * 2.1 * puff_env
+			var puff_r: float = puff_lp_r * 2.1 * puff_env
+
+			sl += thud + skin_lp_l + puff_l
+			sr += thud * 0.97 + skin_lp_r * 0.95 + puff_r
+
+		out[i] = Vector2(sl, sr)
 
 
 static func _synth_weapon_switch(out: PackedVector2Array, n: int, seed_val: int) -> void:
@@ -1051,14 +1241,58 @@ static func _synth_ui_click(out: PackedVector2Array, n: int, seed_val: int) -> v
 
 
 static func _synth_siren_wail(out: PackedVector2Array, n: int) -> void:
-	var phi: float = 0.0
+	# Authentic low-passed police cruiser electronic yelp sweep (~560 -> 1180 Hz at ~3.8 Hz rate).
+	# Warm compression-driver horn timbre routed through a Cytomic ZDF 2-pole SVF lowpass at 1650 Hz (Q = 0.85).
+	var phi_l: float = 0.0
+	var phi_r: float = 0.0
+	var ic1_l: float = 0.0
+	var ic2_l: float = 0.0
+	var ic1_r: float = 0.0
+	var ic2_r: float = 0.0
+
+	var g: float = tan(PI * 1650.0 * INV_SR)
+	var k: float = 1.0 / 0.85
+	var a1: float = 1.0 / (1.0 + g * (g + k))
+	var a2: float = g * a1
+	var a3: float = g * a2
+
+	var total_t: float = maxf(float(n) * INV_SR, INV_SR)
+	var onset_sec: float = minf(0.014, total_t * 0.20)
+	var rel_sec: float = minf(0.065, total_t * 0.25)
+	var norm_asin: float = 1.0 / asin(0.96)
+	var pitch_ratio: float = 1180.0 / 560.0
+
 	for i: int in range(n):
 		var t: float = float(i) * INV_SR
-		var f: float = 1020.0 + 360.0 * sin(TAU * 3.5 * t)
-		phi += TAU * f * INV_SR
-		var env: float = exp(-t / 0.42)
-		var sig: float = (sin(phi) + 0.30 * sin(2.0 * phi)) * env * 0.74
-		out[i] = Vector2(sig, sig * 0.94)
+		var lfo_phase: float = TAU * 3.8 * t - 1.15
+		var shaped_tri: float = asin(0.96 * sin(lfo_phase)) * norm_asin
+		var u: float = clampf(0.5 + 0.5 * shaped_tri, 0.0, 1.0)
+		var f_base: float = 560.0 * pow(pitch_ratio, u)
+		var doppler: float = 1.0 + 0.0032 * cos(TAU * 3.8 * t)
+
+		phi_l += TAU * f_base * INV_SR
+		phi_r += TAU * (f_base * doppler) * INV_SR
+
+		var raw_l: float = 0.72 * sin(phi_l) + 0.18 * sin(2.0 * phi_l) + 0.14 * sin(3.0 * phi_l)
+		var raw_r: float = 0.72 * sin(phi_r + 0.18) + 0.18 * sin(2.0 * phi_r + 0.36) + 0.14 * sin(3.0 * phi_r + 0.54)
+
+		var v3_l: float = raw_l - ic2_l
+		var v1_l: float = a1 * ic1_l + a2 * v3_l
+		var lp_l: float = ic2_l + a2 * ic1_l + a3 * v3_l
+		ic1_l = 2.0 * v1_l - ic1_l
+		ic2_l = 2.0 * lp_l - ic2_l
+
+		var v3_r: float = raw_r - ic2_r
+		var v1_r: float = a1 * ic1_r + a2 * v3_r
+		var lp_r: float = ic2_r + a2 * ic1_r + a3 * v3_r
+		ic1_r = 2.0 * v1_r - ic1_r
+		ic2_r = 2.0 * lp_r - ic2_r
+
+		var onset: float = 0.5 - 0.5 * cos(PI * clampf(t / maxf(onset_sec, 0.0005), 0.0, 1.0))
+		var tail: float = 0.5 - 0.5 * cos(PI * clampf((total_t - t) / maxf(rel_sec, 0.0005), 0.0, 1.0))
+		var env: float = onset * tail * exp(-t / 0.78)
+		var pan: float = 0.05 * sin(TAU * 3.8 * t)
+		out[i] = Vector2(lp_l * env * (0.90 - pan), lp_r * env * (0.88 + pan))
 
 
 static func _synth_callbox_wipe(out: PackedVector2Array, n: int) -> void:

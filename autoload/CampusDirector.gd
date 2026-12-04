@@ -50,10 +50,13 @@ const GRASS_VIOLATION_COOLDOWN_SEC: float = 15.0
 const CURSE_BROADCAST_COOLDOWN_SEC: float = 12.0
 const CRIME_DECAY_GRACE_SEC: float = 1.0
 const CALLBOX_WIPE_DECAY_HOLD_SEC: float = 0.25
-const MAX_DIRECTOR_SPAWNED_UNITS: int = 12
-const PURSUIT_SPAWN_MIN_RADIUS: float = 22.0
-const PURSUIT_SPAWN_MAX_RADIUS: float = 40.0
-const PURSUIT_SPAWN_CLAMP_XZ: float = 360.0
+const MAX_DIRECTOR_SPAWNED_UNITS: int = 6
+const PURSUIT_SPAWN_MIN_RADIUS: float = 48.0
+const PURSUIT_SPAWN_MAX_RADIUS: float = 72.0
+const WEAPON_ACOUSTIC_DEBOUNCE_SEC: float = 0.45
+const WITNESS_DETECTION_RADIUS_M: float = 65.0
+
+var PURSUIT_SPAWN_CLAMP_XZ: float = maxf(360.0, float(SchemasScript.CAMPUS_HALF_EXTENT_M) - 40.0)
 
 const VO_PA_AUR_12_TEXT: String = "GROUNDSKEEPING VIOLATION! BOILER-0, there are perfectly paved concrete desire-paths engineered across Memorial Mall! Driving a stolen John Deere Gator across dormant Kentucky bluegrass carries a harsher penalty than armed sedition. Deploying PETE-OMEGA to aerate your chassis."
 const VO_PA_AUR_18_TEXT: String = "CURSE PROTOCOL INVOKED! You walked beneath the Bell Tower Arch, BOILER-0. Your projected graduation date is now infinity. Dispatching WARDEN-1869 immediately."
@@ -93,10 +96,9 @@ const PURSUIT_COMPOSITIONS: Dictionary = {
 	1: {
 		"stars": 1,
 		"title": "TARDY WARNING",
-		"cooldown_sec": 18.0,
+		"cooldown_sec": 22.0,
 		"units": [
-			{"id": &"enemy_star_stalker", "count": 3},
-			{"id": &"enemy_valkyrie_drone", "count": 1},
+			{"id": &"enemy_star_stalker", "count": 2},
 		],
 		"vehicles": [],
 		"passive_decay_locked": false,
@@ -106,10 +108,10 @@ const PURSUIT_COMPOSITIONS: Dictionary = {
 		"title": "ACADEMIC PROBATION",
 		"cooldown_sec": 30.0,
 		"units": [
-			{"id": &"enemy_star_stalker", "count": 6},
+			{"id": &"enemy_star_stalker", "count": 3},
 		],
 		"vehicles": [
-			{"id": &"veh_pupd_interceptor", "count": 2},
+			{"id": &"veh_pupd_interceptor", "count": 1},
 		],
 		"passive_decay_locked": false,
 	},
@@ -118,8 +120,9 @@ const PURSUIT_COMPOSITIONS: Dictionary = {
 		"title": "HONOR CODE VIOLATION",
 		"cooldown_sec": 45.0,
 		"units": [
-			{"id": &"enemy_hotbox_mortar", "count": 2},
-			{"id": &"enemy_valkyrie_drone", "count": 3},
+			{"id": &"enemy_hotbox_mortar", "count": 1},
+			{"id": &"enemy_valkyrie_drone", "count": 2},
+			{"id": &"enemy_star_stalker", "count": 1},
 		],
 		"vehicles": [],
 		"passive_decay_locked": false,
@@ -130,7 +133,7 @@ const PURSUIT_COMPOSITIONS: Dictionary = {
 		"cooldown_sec": 65.0,
 		"units": [
 			{"id": &"enemy_boiler_hound", "count": 2},
-			{"id": &"enemy_valkyrie_drone", "count": 3},
+			{"id": &"enemy_valkyrie_drone", "count": 2},
 		],
 		"vehicles": [
 			{"id": &"veh_boilermaker_special", "count": 1},
@@ -140,11 +143,11 @@ const PURSUIT_COMPOSITIONS: Dictionary = {
 	5: {
 		"stars": 5,
 		"title": "EXPULSION PURGE",
-		"cooldown_sec": 0.0,
+		"cooldown_sec": 65.0,
 		"units": [
 			{"id": &"boss_pete_omega", "count": 1},
 			{"id": &"enemy_boiler_hound", "count": 2},
-			{"id": &"enemy_star_stalker", "count": 4},
+			{"id": &"enemy_star_stalker", "count": 2},
 		],
 		"vehicles": [
 			{"id": &"veh_boilermaker_special", "count": 1},
@@ -177,6 +180,8 @@ var expulsion_purge_active: bool = false
 var locomotive_vii_deployed: bool = false
 var auto_spawn_pursuit_units: bool = true
 var weapon_discharge_heat_suppressed: bool = false
+var enforce_live_shot_witness: int = -1
+var enforce_campaign_chamber_mode: int = -1
 
 var heat_score: float:
 	get:
@@ -207,7 +212,10 @@ var _grass_violation_cooldown: float = 0.0
 var _curse_broadcast_cooldown: float = 0.0
 var _decay_hold_timer: float = 0.0
 var _pursuit_spawn_cooldown: float = 0.0
+var _weapon_acoustic_cooldown: float = 0.0
 var _last_external_panopticon_heat_sec: float = -10.0
+var _had_active_enemies_last_tick: bool = false
+var _cached_crowd_mgr_ref: WeakRef = null
 
 var _tracked_player_pos: Vector3 = SchemasScript.POS_BHEE_SPAWN
 var _last_live_player_pos: Vector3 = Vector3(INF, INF, INF)
@@ -236,6 +244,9 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	weapon_discharge_heat_suppressed = false
+	_weapon_acoustic_cooldown = 0.0
+	_had_active_enemies_last_tick = false
+	_cached_crowd_mgr_ref = null
 	_disconnect_event_bus()
 	_despawn_director_units()
 
@@ -254,6 +265,48 @@ func _game_state() -> GameStateScript:
 	if not is_inside_tree():
 		return null
 	return get_node_or_null("/root/GameState") as GameStateScript
+
+
+func is_campaign_chamber_mode() -> bool:
+	if enforce_campaign_chamber_mode >= 0:
+		return enforce_campaign_chamber_mode > 0
+	var gs: Node = _game_state()
+	if not is_instance_valid(gs):
+		return false
+	var has_meta_gm: bool = gs.has_meta(&"game_mode")
+	var gm: Variant = gs.get_meta(&"game_mode") if has_meta_gm else gs.get("game_mode")
+	var is_gm_campaign: bool = (
+		(gm is StringName and (gm as StringName) == &"campaign")
+		or (gm is String and StringName((gm as String).strip_edges().to_lower()) == &"campaign")
+	)
+	if not is_gm_campaign:
+		return false
+	if has_meta_gm:
+		return true
+	var tree: SceneTree = get_tree() if is_inside_tree() else null
+	if tree != null:
+		if tree.get_first_node_in_group(&"campaign_world") != null or tree.get_first_node_in_group(&"campaign_chamber") != null:
+			return true
+		if tree.get_first_node_in_group(&"main_world") != null:
+			return false
+		var cur_mid_v: Variant = gs.get("current_mission_id")
+		var cur_mid: String = String(cur_mid_v).strip_edges() if cur_mid_v != null else ""
+		if cur_mid.to_upper().begins_with("L"):
+			return true
+		var cur_scene: Node = tree.current_scene
+		if is_instance_valid(cur_scene):
+			var sc_name: String = String(cur_scene.name)
+			var sc_path: String = cur_scene.scene_file_path
+			if sc_name.contains("Campaign") or sc_path.contains("CampaignWorld") or sc_path.contains("levels/stages/"):
+				return true
+			if (
+				sc_name == "E2ERunner"
+				or sc_name == "Tier5Runner"
+				or sc_name == "SmokeTestRunner"
+				or sc_name == "VisualCaptureHarness"
+			):
+				return false
+	return true
 
 
 func _connect_event_bus() -> void:
@@ -307,6 +360,8 @@ func add_heat(delta: float, reason: StringName = &"") -> void:
 	if not is_finite(delta):
 		return
 	if delta > 0.0 and (reason == &"panopticon_lock" or reason == &"panopticon_tracking" or reason == &"panopticon"):
+		if is_campaign_chamber_mode():
+			return
 		_last_external_panopticon_heat_sec = _sim_clock_sec
 		# RF-blocking Steam Tunnels and 55m Cryo-Fog block Panopticon optical-lock Heat
 		# (matching report_crime("panopticon_lock") and step_simulation()).
@@ -315,17 +370,24 @@ func add_heat(delta: float, reason: StringName = &"") -> void:
 	var current: float = get_heat_score()
 	if not is_finite(current):
 		current = 0.0
-	set_heat_score(current + delta)
+	_apply_heat_score_internal(current + delta, false)
 	if delta > 0.0:
 		# Recent crime holds passive cooldown briefly so alarms/infractions register cleanly.
 		_decay_hold_timer = maxf(_decay_hold_timer, CRIME_DECAY_GRACE_SEC)
 
 
 func set_heat_score(score: float) -> void:
+	_apply_heat_score_internal(score, true)
+
+
+func _apply_heat_score_internal(score: float, clear_decay_hold: bool) -> void:
 	if not is_finite(score):
 		return
 	var clamped: float = clampf(score, 0.0, HEAT_MAX)
-	_decay_hold_timer = 0.0
+	if clear_decay_hold:
+		_decay_hold_timer = 0.0
+	if clamped <= 0.001:
+		_weapon_acoustic_cooldown = 0.0
 	var gs: GameStateScript = _game_state()
 	if gs != null:
 		# GameState.set_heat_score() already emits EventBus.heat_level_changed ONCE.
@@ -343,6 +405,8 @@ func set_heat(score: float) -> void:
 func clear_heat() -> void:
 	_grass_violation_cooldown = 0.0
 	_decay_hold_timer = 0.0
+	_weapon_acoustic_cooldown = 0.0
+	_had_active_enemies_last_tick = false
 	_is_panopticon_tracking = false
 	_panopticon_lock_progress = 0.0
 	player_in_los = false
@@ -401,6 +465,8 @@ func get_heat_tier_title(stars: int = -1) -> String:
 func reset_director() -> void:
 	curse_disabled = false
 	weapon_discharge_heat_suppressed = false
+	enforce_live_shot_witness = -1
+	enforce_campaign_chamber_mode = -1
 	player_in_los = false
 	pete_omega_deployed = false
 	expulsion_purge_active = false
@@ -409,7 +475,10 @@ func reset_director() -> void:
 	_curse_broadcast_cooldown = 0.0
 	_decay_hold_timer = 0.0
 	_pursuit_spawn_cooldown = 0.0
+	_weapon_acoustic_cooldown = 0.0
 	_last_external_panopticon_heat_sec = -10.0
+	_had_active_enemies_last_tick = false
+	_cached_crowd_mgr_ref = null
 	_is_panopticon_tracking = false
 	_panopticon_lock_progress = 0.0
 	_has_explicit_zone_override = false
@@ -456,8 +525,9 @@ func _sync_local_heat_state(score: float, stars: int, allow_spawn: bool) -> void
 
 	if _local_heat_score <= 0.001:
 		_grass_violation_cooldown = 0.0
+		_weapon_acoustic_cooldown = 0.0
 		_despawn_director_units()
-	elif allow_spawn and _local_heat_stars > prev_stars and auto_spawn_pursuit_units:
+	elif allow_spawn and _local_heat_stars > prev_stars and auto_spawn_pursuit_units and not is_campaign_chamber_mode():
 		_try_spawn_world_pursuit(_local_heat_stars)
 
 
@@ -513,6 +583,10 @@ func report_unsuppressed_shot(world_pos: Vector3 = Vector3.ZERO) -> bool:
 	return true
 
 
+func report_weapon_discharge(world_pos: Vector3 = Vector3.ZERO) -> bool:
+	return report_unsuppressed_shot(world_pos)
+
+
 func report_bot_kill(
 	is_stealth_or_pos: Variant = false,
 	kill_time_sec: float = -1.0,
@@ -530,6 +604,97 @@ func report_bot_kill(
 			return false
 	add_heat(HEAT_BOT_DESTROYED, &"bot_kill")
 	return true
+
+
+func report_bot_destroyed(
+	is_stealth_or_pos: Variant = false,
+	kill_time_sec: float = -1.0,
+	world_pos: Vector3 = Vector3.ZERO
+) -> bool:
+	return report_bot_kill(is_stealth_or_pos, kill_time_sec, world_pos)
+
+
+func has_witness_within_radius(world_pos: Vector3, radius_m: float = WITNESS_DETECTION_RADIUS_M) -> bool:
+	if not world_pos.is_finite() or not is_finite(radius_m) or radius_m <= 0.0:
+		return false
+	if _is_panopticon_tracking:
+		return true
+	var radius_sq: float = radius_m * radius_m
+	for enemy: Node3D in _active_enemies:
+		if _is_alive_witness_node_near(enemy, world_pos, radius_sq):
+			return true
+	if is_inside_tree():
+		var tree: SceneTree = get_tree()
+		if tree != null:
+			for grp: StringName in [&"enemies", &"pursuit_vehicles", &"pedestrians", &"witnesses"]:
+				for gnode: Node in tree.get_nodes_in_group(grp):
+					if _is_alive_witness_node_near(gnode, world_pos, radius_sq):
+						return true
+			var crowd_mgr: Node = _find_crowd_manager(tree)
+			if is_instance_valid(crowd_mgr):
+				if crowd_mgr.has_method(&"has_witness_near"):
+					if bool(crowd_mgr.call(&"has_witness_near", world_pos, radius_m)):
+						return true
+				else:
+					var pos_v: Variant = crowd_mgr.get("_positions")
+					if pos_v is PackedVector3Array:
+						var p_arr: PackedVector3Array = pos_v as PackedVector3Array
+						for p: Vector3 in p_arr:
+							if p.is_finite() and p.distance_squared_to(world_pos) <= radius_sq:
+								return true
+	return false
+
+
+func _should_require_shot_witness() -> bool:
+	if enforce_live_shot_witness >= 0:
+		return enforce_live_shot_witness > 0
+	if DisplayServer.get_name() != "headless":
+		return true
+	return _find_playable_world_parent(_find_live_player()) != null
+
+
+func _is_alive_witness_node_near(node: Node, world_pos: Vector3, radius_sq: float) -> bool:
+	if not is_instance_valid(node) or not (node is Node3D):
+		return false
+	if node.has_method(&"is_alive") and not bool(node.call(&"is_alive")):
+		return false
+	var dead_v: Variant = node.get(&"is_dead")
+	if dead_v is bool and (dead_v as bool):
+		return false
+	var n3d: Node3D = node as Node3D
+	var npos: Vector3 = n3d.global_position if n3d.is_inside_tree() else n3d.position
+	if not npos.is_finite():
+		return false
+	return npos.distance_squared_to(world_pos) <= radius_sq
+
+
+func _find_crowd_manager(tree: SceneTree) -> Node:
+	if _cached_crowd_mgr_ref != null:
+		var cached_v: Variant = _cached_crowd_mgr_ref.get_ref()
+		if is_instance_valid(cached_v) and cached_v is Node:
+			var cached_n: Node = cached_v as Node
+			if cached_n.is_inside_tree():
+				return cached_n
+		_cached_crowd_mgr_ref = null
+	if tree == null:
+		return null
+	for grp: StringName in [&"pedestrian_crowd_manager", &"crowd_manager"]:
+		var gnode: Node = tree.get_first_node_in_group(grp)
+		if is_instance_valid(gnode):
+			_cached_crowd_mgr_ref = weakref(gnode)
+			return gnode
+	var mw: Node = tree.get_first_node_in_group(&"main_world")
+	if is_instance_valid(mw) and mw.has_method(&"get_crowd_manager"):
+		var cm_v: Variant = mw.call(&"get_crowd_manager")
+		if is_instance_valid(cm_v) and cm_v is Node:
+			_cached_crowd_mgr_ref = weakref(cm_v)
+			return cm_v as Node
+	if is_instance_valid(tree.root):
+		var found: Node = tree.root.find_child("PedestrianCrowdManager", true, false)
+		if is_instance_valid(found):
+			_cached_crowd_mgr_ref = weakref(found)
+			return found
+	return null
 
 
 func report_stealth_kill(is_stealth_or_hack: Variant = true, kill_time_sec: float = 0.0) -> bool:
@@ -614,6 +779,8 @@ func set_curse_enabled(enabled: bool) -> void:
 
 
 func is_curse_disabled() -> bool:
+	if is_campaign_chamber_mode():
+		return true
 	if curse_disabled:
 		return true
 	var gs: GameStateScript = _game_state()
@@ -835,7 +1002,7 @@ func step_heat_decay(delta: float, pos_or_in_tunnel: Variant = null) -> void:
 		return
 	var score: float = get_heat_score()
 	if not is_finite(score):
-		set_heat_score(0.0)
+		_apply_heat_score_internal(0.0, false)
 		return
 	if score <= 0.0:
 		return
@@ -877,7 +1044,7 @@ func step_heat_decay(delta: float, pos_or_in_tunnel: Variant = null) -> void:
 			decay_rate *= CRYO_FOG_DECAY_MULT
 
 	var next_score: float = maxf(0.0, score - decay_rate * delta)
-	set_heat_score(next_score)
+	_apply_heat_score_internal(next_score, false)
 
 
 func tick_heat_decay(delta: float, pos_or_in_tunnel: Variant = null) -> void:
@@ -893,6 +1060,29 @@ func step_simulation(delta: float) -> void:
 		return
 	var dt: float = minf(delta, 0.25)
 	_step_enemy_emp_tracking()
+	var live_player_for_los: Node3D = _find_live_player()
+	if not _active_enemies.is_empty() and live_player_for_los != null:
+		var any_enemy_los: bool = false
+		for enemy: Node3D in _active_enemies:
+			if not is_instance_valid(enemy):
+				continue
+			if enemy.has_method(&"is_alive") and not bool(enemy.call(&"is_alive")):
+				continue
+			var dead_v: Variant = enemy.get(&"is_dead")
+			if dead_v is bool and (dead_v as bool):
+				continue
+			if enemy.has_method(&"has_current_target_los") and bool(enemy.call(&"has_current_target_los")):
+				var ct_v: Variant = enemy.get(&"current_target")
+				if is_instance_valid(ct_v) and ct_v is Node:
+					if (ct_v as Node).is_in_group(&"player"):
+						any_enemy_los = true
+						break
+		player_in_los = any_enemy_los
+		_had_active_enemies_last_tick = true
+	elif (_active_enemies.is_empty() or live_player_for_los == null) and _had_active_enemies_last_tick:
+		player_in_los = false
+		_had_active_enemies_last_tick = false
+
 	_sim_clock_sec += dt
 
 	if _grass_violation_cooldown > 0.0:
@@ -901,9 +1091,15 @@ func step_simulation(delta: float) -> void:
 		_curse_broadcast_cooldown = maxf(0.0, _curse_broadcast_cooldown - dt)
 	if _pursuit_spawn_cooldown > 0.0:
 		_pursuit_spawn_cooldown = maxf(0.0, _pursuit_spawn_cooldown - dt)
+	if _weapon_acoustic_cooldown > 0.0:
+		_weapon_acoustic_cooldown = maxf(0.0, _weapon_acoustic_cooldown - dt)
 
 	_prune_expired_stealth_kills()
 	_sync_live_player_zone()
+
+	var campaign_lockout: bool = is_campaign_chamber_mode()
+	if campaign_lockout and not _spawned_units.is_empty():
+		_despawn_director_units()
 
 	var in_tunnel: bool = is_in_steam_tunnels()
 	var in_fog: bool = is_in_cryo_fog()
@@ -911,7 +1107,8 @@ func step_simulation(delta: float) -> void:
 	# Panopticon locked tracking accumulates +90 Heat/sec when not RF-blocked/fogged
 	# (skips if an external PanopticonEyeController already fed panopticon_lock heat this tick).
 	if (
-		_is_panopticon_tracking
+		not campaign_lockout
+		and _is_panopticon_tracking
 		and _panopticon_lock_progress >= 1.0
 		and not in_tunnel
 		and not in_fog
@@ -920,11 +1117,11 @@ func step_simulation(delta: float) -> void:
 		var cur_heat: float = get_heat_score()
 		if not is_finite(cur_heat):
 			cur_heat = 0.0
-		set_heat_score(cur_heat + HEAT_PANOPTICON_PER_SEC * dt)
+		_apply_heat_score_internal(cur_heat + HEAT_PANOPTICON_PER_SEC * dt, false)
 
 	# Passive vehicle-on-Memorial-Mall-grass detection when driving in live world.
 	var gs: GameStateScript = _game_state()
-	if gs != null and gs.is_in_vehicle:
+	if not campaign_lockout and gs != null and gs.is_in_vehicle:
 		var live_player: Node3D = _find_live_player()
 		if live_player != null and live_player.global_position.is_finite():
 			check_memorial_mall_grass(live_player.global_position, true)
@@ -1049,13 +1246,19 @@ func get_spawned_units() -> Array[Node3D]:
 	return alive.duplicate()
 
 
+func get_pursuit_spawn_cooldown() -> float:
+	return _pursuit_spawn_cooldown
+
+
 func spawn_pursuit_wave(
 	stars: int = -1,
 	spawn_parent: Node3D = null,
 	center_pos: Vector3 = Vector3.ZERO
 ) -> Array[Node3D]:
-	var resolved_stars: int = clampi(get_heat_stars() if stars < 0 else stars, 0, 5)
 	var newly_spawned: Array[Node3D] = []
+	if is_campaign_chamber_mode():
+		return newly_spawned
+	var resolved_stars: int = clampi(get_heat_stars() if stars < 0 else stars, 0, 5)
 	if resolved_stars <= 0:
 		return newly_spawned
 
@@ -1097,7 +1300,8 @@ func spawn_pursuit_wave(
 					unit_id,
 					ENEMY_SCENE_PATHS,
 					parent_node,
-					_compute_safe_spawn_position(origin, spawn_idx, false)
+					_compute_safe_spawn_position(origin, spawn_idx, false),
+					origin
 				)
 				spawn_idx += 1
 				if node != null:
@@ -1121,7 +1325,8 @@ func spawn_pursuit_wave(
 					veh_id,
 					VEHICLE_SCENE_PATHS,
 					parent_node,
-					_compute_safe_spawn_position(origin, spawn_idx, true)
+					_compute_safe_spawn_position(origin, spawn_idx, true),
+					origin
 				)
 				spawn_idx += 1
 				if vnode != null:
@@ -1166,7 +1371,14 @@ func _on_weapon_fired(
 	_ammo_in_mag: int,
 	_reserve: int
 ) -> void:
-	report_unsuppressed_shot(muzzle_pos)
+	if is_campaign_chamber_mode():
+		return
+	if _weapon_acoustic_cooldown > 0.0:
+		return
+	if _should_require_shot_witness() and muzzle_pos.is_finite() and not has_witness_within_radius(muzzle_pos, WITNESS_DETECTION_RADIUS_M):
+		return
+	if report_unsuppressed_shot(muzzle_pos):
+		_weapon_acoustic_cooldown = WEAPON_ACOUSTIC_DEBOUNCE_SEC
 
 
 func _on_enemy_eliminated(
@@ -1174,6 +1386,8 @@ func _on_enemy_eliminated(
 	world_pos: Vector3,
 	_bounty_credits: int
 ) -> void:
+	if is_campaign_chamber_mode():
+		return
 	_prune_expired_stealth_kills()
 	for i: int in range(_pending_stealth_kills.size()):
 		var rec: Dictionary = _pending_stealth_kills[i]
@@ -1199,6 +1413,8 @@ func _on_hack_executed(target_node: Node3D, hack_action: StringName) -> void:
 
 
 func _on_vehicle_entered(vehicle: Node3D, _vehicle_spec_id: StringName) -> void:
+	if is_campaign_chamber_mode():
+		return
 	if vehicle == null or not is_instance_valid(vehicle):
 		return
 	var vid: int = vehicle.get_instance_id()
@@ -1303,6 +1519,8 @@ func _find_playable_world_parent(player: Node3D) -> Node3D:
 
 
 func _try_spawn_world_pursuit(stars: int) -> void:
+	if is_campaign_chamber_mode():
+		return
 	if stars <= 0 or _pursuit_spawn_cooldown > 0.0:
 		return
 	var player: Node3D = _find_live_player()
@@ -1311,7 +1529,9 @@ func _try_spawn_world_pursuit(stars: int) -> void:
 	var world_parent: Node3D = _find_playable_world_parent(player)
 	if world_parent == null:
 		return
-	_pursuit_spawn_cooldown = 1.5
+	var comp_v: Variant = PURSUIT_COMPOSITIONS.get(clampi(stars, 1, 5), {})
+	var comp: Dictionary = comp_v as Dictionary if comp_v is Dictionary else {}
+	_pursuit_spawn_cooldown = maxf(22.0, float(comp.get("cooldown_sec", 22.0)))
 	spawn_pursuit_wave(stars, world_parent, player.global_position)
 
 
@@ -1342,7 +1562,8 @@ func _instantiate_dynamic_unit(
 	unit_id: StringName,
 	path_table: Dictionary,
 	parent_node: Node3D,
-	spawn_pos: Vector3
+	spawn_pos: Vector3,
+	target_origin: Vector3 = Vector3.ZERO
 ) -> Node3D:
 	if not path_table.has(unit_id):
 		return null
@@ -1359,37 +1580,123 @@ func _instantiate_dynamic_unit(
 	unit.set_meta(&"is_pursuit_unit", true)
 	parent_node.add_child(unit)
 	unit.global_position = spawn_pos
+	if (
+		path_table == ENEMY_SCENE_PATHS
+		and "patrol_waypoints" in unit
+		and bool(unit.get("use_gravity"))
+		and not bool(unit.get("is_boss"))
+	):
+		var to_spawn := Vector3(spawn_pos.x - target_origin.x, 0.0, spawn_pos.z - target_origin.z)
+		var dir_to_spawn: Vector3 = (
+			to_spawn.normalized()
+			if to_spawn.length_squared() > 1e-4
+			else Vector3(1.0, 0.0, 0.0)
+		)
+		var approach_pos := Vector3(
+			target_origin.x + dir_to_spawn.x * 14.0,
+			spawn_pos.y,
+			target_origin.z + dir_to_spawn.z * 14.0
+		)
+		var existing_wp: Variant = unit.get("patrol_waypoints")
+		if existing_wp is PackedVector3Array or existing_wp == null:
+			unit.set("patrol_waypoints", PackedVector3Array([spawn_pos, approach_pos]))
+		elif existing_wp is Array:
+			var wp_arr: Array[Vector3] = [spawn_pos, approach_pos]
+			unit.set("patrol_waypoints", wp_arr)
 	_spawned_units.append(unit)
 	return unit
 
 
+func _get_pursuit_spawn_clamp_xz() -> float:
+	return maxf(360.0, float(SchemasScript.CAMPUS_HALF_EXTENT_M) - 40.0)
+
+
+func _enforce_spawn_xz_bounds(
+	sx: float,
+	sz: float,
+	origin_xz: Vector2,
+	clamp_xz: float
+) -> Vector2:
+	var pt := Vector2(
+		clampf(sx, -clamp_xz, clamp_xz),
+		clampf(sz, -clamp_xz, clamp_xz)
+	)
+	var pushed_from_tower: bool = false
+	if pt.length() < 16.0:
+		pt = pt.normalized() * 18.0 if pt.length_squared() > 1e-4 else Vector2(18.0, 0.0)
+		pushed_from_tower = true
+	if pt.distance_to(origin_xz) < PURSUIT_SPAWN_MIN_RADIUS:
+		var away: Vector2 = pt - origin_xz
+		var base_dir: Vector2 = away.normalized() if away.length_squared() > 1e-4 else (
+			origin_xz.normalized() if origin_xz.length_squared() > 1e-4 else Vector2(1.0, 0.0)
+		)
+		for rot_step: int in range(8):
+			var ang: float = float(rot_step) * (TAU / 8.0)
+			var dir: Vector2 = base_dir.rotated(ang)
+			var cand := Vector2(
+				clampf(origin_xz.x + dir.x * PURSUIT_SPAWN_MIN_RADIUS, -clamp_xz, clamp_xz),
+				clampf(origin_xz.y + dir.y * PURSUIT_SPAWN_MIN_RADIUS, -clamp_xz, clamp_xz)
+			)
+			if cand.length() >= 16.0 and cand.distance_to(origin_xz) >= PURSUIT_SPAWN_MIN_RADIUS - 0.05:
+				return cand
+		if pushed_from_tower:
+			pt = Vector2(
+				clampf(origin_xz.x + base_dir.x * PURSUIT_SPAWN_MIN_RADIUS, -clamp_xz, clamp_xz),
+				clampf(origin_xz.y + base_dir.y * PURSUIT_SPAWN_MIN_RADIUS, -clamp_xz, clamp_xz)
+			)
+	return pt
+
+
+func _is_corridor_ray_clear(
+	space_state: PhysicsDirectSpaceState3D,
+	from_pt: Vector3,
+	to_pt: Vector3
+) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(from_pt, to_pt, 0x01)
+	q.collide_with_areas = false
+	q.collide_with_bodies = true
+	return space_state.intersect_ray(q).is_empty()
+
+
 func _compute_safe_spawn_position(origin: Vector3, index: int, is_vehicle: bool) -> Vector3:
+	var clamp_xz: float = _get_pursuit_spawn_clamp_xz()
+	PURSUIT_SPAWN_CLAMP_XZ = clamp_xz
+	var origin_xz := Vector2(origin.x, origin.z)
 	var base_angle: float = float(index) * 1.178097 + 0.45
 	var base_radius: float = (
-		34.0
+		58.0
 		if is_vehicle
 		else lerpf(PURSUIT_SPAWN_MIN_RADIUS, PURSUIT_SPAWN_MAX_RADIUS, float(index % 4) / 3.0)
 	)
 	var is_subterranean: bool = origin.y < STEAM_TUNNEL_Y_THRESHOLD and not is_vehicle
-	var fallback_x: float = clampf(origin.x + cos(base_angle) * base_radius, -PURSUIT_SPAWN_CLAMP_XZ, PURSUIT_SPAWN_CLAMP_XZ)
-	var fallback_z: float = clampf(origin.z + sin(base_angle) * base_radius, -PURSUIT_SPAWN_CLAMP_XZ, PURSUIT_SPAWN_CLAMP_XZ)
-	var fallback_tower_vec: Vector2 = Vector2(fallback_x, fallback_z)
-	if fallback_tower_vec.length() < 16.0:
-		var pushed_fb: Vector2 = (
-			fallback_tower_vec.normalized() * 18.0
-			if fallback_tower_vec.length_squared() > 1e-4
-			else Vector2(18.0, 0.0)
-		)
-		fallback_x = pushed_fb.x
-		fallback_z = pushed_fb.y
+	var fallback_xz: Vector2 = _enforce_spawn_xz_bounds(
+		origin.x + cos(base_angle) * base_radius,
+		origin.z + sin(base_angle) * base_radius,
+		origin_xz,
+		clamp_xz
+	)
 	if is_subterranean:
-		return Vector3(fallback_x, origin.y, fallback_z)
+		return Vector3(fallback_xz.x, origin.y, fallback_xz.y)
 
 	var space_state: PhysicsDirectSpaceState3D = _get_surface_space_state()
 	if space_state == null:
-		return Vector3(fallback_x, 0.25, fallback_z)
+		return Vector3(fallback_xz.x, 0.25, fallback_xz.y)
+
+	var live_player: Node3D = _find_live_player()
+	var has_player_fwd: bool = false
+	var player_fwd_xz := Vector2.ZERO
+	if is_instance_valid(live_player):
+		var fwd3: Vector3 = -live_player.global_transform.basis.z
+		var fwd2 := Vector2(fwd3.x, fwd3.z)
+		if fwd2.is_finite() and fwd2.length_squared() > 1e-4:
+			player_fwd_xz = fwd2.normalized()
+			has_player_fwd = true
 
 	var footprint_pad: float = 2.4 if is_vehicle else 0.9
+	var has_best: bool = false
+	var best_score: float = -INF
+	var best_pos := Vector3(fallback_xz.x, 0.25, fallback_xz.y)
+
 	for attempt: int in range(16):
 		var angle_offset: float = float(attempt % 8) * (TAU / 8.0) + (0.392699 if attempt >= 8 else 0.0)
 		var radius_offset: float = 0.0
@@ -1397,25 +1704,73 @@ func _compute_safe_spawn_position(origin: Vector3, index: int, is_vehicle: bool)
 			radius_offset = -6.0
 		elif attempt >= 8:
 			radius_offset = 10.0
-		var radius: float = maxf(14.0, base_radius + radius_offset)
+		var radius: float = clampf(base_radius + radius_offset, PURSUIT_SPAWN_MIN_RADIUS, PURSUIT_SPAWN_MAX_RADIUS)
 		var angle: float = base_angle + angle_offset
-		var sx: float = clampf(origin.x + cos(angle) * radius, -PURSUIT_SPAWN_CLAMP_XZ, PURSUIT_SPAWN_CLAMP_XZ)
-		var sz: float = clampf(origin.z + sin(angle) * radius, -PURSUIT_SPAWN_CLAMP_XZ, PURSUIT_SPAWN_CLAMP_XZ)
-		var tower_vec: Vector2 = Vector2(sx, sz)
-		if tower_vec.length() < 16.0:
-			var pushed: Vector2 = (
-				tower_vec.normalized() * 18.0
-				if tower_vec.length_squared() > 1e-4
-				else Vector2(18.0, 0.0)
-			)
-			sx = pushed.x
-			sz = pushed.y
+		var cand_xz: Vector2 = _enforce_spawn_xz_bounds(
+			origin.x + cos(angle) * radius,
+			origin.z + sin(angle) * radius,
+			origin_xz,
+			clamp_xz
+		)
+		var sx: float = cand_xz.x
+		var sz: float = cand_xz.y
 
 		var ground_y: float = _probe_open_surface_spawn_y(space_state, sx, sz, footprint_pad)
-		if is_finite(ground_y):
-			return Vector3(sx, ground_y + 0.25, sz)
+		if not is_finite(ground_y):
+			continue
 
-	return Vector3(fallback_x, 0.25, fallback_z)
+		var to_cand_xz := Vector2(sx - origin.x, sz - origin.z)
+		var horiz_dist: float = to_cand_xz.length()
+
+		var los_query := PhysicsRayQueryParameters3D.create(
+			origin + Vector3(0.0, 1.5, 0.0),
+			Vector3(sx, ground_y + 1.5, sz),
+			0x01
+		)
+		los_query.collide_with_areas = false
+		los_query.collide_with_bodies = true
+		var los_hit: Dictionary = space_state.intersect_ray(los_query)
+		var is_occluded: bool = not los_hit.is_empty()
+
+		var score: float = 0.0
+		if is_occluded:
+			score += 100.0
+
+		var corridor_origin := Vector3(sx, ground_y + 1.2, sz)
+		var ns_clear: bool = (
+			_is_corridor_ray_clear(space_state, corridor_origin, corridor_origin + Vector3(0.0, 0.0, -16.0))
+			and _is_corridor_ray_clear(space_state, corridor_origin, corridor_origin + Vector3(0.0, 0.0, 16.0))
+		)
+		var ew_clear: bool = (
+			_is_corridor_ray_clear(space_state, corridor_origin, corridor_origin + Vector3(-16.0, 0.0, 0.0))
+			and _is_corridor_ray_clear(space_state, corridor_origin, corridor_origin + Vector3(16.0, 0.0, 0.0))
+		)
+		if ns_clear or ew_clear:
+			score += 60.0 if horiz_dist >= 55.0 else 30.0
+
+		if horiz_dist >= 55.0:
+			score += 20.0
+
+		if not is_occluded and has_player_fwd and to_cand_xz.length_squared() > 1e-4:
+			var dir_to_cand: Vector2 = to_cand_xz.normalized()
+			if player_fwd_xz.dot(dir_to_cand) > 0.3:
+				score -= 45.0
+
+		for existing_u: Node3D in _spawned_units:
+			if is_instance_valid(existing_u):
+				var eu_pos: Vector3 = existing_u.global_position if existing_u.is_inside_tree() else existing_u.position
+				if eu_pos.is_finite() and Vector2(eu_pos.x - sx, eu_pos.z - sz).length_squared() < 16.0:
+					score -= 25.0
+					break
+
+		if not has_best or score > best_score:
+			has_best = true
+			best_score = score
+			best_pos = Vector3(sx, ground_y + 0.25, sz)
+
+	if has_best:
+		return best_pos
+	return Vector3(fallback_xz.x, 0.25, fallback_xz.y)
 
 
 func _get_surface_space_state() -> PhysicsDirectSpaceState3D:

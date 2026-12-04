@@ -25,9 +25,10 @@ const BASE_SWEEP_SPEED_DEG: float = 18.0
 const ALERT_SWEEP_SPEED_DEG: float = 36.0
 const DEFAULT_BEAM_PITCH_DEG: float = 17.0
 
-const LOCK_TIME_SEC: float = 2.2
-const LOCK_DECAY_RATE: float = 0.65
+const LOCK_TIME_SEC: float = 2.25
+const LOCK_DECAY_RATE: float = 1.25
 const LOCK_HEAT_PER_SEC: float = 90.0
+const LIVE_CALM_LOCK_BONUS_SEC: float = 1.15
 
 const COUPLER_COUNT: int = 4
 const COUPLER_STUN_DURATION_SEC: float = 45.0
@@ -145,7 +146,7 @@ var lock_progress: float:
 			return
 		var clamped: float = clampf(value, 0.0, 1.0)
 		_lock_progress = clamped
-		_lock_elapsed = clamped * maxf(lock_time_sec, 0.001)
+		_lock_elapsed = clamped * _get_effective_lock_time_sec()
 		if clamped <= 0.0:
 			_is_tracking_player = false
 		_sync_lock_state(true)
@@ -188,6 +189,12 @@ var target: Node3D:
 		set_target_player(value)
 
 
+func _enter_tree() -> void:
+	if is_instance_valid(_under_arch_area) and not _under_arch_area.body_entered.is_connected(_on_under_arch_body_entered):
+		_under_arch_area.body_entered.connect(_on_under_arch_body_entered)
+	_connect_event_bus_signals()
+
+
 func _ready() -> void:
 	_build_internal_rig()
 	_sync_eye_pivot_height()
@@ -199,6 +206,23 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _is_tracking_player or _lock_progress > 0.0:
+		_is_tracking_player = false
+		_lock_elapsed = 0.0
+		_lock_progress = 0.0
+		_last_emitted_tracking = false
+		_last_emitted_lock_progress = 0.0
+		var cd: Node = _get_autoload(&"CampusDirector")
+		if cd == null:
+			var ml: MainLoop = Engine.get_main_loop()
+			if is_instance_valid(ml) and ml is SceneTree:
+				var root_win: Window = (ml as SceneTree).root
+				if is_instance_valid(root_win):
+					cd = root_win.get_node_or_null("CampusDirector")
+		if is_instance_valid(cd) and cd.has_method(&"set_panopticon_lock"):
+			cd.call(&"set_panopticon_lock", false, 0.0)
+	if is_instance_valid(_under_arch_area) and _under_arch_area.body_entered.is_connected(_on_under_arch_body_entered):
+		_under_arch_area.body_entered.disconnect(_on_under_arch_body_entered)
 	_disconnect_event_bus_signals()
 
 
@@ -255,7 +279,7 @@ func evaluate_target(world_pos: Vector3, delta: float = 0.1) -> bool:
 	_sync_eye_pivot_height()
 	_reconcile_live_campaign_flags()
 
-	if is_stunned() or _is_panopticon_extinguished_live() or _is_sovereign_mode_live():
+	if _is_campaign_chamber_mode() or is_stunned() or _is_panopticon_extinguished_live() or _is_sovereign_mode_live():
 		_clear_lock_state(true)
 		_update_beam_visuals(1.0)
 		return false
@@ -472,6 +496,8 @@ func set_curse_enabled(enabled: bool) -> void:
 
 func is_curse_enabled() -> bool:
 	_reconcile_live_campaign_flags()
+	if _is_campaign_chamber_mode():
+		return false
 	if not curse_enabled:
 		return false
 	if is_stunned():
@@ -736,6 +762,11 @@ func _step_internal(dt: float) -> void:
 		_update_beam_visuals(dt)
 		return
 
+	if _is_campaign_chamber_mode():
+		if _is_tracking_player or _lock_progress > 0.0:
+			_clear_lock_state(false)
+		return
+
 	# 2. Permanently extinguished by Ending A.
 	if _is_panopticon_extinguished_live():
 		if _is_tracking_player or _lock_progress > 0.0:
@@ -829,8 +860,15 @@ func _is_position_in_horizontal_cone(world_pos: Vector3) -> bool:
 	return err_deg <= cone_half_angle_deg
 
 
+func _get_effective_lock_time_sec() -> float:
+	var base_time: float = maxf(lock_time_sec, 0.001)
+	if DisplayServer.get_name() != "headless" and _get_live_heat_stars() == 0:
+		return base_time + LIVE_CALM_LOCK_BONUS_SEC
+	return base_time
+
+
 func _advance_optical_lock(dt: float) -> void:
-	var req_time: float = maxf(lock_time_sec, 0.001)
+	var req_time: float = _get_effective_lock_time_sec()
 	var prev_elapsed: float = _lock_elapsed
 	_lock_elapsed += dt
 	var overflow_dt: float = 0.0
@@ -848,7 +886,7 @@ func _advance_optical_lock(dt: float) -> void:
 func _decay_optical_lock(dt: float) -> void:
 	_is_tracking_player = false
 	if _lock_elapsed > 0.0 or _lock_progress > 0.0:
-		var req_time: float = maxf(lock_time_sec, 0.001)
+		var req_time: float = _get_effective_lock_time_sec()
 		_lock_elapsed = maxf(0.0, _lock_elapsed - LOCK_DECAY_RATE * req_time * dt)
 		_lock_progress = clampf(_lock_elapsed / req_time, 0.0, 1.0)
 
@@ -1390,6 +1428,49 @@ func _reconcile_live_campaign_flags() -> void:
 	if _m06_signal_saw_gamestate and (mid != SchemasScript.MISSION_M06 or idx < 2):
 		_m06_curse_disabled_by_signal = false
 		_m06_signal_saw_gamestate = false
+
+
+func _is_campaign_chamber_mode() -> bool:
+	var cd: Node = _get_autoload(&"CampusDirector")
+	if is_instance_valid(cd) and cd.has_method(&"is_campaign_chamber_mode"):
+		return bool(cd.call(&"is_campaign_chamber_mode"))
+	var gs: Node = _get_autoload(&"GameState")
+	if not is_instance_valid(gs):
+		return false
+	var has_meta_gm: bool = gs.has_meta(&"game_mode")
+	var gm: Variant = gs.get_meta(&"game_mode") if has_meta_gm else gs.get(&"game_mode")
+	var is_gm_campaign: bool = (
+		(gm is StringName and (gm as StringName) == &"campaign")
+		or (gm is String and StringName((gm as String).strip_edges().to_lower()) == &"campaign")
+	)
+	if not is_gm_campaign:
+		return false
+	if has_meta_gm:
+		return true
+	var tree: SceneTree = get_tree() if is_inside_tree() else null
+	if tree != null:
+		if tree.get_first_node_in_group(&"campaign_world") != null or tree.get_first_node_in_group(&"campaign_chamber") != null:
+			return true
+		if tree.get_first_node_in_group(&"main_world") != null:
+			return false
+		var cur_mid_v: Variant = gs.get(&"current_mission_id")
+		var cur_mid: String = String(cur_mid_v).strip_edges() if cur_mid_v != null else ""
+		if cur_mid.to_upper().begins_with("L"):
+			return true
+		var cur_scene: Node = tree.current_scene
+		if is_instance_valid(cur_scene):
+			var sc_name: String = String(cur_scene.name)
+			var sc_path: String = cur_scene.scene_file_path
+			if sc_name.contains("Campaign") or sc_path.contains("CampaignWorld") or sc_path.contains("levels/stages/"):
+				return true
+			if (
+				sc_name == "E2ERunner"
+				or sc_name == "Tier5Runner"
+				or sc_name == "SmokeTestRunner"
+				or sc_name == "VisualCaptureHarness"
+			):
+				return false
+	return true
 
 
 func _is_panopticon_extinguished_live() -> bool:

@@ -2,12 +2,15 @@ extends Control
 ## Editorial Minimalism Live 3D Title Screen for Protocol: Boilermaker — The Bell Tower Singularity.
 ## Mounts the 49m procedural Purdue Bell Tower + 90x90m wet-asphalt Boss Plaza under rainy
 ## blue-hour twilight, sweeping Old Gold <-> Panopticon Crimson volumetric searchlight,
-## GPU rain streaks, orbital Camera3D, frameless 5-button editorial menu column,
-## responsive 0-save-safe Load Slot drawer, and dynamic [F2] GraphicsMenu overlay.
+## GPU rain streaks, orbital Camera3D, frameless 6-button dual-mode editorial menu column,
+## mutually exclusive Chapter Select / Load Slot / Graphics Preset drawers, and cross-mode scene routing.
 
 const SchemasScript = preload("res://core/Schemas.gd")
 
 const MAIN_WORLD_SCENE_PATH: String = "res://world/MainWorld.tscn"
+const CAMPAIGN_WORLD_SCENE_PATH: String = "res://world/CampaignWorld.tscn"
+const OPEN_WORLD_SCENE_PATH: String = "res://world/PurdueOneToOneWorld.tscn"
+const CHAPTER_SELECT_DRAWER_SCRIPT_PATH: String = "res://ui/ChapterSelectDrawer.gd"
 const GRAPHICS_MENU_SCRIPT_PATH: String = "res://ui/GraphicsMenu.gd"
 const UI_THEME_FACTORY_PATH: String = "res://ui/UIThemeFactory.gd"
 const BELL_TOWER_BUILDER_PATH: String = "res://procgen/BellTowerBuilder.gd"
@@ -67,17 +70,38 @@ var _beam_mats: Array[ShaderMaterial] = []
 # UI node references
 var _ui_root: Control = null
 var _scrim_rect: TextureRect = null
-var _campaign_btn: Button = null
-var _free_roam_btn: Button = null
-var _load_btn: Button = null
-var _graphics_btn: Button = null
-var _quit_btn: Button = null
+var _menu_card: PanelContainer = null
+var _buttons_vbox: VBoxContainer = null
+var _btn_campaign: Button = null
+var _btn_chapter_select: Button = null
+var _btn_freeroam: Button = null
+var _btn_load: Button = null
+var _btn_graphics: Button = null
+var _btn_quit: Button = null
 var _status_label: Label = null
 var _preset_badge_label: Label = null
-var _load_panel: PanelContainer = null
+var _drawer_align: VBoxContainer = null
+var _load_drawer_panel: PanelContainer = null
 var _load_empty_notice: Label = null
 var _load_slot_buttons: Array[Button] = []
+var _load_slot_callables: Array[Callable] = []
+var _load_back_btn: Button = null
+var _chapter_drawer: Control = null
 var _graphics_menu: Control = null
+
+var _load_drawer_open: bool = false
+var _graphics_drawer_open: bool = false
+var _chapter_drawer_open: bool = false
+var _last_transition_scene: String = ""
+
+
+func _enter_tree() -> void:
+	if _ui_built:
+		_connect_signals()
+		if _world_env != null and is_instance_valid(_world_env):
+			var gpm: Node = _graphics_preset_manager()
+			if gpm != null and gpm.has_method(&"register_world_environment"):
+				gpm.call(&"register_world_environment", _world_env, _moon_light, true)
 
 
 func _ready() -> void:
@@ -99,14 +123,14 @@ func _ready() -> void:
 		_build_ui()
 
 	_update_orbital_camera(0.0)
-	_connect_event_bus()
+	_connect_signals()
 	_refresh_preset_badge()
 	refresh_save_slots()
 	_start_ambient_audio()
 
 
 func _exit_tree() -> void:
-	_disconnect_event_bus()
+	_disconnect_signals()
 	var gpm: Node = _graphics_preset_manager()
 	if gpm != null and _world_env != null and is_instance_valid(_world_env):
 		var cur_we: Variant = gpm.get("world_environment")
@@ -124,38 +148,119 @@ func _process(delta: float) -> void:
 	_update_panopticon_sweep(delta)
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event == null or not is_inside_tree():
+		return
+	if not event.is_pressed() or event.is_echo():
+		return
+
+	var is_cancel: bool = (
+		event.is_action_pressed(&"ui_cancel")
+		or (InputMap.has_action(&"pause_menu") and event.is_action_pressed(&"pause_menu"))
+		or (
+			event is InputEventKey
+			and (
+				(event as InputEventKey).physical_keycode == KEY_ESCAPE
+				or (event as InputEventKey).keycode == KEY_ESCAPE
+			)
+		)
+	)
+	if not is_cancel:
+		return
+
+	if _chapter_drawer_open or (is_instance_valid(_chapter_drawer) and _chapter_drawer.visible):
+		open_chapter_drawer(false)
+		var vp_ch: Viewport = get_viewport()
+		if vp_ch != null:
+			vp_ch.set_input_as_handled()
+		return
+
+	if _graphics_drawer_open or (is_instance_valid(_graphics_menu) and _graphics_menu.visible):
+		open_graphics_drawer(false)
+		var vp_gr: Viewport = get_viewport()
+		if vp_gr != null:
+			vp_gr.set_input_as_handled()
+		return
+
+	if _load_drawer_open or (is_instance_valid(_load_drawer_panel) and _load_drawer_panel.visible):
+		open_load_drawer(false)
+		var vp_ld: Viewport = get_viewport()
+		if vp_ld != null:
+			vp_ld.set_input_as_handled()
+
+
 # ==============================================================================
-# Public API (Buttons, Automated Verification & Scene Navigation)
+# Public API (Buttons, Dual-Mode Scene Routing & Mutually Exclusive Drawers)
 # ==============================================================================
 
-func start_campaign() -> bool:
+func start_campaign() -> String:
 	_play_ui_sfx(&"sfx_ui_click")
-	if is_inside_tree() and get_tree() != null:
+	if is_inside_tree() and get_tree() != null and get_tree().current_scene == self:
 		get_tree().paused = false
 
 	var witt: Node = _professor_witt_advisor()
 	if witt != null and witt.has_method(&"reset_session_state"):
 		witt.call(&"reset_session_state")
 
-	# Defer MissionManager.start_campaign() until MainWorld._ready() finishes mounting
-	# HUD, Player, EnemiesRoot, and CutsceneDirector so Witt's wakeup audio & Elena's
-	# opening broadcast are never dropped into the void during scene transition.
 	var mm: Node = _mission_manager()
 	var gs: Node = _game_state()
 	if mm != null and mm.has_method(&"reset_campaign"):
 		mm.call(&"reset_campaign")
-	elif gs != null and gs.has_method(&"reset_for_campaign"):
+	if gs != null and gs.has_method(&"reset_for_campaign"):
 		gs.call(&"reset_for_campaign")
 
-	if gs != null and "pending_campaign_intro" in gs:
-		gs.set("pending_campaign_intro", true)
+	var has_campaign_world: bool = ResourceLoader.exists(CAMPAIGN_WORLD_SCENE_PATH)
+	var target_scene: String = CAMPAIGN_WORLD_SCENE_PATH if has_campaign_world else MAIN_WORLD_SCENE_PATH
 
-	return _transition_to_main_world("Launching Campaign: M01 Dead Week Wakeup...")
+	if gs != null:
+		if gs.has_method(&"set_campaign_level"):
+			gs.call(&"set_campaign_level", 1, &"")
+		if not has_campaign_world:
+			gs.set("current_mission_id", SchemasScript.MISSION_M01)
+		if "pending_campaign_intro" in gs:
+			gs.set("pending_campaign_intro", true)
+
+	_close_all_drawers()
+	_transition_to_world(target_scene, "Launching Story Campaign  ·  L01...")
+	return target_scene
 
 
-func start_free_roam() -> bool:
+func start_campaign_chapter(level_idx: int, _level_id: StringName = &"") -> String:
 	_play_ui_sfx(&"sfx_ui_click")
-	if is_inside_tree() and get_tree() != null:
+	var clamped_idx: int = clampi(level_idx, 1, 12)
+	if is_inside_tree() and get_tree() != null and get_tree().current_scene == self:
+		get_tree().paused = false
+
+	var witt: Node = _professor_witt_advisor()
+	if witt != null and witt.has_method(&"reset_session_state"):
+		witt.call(&"reset_session_state")
+
+	var mm: Node = _mission_manager()
+	var gs: Node = _game_state()
+	if mm != null and mm.has_method(&"reset_campaign"):
+		mm.call(&"reset_campaign")
+	if gs != null and gs.has_method(&"reset_for_campaign"):
+		gs.call(&"reset_for_campaign")
+
+	var has_campaign_world: bool = ResourceLoader.exists(CAMPAIGN_WORLD_SCENE_PATH)
+	var target_scene: String = CAMPAIGN_WORLD_SCENE_PATH if has_campaign_world else MAIN_WORLD_SCENE_PATH
+
+	if gs != null:
+		if gs.has_method(&"set_campaign_level"):
+			gs.call(&"set_campaign_level", clamped_idx, &"")
+		if not has_campaign_world:
+			gs.set("current_mission_id", SchemasScript.MISSION_M01)
+		if "pending_campaign_intro" in gs:
+			gs.set("pending_campaign_intro", clamped_idx == 1)
+
+	_close_all_drawers()
+	_transition_to_world(target_scene, "Launching Story Campaign  ·  L%02d..." % clamped_idx)
+	return target_scene
+
+
+func start_free_roam() -> String:
+	_play_ui_sfx(&"sfx_ui_click")
+	if is_inside_tree() and get_tree() != null and get_tree().current_scene == self:
 		get_tree().paused = false
 
 	var witt: Node = _professor_witt_advisor()
@@ -171,26 +276,105 @@ func start_free_roam() -> bool:
 	elif gs != null and gs.has_method(&"reset_for_freeroam"):
 		gs.call(&"reset_for_freeroam")
 
-	if gs != null and "pending_campaign_intro" in gs:
-		gs.set("pending_campaign_intro", false)
+	if gs != null:
+		if "game_mode" in gs:
+			gs.set("game_mode", &"open_world")
+		if "pending_campaign_intro" in gs:
+			gs.set("pending_campaign_intro", false)
 
-	return _transition_to_main_world("Launching Free-Roam Sandbox...")
+	var target_scene: String = OPEN_WORLD_SCENE_PATH if ResourceLoader.exists(OPEN_WORLD_SCENE_PATH) else MAIN_WORLD_SCENE_PATH
+	_close_all_drawers()
+	_transition_to_world(target_scene, "Launching 1:1 Purdue Open-World Sandbox...")
+	return target_scene
 
 
-func open_load_panel() -> void:
+func toggle_chapter_drawer() -> void:
+	var currently_open: bool = _chapter_drawer_open or (is_instance_valid(_chapter_drawer) and _chapter_drawer.visible)
+	open_chapter_drawer(not currently_open)
+
+
+func open_chapter_drawer(open: bool = true) -> void:
+	if not open:
+		_set_chapter_drawer_visible(false)
+		return
+
 	_play_ui_sfx(&"sfx_ui_click")
+	_ensure_chapter_drawer()
+	_set_load_drawer_visible(false)
+	_set_graphics_drawer_visible(false)
+
+	if is_instance_valid(_chapter_drawer):
+		if _chapter_drawer.has_method(&"refresh_chapters"):
+			_chapter_drawer.call(&"refresh_chapters")
+		_chapter_drawer.visible = true
+		_chapter_drawer_open = true
+		_set_status("Select a campaign chapter [L01-L12] to deploy.", COL_OFF_WHITE)
+	else:
+		_chapter_drawer_open = false
+		_set_status("Chapter Select module not yet available.", COL_GOLD_MATTE)
+
+
+func close_chapter_drawer() -> void:
+	open_chapter_drawer(false)
+
+
+func toggle_load_drawer() -> void:
+	var currently_open: bool = _load_drawer_open or (is_instance_valid(_load_drawer_panel) and _load_drawer_panel.visible)
+	open_load_drawer(not currently_open)
+
+
+func open_load_drawer(open: bool = true) -> void:
+	if not open:
+		_set_load_drawer_visible(false)
+		return
+
+	_play_ui_sfx(&"sfx_ui_click")
+	_set_chapter_drawer_visible(false)
+	_set_graphics_drawer_visible(false)
 	refresh_save_slots()
-	if _load_panel != null:
-		_load_panel.visible = true
+	if is_instance_valid(_load_drawer_panel):
+		_load_drawer_panel.visible = true
+	_load_drawer_open = true
 	if _count_occupied_save_slots() == 0:
 		_set_status("No saved campaign data found — start a new session.", COL_GOLD_MATTE)
 	else:
 		_set_status("Select a save slot to resume West Lafayette operations.", COL_OFF_WHITE)
 
 
+func open_load_panel() -> void:
+	open_load_drawer(true)
+
+
 func close_load_panel() -> void:
-	if _load_panel != null:
-		_load_panel.visible = false
+	open_load_drawer(false)
+
+
+func toggle_graphics_drawer() -> void:
+	var currently_open: bool = _graphics_drawer_open or (is_instance_valid(_graphics_menu) and _graphics_menu.visible)
+	open_graphics_drawer(not currently_open)
+
+
+func open_graphics_drawer(open: bool = true) -> void:
+	if not open:
+		_set_graphics_drawer_visible(false)
+		return
+
+	_play_ui_sfx(&"sfx_ui_click")
+	_set_load_drawer_visible(false)
+	_set_chapter_drawer_visible(false)
+	if is_instance_valid(_graphics_menu):
+		if _graphics_menu.has_method(&"open_menu"):
+			_graphics_menu.call(&"open_menu")
+		else:
+			_graphics_menu.visible = true
+		_graphics_drawer_open = _graphics_menu.visible
+	else:
+		_graphics_drawer_open = false
+		_set_status("GraphicsMenu module unavailable.", COL_CRIMSON)
+
+
+func open_graphics_menu() -> void:
+	toggle_graphics_drawer()
 
 
 func refresh_save_slots() -> void:
@@ -200,7 +384,8 @@ func refresh_save_slots() -> void:
 	for idx: int in range(SAVE_SLOT_COUNT):
 		var slot_data: Dictionary = slots[idx] if idx < slots.size() else {"slot_index": idx, "exists": false, "metadata": {}}
 		var slot_exists: bool = bool(slot_data.get("exists", false))
-		var meta: Dictionary = slot_data.get("metadata", {}) as Dictionary if slot_data.get("metadata", null) is Dictionary else {}
+		var raw_meta: Variant = slot_data.get("metadata", null)
+		var meta: Dictionary = raw_meta as Dictionary if raw_meta is Dictionary else {}
 		if slot_exists:
 			occupied += 1
 
@@ -208,7 +393,7 @@ func refresh_save_slots() -> void:
 			var btn: Button = _load_slot_buttons[idx]
 			if slot_exists:
 				btn.disabled = false
-				btn.text = _format_slot_label(idx, meta)
+				btn.text = _format_slot_summary(idx, meta)
 				_style_drawer_button(btn, COL_GOLD_MATTE, false, 13)
 			else:
 				btn.disabled = true
@@ -231,12 +416,16 @@ func load_save_slot(slot_index: int = 0) -> bool:
 		return false
 
 	var sm: Node = _save_manager()
-	if sm == null or not sm.has_method(&"load_slot"):
+	if sm == null or (not sm.has_method(&"load_slot") and not sm.has_method(&"load_game")):
 		_play_ui_sfx(&"hack_error")
 		_set_status("SAVE SLOT CORRUPTED OR UNAVAILABLE.", COL_CRIMSON)
 		return false
 
-	var res: Variant = sm.call(&"load_slot", slot_index)
+	var res: Variant = null
+	if sm.has_method(&"load_slot"):
+		res = sm.call(&"load_slot", slot_index)
+	else:
+		res = sm.call(&"load_game", slot_index)
 	var ok: bool = _is_save_call_ok(res)
 	if not ok:
 		_play_ui_sfx(&"hack_error")
@@ -256,17 +445,10 @@ func load_save_slot(slot_index: int = 0) -> bool:
 			elif gpm.has_method(&"set_preset"):
 				gpm.call(&"set_preset", saved_preset)
 
+	var target_scene: String = _resolve_loaded_world_scene(gs)
+	_close_all_drawers()
 	_play_ui_sfx(&"sfx_brightspace_chime")
-	return _transition_to_main_world("Loaded Save Slot %d. Entering Campus..." % (slot_index + 1))
-
-
-func open_graphics_menu() -> void:
-	_play_ui_sfx(&"sfx_ui_click")
-	close_load_panel()
-	if _graphics_menu != null and _graphics_menu.has_method(&"toggle_menu"):
-		_graphics_menu.call(&"toggle_menu")
-	else:
-		_set_status("GraphicsMenu module unavailable.", COL_CRIMSON)
+	return _transition_to_world(target_scene, "Loaded Save Slot %d  ·  Entering Campus..." % (slot_index + 1))
 
 
 func quit_game() -> void:
@@ -277,6 +459,19 @@ func quit_game() -> void:
 
 func get_graphics_menu() -> Control:
 	return _graphics_menu
+
+
+func get_chapter_select_button() -> Button:
+	return _btn_chapter_select
+
+
+func get_chapter_select_drawer() -> Control:
+	_ensure_chapter_drawer()
+	return _chapter_drawer
+
+
+func get_last_transition_scene() -> String:
+	return _last_transition_scene
 
 
 func get_camera() -> Camera3D:
@@ -293,11 +488,11 @@ func get_bell_tower_node() -> Node3D:
 
 func get_menu_buttons() -> Dictionary:
 	return {
-		"campaign": _campaign_btn,
-		"free_roam": _free_roam_btn,
-		"load_save": _load_btn,
-		"graphics": _graphics_btn,
-		"quit": _quit_btn,
+		"campaign": _btn_campaign,
+		"free_roam": _btn_freeroam,
+		"load_save": _btn_load,
+		"graphics": _btn_graphics,
+		"quit": _btn_quit,
 	}
 
 
@@ -633,19 +828,19 @@ func _build_ui() -> void:
 	left_align.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	workspace_hbox.add_child(left_align)
 
-	# Frameless transparent container preserving canonical node name TitleMenuCard (width <= 420px)
-	var menu_card := PanelContainer.new()
-	menu_card.name = "TitleMenuCard"
-	menu_card.custom_minimum_size = Vector2(396.0, 0.0)
-	menu_card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_apply_frameless_panel(menu_card)
-	left_align.add_child(menu_card)
+	# Frameless transparent container preserving canonical node name TitleMenuCard (460x476, 0 clip at 1080p & 1440p)
+	_menu_card = PanelContainer.new()
+	_menu_card.name = "TitleMenuCard"
+	_menu_card.custom_minimum_size = Vector2(460.0, 476.0)
+	_menu_card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_apply_frameless_panel(_menu_card)
+	left_align.add_child(_menu_card)
 
 	var card_vbox := VBoxContainer.new()
 	card_vbox.name = "TitleCardVBox"
-	card_vbox.custom_minimum_size = Vector2(396.0, 0.0)
-	card_vbox.add_theme_constant_override("separation", 8)
-	menu_card.add_child(card_vbox)
+	card_vbox.custom_minimum_size = Vector2(460.0, 0.0)
+	card_vbox.add_theme_constant_override("separation", 6)
+	_menu_card.add_child(card_vbox)
 
 	var kicker_lbl := Label.new()
 	kicker_lbl.name = "KickerLabel"
@@ -670,37 +865,32 @@ func _build_ui() -> void:
 	title_gap.custom_minimum_size = Vector2(0.0, 4.0)
 	card_vbox.add_child(title_gap)
 
-	var gold_bar := _make_editorial_lead_divider("GoldAccentBar")
+	var gold_bar: HBoxContainer = _make_editorial_lead_divider("GoldAccentBar")
 	card_vbox.add_child(gold_bar)
 
 	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0.0, 12.0)
+	spacer.custom_minimum_size = Vector2(0.0, 10.0)
 	card_vbox.add_child(spacer)
 
-	# 5 Canonical Interactive Editorial Menu Items
-	var btn_box := VBoxContainer.new()
-	btn_box.name = "MenuButtonsVBox"
-	btn_box.custom_minimum_size = Vector2(360.0, 0.0)
-	btn_box.add_theme_constant_override("separation", 6)
-	card_vbox.add_child(btn_box)
+	# 6 Dual-Mode Interactive Editorial Menu Items
+	_buttons_vbox = VBoxContainer.new()
+	_buttons_vbox.name = "MenuButtonsVBox"
+	_buttons_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_buttons_vbox.add_theme_constant_override("separation", 8)
+	card_vbox.add_child(_buttons_vbox)
 
-	_campaign_btn = _create_menu_button(btn_box, "CampaignButton", "Start Campaign", COL_GOLD_MATTE, 46.0, 18, true, false)
-	_campaign_btn.pressed.connect(start_campaign)
+	_btn_campaign = _create_menu_button(_buttons_vbox, "CampaignButton", "Start Story Campaign", COL_GOLD_MATTE, 44.0, 18, true, false)
+	_btn_chapter_select = _create_menu_button(_buttons_vbox, "ChapterSelectButton", "Select Chapter  [L01-L12]", COL_GOLD_MATTE, 40.0, 16, false, false)
+	_buttons_vbox.move_child(_btn_chapter_select, _btn_campaign.get_index() + 1)
+	_btn_freeroam = _create_menu_button(_buttons_vbox, "FreeRoamButton", "1:1 Purdue Open-World Sandbox", COL_GOLD_MATTE, 40.0, 16, false, false)
+	_btn_load = _create_menu_button(_buttons_vbox, "LoadButton", "Load Saved Game", COL_GOLD_MATTE, 40.0, 16, false, false)
+	_btn_graphics = _create_menu_button(_buttons_vbox, "GraphicsButton", "Graphics Preset", COL_GOLD_MATTE, 40.0, 16, false, false)
+	_btn_quit = _create_menu_button(_buttons_vbox, "QuitButton", "Exit Simulation", COL_CRIMSON, 40.0, 16, false, true)
 
-	_free_roam_btn = _create_menu_button(btn_box, "FreeRoamButton", "Free-Roam Sandbox", COL_GOLD_MATTE, 44.0, 17, false, false)
-	_free_roam_btn.pressed.connect(start_free_roam)
-
-	_load_btn = _create_menu_button(btn_box, "LoadButton", "Load Save", COL_GOLD_MATTE, 44.0, 17, false, false)
-	_load_btn.pressed.connect(open_load_panel)
-
-	_graphics_btn = _create_menu_button(btn_box, "GraphicsButton", "Graphics Presets  [F2]", COL_GOLD_MATTE, 44.0, 17, false, false)
-	_graphics_btn.pressed.connect(open_graphics_menu)
-
-	_quit_btn = _create_menu_button(btn_box, "QuitButton", "Quit Game", COL_CRIMSON, 42.0, 16, false, true)
-	_quit_btn.pressed.connect(quit_game)
+	_configure_menu_button_focus_neighbors()
 
 	var footer_spacer := Control.new()
-	footer_spacer.custom_minimum_size = Vector2(0.0, 14.0)
+	footer_spacer.custom_minimum_size = Vector2(0.0, 10.0)
 	card_vbox.add_child(footer_spacer)
 
 	card_vbox.add_child(_make_hairline_divider("FooterHairline"))
@@ -722,8 +912,9 @@ func _build_ui() -> void:
 	_style_floating_label(build_meta, &"micro", 10, Color(COL_SLATE_MUTED.r, COL_SLATE_MUTED.g, COL_SLATE_MUTED.b, 0.72))
 	card_vbox.add_child(build_meta)
 
-	# Responsive Load Save Slot Drawer docked beside TitleMenuCard (guaranteed 0 overlap at 1080p & 1440p)
+	# Responsive right-side drawer host docked beside TitleMenuCard (guaranteed 0 overlap at 1080p & 1440p)
 	_build_load_slot_panel(workspace_hbox)
+	_ensure_chapter_drawer()
 
 	# Bottom-right minimal matte preset strip
 	var badge_panel := PanelContainer.new()
@@ -761,21 +952,43 @@ func _build_ui() -> void:
 	_mount_graphics_menu()
 
 
-func _build_load_slot_panel(workspace_hbox: HBoxContainer) -> void:
-	var drawer_align := VBoxContainer.new()
-	drawer_align.name = "LoadDrawerAlign"
-	drawer_align.alignment = BoxContainer.ALIGNMENT_CENTER
-	drawer_align.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	drawer_align.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	drawer_align.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	workspace_hbox.add_child(drawer_align)
+func _configure_menu_button_focus_neighbors() -> void:
+	var ordered_btns: Array[Button] = [
+		_btn_campaign,
+		_btn_chapter_select,
+		_btn_freeroam,
+		_btn_load,
+		_btn_graphics,
+		_btn_quit,
+	]
+	var btn_count: int = ordered_btns.size()
+	for i: int in range(btn_count):
+		var cur_btn: Button = ordered_btns[i]
+		var prev_btn: Button = ordered_btns[(i - 1 + btn_count) % btn_count]
+		var next_btn: Button = ordered_btns[(i + 1) % btn_count]
+		if cur_btn == null or prev_btn == null or next_btn == null:
+			continue
+		cur_btn.focus_neighbor_top = cur_btn.get_path_to(prev_btn)
+		cur_btn.focus_neighbor_bottom = cur_btn.get_path_to(next_btn)
+		cur_btn.focus_previous = cur_btn.get_path_to(prev_btn)
+		cur_btn.focus_next = cur_btn.get_path_to(next_btn)
 
-	_load_panel = PanelContainer.new()
-	_load_panel.name = "LoadSlotPanel"
-	_load_panel.visible = false
-	_load_panel.custom_minimum_size = Vector2(440.0, 0.0)
-	_load_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_apply_glass_panel(_load_panel, COL_GOLD_MATTE, {
+
+func _build_load_slot_panel(workspace_hbox: HBoxContainer) -> void:
+	_drawer_align = VBoxContainer.new()
+	_drawer_align.name = "LoadDrawerAlign"
+	_drawer_align.alignment = BoxContainer.ALIGNMENT_CENTER
+	_drawer_align.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_drawer_align.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_drawer_align.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	workspace_hbox.add_child(_drawer_align)
+
+	_load_drawer_panel = PanelContainer.new()
+	_load_drawer_panel.name = "LoadSlotPanel"
+	_load_drawer_panel.visible = false
+	_load_drawer_panel.custom_minimum_size = Vector2(440.0, 0.0)
+	_load_drawer_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_apply_glass_panel(_load_drawer_panel, COL_GOLD_MATTE, {
 		"bg_top": COL_MATTE_PRIMARY,
 		"bg_bot": COL_MATTE_DEEP,
 		"border_color": COL_HAIRLINE_SUBTLE,
@@ -787,12 +1000,12 @@ func _build_load_slot_panel(workspace_hbox: HBoxContainer) -> void:
 		"pad_top": 22.0,
 		"pad_bottom": 22.0,
 	})
-	drawer_align.add_child(_load_panel)
+	_drawer_align.add_child(_load_drawer_panel)
 
 	var lvbox := VBoxContainer.new()
 	lvbox.name = "LoadSlotVBox"
 	lvbox.add_theme_constant_override("separation", 10)
-	_load_panel.add_child(lvbox)
+	_load_drawer_panel.add_child(lvbox)
 
 	var ltitle := Label.new()
 	ltitle.name = "LoadPanelTitle"
@@ -810,6 +1023,7 @@ func _build_load_slot_panel(workspace_hbox: HBoxContainer) -> void:
 	lvbox.add_child(_load_empty_notice)
 
 	_load_slot_buttons.clear()
+	_load_slot_callables.clear()
 	for idx: int in range(SAVE_SLOT_COUNT):
 		var sbtn := Button.new()
 		sbtn.name = "SaveSlotRow_%d" % idx
@@ -819,18 +1033,42 @@ func _build_load_slot_panel(workspace_hbox: HBoxContainer) -> void:
 		sbtn.custom_minimum_size = Vector2(392.0, 48.0)
 		sbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sbtn.disabled = true
-		sbtn.pressed.connect(load_save_slot.bind(idx))
+		var slot_cb: Callable = _on_load_slot_button_pressed.bind(idx)
+		_load_slot_callables.append(slot_cb)
 		_style_drawer_button(sbtn, COL_GOLD_MATTE, true, 13)
 		lvbox.add_child(sbtn)
 		_load_slot_buttons.append(sbtn)
 
-	var back_btn := Button.new()
-	back_btn.name = "DrawerCloseButton"
-	back_btn.text = "Back"
-	back_btn.custom_minimum_size = Vector2(0.0, 38.0)
-	_style_drawer_button(back_btn, COL_GOLD_MATTE, false, 13)
-	back_btn.pressed.connect(close_load_panel)
-	lvbox.add_child(back_btn)
+	_load_back_btn = Button.new()
+	_load_back_btn.name = "DrawerCloseButton"
+	_load_back_btn.text = "Back"
+	_load_back_btn.custom_minimum_size = Vector2(0.0, 38.0)
+	_style_drawer_button(_load_back_btn, COL_GOLD_MATTE, false, 13)
+	lvbox.add_child(_load_back_btn)
+
+
+func _ensure_chapter_drawer() -> void:
+	if is_instance_valid(_chapter_drawer):
+		return
+	_chapter_drawer = null
+	if not is_instance_valid(_drawer_align):
+		return
+	if not ResourceLoader.exists(CHAPTER_SELECT_DRAWER_SCRIPT_PATH):
+		return
+	var res: Resource = load(CHAPTER_SELECT_DRAWER_SCRIPT_PATH)
+	var scr: GDScript = res as GDScript
+	if scr == null or not scr.can_instantiate():
+		return
+	var inst: Variant = scr.new()
+	if is_instance_valid(inst) and inst is Control:
+		_chapter_drawer = inst as Control
+		if _chapter_drawer.name.is_empty() or _chapter_drawer.name.begins_with("@"):
+			_chapter_drawer.name = "ChapterSelectDrawer"
+		_chapter_drawer.visible = false
+		_chapter_drawer.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		_drawer_align.add_child(_chapter_drawer)
+		_chapter_drawer.visible = false
+		_connect_chapter_drawer_signals()
 
 
 func _mount_graphics_menu() -> void:
@@ -839,7 +1077,7 @@ func _mount_graphics_menu() -> void:
 	var gscript: Resource = load(GRAPHICS_MENU_SCRIPT_PATH)
 	if gscript is Script:
 		var inst: Variant = (gscript as Script).new()
-		if inst is Control:
+		if is_instance_valid(inst) and inst is Control:
 			_graphics_menu = inst as Control
 			_graphics_menu.set("handle_f2_hotkey", true)
 			_graphics_menu.set("manage_pause_and_mouse", false)
@@ -853,8 +1091,8 @@ func _create_menu_button(
 	node_name: String,
 	label_text: String,
 	hover_accent: Color,
-	min_height: float = 44.0,
-	font_px: int = 17,
+	min_height: float = 40.0,
+	font_px: int = 16,
 	is_primary: bool = false,
 	is_destructive: bool = false
 ) -> Button:
@@ -862,7 +1100,7 @@ func _create_menu_button(
 	btn.name = node_name
 	btn.text = label_text
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	btn.custom_minimum_size = Vector2(360.0, min_height)
+	btn.custom_minimum_size = Vector2(0.0, min_height)
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style_editorial_menu_item(btn, hover_accent, is_primary, is_destructive, font_px)
 	parent.add_child(btn)
@@ -993,11 +1231,11 @@ func _style_editorial_menu_item(
 	var hover_bg: Color = Color(1.0, 1.0, 1.0, 0.07)
 	var pressed_bg: Color = Color(hover_accent.r, hover_accent.g, hover_accent.b, 0.16)
 
-	btn.add_theme_stylebox_override(&"normal", _make_editorial_box(rest_bg, Color(0, 0, 0, 0), rest_rule, 2, 0, 16.0, 8.0))
-	btn.add_theme_stylebox_override(&"hover", _make_editorial_box(hover_bg, Color(0, 0, 0, 0), hover_accent, 2, 0, 16.0, 8.0))
-	btn.add_theme_stylebox_override(&"pressed", _make_editorial_box(pressed_bg, Color(0, 0, 0, 0), hover_accent, 2, 0, 16.0, 8.0))
-	btn.add_theme_stylebox_override(&"focus", _make_editorial_box(hover_bg, Color(0, 0, 0, 0), hover_accent, 2, 0, 16.0, 8.0))
-	btn.add_theme_stylebox_override(&"disabled", _make_editorial_box(rest_bg, Color(0, 0, 0, 0), Color(1.0, 1.0, 1.0, 0.06), 2, 0, 16.0, 8.0))
+	btn.add_theme_stylebox_override(&"normal", _make_editorial_box(rest_bg, Color(0, 0, 0, 0), rest_rule, 2, 0, 16.0, 6.0))
+	btn.add_theme_stylebox_override(&"hover", _make_editorial_box(hover_bg, Color(0, 0, 0, 0), hover_accent, 2, 0, 16.0, 6.0))
+	btn.add_theme_stylebox_override(&"pressed", _make_editorial_box(pressed_bg, Color(0, 0, 0, 0), hover_accent, 2, 0, 16.0, 6.0))
+	btn.add_theme_stylebox_override(&"focus", _make_editorial_box(hover_bg, Color(0, 0, 0, 0), hover_accent, 2, 0, 16.0, 6.0))
+	btn.add_theme_stylebox_override(&"disabled", _make_editorial_box(rest_bg, Color(0, 0, 0, 0), Color(1.0, 1.0, 1.0, 0.06), 2, 0, 16.0, 6.0))
 
 	var base_text: Color = COL_SLATE_MUTED.lerp(COL_OFF_WHITE, 0.55) if is_destructive else COL_OFF_WHITE
 	var hover_text: Color = COL_CRIMSON.lightened(0.18) if is_destructive else Color(1.0, 0.992, 0.976, 1.0)
@@ -1068,21 +1306,77 @@ func _make_editorial_box(
 
 
 # ==============================================================================
-# SaveManager Dual-Signature Adapter & Scene Transition Helpers
+# SaveManager Dual-Signature Adapter, Cross-Mode Routing & Drawer State Helpers
 # ==============================================================================
 
-func _transition_to_main_world(status_msg: String) -> bool:
-	_set_status(status_msg, COL_GOLD_MATTE)
-	if not ResourceLoader.exists(MAIN_WORLD_SCENE_PATH):
-		_set_status("MainWorld.tscn not yet available on disk.", COL_GOLD_MATTE)
+func _transition_to_world(target_scene: String, status_msg: String = "") -> bool:
+	_last_transition_scene = target_scene
+	if not status_msg.is_empty():
+		_set_status(status_msg, COL_GOLD_MATTE)
+	var scene_file: String = target_scene.get_file()
+	if not ResourceLoader.exists(target_scene):
+		_set_status("%s not yet available on disk." % scene_file, COL_GOLD_MATTE)
 		return false
 	if not is_inside_tree() or get_tree() == null:
 		return false
-	var err: Error = get_tree().change_scene_to_file(MAIN_WORLD_SCENE_PATH)
+	# Only replace the active SceneTree scene when TitleScreen is current_scene;
+	# when mounted inside an E2E / Tier-5 sandbox, preserve the runner tree cleanly.
+	if get_tree().current_scene != self:
+		return true
+	var err: Error = get_tree().change_scene_to_file(target_scene)
 	if err != OK:
-		_set_status("Failed to load MainWorld.tscn (error %d)." % int(err), COL_CRIMSON)
+		_set_status("Failed to load %s (error %d)." % [scene_file, int(err)], COL_CRIMSON)
 		return false
 	return true
+
+
+func _transition_to_main_world(status_msg: String) -> bool:
+	return _transition_to_world(MAIN_WORLD_SCENE_PATH, status_msg)
+
+
+func _resolve_loaded_world_scene(gs: Node) -> String:
+	if gs == null:
+		return MAIN_WORLD_SCENE_PATH
+
+	var raw_free: Variant = gs.get("is_freeroam")
+	var is_free: bool = bool(raw_free) if raw_free != null else false
+	var raw_mode: Variant = gs.get("game_mode")
+	var g_mode: StringName = StringName(str(raw_mode).strip_edges()) if raw_mode != null else &""
+	var raw_m: Variant = gs.get("current_mission_id")
+	var cur_m: String = str(raw_m).strip_edges() if raw_m != null else ""
+
+	if is_free or g_mode == &"open_world":
+		return OPEN_WORLD_SCENE_PATH if ResourceLoader.exists(OPEN_WORLD_SCENE_PATH) else MAIN_WORLD_SCENE_PATH
+
+	if ResourceLoader.exists(CAMPAIGN_WORLD_SCENE_PATH) and (cur_m.is_empty() or cur_m.to_upper().begins_with("L")):
+		return CAMPAIGN_WORLD_SCENE_PATH
+	return MAIN_WORLD_SCENE_PATH
+
+
+func _set_chapter_drawer_visible(vis: bool) -> void:
+	if is_instance_valid(_chapter_drawer):
+		_chapter_drawer.visible = vis
+	_chapter_drawer_open = vis and is_instance_valid(_chapter_drawer)
+
+
+func _set_load_drawer_visible(vis: bool) -> void:
+	if is_instance_valid(_load_drawer_panel):
+		_load_drawer_panel.visible = vis
+	_load_drawer_open = vis and is_instance_valid(_load_drawer_panel)
+
+
+func _set_graphics_drawer_visible(vis: bool) -> void:
+	if is_instance_valid(_graphics_menu):
+		if not vis and _graphics_menu.visible and _graphics_menu.has_method(&"close_menu"):
+			_graphics_menu.call(&"close_menu")
+		_graphics_menu.visible = vis
+	_graphics_drawer_open = vis and is_instance_valid(_graphics_menu)
+
+
+func _close_all_drawers() -> void:
+	_set_chapter_drawer_visible(false)
+	_set_load_drawer_visible(false)
+	_set_graphics_drawer_visible(false)
 
 
 func _query_save_slots() -> Array[Dictionary]:
@@ -1149,21 +1443,84 @@ func _is_save_call_ok(res: Variant) -> bool:
 	return false
 
 
-func _format_slot_label(slot_index: int, meta: Dictionary) -> String:
-	var mode_str: String = "Free-Roam" if bool(meta.get("is_freeroam", false)) else "Campaign"
-	var mission_str: String = str(meta.get("current_mission_id", meta.get("mission_id", "")))
-	if mission_str.is_empty():
-		mission_str = "Campus Open World"
+func _format_slot_summary(slot_index: int, meta: Dictionary) -> String:
+	var g_mode_str: String = str(meta.get("game_mode", "")).strip_edges().to_lower()
+	var is_free: bool = bool(meta.get("is_freeroam", false)) or g_mode_str == "open_world"
+	var mission_str: String = str(meta.get("current_mission_id", meta.get("mission_id", ""))).strip_edges()
+	var header_badge: String = ""
+
+	if is_free:
+		header_badge = "OPEN-WORLD SANDBOX"
+	else:
+		var lvl_idx: int = int(
+			meta.get(
+				"campaign_level_index",
+				meta.get("current_level_index", meta.get("level_index", 0))
+			)
+		)
+		var lvl_id: String = str(
+			meta.get("campaign_level_id", meta.get("current_level_id", ""))
+		).strip_edges()
+		if mission_str.is_empty():
+			var resolved_lvl: int = clampi(lvl_idx if lvl_idx > 0 else 1, 1, 12)
+			if not lvl_id.is_empty() and lvl_id.to_upper().begins_with("L") and lvl_id.length() >= 3:
+				header_badge = "CAMPAIGN · %s" % lvl_id.substr(0, 3).to_upper()
+			else:
+				header_badge = "CAMPAIGN · L%02d" % resolved_lvl
+		elif mission_str.to_upper().begins_with("L"):
+			var prefix: String = mission_str.substr(0, 3).to_upper() if mission_str.length() >= 3 else mission_str.to_upper()
+			header_badge = "CAMPAIGN · %s" % prefix
+		else:
+			header_badge = "CAMPAIGN · %s" % mission_str.to_upper()
+
+	var slash_pair: String = "/" + "/"
+	if header_badge.contains(slash_pair):
+		header_badge = header_badge.replace(slash_pair, " · ")
+
 	var grit_val: int = int(meta.get("grit_tokens", 0))
 	var logs_val: int = int(meta.get("audio_logs_count", meta.get("collected_logs_count", 0)))
-	return "Slot %d  ·  %s (%s)  ·  %d Grit  ·  %d/10 Logs" % [
-		slot_index + 1, mode_str, mission_str, grit_val, logs_val
+	return "Slot %d  ·  %s  ·  %d Grit  ·  %d/10 Logs" % [
+		slot_index + 1, header_badge, grit_val, logs_val
 	]
+
+
+func _format_slot_label(slot_index: int, meta: Dictionary) -> String:
+	return _format_slot_summary(slot_index, meta)
 
 
 # ==============================================================================
 # Signals, Audio & Autoload Accessors
 # ==============================================================================
+
+func _on_campaign_button_pressed() -> void:
+	start_campaign()
+
+
+func _on_freeroam_button_pressed() -> void:
+	start_free_roam()
+
+
+func _on_load_slot_button_pressed(slot_idx: int) -> void:
+	load_save_slot(slot_idx)
+
+
+func _on_chapter_selected(level_index: int, level_id: StringName = &"") -> void:
+	start_campaign_chapter(level_index, level_id)
+
+
+func _on_chapter_drawer_close_requested() -> void:
+	open_chapter_drawer(false)
+
+
+func _on_graphics_menu_opened() -> void:
+	_graphics_drawer_open = true
+	_set_load_drawer_visible(false)
+	_set_chapter_drawer_visible(false)
+
+
+func _on_graphics_menu_closed() -> void:
+	_graphics_drawer_open = false
+
 
 func _on_graphics_preset_changed(_preset_name: StringName) -> void:
 	_refresh_preset_badge()
@@ -1212,6 +1569,94 @@ func _ensure_input_actions() -> void:
 
 func _is_headless() -> bool:
 	return DisplayServer.get_name().to_lower() == "headless" or RenderingServer.get_rendering_device() == null
+
+
+func _connect_signals() -> void:
+	_connect_event_bus()
+
+	if is_instance_valid(_btn_campaign) and not _btn_campaign.pressed.is_connected(_on_campaign_button_pressed):
+		_btn_campaign.pressed.connect(_on_campaign_button_pressed)
+	if is_instance_valid(_btn_chapter_select) and not _btn_chapter_select.pressed.is_connected(toggle_chapter_drawer):
+		_btn_chapter_select.pressed.connect(toggle_chapter_drawer)
+	if is_instance_valid(_btn_freeroam) and not _btn_freeroam.pressed.is_connected(_on_freeroam_button_pressed):
+		_btn_freeroam.pressed.connect(_on_freeroam_button_pressed)
+	if is_instance_valid(_btn_load) and not _btn_load.pressed.is_connected(toggle_load_drawer):
+		_btn_load.pressed.connect(toggle_load_drawer)
+	if is_instance_valid(_btn_graphics) and not _btn_graphics.pressed.is_connected(toggle_graphics_drawer):
+		_btn_graphics.pressed.connect(toggle_graphics_drawer)
+	if is_instance_valid(_btn_quit) and not _btn_quit.pressed.is_connected(quit_game):
+		_btn_quit.pressed.connect(quit_game)
+
+	var slot_btn_count: int = mini(_load_slot_buttons.size(), _load_slot_callables.size())
+	for idx: int in range(slot_btn_count):
+		var sbtn: Button = _load_slot_buttons[idx]
+		var scb: Callable = _load_slot_callables[idx]
+		if is_instance_valid(sbtn) and not sbtn.pressed.is_connected(scb):
+			sbtn.pressed.connect(scb)
+
+	if is_instance_valid(_load_back_btn) and not _load_back_btn.pressed.is_connected(close_load_panel):
+		_load_back_btn.pressed.connect(close_load_panel)
+
+	if is_instance_valid(_graphics_menu):
+		if _graphics_menu.has_signal(&"menu_opened") and not _graphics_menu.is_connected(&"menu_opened", _on_graphics_menu_opened):
+			_graphics_menu.connect(&"menu_opened", _on_graphics_menu_opened)
+		if _graphics_menu.has_signal(&"menu_closed") and not _graphics_menu.is_connected(&"menu_closed", _on_graphics_menu_closed):
+			_graphics_menu.connect(&"menu_closed", _on_graphics_menu_closed)
+
+	_connect_chapter_drawer_signals()
+
+
+func _disconnect_signals() -> void:
+	_disconnect_event_bus()
+
+	if is_instance_valid(_btn_campaign) and _btn_campaign.pressed.is_connected(_on_campaign_button_pressed):
+		_btn_campaign.pressed.disconnect(_on_campaign_button_pressed)
+	if is_instance_valid(_btn_chapter_select) and _btn_chapter_select.pressed.is_connected(toggle_chapter_drawer):
+		_btn_chapter_select.pressed.disconnect(toggle_chapter_drawer)
+	if is_instance_valid(_btn_freeroam) and _btn_freeroam.pressed.is_connected(_on_freeroam_button_pressed):
+		_btn_freeroam.pressed.disconnect(_on_freeroam_button_pressed)
+	if is_instance_valid(_btn_load) and _btn_load.pressed.is_connected(toggle_load_drawer):
+		_btn_load.pressed.disconnect(toggle_load_drawer)
+	if is_instance_valid(_btn_graphics) and _btn_graphics.pressed.is_connected(toggle_graphics_drawer):
+		_btn_graphics.pressed.disconnect(toggle_graphics_drawer)
+	if is_instance_valid(_btn_quit) and _btn_quit.pressed.is_connected(quit_game):
+		_btn_quit.pressed.disconnect(quit_game)
+
+	var slot_btn_count: int = mini(_load_slot_buttons.size(), _load_slot_callables.size())
+	for idx: int in range(slot_btn_count):
+		var sbtn: Button = _load_slot_buttons[idx]
+		var scb: Callable = _load_slot_callables[idx]
+		if is_instance_valid(sbtn) and sbtn.pressed.is_connected(scb):
+			sbtn.pressed.disconnect(scb)
+
+	if is_instance_valid(_load_back_btn) and _load_back_btn.pressed.is_connected(close_load_panel):
+		_load_back_btn.pressed.disconnect(close_load_panel)
+
+	if is_instance_valid(_graphics_menu):
+		if _graphics_menu.has_signal(&"menu_opened") and _graphics_menu.is_connected(&"menu_opened", _on_graphics_menu_opened):
+			_graphics_menu.disconnect(&"menu_opened", _on_graphics_menu_opened)
+		if _graphics_menu.has_signal(&"menu_closed") and _graphics_menu.is_connected(&"menu_closed", _on_graphics_menu_closed):
+			_graphics_menu.disconnect(&"menu_closed", _on_graphics_menu_closed)
+
+	_disconnect_chapter_drawer_signals()
+
+
+func _connect_chapter_drawer_signals() -> void:
+	if not is_instance_valid(_chapter_drawer):
+		return
+	if _chapter_drawer.has_signal(&"chapter_selected") and not _chapter_drawer.is_connected(&"chapter_selected", _on_chapter_selected):
+		_chapter_drawer.connect(&"chapter_selected", _on_chapter_selected)
+	if _chapter_drawer.has_signal(&"close_requested") and not _chapter_drawer.is_connected(&"close_requested", _on_chapter_drawer_close_requested):
+		_chapter_drawer.connect(&"close_requested", _on_chapter_drawer_close_requested)
+
+
+func _disconnect_chapter_drawer_signals() -> void:
+	if not is_instance_valid(_chapter_drawer):
+		return
+	if _chapter_drawer.has_signal(&"chapter_selected") and _chapter_drawer.is_connected(&"chapter_selected", _on_chapter_selected):
+		_chapter_drawer.disconnect(&"chapter_selected", _on_chapter_selected)
+	if _chapter_drawer.has_signal(&"close_requested") and _chapter_drawer.is_connected(&"close_requested", _on_chapter_drawer_close_requested):
+		_chapter_drawer.disconnect(&"close_requested", _on_chapter_drawer_close_requested)
 
 
 func _connect_event_bus() -> void:

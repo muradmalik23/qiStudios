@@ -46,6 +46,21 @@ const BOILERMAKER_ENTER_RADIUS: float = 6.0
 const VEHICLE_TOGGLE_COOLDOWN_SEC: float = 0.22
 const MAX_SAFE_SPEED: float = 60.0
 
+const CARRY_HOLD_DISTANCE: float = 1.65
+const CARRY_WALL_MARGIN: float = 0.42
+const CARRY_MIN_HOLD_DISTANCE: float = 0.78
+const CARRY_WALL_NORMAL_OFFSET: float = 0.12
+const CARRY_SNAG_DROP_DISTANCE: float = 3.2
+const CARRY_LIN_KP: float = 22.0
+const CARRY_MAX_LIN_SPEED: float = 24.0
+const CARRY_YAW_KP: float = 16.0
+const CARRY_ANG_DAMP_FACTOR: float = 0.35
+const CARRY_MAX_ANG_SPEED: float = 18.0
+const CARRY_PUNT_SPEED: float = 9.5
+const CARRY_MAX_PUNT_SPEED: float = 24.0
+const CARRY_PROMPT_KEY: String = "[LMB]"
+const CARRY_PROMPT_LABEL: String = "Toss Cube · [E / RMB] Drop"
+
 var _collision_shape: CollisionShape3D = null
 var _ceiling_check: ShapeCast3D = null
 var _wall_ray: RayCast3D = null
@@ -101,6 +116,16 @@ var _prompt_visible: bool = false
 var _prompt_key: String = ""
 var _prompt_label: String = ""
 
+# Tactile prop carry state (120 Hz Jolt Velocity-PD spring)
+var _is_exiting_tree: bool = false
+var _is_carrying_prop: bool = false
+var _carried_prop: RigidBody3D = null
+var _carried_prev_gravity_scale: float = 1.0
+var _carried_prev_linear_damp: float = 0.0
+var _carried_prev_angular_damp: float = 0.0
+var _carry_pickup_frame: int = -1
+var _carry_drop_frame: int = -1
+
 # Programmatic locomotion test override
 var _override_active: bool = false
 var _override_move_vec: Vector2 = Vector2.ZERO
@@ -113,6 +138,7 @@ var _override_lean: float = 0.0
 
 
 func _ready() -> void:
+	_is_exiting_tree = false
 	add_to_group(&"player")
 	InputBootstrapScript.ensure_actions()
 	PhysicsLayersScript.configure_player(self)
@@ -151,6 +177,9 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_is_exiting_tree = true
+	if _is_carrying_prop or is_instance_valid(_carried_prop):
+		drop_prop(0.0)
 	if _in_vehicle_seat:
 		var veh: Node3D = _active_vehicle
 		_in_vehicle_seat = false
@@ -478,6 +507,8 @@ func _physics_process(delta: float) -> void:
 		_play_sfx_2d(&"sfx_player_jump")
 	elif not is_on_floor() and (jump_held or _jump_buffer > 0.0) and _mantle_cooldown <= 0.0 and velocity.y > -8.0:
 		if _try_start_mantle():
+			if _is_carrying_prop or is_instance_valid(_carried_prop):
+				_handle_carry_inputs_and_step(delta)
 			return
 
 	# Horizontal acceleration & gravity
@@ -547,7 +578,8 @@ func _physics_process(delta: float) -> void:
 
 	_sync_game_state_transform()
 
-	# 7. Interact hover ray & [E] trigger
+	# 7. Tactile prop carry Velocity-PD spring, interact hover ray & [E] trigger
+	_handle_carry_inputs_and_step(delta)
 	if _pending_breach_terminal != null:
 		var pending_obj: Object = _pending_breach_terminal.get_ref()
 		if pending_obj == null or not is_instance_valid(pending_obj) or not (pending_obj is Node3D):
@@ -559,7 +591,11 @@ func _physics_process(delta: float) -> void:
 			_pending_breach_tier = 1
 			_disconnect_breach_modal()
 	_update_interact_hover()
-	if Input.is_action_just_pressed(&"interact"):
+	if (
+		not is_carrying_prop()
+		and Input.is_action_just_pressed(&"interact")
+		and Engine.get_physics_frames() != _carry_drop_frame
+	):
 		try_interact()
 
 
@@ -600,6 +636,10 @@ func _try_start_mantle() -> bool:
 		return false
 	var space_state: PhysicsDirectSpaceState3D = w3d.direct_space_state
 	var exclude_rids: Array[RID] = [get_rid()]
+	if _is_carrying_prop and is_instance_valid(_carried_prop) and _carried_prop != null:
+		var carried_rid: RID = _carried_prop.get_rid()
+		if carried_rid.is_valid():
+			exclude_rids.append(carried_rid)
 	var clearance_mask: int = (
 		PhysicsLayersScript.WORLD_STATIC
 		| PhysicsLayersScript.VEHICLES
@@ -755,6 +795,10 @@ func _step_mantle(delta: float) -> void:
 		if forward_nudge.length_squared() > 1e-6:
 			velocity = forward_nudge.normalized() * 2.0
 
+	if _is_carrying_prop or is_instance_valid(_carried_prop):
+		_handle_carry_inputs_and_step(delta)
+		_update_interact_hover()
+
 
 func _sync_game_state_transform() -> void:
 	var gs: GameStateScript = _game_state()
@@ -768,12 +812,17 @@ func _sync_game_state_transform() -> void:
 # ==============================================================================
 
 func _update_interact_hover() -> void:
+	if is_carrying_prop():
+		_hovered_interactable = null
+		_set_interaction_prompt(true, CARRY_PROMPT_KEY, CARRY_PROMPT_LABEL)
+		return
+
 	_hovered_interactable = null
 	var next_vis: bool = false
 	var next_key: String = ""
 	var next_label: String = ""
 
-	if _interact_ray != null and is_inside_tree():
+	if _interact_ray != null and is_instance_valid(_interact_ray) and _interact_ray.is_inside_tree() and is_inside_tree():
 		_interact_ray.force_raycast_update()
 		if _interact_ray.is_colliding():
 			var collider: Object = _interact_ray.get_collider()
@@ -814,7 +863,7 @@ func _set_interaction_prompt(vis: bool, key_hint: String, label: String) -> void
 
 
 func _resolve_interactable_from_object(collider: Object) -> Node:
-	if collider == null or not (collider is Node):
+	if collider == null or not is_instance_valid(collider) or not (collider is Node):
 		return null
 	var node: Node = collider as Node
 	# Verify it is on INTERACT_HACK layer (or explicitly in group &"interactable")
@@ -1008,6 +1057,310 @@ func consult_advisor() -> void:
 
 
 # ==============================================================================
+# Tactile Prop Carry (120 Hz Velocity-PD Spring & Yaw Alignment)
+# ==============================================================================
+
+func hold_prop(prop: RigidBody3D) -> bool:
+	if (
+		not is_instance_valid(prop)
+		or prop == null
+		or not (prop is RigidBody3D)
+		or not prop.is_inside_tree()
+		or prop.is_queued_for_deletion()
+		or _in_vehicle_seat
+		or not is_inside_tree()
+	):
+		return false
+
+	if _is_carrying_prop or is_instance_valid(_carried_prop):
+		if is_instance_valid(_carried_prop) and _carried_prop == prop:
+			return true
+		drop_prop(0.0)
+
+	_add_carry_exceptions(prop)
+
+	_carried_prev_gravity_scale = prop.gravity_scale
+	_carried_prev_linear_damp = prop.linear_damp
+	_carried_prev_angular_damp = prop.angular_damp
+
+	prop.gravity_scale = 0.0
+	prop.sleeping = false
+	prop.linear_velocity = Vector3.ZERO
+	prop.angular_velocity = Vector3.ZERO
+
+	_carried_prop = prop
+	_is_carrying_prop = true
+	_carry_pickup_frame = Engine.get_physics_frames()
+
+	if _weapon_rig != null and is_instance_valid(_weapon_rig):
+		if _weapon_rig.has_method(&"set_combat_enabled"):
+			_weapon_rig.call(&"set_combat_enabled", false)
+		elif _weapon_rig.has_method(&"set_controls_enabled"):
+			_weapon_rig.call(&"set_controls_enabled", false)
+		if _weapon_rig.has_method(&"set_viewmodel_visible"):
+			_weapon_rig.call(&"set_viewmodel_visible", false)
+
+	if prop.has_method(&"on_picked_up"):
+		prop.call(&"on_picked_up", self)
+
+	if not _is_carrying_prop or not is_instance_valid(_carried_prop):
+		return false
+
+	_play_sfx_2d(&"sfx_weapon_switch")
+	_hovered_interactable = null
+	_set_interaction_prompt(true, CARRY_PROMPT_KEY, CARRY_PROMPT_LABEL)
+	return true
+
+
+func drop_prop(punt_speed: float = 0.0) -> void:
+	if not _is_carrying_prop and not is_instance_valid(_carried_prop):
+		_carried_prop = null
+		return
+
+	var prop_valid: bool = is_instance_valid(_carried_prop)
+	var prop: RigidBody3D = _carried_prop if prop_valid else null
+	_is_carrying_prop = false
+	_carried_prop = null
+	_carry_drop_frame = Engine.get_physics_frames()
+
+	var safe_punt: float = clampf(punt_speed, 0.0, CARRY_MAX_PUNT_SPEED) if is_finite(punt_speed) else 0.0
+	if prop != null and is_instance_valid(prop):
+		prop.gravity_scale = _carried_prev_gravity_scale
+		prop.linear_damp = _carried_prev_linear_damp
+		prop.angular_damp = _carried_prev_angular_damp
+		prop.sleeping = false
+
+		_remove_carry_exceptions(prop)
+
+		var base_vel: Vector3 = velocity if velocity.is_finite() else Vector3.ZERO
+		if safe_punt > 0.0:
+			var aim_dir: Vector3 = _get_carry_aim_dir()
+			var punt_vel: Vector3 = (base_vel * 0.35 + aim_dir * safe_punt).limit_length(CARRY_MAX_PUNT_SPEED)
+			if punt_vel.is_finite():
+				prop.linear_velocity = punt_vel
+			if _fp_camera != null and is_instance_valid(_fp_camera) and _fp_camera.has_method(&"add_trauma"):
+				_fp_camera.call(&"add_trauma", 0.14)
+			_play_sfx_2d(&"sfx_weapon_switch")
+		else:
+			var gentle_vel: Vector3 = (base_vel * 0.25).limit_length(6.0)
+			prop.linear_velocity = gentle_vel if gentle_vel.is_finite() else Vector3.ZERO
+			prop.angular_velocity = Vector3.ZERO
+
+		if prop.has_method(&"on_dropped"):
+			prop.call(&"on_dropped", self, safe_punt)
+
+	if not _in_vehicle_seat and _weapon_rig != null and is_instance_valid(_weapon_rig):
+		if _weapon_rig.has_method(&"set_combat_enabled"):
+			_weapon_rig.call(&"set_combat_enabled", true)
+		elif _weapon_rig.has_method(&"set_controls_enabled"):
+			_weapon_rig.call(&"set_controls_enabled", true)
+		if _weapon_rig.has_method(&"set_viewmodel_visible"):
+			_weapon_rig.call(&"set_viewmodel_visible", true)
+
+	if not _is_exiting_tree and is_inside_tree() and not is_queued_for_deletion() and not _in_vehicle_seat:
+		_update_interact_hover()
+
+
+func _handle_carry_inputs_and_step(delta: float) -> void:
+	if not _is_carrying_prop and not is_instance_valid(_carried_prop):
+		return
+	if (
+		not is_instance_valid(_carried_prop)
+		or _carried_prop == null
+		or not _carried_prop.is_inside_tree()
+		or _carried_prop.is_queued_for_deletion()
+	):
+		drop_prop(0.0)
+		return
+
+	if Engine.get_physics_frames() > _carry_pickup_frame:
+		if Input.is_action_just_pressed(&"fire_primary"):
+			drop_prop(CARRY_PUNT_SPEED)
+			_suppress_weapon_fire_this_frame()
+			return
+		if Input.is_action_just_pressed(&"interact") or Input.is_action_just_pressed(&"fire_secondary"):
+			var dropped_via_rmb: bool = Input.is_action_just_pressed(&"fire_secondary")
+			drop_prop(0.0)
+			if dropped_via_rmb:
+				_suppress_weapon_fire_this_frame()
+			return
+
+	_step_carried_prop(delta)
+
+
+func _step_carried_prop(_delta: float) -> void:
+	if not _is_carrying_prop:
+		return
+	if (
+		not is_instance_valid(_carried_prop)
+		or _carried_prop == null
+		or not _carried_prop.is_inside_tree()
+		or _carried_prop.is_queued_for_deletion()
+	):
+		drop_prop(0.0)
+		return
+
+	var prop: RigidBody3D = _carried_prop
+	var cam_origin: Vector3 = _get_carry_aim_origin()
+	var aim_dir: Vector3 = _get_carry_aim_dir()
+	var hold_target: Vector3 = _compute_carry_hold_target(cam_origin, aim_dir)
+	var prop_pos: Vector3 = prop.global_position
+	if not prop_pos.is_finite() or prop_pos.distance_to(hold_target) > CARRY_SNAG_DROP_DISTANCE:
+		drop_prop(0.0)
+		return
+
+	prop.sleeping = false
+
+	var base_vel: Vector3 = velocity if velocity.is_finite() else Vector3.ZERO
+	var err: Vector3 = hold_target - prop_pos
+	var lin_vel: Vector3 = (err * CARRY_LIN_KP + base_vel * 0.25).limit_length(CARRY_MAX_LIN_SPEED)
+	if lin_vel.is_finite():
+		prop.linear_velocity = lin_vel
+
+	var cur_basis: Basis = prop.global_transform.basis
+	if not cur_basis.is_finite() or absf(cur_basis.determinant()) < 1e-5:
+		cur_basis = Basis.IDENTITY
+	else:
+		cur_basis = cur_basis.orthonormalized()
+
+	var safe_yaw: float = rotation.y if is_finite(rotation.y) else 0.0
+	var target_basis: Basis = Basis.from_euler(Vector3(0.0, safe_yaw, 0.0))
+	var err_basis: Basis = (target_basis * cur_basis.inverse()).orthonormalized()
+	var q_err: Quaternion = err_basis.get_rotation_quaternion()
+	if q_err.w < 0.0:
+		q_err = -q_err
+
+	var q_vec := Vector3(q_err.x, q_err.y, q_err.z)
+	var sin_half: float = q_vec.length()
+	var ang_drive: Vector3 = Vector3.ZERO
+	if sin_half > 1e-5:
+		var axis: Vector3 = q_vec / sin_half
+		var angle: float = 2.0 * atan2(sin_half, clampf(q_err.w, 0.0, 1.0))
+		ang_drive = axis * (angle * CARRY_YAW_KP)
+	else:
+		ang_drive = q_vec * (2.0 * CARRY_YAW_KP)
+
+	var cur_ang_vel: Vector3 = prop.angular_velocity
+	if not cur_ang_vel.is_finite():
+		cur_ang_vel = Vector3.ZERO
+	var next_ang_vel: Vector3 = (ang_drive - cur_ang_vel * CARRY_ANG_DAMP_FACTOR).limit_length(CARRY_MAX_ANG_SPEED)
+	if next_ang_vel.is_finite():
+		prop.angular_velocity = next_ang_vel
+
+
+func _get_carry_aim_origin() -> Vector3:
+	if _fp_camera != null and is_instance_valid(_fp_camera) and _fp_camera.is_inside_tree():
+		var cam_pos: Vector3 = _fp_camera.global_position
+		if cam_pos.is_finite():
+			return cam_pos
+	var base_pos: Vector3 = global_position if is_inside_tree() else position
+	var fallback_origin: Vector3 = base_pos + Vector3.UP * get_head_height()
+	return fallback_origin if fallback_origin.is_finite() else Vector3(0.0, HEAD_HEIGHT_STANDING, 0.0)
+
+
+func _get_carry_aim_dir() -> Vector3:
+	var raw_dir: Vector3
+	if _fp_camera != null and is_instance_valid(_fp_camera) and _fp_camera.is_inside_tree():
+		raw_dir = -_fp_camera.global_transform.basis.z
+	elif is_inside_tree():
+		raw_dir = -global_transform.basis.z
+	else:
+		raw_dir = -transform.basis.z
+	if raw_dir.is_finite() and raw_dir.length_squared() > 1e-6:
+		return raw_dir.normalized()
+	return Vector3.FORWARD
+
+
+func _compute_carry_hold_target(cam_origin: Vector3, aim_dir: Vector3) -> Vector3:
+	var default_target: Vector3 = cam_origin + aim_dir * CARRY_HOLD_DISTANCE
+	if not is_inside_tree():
+		return default_target
+	var w3d: World3D = get_world_3d()
+	if w3d == null or w3d.direct_space_state == null:
+		return default_target
+
+	var exclude_rids: Array[RID] = []
+	var self_rid: RID = get_rid()
+	if self_rid.is_valid():
+		exclude_rids.append(self_rid)
+	if _is_carrying_prop and is_instance_valid(_carried_prop) and _carried_prop != null:
+		var prop_rid: RID = _carried_prop.get_rid()
+		if prop_rid.is_valid():
+			exclude_rids.append(prop_rid)
+
+	var ray_to: Vector3 = cam_origin + aim_dir * (CARRY_HOLD_DISTANCE + CARRY_WALL_MARGIN)
+	var query: PhysicsRayQueryParameters3D = PhysicsLayersScript.make_ray_query(
+		cam_origin,
+		ray_to,
+		PhysicsLayersScript.WORLD_STATIC | PhysicsLayersScript.VEHICLES,
+		exclude_rids,
+		false,
+		true
+	)
+	var hit: Dictionary = w3d.direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		var hit_pos: Vector3 = hit.get("position", default_target)
+		var hit_normal: Vector3 = hit.get("normal", Vector3.ZERO)
+		if hit_pos.is_finite() and hit_normal.is_finite():
+			var hit_dist: float = cam_origin.distance_to(hit_pos)
+			var raw_offset: Vector3 = aim_dir * (hit_dist - CARRY_WALL_MARGIN) + hit_normal * CARRY_WALL_NORMAL_OFFSET
+			var fwd_dist: float = raw_offset.dot(aim_dir)
+			if fwd_dist < CARRY_MIN_HOLD_DISTANCE:
+				raw_offset += aim_dir * (CARRY_MIN_HOLD_DISTANCE - fwd_dist)
+			return cam_origin + raw_offset
+	return default_target
+
+
+func _add_carry_exceptions(prop: RigidBody3D) -> void:
+	if not is_instance_valid(prop):
+		return
+	add_collision_exception_with(prop)
+	prop.add_collision_exception_with(self)
+	if _interact_ray != null and is_instance_valid(_interact_ray):
+		_interact_ray.add_exception(prop)
+	if _ceiling_check != null and is_instance_valid(_ceiling_check):
+		_ceiling_check.add_exception(prop)
+	if _wall_ray != null and is_instance_valid(_wall_ray):
+		_wall_ray.add_exception(prop)
+	if _ledge_top_ray != null and is_instance_valid(_ledge_top_ray):
+		_ledge_top_ray.add_exception(prop)
+
+
+func _remove_carry_exceptions(prop: RigidBody3D) -> void:
+	if not is_instance_valid(prop):
+		return
+	remove_collision_exception_with(prop)
+	prop.remove_collision_exception_with(self)
+	if _interact_ray != null and is_instance_valid(_interact_ray):
+		_interact_ray.remove_exception(prop)
+	if _ceiling_check != null and is_instance_valid(_ceiling_check):
+		_ceiling_check.remove_exception(prop)
+	if _wall_ray != null and is_instance_valid(_wall_ray):
+		_wall_ray.remove_exception(prop)
+	if _ledge_top_ray != null and is_instance_valid(_ledge_top_ray):
+		_ledge_top_ray.remove_exception(prop)
+
+
+func _suppress_weapon_fire_this_frame() -> void:
+	if _weapon_rig != null and is_instance_valid(_weapon_rig):
+		if _weapon_rig.has_method(&"set_combat_enabled"):
+			_weapon_rig.call(&"set_combat_enabled", false)
+		elif _weapon_rig.has_method(&"set_controls_enabled"):
+			_weapon_rig.call(&"set_controls_enabled", false)
+		call_deferred(&"_restore_weapon_combat_post_frame")
+
+
+func _restore_weapon_combat_post_frame() -> void:
+	if not is_inside_tree() or _in_vehicle_seat or _is_carrying_prop or is_instance_valid(_carried_prop):
+		return
+	if _weapon_rig != null and is_instance_valid(_weapon_rig):
+		if _weapon_rig.has_method(&"set_combat_enabled"):
+			_weapon_rig.call(&"set_combat_enabled", true)
+		elif _weapon_rig.has_method(&"set_controls_enabled"):
+			_weapon_rig.call(&"set_controls_enabled", true)
+
+
+# ==============================================================================
 # Frozen Vehicle Contract ([F] Owned Exclusively by PlayerController)
 # ==============================================================================
 
@@ -1016,7 +1369,7 @@ func find_nearest_enterable_vehicle() -> Node3D:
 		return null
 
 	# 1. Prioritize vehicle currently under InteractRay crosshair
-	if _interact_ray != null:
+	if _interact_ray != null and is_instance_valid(_interact_ray) and _interact_ray.is_inside_tree():
 		_interact_ray.force_raycast_update()
 		if _interact_ray.is_colliding():
 			var aimed_veh: Node3D = _resolve_vehicle_from_object(_interact_ray.get_collider())
@@ -1043,7 +1396,7 @@ func find_nearest_enterable_vehicle() -> Node3D:
 
 
 func _resolve_vehicle_from_object(collider: Object) -> Node3D:
-	if collider == null or not (collider is Node):
+	if collider == null or not is_instance_valid(collider) or not (collider is Node):
 		return null
 	var node: Node = collider as Node
 	if node.has_meta(&"vehicle_owner"):
@@ -1052,11 +1405,11 @@ func _resolve_vehicle_from_object(collider: Object) -> Node3D:
 			return raw as Node3D
 		if raw is NodePath:
 			var resolved: Node = node.get_node_or_null(raw as NodePath)
-			if resolved is Node3D:
+			if is_instance_valid(resolved) and resolved is Node3D:
 				return resolved as Node3D
 	var cur: Node = node
 	for _hop: int in range(4):
-		if cur == null:
+		if cur == null or not is_instance_valid(cur):
 			break
 		if cur is Node3D and cur.is_in_group(&"vehicles"):
 			return cur as Node3D
@@ -1122,6 +1475,8 @@ func enter_vehicle(vehicle: Node3D) -> bool:
 
 	_in_vehicle_seat = true
 	_active_vehicle = vehicle
+	if _is_carrying_prop or is_instance_valid(_carried_prop):
+		drop_prop(0.0)
 	_vehicle_toggle_cooldown = VEHICLE_TOGGLE_COOLDOWN_SEC
 	_is_sliding = false
 	_is_mantling = false
@@ -1238,13 +1593,14 @@ func _restore_on_foot_state(exit_pos: Vector3) -> void:
 
 
 func _set_combat_and_hacking_enabled(enabled: bool) -> void:
+	var weapon_enabled: bool = enabled and not is_carrying_prop()
 	if _weapon_rig != null:
 		if _weapon_rig.has_method(&"set_combat_enabled"):
-			_weapon_rig.call(&"set_combat_enabled", enabled)
+			_weapon_rig.call(&"set_combat_enabled", weapon_enabled)
 		elif _weapon_rig.has_method(&"set_controls_enabled"):
-			_weapon_rig.call(&"set_controls_enabled", enabled)
+			_weapon_rig.call(&"set_controls_enabled", weapon_enabled)
 		if _weapon_rig.has_method(&"set_viewmodel_visible"):
-			_weapon_rig.call(&"set_viewmodel_visible", enabled)
+			_weapon_rig.call(&"set_viewmodel_visible", weapon_enabled)
 
 	if _cyberdeck != null:
 		if _cyberdeck.has_method(&"set_hacking_enabled"):
@@ -1276,6 +1632,8 @@ func apply_damage(
 	_is_weakpoint: bool = false
 ) -> float:
 	if not is_finite(amount) or amount <= 0.0:
+		return 0.0
+	if damage_type == &"emp" and is_faraday_shielded():
 		return 0.0
 
 	var safe_pos: Vector3 = hit_pos if hit_pos.is_finite() else (global_position if is_inside_tree() else position)
@@ -1318,6 +1676,8 @@ func apply_damage(
 
 
 func respawn(spawn_pos: Vector3 = SchemasScript.POS_BHEE_SPAWN) -> void:
+	if _is_carrying_prop or is_instance_valid(_carried_prop):
+		drop_prop(0.0)
 	var gs: GameStateScript = _game_state()
 	if _in_vehicle_seat:
 		if is_instance_valid(_active_vehicle) and _active_vehicle.is_inside_tree():
@@ -1387,6 +1747,8 @@ func apply_emp(duration_sec: float, damage: float = 0.0, source: Node = null) ->
 	var valid_dur: bool = is_finite(duration_sec) and duration_sec > 0.0
 	var valid_dmg: bool = is_finite(damage) and damage > 0.0
 	if not valid_dur and not valid_dmg:
+		return
+	if is_faraday_shielded():
 		return
 	if valid_dur:
 		_emp_timer = maxf(_emp_timer, duration_sec)
@@ -1462,6 +1824,28 @@ func get_emp_remaining() -> float:
 
 func get_cryo_stacks() -> float:
 	return _cryo_stacks
+
+
+func get_carried_prop() -> RigidBody3D:
+	if (
+		_is_carrying_prop
+		and is_instance_valid(_carried_prop)
+		and _carried_prop != null
+		and _carried_prop.is_inside_tree()
+	):
+		return _carried_prop
+	return null
+
+
+func is_carrying_prop() -> bool:
+	return get_carried_prop() != null
+
+
+func is_faraday_shielded() -> bool:
+	if not has_meta(&"faraday_shielded"):
+		return false
+	var val: Variant = get_meta(&"faraday_shielded")
+	return bool(val)
 
 
 func set_move_input_override(

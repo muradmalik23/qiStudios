@@ -8,7 +8,11 @@ extends Control
 const SchemasScript = preload("res://core/Schemas.gd")
 
 const TITLE_SCREEN_SCENE_PATH: String = "res://ui/TitleScreen.tscn"
+const CAMPAIGN_WORLD_SCENE_PATH: String = "res://world/CampaignWorld.tscn"
+const OPEN_WORLD_SCENE_PATH: String = "res://world/PurdueOneToOneWorld.tscn"
+const MAIN_WORLD_SCENE_PATH: String = "res://world/MainWorld.tscn"
 const GRAPHICS_MENU_SCRIPT_PATH: String = "res://ui/GraphicsMenu.gd"
+const CHAPTER_SELECT_DRAWER_SCRIPT_PATH: String = "res://ui/ChapterSelectDrawer.gd"
 const UI_THEME_FACTORY_PATH: String = "res://ui/UIThemeFactory.gd"
 const MISSION_CATALOG_SCRIPT_PATH: String = "res://missions/MissionCatalog.gd"
 const INPUT_BOOTSTRAP_PATH: String = "res://core/InputBootstrap.gd"
@@ -305,13 +309,27 @@ var _tab_panels: Dictionary = {}  # StringName -> Control
 var _header_stats_label: Label = null
 
 # Pause Tab UI
+var _pause_actions_card: VBoxContainer = null
+var _resume_btn: Button = null
+var _restart_checkpoint_btn: Button = null
+var _pause_chapter_select_btn: Button = null
+var _pause_activities_btn: Button = null
+var _pause_graphics_btn: Button = null
+var _return_to_title_btn: Button = null
+var _quit_desktop_btn: Button = null
 var _pause_status_label: Label = null
+var _pause_status_lbl: Label = null
 var _pause_saves_container: VBoxContainer = null
 var _slot_cards: Array[PanelContainer] = []
 var _slot_info_labels: Array[Label] = []
 var _slot_load_buttons: Array[Button] = []
-var _embedded_graphics_container: Control = null
+var _embedded_graphics_container: VBoxContainer = null
 var _embedded_graphics_menu: Control = null
+var _embedded_chapter_container: VBoxContainer = null
+var _embedded_chapter_drawer: Control = null
+var _embedded_chapter_fallback_lbl: Label = null
+var _pause_graphics_open: bool = false
+var _pause_chapter_open: bool = false
 
 # Garage Tab UI
 var _garage_status_label: Label = null
@@ -370,6 +388,7 @@ func _enter_tree() -> void:
 	if vp != null and not vp.size_changed.is_connected(_sync_standalone_rect):
 		vp.size_changed.connect(_sync_standalone_rect)
 	_sync_standalone_rect()
+	_connect_signals()
 	_connect_event_bus()
 
 
@@ -386,12 +405,14 @@ func _ready() -> void:
 		_build_ui()
 
 	_sync_standalone_rect()
+	_connect_signals()
 	_connect_event_bus()
 	_refresh_all_views()
 
 
 func _exit_tree() -> void:
 	visible = false
+	_disconnect_signals()
 	_disconnect_event_bus()
 	for mid: Variant in _standalone_minigame_modals.keys():
 		var modal: Variant = _standalone_minigame_modals[mid]
@@ -478,6 +499,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func open_menu(tab_name: StringName = TAB_PAUSE) -> void:
 	if not _ui_built and is_inside_tree():
 		_build_ui()
+		_connect_signals()
 	if is_inside_tree() and not is_in_group(&"blocking_ui_modal"):
 		add_to_group(&"blocking_ui_modal")
 	var resolved_tab: StringName = _normalize_tab_name(tab_name)
@@ -567,6 +589,25 @@ func close_all() -> void:
 	close_menu()
 
 
+func close_overlay() -> void:
+	close_menu()
+
+
+func toggle_overlay() -> void:
+	if visible:
+		close_overlay()
+	else:
+		open_tab(TAB_PAUSE)
+
+
+func set_overlay_open(open: bool) -> void:
+	if open:
+		if not visible:
+			open_tab(TAB_PAUSE)
+	else:
+		close_overlay()
+
+
 func is_open() -> bool:
 	return visible
 
@@ -577,6 +618,27 @@ func is_any_open() -> bool:
 
 func get_active_tab() -> StringName:
 	return _active_tab
+
+
+func get_restart_checkpoint_button() -> Button:
+	if not _ui_built and is_inside_tree():
+		_build_ui()
+		_connect_signals()
+	return _restart_checkpoint_btn
+
+
+func get_pause_chapter_select_button() -> Button:
+	if not _ui_built and is_inside_tree():
+		_build_ui()
+		_connect_signals()
+	return _pause_chapter_select_btn
+
+
+func get_embedded_chapter_drawer() -> Control:
+	if not _ui_built and is_inside_tree():
+		_build_ui()
+		_connect_signals()
+	return _ensure_embedded_chapter_drawer()
 
 
 # ==============================================================================
@@ -590,16 +652,22 @@ func save_to_slot(slot_index: int) -> bool:
 		return false
 
 	var sm: Node = _save_manager()
-	if sm == null or not sm.has_method(&"save_slot"):
+	var save_method: StringName = &""
+	if sm != null:
+		if sm.has_method(&"save_slot"):
+			save_method = &"save_slot"
+		elif sm.has_method(&"save_game"):
+			save_method = &"save_game"
+	if sm == null or save_method == &"":
 		_set_pause_status("SaveManager unavailable for Slot %d." % (slot_index + 1), COL_CRIMSON)
 		_play_ui_sfx(&"hack_error")
 		return false
 
-	var res: Variant = sm.call(&"save_slot", slot_index)
+	var res: Variant = sm.call(save_method, slot_index)
 	var ok: bool = _is_save_call_ok(res)
 	if ok:
 		_play_ui_sfx(&"sfx_brightspace_chime")
-		_set_pause_status("Saved campaign state to Slot %d." % (slot_index + 1), COL_SAGE_OK)
+		_set_pause_status("Saved state to Slot %d." % (slot_index + 1), COL_SAGE_OK)
 	else:
 		_play_ui_sfx(&"hack_error")
 		_set_pause_status("Save system unavailable or failed for Slot %d." % (slot_index + 1), COL_GOLD_MATTE)
@@ -619,12 +687,18 @@ func load_from_slot(slot_index: int) -> bool:
 		return false
 
 	var sm: Node = _save_manager()
-	if sm == null or not sm.has_method(&"load_slot"):
+	var load_method: StringName = &""
+	if sm != null:
+		if sm.has_method(&"load_slot"):
+			load_method = &"load_slot"
+		elif sm.has_method(&"load_game"):
+			load_method = &"load_game"
+	if sm == null or load_method == &"":
 		_play_ui_sfx(&"hack_error")
 		_set_pause_status("SaveManager unavailable for Slot %d." % (slot_index + 1), COL_CRIMSON)
 		return false
 
-	var res: Variant = sm.call(&"load_slot", slot_index)
+	var res: Variant = sm.call(load_method, slot_index)
 	var ok: bool = _is_save_call_ok(res)
 	if ok:
 		_play_ui_sfx(&"sfx_brightspace_chime")
@@ -638,6 +712,7 @@ func load_from_slot(slot_index: int) -> bool:
 					gpm.call(&"apply_preset_by_name", saved_preset)
 		_refresh_all_views()
 		_notify_hud_refresh_from_gamestate()
+		_handle_post_load_world_sync(gs)
 	else:
 		_play_ui_sfx(&"hack_error")
 		_set_pause_status("Slot %d save file corrupted or unavailable." % (slot_index + 1), COL_CRIMSON)
@@ -1875,46 +1950,41 @@ func _build_pause_tab(host: Control) -> Control:
 	root.add_child(cols)
 
 	# Left column: Clean Typographic Pause Actions
-	var left_col := VBoxContainer.new()
-	left_col.custom_minimum_size = Vector2(276.0, 0.0)
-	left_col.add_theme_constant_override("separation", 6)
-	cols.add_child(left_col)
+	_pause_actions_card = VBoxContainer.new()
+	_pause_actions_card.name = "PauseActionsCard"
+	_pause_actions_card.custom_minimum_size = Vector2(288.0, 0.0)
+	_pause_actions_card.add_theme_constant_override("separation", 5)
+	cols.add_child(_pause_actions_card)
 
 	var actions_hdr := Label.new()
 	actions_hdr.text = "SESSION"
 	_style_label(actions_hdr, &"micro", 11, COL_TEXT_MUTED, false)
-	left_col.add_child(actions_hdr)
+	_pause_actions_card.add_child(actions_hdr)
 
-	var resume_btn := _make_action_button(left_col, "ResumeButton", "Resume Game  [ESC]", COL_GOLD_MATTE, true)
-	resume_btn.pressed.connect(close_menu)
-
-	var act_btn := _make_action_button(left_col, "PauseActivitiesButton", "Activities & Minigames  [J]", COL_GOLD_MATTE, false)
-	act_btn.pressed.connect(open_activities)
-
-	var gfx_toggle_btn := _make_action_button(left_col, "PauseGraphicsButton", "Graphics Presets", COL_GOLD_MATTE, false)
-	gfx_toggle_btn.pressed.connect(_toggle_embedded_graphics_panel)
-
-	var title_btn := _make_action_button(left_col, "ReturnToTitleButton", "Return to Title", COL_GOLD_MATTE, false)
-	title_btn.pressed.connect(return_to_title_screen)
-
-	var quit_btn := _make_action_button(left_col, "QuitDesktopButton", "Quit Game", COL_CRIMSON, false)
-	quit_btn.pressed.connect(_on_quit_pressed)
+	_resume_btn = _make_action_button(_pause_actions_card, "ResumeButton", "Resume Simulation", COL_GOLD_MATTE, true)
+	_restart_checkpoint_btn = _make_action_button(_pause_actions_card, "RestartCheckpointButton", "Restart Checkpoint", COL_GOLD_MATTE, false)
+	_pause_chapter_select_btn = _make_action_button(_pause_actions_card, "PauseChapterSelectButton", "Select Chapter  [L01-L12]", COL_GOLD_MATTE, false)
+	_pause_activities_btn = _make_action_button(_pause_actions_card, "PauseActivitiesButton", "Activities & Minigames  [J]", COL_GOLD_MATTE, false)
+	_pause_graphics_btn = _make_action_button(_pause_actions_card, "PauseGraphicsButton", "Graphics Preset", COL_GOLD_MATTE, false)
+	_return_to_title_btn = _make_action_button(_pause_actions_card, "ReturnToTitleButton", "Return to Title Screen", COL_GOLD_MATTE, false)
+	_quit_desktop_btn = _make_action_button(_pause_actions_card, "QuitDesktopButton", "Quit to Desktop", COL_CRIMSON, false)
 
 	var left_sep := Control.new()
-	left_sep.custom_minimum_size = Vector2(0.0, 8.0)
-	left_col.add_child(left_sep)
-	left_col.add_child(_make_hairline_divider("PauseStatusDivider", COL_HAIRLINE, 1.0, false))
+	left_sep.custom_minimum_size = Vector2(0.0, 6.0)
+	_pause_actions_card.add_child(left_sep)
+	_pause_actions_card.add_child(_make_hairline_divider("PauseStatusDivider", COL_HAIRLINE, 1.0, false))
 
 	_pause_status_label = Label.new()
 	_pause_status_label.name = "PauseStatusLabel"
 	_pause_status_label.text = "Simulation paused. Select a slot to save or restore progress."
 	_pause_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_style_label(_pause_status_label, &"body_regular", 12, COL_TEXT_MUTED, false)
-	left_col.add_child(_pause_status_label)
+	_pause_actions_card.add_child(_pause_status_label)
+	_pause_status_lbl = _pause_status_label
 
 	cols.add_child(_make_hairline_divider("PauseColumnDivider", COL_HAIRLINE, 1.0, true))
 
-	# Right column: Save/Load Slots 0-2 OR Embedded GraphicsMenu (mutually exclusive swap!)
+	# Right column: Save/Load Slots 0-2, Embedded GraphicsMenu, OR Embedded ChapterSelectDrawer (strictly 3-way mutually exclusive!)
 	var right_col := VBoxContainer.new()
 	right_col.name = "PauseRightColumn"
 	right_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1979,7 +2049,7 @@ func _build_pause_tab(host: Control) -> Control:
 		row.add_child(load_btn)
 		_slot_load_buttons.append(load_btn)
 
-	# Collapsible Embedded GraphicsMenu container (zero [F2] conflict; swaps cleanly with PauseSavesContainer)
+	# Collapsible Embedded GraphicsMenu container (zero [F2] conflict; mutually exclusive in PauseRightColumn)
 	_embedded_graphics_container = VBoxContainer.new()
 	_embedded_graphics_container.name = "EmbeddedGraphicsContainer"
 	_embedded_graphics_container.visible = false
@@ -1987,6 +2057,21 @@ func _build_pause_tab(host: Control) -> Control:
 	_embedded_graphics_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_col.add_child(_embedded_graphics_container)
 	_mount_embedded_graphics_menu()
+
+	# Collapsible Embedded ChapterSelectDrawer container (runtime-loaded; mutually exclusive in PauseRightColumn)
+	_embedded_chapter_container = VBoxContainer.new()
+	_embedded_chapter_container.name = "EmbeddedChapterContainer"
+	_embedded_chapter_container.visible = false
+	_embedded_chapter_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_embedded_chapter_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_col.add_child(_embedded_chapter_container)
+
+	_embedded_chapter_fallback_lbl = Label.new()
+	_embedded_chapter_fallback_lbl.name = "EmbeddedChapterFallbackLabel"
+	_embedded_chapter_fallback_lbl.text = "Campaign chapter archive unavailable."
+	_embedded_chapter_fallback_lbl.visible = false
+	_style_label(_embedded_chapter_fallback_lbl, &"body_regular", 12, COL_TEXT_MUTED, false)
+	_embedded_chapter_container.add_child(_embedded_chapter_fallback_lbl)
 
 	return root
 
@@ -2546,21 +2631,356 @@ func _mount_embedded_graphics_menu() -> void:
 
 
 func _reset_pause_right_column_to_saves() -> void:
+	_pause_graphics_open = false
+	_pause_chapter_open = false
 	if _embedded_graphics_container != null:
 		_embedded_graphics_container.visible = false
+	if _embedded_chapter_container != null:
+		_embedded_chapter_container.visible = false
+	if is_instance_valid(_embedded_chapter_drawer):
+		_embedded_chapter_drawer.visible = false
 	if _pause_saves_container != null:
 		_pause_saves_container.visible = true
+	if is_instance_valid(_pause_graphics_btn):
+		_pause_graphics_btn.text = "Graphics Preset"
+	if is_instance_valid(_pause_chapter_select_btn):
+		_pause_chapter_select_btn.text = "Select Chapter  [L01-L12]"
+
+
+func _on_pause_graphics_pressed() -> void:
+	_play_ui_sfx(&"sfx_ui_click")
+	var will_open: bool = not _pause_graphics_open
+	if _embedded_graphics_container != null and _embedded_graphics_container.visible != _pause_graphics_open:
+		will_open = not _embedded_graphics_container.visible
+	if not will_open:
+		_reset_pause_right_column_to_saves()
+		return
+
+	_pause_graphics_open = true
+	_pause_chapter_open = false
+	if _pause_saves_container != null:
+		_pause_saves_container.visible = false
+	if _embedded_chapter_container != null:
+		_embedded_chapter_container.visible = false
+	if is_instance_valid(_embedded_chapter_drawer):
+		_embedded_chapter_drawer.visible = false
+	if _embedded_graphics_container != null:
+		_embedded_graphics_container.visible = true
+	if is_instance_valid(_pause_graphics_btn):
+		_pause_graphics_btn.text = "Back to Save Slots"
+	if is_instance_valid(_pause_chapter_select_btn):
+		_pause_chapter_select_btn.text = "Select Chapter  [L01-L12]"
+	if is_instance_valid(_embedded_graphics_menu) and _embedded_graphics_menu.has_method(&"refresh_telemetry"):
+		_embedded_graphics_menu.call(&"refresh_telemetry")
 
 
 func _toggle_embedded_graphics_panel() -> void:
+	_on_pause_graphics_pressed()
+
+
+func _ensure_embedded_chapter_drawer() -> Control:
+	if is_instance_valid(_embedded_chapter_drawer):
+		if _embedded_chapter_fallback_lbl != null:
+			_embedded_chapter_fallback_lbl.visible = false
+		if is_inside_tree():
+			_connect_embedded_chapter_drawer_signals()
+		return _embedded_chapter_drawer
+	_embedded_chapter_drawer = null
+
+	if _embedded_chapter_container == null:
+		return null
+	if not ResourceLoader.exists(CHAPTER_SELECT_DRAWER_SCRIPT_PATH):
+		if _embedded_chapter_fallback_lbl != null:
+			_embedded_chapter_fallback_lbl.visible = true
+		return null
+
+	var dscript_res: Resource = load(CHAPTER_SELECT_DRAWER_SCRIPT_PATH)
+	if not (dscript_res is Script):
+		if _embedded_chapter_fallback_lbl != null:
+			_embedded_chapter_fallback_lbl.visible = true
+		return null
+
+	var dscript: Script = dscript_res as Script
+	if not dscript.can_instantiate():
+		if _embedded_chapter_fallback_lbl != null:
+			_embedded_chapter_fallback_lbl.visible = true
+		return null
+
+	var inst: Variant = dscript.new()
+	if not (inst is Control):
+		if inst is Node:
+			(inst as Node).queue_free()
+		if _embedded_chapter_fallback_lbl != null:
+			_embedded_chapter_fallback_lbl.visible = true
+		return null
+
+	var drawer_ctrl: Control = inst as Control
+	if drawer_ctrl.name.is_empty() or drawer_ctrl.name.begins_with("@"):
+		drawer_ctrl.name = "EmbeddedChapterSelectDrawer"
+	if drawer_ctrl.has_method(&"set_embedded_mode"):
+		drawer_ctrl.call(&"set_embedded_mode", true)
+	elif _has_property(drawer_ctrl, "embedded_mode"):
+		drawer_ctrl.set("embedded_mode", true)
+	if _has_property(drawer_ctrl, "manage_pause_and_mouse"):
+		drawer_ctrl.set("manage_pause_and_mouse", false)
+	drawer_ctrl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	drawer_ctrl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	drawer_ctrl.visible = _pause_chapter_open
+
+	_embedded_chapter_drawer = drawer_ctrl
+	if _embedded_chapter_fallback_lbl != null:
+		_embedded_chapter_fallback_lbl.visible = false
+	_embedded_chapter_container.add_child(_embedded_chapter_drawer)
+	if _embedded_chapter_drawer.has_method(&"set_embedded_mode"):
+		_embedded_chapter_drawer.call(&"set_embedded_mode", true)
+	elif _has_property(_embedded_chapter_drawer, "embedded_mode"):
+		_embedded_chapter_drawer.set("embedded_mode", true)
+	_embedded_chapter_drawer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_embedded_chapter_drawer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	if is_inside_tree():
+		_connect_embedded_chapter_drawer_signals()
+	if _embedded_chapter_drawer.has_method(&"refresh_chapters"):
+		_embedded_chapter_drawer.call(&"refresh_chapters")
+	elif _embedded_chapter_drawer.has_method(&"refresh"):
+		_embedded_chapter_drawer.call(&"refresh")
+	return _embedded_chapter_drawer
+
+
+func _on_pause_chapter_select_pressed() -> void:
 	_play_ui_sfx(&"sfx_ui_click")
+	var will_open: bool = not _pause_chapter_open
+	if _embedded_chapter_container != null and _embedded_chapter_container.visible != _pause_chapter_open:
+		will_open = not _embedded_chapter_container.visible
+	if not will_open:
+		_reset_pause_right_column_to_saves()
+		return
+
+	_pause_chapter_open = true
+	_pause_graphics_open = false
+	if _pause_saves_container != null:
+		_pause_saves_container.visible = false
 	if _embedded_graphics_container != null:
-		var show_gfx: bool = not _embedded_graphics_container.visible
-		_embedded_graphics_container.visible = show_gfx
-		if _pause_saves_container != null:
-			_pause_saves_container.visible = not show_gfx
-		if show_gfx and _embedded_graphics_menu != null and _embedded_graphics_menu.has_method(&"refresh_telemetry"):
-			_embedded_graphics_menu.call(&"refresh_telemetry")
+		_embedded_graphics_container.visible = false
+	var drawer: Control = _ensure_embedded_chapter_drawer()
+	if is_instance_valid(drawer):
+		drawer.visible = true
+		if drawer.has_method(&"refresh_chapters"):
+			drawer.call(&"refresh_chapters")
+		elif drawer.has_method(&"refresh"):
+			drawer.call(&"refresh")
+	if _embedded_chapter_container != null:
+		_embedded_chapter_container.visible = true
+	if is_instance_valid(_pause_chapter_select_btn):
+		_pause_chapter_select_btn.text = "Back to Save Slots"
+	if is_instance_valid(_pause_graphics_btn):
+		_pause_graphics_btn.text = "Graphics Preset"
+
+
+func _on_embedded_chapter_close_requested() -> void:
+	_play_ui_sfx(&"sfx_ui_click")
+	_reset_pause_right_column_to_saves()
+
+
+func _on_restart_checkpoint_pressed() -> void:
+	var campaign_world: Node = (
+		get_tree().get_first_node_in_group(&"campaign_world")
+		if (is_inside_tree() and get_tree() != null)
+		else null
+	)
+	if is_instance_valid(campaign_world) and campaign_world.has_method(&"restart_checkpoint"):
+		_play_ui_sfx(&"sfx_ui_click")
+		campaign_world.call(&"restart_checkpoint")
+		_set_pause_status("Checkpoint restored.", COL_SAGE_OK)
+		set_overlay_open(false)
+		return
+
+	var gs: Node = _game_state()
+	if gs != null:
+		var cur_hp: float = float(gs.get("hp"))
+		var max_hp_val: float = float(gs.get("max_hp"))
+		if not is_finite(max_hp_val) or max_hp_val <= 0.0:
+			max_hp_val = 100.0
+		if not is_finite(cur_hp) or cur_hp <= 0.0 or cur_hp < max_hp_val * 0.5:
+			if gs.has_method(&"heal_player"):
+				gs.call(&"heal_player", max_hp_val, 25.0)
+			elif gs.has_method(&"set_health"):
+				gs.call(&"set_health", max_hp_val, 50.0)
+		_refresh_header_stats()
+		_notify_hud_refresh_from_gamestate()
+	_play_ui_sfx(&"sfx_brightspace_chime")
+	_set_pause_status("Open-World Sandbox active · Vitals stabilized at current position.", COL_SAGE_OK)
+
+
+func _on_pause_chapter_selected(level_idx: int, _level_id: StringName = &"") -> void:
+	_play_ui_sfx(&"sfx_ui_click")
+	var clamped_idx: int = clampi(level_idx, 1, 12)
+	var gs: Node = _game_state()
+	var campaign_world: Node = (
+		get_tree().get_first_node_in_group(&"campaign_world")
+		if (is_inside_tree() and get_tree() != null)
+		else null
+	)
+
+	if is_instance_valid(campaign_world):
+		_apply_gs_campaign_level(gs, clamped_idx)
+		if campaign_world.has_method(&"load_campaign_level"):
+			campaign_world.call(&"load_campaign_level", clamped_idx)
+		set_overlay_open(false)
+		return
+
+	if gs != null:
+		if gs.has_method(&"reset_for_campaign"):
+			gs.call(&"reset_for_campaign")
+		_apply_gs_campaign_level(gs, clamped_idx)
+
+	if _can_transition_world_scene():
+		_release_pause_for_scene_transition()
+		var target_scene: String = (
+			CAMPAIGN_WORLD_SCENE_PATH
+			if ResourceLoader.exists(CAMPAIGN_WORLD_SCENE_PATH)
+			else MAIN_WORLD_SCENE_PATH
+		)
+		if ResourceLoader.exists(target_scene):
+			get_tree().change_scene_to_file(target_scene)
+	else:
+		_set_pause_status("Selected Chapter L%02d." % clamped_idx, COL_SAGE_OK)
+		_refresh_all_views()
+		set_overlay_open(false)
+
+
+func _on_quit_title_pressed() -> void:
+	return_to_title_screen()
+
+
+func _apply_gs_campaign_level(gs: Node, clamped_idx: int) -> void:
+	if gs == null:
+		return
+	if gs.has_method(&"set_campaign_level"):
+		var argc: int = _get_method_arg_count(gs, &"set_campaign_level")
+		if argc >= 2:
+			gs.call(&"set_campaign_level", clamped_idx, &"")
+		else:
+			gs.call(&"set_campaign_level", clamped_idx)
+	elif _has_property(gs, "campaign_level_index"):
+		gs.set("campaign_level_index", clamped_idx)
+
+
+func _is_gs_open_world(gs: Node) -> bool:
+	if gs == null:
+		return false
+	var raw_fr: Variant = gs.get("is_freeroam")
+	if typeof(raw_fr) == TYPE_BOOL and bool(raw_fr):
+		return true
+	var raw_mode: Variant = gs.get("game_mode")
+	if typeof(raw_mode) == TYPE_STRING or typeof(raw_mode) == TYPE_STRING_NAME:
+		if String(raw_mode).strip_edges().to_lower() == "open_world":
+			return true
+	return false
+
+
+func _read_gs_mission_id_str(gs: Node) -> String:
+	if gs == null:
+		return ""
+	var raw_m: Variant = gs.get("current_mission_id")
+	if typeof(raw_m) == TYPE_STRING or typeof(raw_m) == TYPE_STRING_NAME:
+		return String(raw_m).strip_edges()
+	return ""
+
+
+func _read_gs_campaign_level_index(gs: Node) -> int:
+	if gs == null:
+		return 1
+	var raw_lvl: Variant = gs.get("campaign_level_index")
+	if raw_lvl is int or raw_lvl is float:
+		return clampi(int(raw_lvl), 1, 12)
+	var cur_m: String = _read_gs_mission_id_str(gs).to_upper()
+	if cur_m.begins_with("L") and cur_m.length() >= 3:
+		var num_part: String = cur_m.substr(1, 2)
+		if num_part.is_valid_int():
+			return clampi(num_part.to_int(), 1, 12)
+	return 1
+
+
+func _can_transition_world_scene() -> bool:
+	if not is_inside_tree() or get_tree() == null:
+		return false
+	var cur_scene: Node = get_tree().current_scene
+	if not is_instance_valid(cur_scene):
+		return false
+	var sname: String = String(cur_scene.name)
+	if sname.contains("Runner") or sname.contains("Test") or sname.contains("Harness"):
+		return false
+	var spath: String = cur_scene.scene_file_path
+	if spath.is_empty() or spath.begins_with("res://tests/"):
+		return false
+	if (
+		spath == CAMPAIGN_WORLD_SCENE_PATH
+		or spath == OPEN_WORLD_SCENE_PATH
+		or spath == MAIN_WORLD_SCENE_PATH
+	):
+		return true
+	return spath.begins_with("res://world/")
+
+
+func _release_pause_for_scene_transition() -> void:
+	_reset_pause_right_column_to_saves()
+	visible = false
+	if _paused_by_self and is_inside_tree() and get_tree() != null:
+		_paused_by_self = false
+		get_tree().paused = false
+	elif is_inside_tree() and get_tree() != null and get_tree().paused:
+		get_tree().paused = false
+
+
+func _handle_post_load_world_sync(gs: Node) -> void:
+	if gs == null or not is_inside_tree() or get_tree() == null:
+		return
+	var cur_scene: Node = get_tree().current_scene
+	var cur_scene_path: String = ""
+	if is_instance_valid(cur_scene):
+		var sname: String = String(cur_scene.name)
+		if not sname.contains("Runner") and not sname.contains("Test") and not sname.contains("Harness"):
+			cur_scene_path = cur_scene.scene_file_path
+	var is_world_scene: bool = (
+		cur_scene_path == CAMPAIGN_WORLD_SCENE_PATH
+		or cur_scene_path == OPEN_WORLD_SCENE_PATH
+		or cur_scene_path == MAIN_WORLD_SCENE_PATH
+	)
+	var campaign_world: Node = get_tree().get_first_node_in_group(&"campaign_world")
+	if not is_world_scene and not is_instance_valid(campaign_world):
+		return
+
+	var want_open_world: bool = _is_gs_open_world(gs)
+	var cur_m: String = _read_gs_mission_id_str(gs)
+	if not want_open_world:
+		if is_instance_valid(campaign_world):
+			var target_lvl: int = _read_gs_campaign_level_index(gs)
+			if campaign_world.has_method(&"load_campaign_level"):
+				campaign_world.call(&"load_campaign_level", target_lvl)
+			set_overlay_open(false)
+		elif (
+			is_world_scene
+			and cur_scene_path != ""
+			and (cur_m.is_empty() or cur_m.to_upper().begins_with("L"))
+			and ResourceLoader.exists(CAMPAIGN_WORLD_SCENE_PATH)
+		):
+			_release_pause_for_scene_transition()
+			get_tree().change_scene_to_file(CAMPAIGN_WORLD_SCENE_PATH)
+	else:
+		var target_ow_scene: String = (
+			OPEN_WORLD_SCENE_PATH
+			if ResourceLoader.exists(OPEN_WORLD_SCENE_PATH)
+			else MAIN_WORLD_SCENE_PATH
+		)
+		if (
+			is_world_scene
+			and (is_instance_valid(campaign_world) or (cur_scene_path != "" and cur_scene_path != target_ow_scene))
+			and ResourceLoader.exists(target_ow_scene)
+		):
+			_release_pause_for_scene_transition()
+			get_tree().change_scene_to_file(target_ow_scene)
+		elif is_instance_valid(campaign_world):
+			set_overlay_open(false)
 
 
 # ==============================================================================
@@ -2600,7 +3020,7 @@ func _refresh_header_stats() -> void:
 	var grit: int = int(gs.get("grit_tokens")) if gs != null else 0
 	var stars: int = _get_current_heat_stars()
 	var logs_found: int = get_displayed_audio_logs().size()
-	var mode_txt: String = "FREE-ROAM" if (gs != null and bool(gs.get("is_freeroam"))) else "CAMPAIGN"
+	var mode_txt: String = "FREE-ROAM" if _is_gs_open_world(gs) else "CAMPAIGN"
 	if is_provost_wheel_unlocked():
 		mode_txt = "PROVOST ROOT"
 	_header_stats_label.text = "%s  ·  %s GRIT  ·  %d★ HEAT  ·  %d/10 LOGS" % [
@@ -2616,10 +3036,15 @@ func _refresh_pause_tab() -> void:
 		var meta: Dictionary = sdata.get("metadata", {}) as Dictionary if sdata.get("metadata", null) is Dictionary else {}
 
 		if exists:
-			var mode_str: String = "Free-Roam" if bool(meta.get("is_freeroam", false)) else "Campaign"
-			var mission_str: String = str(meta.get("current_mission_id", meta.get("mission_id", "")))
+			var is_ow_meta: bool = bool(meta.get("is_freeroam", false)) or str(meta.get("game_mode", "")).strip_edges().to_lower() == "open_world"
+			var mode_str: String = "Free-Roam" if is_ow_meta else "Campaign"
+			var mission_str: String = str(meta.get("current_mission_id", meta.get("mission_id", ""))).strip_edges()
 			if mission_str.is_empty():
-				mission_str = "Open Campus"
+				var meta_lvl: int = int(meta.get("campaign_level_index", 0))
+				if not is_ow_meta and meta_lvl >= 1 and meta_lvl <= 12:
+					mission_str = "L%02d" % meta_lvl
+				else:
+					mission_str = "Open Campus"
 			var grit_val: int = int(meta.get("grit_tokens", 0))
 			var logs_val: int = int(meta.get("audio_logs_count", meta.get("collected_logs_count", 0)))
 			_slot_info_labels[idx].text = "Slot %d  ·  %s (%s)  ·  %s Grit  ·  %d/10 Logs" % [
@@ -3211,8 +3636,18 @@ func _get_live_main_world_root() -> Node3D:
 	if not is_inside_tree() or get_tree() == null:
 		return null
 	var cur: Node = get_tree().current_scene
-	if cur is Node3D and cur.name == "MainWorld":
-		return cur as Node3D
+	if is_instance_valid(cur) and cur is Node3D:
+		var sname: String = String(cur.name)
+		var spath: String = cur.scene_file_path
+		if (
+			sname == "MainWorld"
+			or sname == "PurdueOneToOneWorld"
+			or sname == "CampaignWorld"
+			or spath == MAIN_WORLD_SCENE_PATH
+			or spath == OPEN_WORLD_SCENE_PATH
+			or spath == CAMPAIGN_WORLD_SCENE_PATH
+		):
+			return cur as Node3D
 	return null
 
 
@@ -3908,7 +4343,7 @@ func _make_action_button(
 	btn.name = node_name
 	btn.text = label_text
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	btn.custom_minimum_size = Vector2(0.0, 42.0)
+	btn.custom_minimum_size = Vector2(0.0, 38.0)
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style_typographic_action_button(btn, hover_accent, is_primary)
 	parent.add_child(btn)
@@ -4220,6 +4655,72 @@ func _format_int_commas(value: int) -> String:
 			out += ","
 		out += digits[i]
 	return ("-%s" % out) if neg else out
+
+
+func _connect_signals() -> void:
+	if is_instance_valid(_resume_btn) and not _resume_btn.pressed.is_connected(close_menu):
+		_resume_btn.pressed.connect(close_menu)
+	if is_instance_valid(_restart_checkpoint_btn) and not _restart_checkpoint_btn.pressed.is_connected(_on_restart_checkpoint_pressed):
+		_restart_checkpoint_btn.pressed.connect(_on_restart_checkpoint_pressed)
+	if is_instance_valid(_pause_chapter_select_btn) and not _pause_chapter_select_btn.pressed.is_connected(_on_pause_chapter_select_pressed):
+		_pause_chapter_select_btn.pressed.connect(_on_pause_chapter_select_pressed)
+	if is_instance_valid(_pause_activities_btn) and not _pause_activities_btn.pressed.is_connected(open_activities):
+		_pause_activities_btn.pressed.connect(open_activities)
+	if is_instance_valid(_pause_graphics_btn) and not _pause_graphics_btn.pressed.is_connected(_on_pause_graphics_pressed):
+		_pause_graphics_btn.pressed.connect(_on_pause_graphics_pressed)
+	if is_instance_valid(_return_to_title_btn) and not _return_to_title_btn.pressed.is_connected(_on_quit_title_pressed):
+		_return_to_title_btn.pressed.connect(_on_quit_title_pressed)
+	if is_instance_valid(_quit_desktop_btn) and not _quit_desktop_btn.pressed.is_connected(_on_quit_pressed):
+		_quit_desktop_btn.pressed.connect(_on_quit_pressed)
+	_connect_embedded_chapter_drawer_signals()
+
+
+func _disconnect_signals() -> void:
+	if is_instance_valid(_resume_btn) and _resume_btn.pressed.is_connected(close_menu):
+		_resume_btn.pressed.disconnect(close_menu)
+	if is_instance_valid(_restart_checkpoint_btn) and _restart_checkpoint_btn.pressed.is_connected(_on_restart_checkpoint_pressed):
+		_restart_checkpoint_btn.pressed.disconnect(_on_restart_checkpoint_pressed)
+	if is_instance_valid(_pause_chapter_select_btn) and _pause_chapter_select_btn.pressed.is_connected(_on_pause_chapter_select_pressed):
+		_pause_chapter_select_btn.pressed.disconnect(_on_pause_chapter_select_pressed)
+	if is_instance_valid(_pause_activities_btn) and _pause_activities_btn.pressed.is_connected(open_activities):
+		_pause_activities_btn.pressed.disconnect(open_activities)
+	if is_instance_valid(_pause_graphics_btn) and _pause_graphics_btn.pressed.is_connected(_on_pause_graphics_pressed):
+		_pause_graphics_btn.pressed.disconnect(_on_pause_graphics_pressed)
+	if is_instance_valid(_return_to_title_btn) and _return_to_title_btn.pressed.is_connected(_on_quit_title_pressed):
+		_return_to_title_btn.pressed.disconnect(_on_quit_title_pressed)
+	if is_instance_valid(_quit_desktop_btn) and _quit_desktop_btn.pressed.is_connected(_on_quit_pressed):
+		_quit_desktop_btn.pressed.disconnect(_on_quit_pressed)
+	_disconnect_embedded_chapter_drawer_signals()
+
+
+func _connect_embedded_chapter_drawer_signals() -> void:
+	if not is_instance_valid(_embedded_chapter_drawer):
+		return
+	if (
+		_embedded_chapter_drawer.has_signal(&"chapter_selected")
+		and not _embedded_chapter_drawer.is_connected(&"chapter_selected", _on_pause_chapter_selected)
+	):
+		_embedded_chapter_drawer.connect(&"chapter_selected", _on_pause_chapter_selected)
+	if (
+		_embedded_chapter_drawer.has_signal(&"close_requested")
+		and not _embedded_chapter_drawer.is_connected(&"close_requested", _on_embedded_chapter_close_requested)
+	):
+		_embedded_chapter_drawer.connect(&"close_requested", _on_embedded_chapter_close_requested)
+
+
+func _disconnect_embedded_chapter_drawer_signals() -> void:
+	if not is_instance_valid(_embedded_chapter_drawer):
+		return
+	if (
+		_embedded_chapter_drawer.has_signal(&"chapter_selected")
+		and _embedded_chapter_drawer.is_connected(&"chapter_selected", _on_pause_chapter_selected)
+	):
+		_embedded_chapter_drawer.disconnect(&"chapter_selected", _on_pause_chapter_selected)
+	if (
+		_embedded_chapter_drawer.has_signal(&"close_requested")
+		and _embedded_chapter_drawer.is_connected(&"close_requested", _on_embedded_chapter_close_requested)
+	):
+		_embedded_chapter_drawer.disconnect(&"close_requested", _on_embedded_chapter_close_requested)
 
 
 func _connect_event_bus() -> void:

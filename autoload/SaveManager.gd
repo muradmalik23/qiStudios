@@ -9,12 +9,15 @@ const SchemasScript = preload("res://core/Schemas.gd")
 
 const SAVE_DIR: String = "user://"
 const SAVE_FILE_PATTERN: String = "user://save_slot_%d.json"
+const CAMPAIGN_PROGRESS_PATH: String = "user://campaign_progress.json"
+const CAMPAIGN_PROGRESS_TMP_PATH: String = "user://campaign_progress.json.tmp"
 const MAX_SLOTS: int = 3
 
 const SAVE_FORMAT_ID: String = "protocol_boilermaker_save"
 const SAVE_VERSION: int = 1
 const SAVE_SCHEMA_VERSION: int = 1
 const MAX_SAVE_FILE_BYTES: int = 4 * 1024 * 1024
+const MAX_SAVE_BYTES: int = MAX_SAVE_FILE_BYTES
 const MAX_JSON_SANITIZE_DEPTH: int = 32
 const MAX_JSON_SANITIZE_NODES: int = 16384
 const COMPACT_JSON_NODE_THRESHOLD: int = 1024
@@ -53,6 +56,11 @@ const _CANONICAL_GAME_STATE_KEYS: Dictionary = {
 	"unlocked_vehicles": true,
 	"upgrades": true,
 	"is_freeroam": true,
+	"game_mode": true,
+	"campaign_level_index": true,
+	"unlocked_level_index": true,
+	"campaign_checkpoint_id": true,
+	"campaign_level_records": true,
 	"current_mission_id": true,
 	"current_objective_index": true,
 	"completed_missions": true,
@@ -96,8 +104,25 @@ const _NUMERIC_INT_GAME_STATE_KEYS: Dictionary = {
 	"grit_skill_points": true,
 	"grenade_count": true,
 	"max_grenade_count": true,
+	"campaign_level_index": true,
+	"unlocked_level_index": true,
 	"current_objective_index": true,
 	"enemies_eliminated_total": true,
+}
+
+const _CANONICAL_CAMPAIGN_LEVEL_IDS: Dictionary = {
+	"L01": true,
+	"L02": true,
+	"L03": true,
+	"L04": true,
+	"L05": true,
+	"L06": true,
+	"L07": true,
+	"L08": true,
+	"L09": true,
+	"L10": true,
+	"L11": true,
+	"L12": true,
 }
 
 const _UPGRADE_INT_KEYS: Dictionary = {
@@ -109,6 +134,11 @@ var last_error: String = ""
 var last_error_code: Error = OK
 var last_loaded_slot: int = -1
 var _prefilter_regex: RegEx = null
+
+
+func _ready() -> void:
+	if FileAccess.file_exists(CAMPAIGN_PROGRESS_PATH):
+		load_campaign_progress()
 
 
 func _exit_tree() -> void:
@@ -384,6 +414,194 @@ func is_valid_slot(slot_index: int) -> bool:
 
 func get_last_error() -> String:
 	return last_error
+
+
+# ==============================================================================
+# Public API — Persistent 12-Chapter Campaign Progress (`user://campaign_progress.json`)
+# ==============================================================================
+
+func save_campaign_progress() -> bool:
+	var gs: Node = _get_autoload("GameState")
+	if gs == null:
+		return false
+
+	var dst_abs: String = ProjectSettings.globalize_path(CAMPAIGN_PROGRESS_PATH)
+	if DirAccess.dir_exists_absolute(dst_abs):
+		return false
+
+	var parent_dir: String = dst_abs.get_base_dir()
+	if not parent_dir.is_empty() and not DirAccess.dir_exists_absolute(parent_dir):
+		if DirAccess.make_dir_recursive_absolute(parent_dir) != OK:
+			return false
+
+	var override_flag: bool = SchemasScript.safe_bool(gs.get("campaign_all_unlocked_override"), false)
+	var unlocked_idx: int = (
+		12
+		if override_flag
+		else clampi(_safe_int_no_overflow(gs.get("unlocked_level_index"), 1), 1, 12)
+	)
+	var records: Dictionary = _sanitize_campaign_level_records_dict(gs.get("campaign_level_records"))
+
+	var payload: Dictionary = {
+		"schema_version": SAVE_VERSION,
+		"unlocked_level_index": unlocked_idx,
+		"campaign_all_unlocked_override": override_flag,
+		"campaign_level_records": records,
+	}
+
+	var json_text: String = JSON.stringify(payload, "  ")
+	if json_text.is_empty():
+		return false
+
+	var utf8_bytes: PackedByteArray = json_text.to_utf8_buffer()
+	if utf8_bytes.is_empty() or utf8_bytes.size() > MAX_SAVE_BYTES:
+		return false
+
+	var tmp_abs: String = ProjectSettings.globalize_path(CAMPAIGN_PROGRESS_TMP_PATH)
+	if DirAccess.dir_exists_absolute(tmp_abs):
+		return false
+	_remove_file_if_exists(tmp_abs)
+
+	var file: FileAccess = FileAccess.open(tmp_abs, FileAccess.WRITE)
+	if file == null:
+		return false
+
+	file.store_buffer(utf8_bytes)
+	var write_err: Error = file.get_error()
+	file.flush()
+	file.close()
+
+	if write_err != OK or not FileAccess.file_exists(tmp_abs):
+		_remove_file_if_exists(tmp_abs)
+		return false
+
+	var verify_file: FileAccess = FileAccess.open(tmp_abs, FileAccess.READ)
+	var written_len: int = -1
+	if verify_file != null:
+		written_len = verify_file.get_length()
+		verify_file.close()
+	if written_len != utf8_bytes.size():
+		_remove_file_if_exists(tmp_abs)
+		return false
+
+	var rename_err: Error = DirAccess.rename_absolute(tmp_abs, dst_abs)
+	if rename_err != OK:
+		_remove_file_if_exists(dst_abs)
+		rename_err = DirAccess.rename_absolute(tmp_abs, dst_abs)
+		if rename_err != OK:
+			_remove_file_if_exists(tmp_abs)
+			return false
+
+	return true
+
+
+func load_campaign_progress() -> Dictionary:
+	if not FileAccess.file_exists(CAMPAIGN_PROGRESS_PATH):
+		return {}
+
+	var abs_path: String = ProjectSettings.globalize_path(CAMPAIGN_PROGRESS_PATH)
+	if DirAccess.dir_exists_absolute(abs_path) or not FileAccess.file_exists(abs_path):
+		return {}
+
+	var file: FileAccess = FileAccess.open(abs_path, FileAccess.READ)
+	if file == null:
+		return {}
+
+	var file_len: int = file.get_length()
+	if file_len <= 0 or file_len > MAX_SAVE_BYTES:
+		file.close()
+		return {}
+
+	var raw_bytes: PackedByteArray = file.get_buffer(file_len)
+	var read_err: Error = file.get_error()
+	file.close()
+
+	if raw_bytes.size() != file_len or (read_err != OK and read_err != ERR_FILE_EOF):
+		return {}
+
+	if raw_bytes.size() >= 3 and raw_bytes[0] == 0xEF and raw_bytes[1] == 0xBB and raw_bytes[2] == 0xBF:
+		raw_bytes = raw_bytes.slice(3)
+	if raw_bytes.is_empty() or not _is_valid_utf8_no_nul(raw_bytes):
+		return {}
+
+	var raw_text: String = raw_bytes.get_string_from_utf8()
+	if raw_text.strip_edges().is_empty():
+		return {}
+
+	var scan_error: String = _scan_unsafe_json_payload(raw_text, _get_prefilter_regex())
+	if not scan_error.is_empty():
+		return {}
+
+	var json: JSON = JSON.new()
+	if json.parse(raw_text) != OK:
+		return {}
+
+	var root_var: Variant = json.data
+	if typeof(root_var) != TYPE_DICTIONARY:
+		return {}
+
+	var root: Dictionary = root_var
+	if root.is_empty():
+		return {}
+
+	if root.has("schema_version") and not _is_exact_version_int(root["schema_version"], SAVE_VERSION):
+		return {}
+
+	var sanitized_override: bool = SchemasScript.safe_bool(
+		root.get("campaign_all_unlocked_override", false),
+		false
+	)
+	var raw_unlocked: Variant = root.get("unlocked_level_index", 1)
+	if typeof(raw_unlocked) == TYPE_STRING:
+		raw_unlocked = _sanitize_numeric_int_string(raw_unlocked as String)
+	var sanitized_unlocked: int = clampi(_safe_int_no_overflow(raw_unlocked, 1), 1, 12)
+	if sanitized_override:
+		sanitized_unlocked = 12
+	var sanitized_records: Dictionary = _sanitize_campaign_level_records_dict(
+		root.get("campaign_level_records", {})
+	)
+
+	var gs: Node = _get_autoload("GameState")
+	if gs != null:
+		var cur_unlocked: int = clampi(_safe_int_no_overflow(gs.get("unlocked_level_index"), 1), 1, 12)
+		var merged_unlocked: int = clampi(maxi(cur_unlocked, sanitized_unlocked), 1, 12)
+		if sanitized_override:
+			merged_unlocked = 12
+		gs.set("campaign_all_unlocked_override", sanitized_override)
+		gs.set("unlocked_level_index", merged_unlocked)
+
+		var merged_records: Dictionary = _sanitize_campaign_level_records_dict(gs.get("campaign_level_records"))
+		for lvl_key_var: Variant in sanitized_records.keys():
+			var k_str: String = String(lvl_key_var)
+			var loaded_rec: Dictionary = sanitized_records[lvl_key_var] as Dictionary
+			if merged_records.has(k_str):
+				var prev_rec: Dictionary = merged_records[k_str] as Dictionary
+				var prev_cleared: bool = SchemasScript.safe_bool(prev_rec.get("cleared", false), false)
+				var loaded_cleared: bool = SchemasScript.safe_bool(loaded_rec.get("cleared", false), false)
+				var prev_clears: int = maxi(0, _safe_int_no_overflow(prev_rec.get("clears", 0), 0))
+				var loaded_clears: int = maxi(0, _safe_int_no_overflow(loaded_rec.get("clears", 0), 0))
+				var prev_best: float = maxf(0.0, _safe_finite_float(prev_rec.get("best_time_sec", 0.0), 0.0))
+				var loaded_best: float = maxf(0.0, _safe_finite_float(loaded_rec.get("best_time_sec", 0.0), 0.0))
+				var best_t: float = prev_best
+				if prev_best <= 0.0:
+					best_t = loaded_best
+				elif loaded_best > 0.0:
+					best_t = minf(prev_best, loaded_best)
+				merged_records[k_str] = {
+					"cleared": prev_cleared or loaded_cleared,
+					"best_time_sec": best_t,
+					"clears": maxi(prev_clears, loaded_clears),
+				}
+			else:
+				merged_records[k_str] = loaded_rec.duplicate(true)
+		gs.set("campaign_level_records", merged_records)
+
+	return {
+		"schema_version": SAVE_VERSION,
+		"unlocked_level_index": sanitized_unlocked,
+		"campaign_all_unlocked_override": sanitized_override,
+		"campaign_level_records": sanitized_records.duplicate(true),
+	}
 
 
 # ==============================================================================
@@ -902,6 +1120,63 @@ static func _has_canonical_game_state_key(gs_dict: Dictionary) -> bool:
 	return false
 
 
+static func _normalize_game_mode_string(raw_val: Variant, fallback_is_freeroam: bool) -> String:
+	var t: int = typeof(raw_val)
+	if t == TYPE_STRING or t == TYPE_STRING_NAME:
+		var norm: String = String(raw_val).strip_edges().to_lower()
+		if norm == "open_world":
+			return "open_world"
+		if norm == "campaign":
+			return "campaign"
+	return "open_world" if fallback_is_freeroam else "campaign"
+
+
+static func _sanitize_checkpoint_id_string(raw_val: Variant) -> String:
+	var t: int = typeof(raw_val)
+	if t != TYPE_STRING and t != TYPE_STRING_NAME:
+		return ""
+	var s: String = String(raw_val).strip_edges()
+	if s.is_empty():
+		return ""
+	var cleaned: String = ""
+	for i: int in range(s.length()):
+		if cleaned.length() >= 64:
+			break
+		var code: int = s.unicode_at(i)
+		if code >= 32 and code != 127:
+			cleaned += char(code)
+	return cleaned.strip_edges()
+
+
+static func _sanitize_campaign_level_records_dict(raw_val: Variant) -> Dictionary:
+	var out: Dictionary = {}
+	if not (raw_val is Dictionary):
+		return out
+	var src: Dictionary = raw_val as Dictionary
+	for k_var: Variant in src.keys():
+		var kt: int = typeof(k_var)
+		if kt != TYPE_STRING and kt != TYPE_STRING_NAME:
+			continue
+		var clean_key: String = String(k_var).strip_edges().to_upper()
+		if not _CANONICAL_CAMPAIGN_LEVEL_IDS.has(clean_key):
+			continue
+		if out.size() >= 12 and not out.has(clean_key):
+			break
+		var entry_var: Variant = src[k_var]
+		if not (entry_var is Dictionary):
+			continue
+		var entry: Dictionary = entry_var as Dictionary
+		var cleared_val: bool = SchemasScript.safe_bool(entry.get("cleared", false), false)
+		var best_time_val: float = maxf(0.0, _safe_finite_float(entry.get("best_time_sec", 0.0), 0.0))
+		var clears_val: int = maxi(0, _safe_int_no_overflow(entry.get("clears", 0), 0))
+		out[clean_key] = {
+			"cleared": cleared_val,
+			"best_time_sec": best_time_val,
+			"clears": clears_val,
+		}
+	return out
+
+
 # ==============================================================================
 # Cycle-Safe GameState Capture & Pre-Save / Post-Parse Sanitization
 # ==============================================================================
@@ -976,6 +1251,13 @@ static func _capture_game_state_dict(gs: Node, out_nodes_used: Array[int] = []) 
 	if not out_nodes_used.is_empty():
 		out_nodes_used[0] = (3 * MAX_JSON_SANITIZE_NODES) - (b_upg[0] + b_flags[0] + b_rec[0])
 
+	var is_fr_val: bool = SchemasScript.safe_bool(gs.get("is_freeroam"), false)
+	var gm_str: String = _normalize_game_mode_string(gs.get("game_mode"), is_fr_val)
+	var camp_lvl_idx: int = clampi(_safe_int_no_overflow(gs.get("campaign_level_index"), 1), 1, 12)
+	var unlocked_lvl_idx: int = clampi(_safe_int_no_overflow(gs.get("unlocked_level_index"), 1), 1, 12)
+	var camp_cp_str: String = _sanitize_checkpoint_id_string(gs.get("campaign_checkpoint_id"))
+	var safe_camp_records: Dictionary = _sanitize_campaign_level_records_dict(gs.get("campaign_level_records"))
+
 	return {
 		"schema_version": SAVE_SCHEMA_VERSION,
 		"hp": _safe_finite_float(gs.get("hp"), 0.0),
@@ -1003,7 +1285,12 @@ static func _capture_game_state_dict(gs: Node, out_nodes_used: Array[int] = []) 
 		"max_grenade_count": _safe_int_no_overflow(gs.get("max_grenade_count"), 4),
 		"unlocked_vehicles": _safe_string_name_array_to_json(gs.get("unlocked_vehicles")),
 		"upgrades": safe_upgrades,
-		"is_freeroam": SchemasScript.safe_bool(gs.get("is_freeroam"), false),
+		"is_freeroam": is_fr_val,
+		"game_mode": gm_str,
+		"campaign_level_index": camp_lvl_idx,
+		"unlocked_level_index": unlocked_lvl_idx,
+		"campaign_checkpoint_id": camp_cp_str,
+		"campaign_level_records": safe_camp_records,
 		"current_mission_id": String(SchemasScript.safe_string_name(gs.get("current_mission_id"), &"", true)),
 		"current_objective_index": _safe_int_no_overflow(gs.get("current_objective_index"), 0),
 		"completed_missions": _safe_string_name_array_to_json(gs.get("completed_missions")),
@@ -1208,6 +1495,22 @@ static func _sanitize_loaded_game_state(gs_dict: Dictionary) -> Dictionary:
 			if upg_dict.has(ukey) and typeof(upg_dict[ukey]) == TYPE_STRING:
 				upg_dict[ukey] = _sanitize_numeric_int_string(upg_dict[ukey] as String)
 
+	var is_fr_loaded: bool = SchemasScript.safe_bool(out.get("is_freeroam", false), false)
+	if out.has("game_mode"):
+		var gm_norm: String = _normalize_game_mode_string(out.get("game_mode", ""), is_fr_loaded)
+		out["game_mode"] = gm_norm
+		out["is_freeroam"] = (gm_norm == "open_world")
+	else:
+		out["game_mode"] = "open_world" if is_fr_loaded else "campaign"
+
+	out["campaign_level_index"] = clampi(_safe_int_no_overflow(out.get("campaign_level_index", 1), 1), 1, 12)
+	if out.has("unlocked_level_index"):
+		out["unlocked_level_index"] = clampi(_safe_int_no_overflow(out.get("unlocked_level_index", 1), 1), 1, 12)
+	else:
+		out["unlocked_level_index"] = 1
+	out["campaign_checkpoint_id"] = _sanitize_checkpoint_id_string(out.get("campaign_checkpoint_id", ""))
+	out["campaign_level_records"] = _sanitize_campaign_level_records_dict(out.get("campaign_level_records", {}))
+
 	return out
 
 
@@ -1249,6 +1552,10 @@ static func _build_metadata(
 		SchemasScript.HEAT_MAX_SCORE
 	)
 	var heat_stars_val: int = SchemasScript.heat_score_to_stars(heat_score_val)
+	var is_fr_meta: bool = SchemasScript.safe_bool(state_dict.get("is_freeroam", false), false)
+	var gm_meta: String = _normalize_game_mode_string(state_dict.get("game_mode", ""), is_fr_meta)
+	var camp_lvl_meta: int = clampi(_safe_int_no_overflow(state_dict.get("campaign_level_index", 1), 1), 1, 12)
+	var unlocked_lvl_meta: int = clampi(_safe_int_no_overflow(state_dict.get("unlocked_level_index", 1), 1), 1, 12)
 
 	return {
 		"valid": true,
@@ -1257,7 +1564,10 @@ static func _build_metadata(
 		"schema_version": SAVE_SCHEMA_VERSION,
 		"saved_at_utc": saved_at_utc,
 		"saved_at_unix": saved_at_unix,
-		"is_freeroam": SchemasScript.safe_bool(state_dict.get("is_freeroam", false), false),
+		"is_freeroam": is_fr_meta,
+		"game_mode": gm_meta,
+		"campaign_level_index": camp_lvl_meta,
+		"unlocked_level_index": unlocked_lvl_meta,
 		"current_mission_id": SchemasScript.safe_str(state_dict.get("current_mission_id", ""), ""),
 		"current_objective_index": maxi(0, SchemasScript.safe_int(state_dict.get("current_objective_index", 0), 0)),
 		"completed_missions_count": completed_count,
@@ -1337,6 +1647,12 @@ func _sync_autoloads_after_load(gs: Node, envelope: Dictionary) -> void:
 	var expected_panopticon: float = SchemasScript.safe_float(gs.get("panopticon_lock_progress"), 0.0)
 	var expected_preset: StringName = SchemasScript.safe_string_name(gs.get("graphics_preset"), &"")
 	var expected_is_freeroam: bool = SchemasScript.safe_bool(gs.get("is_freeroam"), false)
+	var expected_game_mode: StringName = StringName(
+		_normalize_game_mode_string(gs.get("game_mode"), expected_is_freeroam)
+	)
+	var expected_campaign_level: int = clampi(_safe_int_no_overflow(gs.get("campaign_level_index"), 1), 1, 12)
+	var expected_unlocked_level: int = clampi(_safe_int_no_overflow(gs.get("unlocked_level_index"), 1), 1, 12)
+	var expected_checkpoint_id: StringName = StringName(_sanitize_checkpoint_id_string(gs.get("campaign_checkpoint_id")))
 	var expected_mission_id: StringName = SchemasScript.safe_string_name(gs.get("current_mission_id"), &"", true)
 	var expected_obj_index: int = maxi(0, SchemasScript.safe_int(gs.get("current_objective_index"), 0))
 
@@ -1477,6 +1793,10 @@ func _sync_autoloads_after_load(gs: Node, envelope: Dictionary) -> void:
 	gs.set("panopticon_lock_progress", expected_panopticon)
 	gs.set("graphics_preset", expected_preset)
 	gs.set("is_freeroam", expected_is_freeroam)
+	gs.set("game_mode", expected_game_mode)
+	gs.set("campaign_level_index", expected_campaign_level)
+	gs.set("unlocked_level_index", expected_unlocked_level)
+	gs.set("campaign_checkpoint_id", expected_checkpoint_id)
 	gs.set("current_mission_id", expected_mission_id)
 	gs.set("current_objective_index", expected_obj_index)
 

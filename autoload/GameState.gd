@@ -16,6 +16,20 @@ const CANONICAL_STUNT_JUMP_IDS: Dictionary = {
 	"stunt_05_west_campus": true,
 	"stunt_06_knoy_east_run": true,
 }
+const CANONICAL_CAMPAIGN_LEVEL_IDS: Dictionary = {
+	"L01": true,
+	"L02": true,
+	"L03": true,
+	"L04": true,
+	"L05": true,
+	"L06": true,
+	"L07": true,
+	"L08": true,
+	"L09": true,
+	"L10": true,
+	"L11": true,
+	"L12": true,
+}
 const _MEDAL_RANKS: Dictionary = {
 	"none": 0,
 	"bronze": 1,
@@ -63,7 +77,27 @@ var upgrades: Dictionary = {}
 # ==============================================================================
 # Campaign & Free-Roam Sandbox
 # ==============================================================================
-var is_freeroam: bool = false
+var _syncing_game_mode: bool = false
+var is_freeroam: bool = false:
+	set(value):
+		is_freeroam = value
+		if not _syncing_game_mode:
+			_syncing_game_mode = true
+			game_mode = &"open_world" if value else &"campaign"
+			_syncing_game_mode = false
+var game_mode: StringName = &"campaign":
+	set(value):
+		var norm_mode: StringName = &"open_world" if String(value).strip_edges().to_lower() == "open_world" else &"campaign"
+		game_mode = norm_mode
+		if not _syncing_game_mode:
+			_syncing_game_mode = true
+			is_freeroam = (norm_mode == &"open_world")
+			_syncing_game_mode = false
+var campaign_level_index: int = 1
+var unlocked_level_index: int = 1
+var campaign_checkpoint_id: StringName = &""
+var campaign_level_records: Dictionary = {}  # "L01" -> {"cleared": bool, "best_time_sec": float, "clears": int}
+var campaign_all_unlocked_override: bool = false
 var current_mission_id: StringName = &""
 var current_objective_index: int = 0
 var completed_missions: Array[StringName] = []
@@ -469,6 +503,144 @@ func set_graphics_preset(preset_id: StringName) -> void:
 
 
 # ==============================================================================
+# 12-Chapter Linear Campaign Progression & Records
+# ==============================================================================
+
+func is_campaign_mode() -> bool:
+	return not is_freeroam and game_mode == &"campaign"
+
+
+func set_campaign_level(level_idx: int, checkpoint_id: StringName = &"") -> void:
+	var clamped: int = clampi(level_idx, 1, 12)
+	is_freeroam = false
+	game_mode = &"campaign"
+	campaign_level_index = clamped
+	campaign_checkpoint_id = sanitize_campaign_checkpoint_id(checkpoint_id)
+	current_mission_id = &""
+	current_objective_index = 0
+
+
+func unlock_campaign_level(level_idx: int) -> void:
+	unlocked_level_index = clampi(maxi(unlocked_level_index, level_idx), 1, 12)
+
+
+func unlock_all_campaign_levels(persist: bool = true) -> void:
+	unlocked_level_index = 12
+	campaign_all_unlocked_override = true
+	if persist and is_inside_tree():
+		var sm: Node = get_node_or_null("/root/SaveManager")
+		if sm != null and sm.has_method(&"save_campaign_progress"):
+			sm.call(&"save_campaign_progress")
+
+
+func is_campaign_level_unlocked(level_idx: int) -> bool:
+	return campaign_all_unlocked_override or clampi(level_idx, 1, 12) <= unlocked_level_index
+
+
+func record_campaign_level_clear(level_id: StringName, level_idx: int, clear_time_sec: float) -> Dictionary:
+	var clamped_idx: int = clampi(level_idx, 1, 12)
+	var clean_key: String = String(level_id).strip_edges().to_upper()
+	if clean_key.is_empty() or not CANONICAL_CAMPAIGN_LEVEL_IDS.has(clean_key):
+		clean_key = "L%02d" % clamped_idx
+	var safe_time: float = maxf(0.0, clear_time_sec) if is_finite(clear_time_sec) else 0.0
+
+	var prev_clears: int = 0
+	var prev_best: float = 0.0
+	var existing_var: Variant = campaign_level_records.get(clean_key, null)
+	if existing_var is Dictionary:
+		var existing: Dictionary = existing_var as Dictionary
+		prev_clears = maxi(0, SchemasScript.safe_int(existing.get("clears", 0), 0))
+		prev_best = maxf(0.0, SchemasScript.safe_float(existing.get("best_time_sec", 0.0), 0.0))
+
+	var clears: int = maxi(0, prev_clears) + 1
+	var best_time: float = prev_best
+	if prev_best <= 0.0:
+		best_time = safe_time
+	elif safe_time > 0.0:
+		best_time = minf(prev_best, safe_time)
+
+	var rec: Dictionary = {
+		"cleared": true,
+		"best_time_sec": best_time,
+		"clears": clears,
+	}
+	campaign_level_records[clean_key] = rec
+	unlocked_level_index = clampi(maxi(unlocked_level_index, mini(12, clamped_idx + 1)), 1, 12)
+
+	if is_inside_tree():
+		var sm: Node = get_node_or_null("/root/SaveManager")
+		if sm != null and sm.has_method(&"save_campaign_progress"):
+			sm.call(&"save_campaign_progress")
+
+	return rec.duplicate(true)
+
+
+func get_campaign_level_record(level_id: StringName) -> Dictionary:
+	var clean_key: String = String(level_id).strip_edges().to_upper()
+	if CANONICAL_CAMPAIGN_LEVEL_IDS.has(clean_key) and campaign_level_records.has(clean_key):
+		var raw: Variant = campaign_level_records[clean_key]
+		if raw is Dictionary:
+			var d: Dictionary = raw as Dictionary
+			return {
+				"cleared": SchemasScript.safe_bool(d.get("cleared", false), false),
+				"best_time_sec": maxf(0.0, SchemasScript.safe_float(d.get("best_time_sec", 0.0), 0.0)),
+				"clears": maxi(0, SchemasScript.safe_int(d.get("clears", 0), 0)),
+			}
+	return {
+		"cleared": false,
+		"best_time_sec": 0.0,
+		"clears": 0,
+	}
+
+
+static func sanitize_campaign_checkpoint_id(raw: Variant) -> StringName:
+	var t: int = typeof(raw)
+	if t != TYPE_STRING and t != TYPE_STRING_NAME:
+		return &""
+	var s: String = String(raw).strip_edges()
+	if s.is_empty():
+		return &""
+	var cleaned: String = ""
+	for i: int in range(s.length()):
+		if cleaned.length() >= 64:
+			break
+		var code: int = s.unicode_at(i)
+		if code >= 32 and code != 127:
+			cleaned += char(code)
+	cleaned = cleaned.strip_edges()
+	return StringName(cleaned) if not cleaned.is_empty() else &""
+
+
+static func sanitize_campaign_level_records(raw: Variant) -> Dictionary:
+	var out: Dictionary = {}
+	if not (raw is Dictionary):
+		return out
+	var src: Dictionary = raw as Dictionary
+	for k_var: Variant in src.keys():
+		var kt: int = typeof(k_var)
+		if kt != TYPE_STRING and kt != TYPE_STRING_NAME:
+			continue
+		var clean_key: String = String(k_var).strip_edges().to_upper()
+		if not CANONICAL_CAMPAIGN_LEVEL_IDS.has(clean_key):
+			continue
+		if out.size() >= 12 and not out.has(clean_key):
+			break
+		var entry_var: Variant = src[k_var]
+		if not (entry_var is Dictionary):
+			continue
+		var entry: Dictionary = entry_var as Dictionary
+		var cleared_val: bool = SchemasScript.safe_bool(entry.get("cleared", false), false)
+		var best_time_val: float = maxf(0.0, SchemasScript.safe_float(entry.get("best_time_sec", 0.0), 0.0))
+		var clears_val: int = maxi(0, SchemasScript.safe_int(entry.get("clears", 0), 0))
+		out[clean_key] = {
+			"cleared": cleared_val,
+			"best_time_sec": best_time_val,
+			"clears": clears_val,
+		}
+	return out
+
+
+# ==============================================================================
 # Minigames, Stunt Jumps & NPC Interactions (Persisted in side_activity_records)
 # ==============================================================================
 
@@ -821,6 +993,9 @@ func _init_default_weapon_ammo() -> void:
 
 func reset_for_campaign() -> void:
 	var preserved_preset: StringName = graphics_preset
+	var preserved_unlocked: int = clampi(maxi(1, unlocked_level_index), 1, 12)
+	var preserved_override: bool = campaign_all_unlocked_override
+	var preserved_level_records: Dictionary = sanitize_campaign_level_records(campaign_level_records)
 
 	hp = 100.0
 	max_hp = 100.0
@@ -865,6 +1040,12 @@ func reset_for_campaign() -> void:
 	}
 
 	is_freeroam = false
+	game_mode = &"campaign"
+	campaign_level_index = 1
+	unlocked_level_index = 12 if preserved_override else preserved_unlocked
+	campaign_checkpoint_id = &""
+	campaign_level_records = preserved_level_records
+	campaign_all_unlocked_override = preserved_override
 	current_mission_id = SchemasScript.MISSION_M01
 	current_objective_index = 0
 	completed_missions.clear()
@@ -904,6 +1085,7 @@ func reset_for_freeroam() -> void:
 	reset_for_campaign()
 
 	is_freeroam = true
+	game_mode = &"open_world"
 	current_mission_id = &""
 	current_objective_index = 0
 	player_position = SchemasScript.POS_HELLO_WALK_START
@@ -1077,6 +1259,11 @@ func to_dict() -> Dictionary:
 		"unlocked_vehicles": _string_name_array_to_json(unlocked_vehicles),
 		"upgrades": upgrades.duplicate(true),
 		"is_freeroam": is_freeroam,
+		"game_mode": String(game_mode),
+		"campaign_level_index": clampi(campaign_level_index, 1, 12),
+		"unlocked_level_index": clampi(unlocked_level_index, 1, 12),
+		"campaign_checkpoint_id": String(campaign_checkpoint_id),
+		"campaign_level_records": sanitize_campaign_level_records(campaign_level_records),
 		"current_mission_id": String(current_mission_id),
 		"current_objective_index": current_objective_index,
 		"completed_missions": _string_name_array_to_json(completed_missions),
@@ -1169,7 +1356,36 @@ func from_dict(data: Dictionary) -> void:
 	var raw_upgrades: Variant = data.get("upgrades", null)
 	upgrades = raw_upgrades.duplicate(true) if raw_upgrades is Dictionary else {}
 
-	is_freeroam = SchemasScript.safe_bool(data.get("is_freeroam", null), false)
+	var loaded_freeroam: bool = SchemasScript.safe_bool(data.get("is_freeroam", null), false)
+	if data.has("game_mode"):
+		var raw_mode_var: Variant = data.get("game_mode", null)
+		var raw_mode: String = (
+			String(raw_mode_var).strip_edges().to_lower()
+			if (typeof(raw_mode_var) == TYPE_STRING or typeof(raw_mode_var) == TYPE_STRING_NAME)
+			else ""
+		)
+		if raw_mode == "open_world":
+			game_mode = &"open_world"
+			is_freeroam = true
+		elif raw_mode == "campaign":
+			game_mode = &"campaign"
+			is_freeroam = false
+		else:
+			is_freeroam = loaded_freeroam
+			game_mode = &"open_world" if loaded_freeroam else &"campaign"
+	else:
+		is_freeroam = loaded_freeroam
+		game_mode = &"open_world" if loaded_freeroam else &"campaign"
+
+	campaign_level_index = clampi(SchemasScript.safe_int(data.get("campaign_level_index", 1), 1), 1, 12)
+	if data.has("unlocked_level_index"):
+		var parsed_unlocked: int = clampi(SchemasScript.safe_int(data.get("unlocked_level_index", 1), 1), 1, 12)
+		unlocked_level_index = 12 if campaign_all_unlocked_override else parsed_unlocked
+	else:
+		unlocked_level_index = 12 if campaign_all_unlocked_override else 1
+	campaign_checkpoint_id = sanitize_campaign_checkpoint_id(data.get("campaign_checkpoint_id", ""))
+	campaign_level_records = sanitize_campaign_level_records(data.get("campaign_level_records", {}))
+
 	var loaded_mission: StringName = SchemasScript.safe_string_name(data.get("current_mission_id", null), &"", true)
 	current_mission_id = loaded_mission if (loaded_mission == &"" or SchemasScript.ALL_MISSION_IDS.has(loaded_mission)) else &""
 	current_objective_index = maxi(0, SchemasScript.safe_int(data.get("current_objective_index", null), 0))

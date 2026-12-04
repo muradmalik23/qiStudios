@@ -1852,6 +1852,709 @@ static func _get_or_build_bark_wood_textures() -> Dictionary:
 	return result
 
 
+static func _get_or_build_brick_indoor_dry_textures() -> Dictionary:
+	var tkey: StringName = &"tex:pbr_brick_indoor_dry_256"
+	if _texture_cache.has(tkey):
+		return _texture_cache[tkey] as Dictionary
+
+	const SIZE: int = 256
+	const COURSES_Y: int = 8
+	const BRICKS_X: int = 4
+	var inv_s: float = 1.0 / float(SIZE)
+	var heights: PackedFloat32Array = PackedFloat32Array()
+	heights.resize(SIZE * SIZE)
+	var alb_bytes: PackedByteArray = PackedByteArray()
+	alb_bytes.resize(SIZE * SIZE * 3)
+
+	for py: int in range(SIZE):
+		var v: float = float(py) * inv_s
+		for px: int in range(SIZE):
+			var u: float = float(px) * inv_s
+			var wobble_u: float = (_tile_value_noise(u, v, 16, 1103) - 0.5) * 0.006
+			var wobble_v: float = (_tile_value_noise(u, v, 16, 1109) - 0.5) * 0.008
+			var vy: float = fposmod(v + wobble_v, 1.0) * float(COURSES_Y)
+			var course_iy: int = int(floor(vy)) % COURSES_Y
+			var fy: float = vy - floor(vy)
+			var row_shift: float = 0.5 if (course_iy % 2) == 1 else 0.0
+			var ux: float = fposmod(u + wobble_u, 1.0) * float(BRICKS_X) + row_shift
+			var brick_ix: int = int(floor(ux)) % BRICKS_X
+			var fx: float = ux - floor(ux)
+
+			var dist_x: float = minf(fx, 1.0 - fx)
+			var dist_y: float = minf(fy, 1.0 - fy)
+			var mask_x: float = smoothstep(0.030, 0.054, dist_x)
+			var mask_y: float = smoothstep(0.065, 0.112, dist_y)
+			var brick_mask: float = mask_x * mask_y
+
+			var h_tone: float = _proc_hash2i(brick_ix, course_iy, 1117)
+			var h_clinker: float = _proc_hash2i(brick_ix, course_iy, 1129)
+			var clay_grain: float = (
+				_tile_value_noise(u, v, 64, 1151) * 0.60
+				+ _tile_value_noise(u, v, 32, 1163) * 0.40
+			)
+			var sand_grain: float = _tile_value_noise(u, v, 64, 1171)
+
+			var br_r: float = lerpf(0.640, 0.485, h_tone)
+			var br_g: float = lerpf(0.255, 0.182, h_tone)
+			var br_b: float = lerpf(0.188, 0.136, h_tone)
+			if h_clinker > 0.86:
+				var clink_t: float = smoothstep(0.86, 0.96, h_clinker) * 0.78
+				br_r = lerpf(br_r, 0.270, clink_t)
+				br_g = lerpf(br_g, 0.135, clink_t)
+				br_b = lerpf(br_b, 0.115, clink_t)
+
+			var clay_mod: float = 0.92 + (clay_grain - 0.5) * 0.16
+			br_r *= clay_mod
+			br_g *= clay_mod
+			br_b *= clay_mod
+
+			var sand_mod: float = 0.93 + (sand_grain - 0.5) * 0.14
+			var mr_r: float = 0.730 * sand_mod
+			var mr_g: float = 0.700 * sand_mod
+			var mr_b: float = 0.640 * sand_mod
+
+			var bevel_ao: float = 1.0 - (1.0 - brick_mask) * brick_mask * 0.26
+			var r_col: float = lerpf(mr_r, br_r, brick_mask) * bevel_ao
+			var g_col: float = lerpf(mr_g, br_g, brick_mask) * bevel_ao
+			var b_col: float = lerpf(mr_b, br_b, brick_mask) * bevel_ao
+
+			var idx: int = py * SIZE + px
+			heights[idx] = lerpf(0.14 + sand_grain * 0.08, 0.80 + clay_grain * 0.20, brick_mask)
+			var off3: int = idx * 3
+			alb_bytes[off3] = clampi(int(round(clampf(r_col, 0.05, 0.96) * 255.0)), 0, 255)
+			alb_bytes[off3 + 1] = clampi(int(round(clampf(g_col, 0.04, 0.94) * 255.0)), 0, 255)
+			alb_bytes[off3 + 2] = clampi(int(round(clampf(b_col, 0.04, 0.90) * 255.0)), 0, 255)
+
+	var norm_bytes: PackedByteArray = _build_normal_bytes_from_heights(heights, SIZE, 2.3)
+	var alb_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, alb_bytes)
+	alb_img.generate_mipmaps()
+	var norm_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, norm_bytes)
+	norm_img.generate_mipmaps()
+
+	var result: Dictionary = {
+		"albedo": ImageTexture.create_from_image(alb_img),
+		"normal": ImageTexture.create_from_image(norm_img),
+	}
+	_texture_cache[tkey] = result
+	return result
+
+
+static func _get_or_build_limestone_indoor_dry_textures() -> Dictionary:
+	var tkey: StringName = &"tex:pbr_limestone_indoor_dry_256"
+	if _texture_cache.has(tkey):
+		return _texture_cache[tkey] as Dictionary
+
+	const SIZE: int = 256
+	const COURSES_Y: int = 4
+	const BLOCKS_X: int = 2
+	var inv_s: float = 1.0 / float(SIZE)
+	var heights: PackedFloat32Array = PackedFloat32Array()
+	heights.resize(SIZE * SIZE)
+	var alb_bytes: PackedByteArray = PackedByteArray()
+	alb_bytes.resize(SIZE * SIZE * 3)
+
+	for py: int in range(SIZE):
+		var v: float = float(py) * inv_s
+		for px: int in range(SIZE):
+			var u: float = float(px) * inv_s
+			var vy: float = v * float(COURSES_Y)
+			var course_iy: int = int(floor(vy)) % COURSES_Y
+			var fy: float = vy - floor(vy)
+			var row_shift: float = 0.5 if (course_iy % 2) == 1 else 0.0
+			var ux: float = u * float(BLOCKS_X) + row_shift
+			var block_ix: int = int(floor(ux)) % BLOCKS_X
+			var fx: float = ux - floor(ux)
+
+			var dist_x: float = minf(fx, 1.0 - fx)
+			var dist_y: float = minf(fy, 1.0 - fy)
+			var block_mask: float = (
+				smoothstep(0.011, 0.022, dist_x)
+				* smoothstep(0.022, 0.044, dist_y)
+			)
+
+			var h_blk: float = _proc_hash2i(block_ix, course_iy, 1213)
+			var bedding: float = _tile_value_noise_xy(u, v, 6, 32, 1229)
+			var oolitic: float = (
+				_tile_value_noise(u, v, 64, 1249) * 0.58
+				+ _tile_value_noise(u, v, 32, 1277) * 0.42
+			)
+
+			var stone_mod: float = (
+				1.0 + (h_blk - 0.5) * 0.06
+				+ (bedding - 0.5) * 0.05
+				+ (oolitic - 0.5) * 0.06
+			)
+			var st_r: float = 0.885 * stone_mod
+			var st_g: float = 0.855 * stone_mod
+			var st_b: float = 0.792 * stone_mod
+
+			var r_col: float = lerpf(0.755, st_r, block_mask)
+			var g_col: float = lerpf(0.732, st_g, block_mask)
+			var b_col: float = lerpf(0.685, st_b, block_mask)
+
+			var idx: int = py * SIZE + px
+			heights[idx] = lerpf(0.18, 0.82 + bedding * 0.08 + oolitic * 0.10, block_mask)
+			var off3: int = idx * 3
+			alb_bytes[off3] = clampi(int(round(clampf(r_col, 0.20, 0.99) * 255.0)), 0, 255)
+			alb_bytes[off3 + 1] = clampi(int(round(clampf(g_col, 0.20, 0.98) * 255.0)), 0, 255)
+			alb_bytes[off3 + 2] = clampi(int(round(clampf(b_col, 0.18, 0.95) * 255.0)), 0, 255)
+
+	var norm_bytes: PackedByteArray = _build_normal_bytes_from_heights(heights, SIZE, 1.65)
+	var alb_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, alb_bytes)
+	alb_img.generate_mipmaps()
+	var norm_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, norm_bytes)
+	norm_img.generate_mipmaps()
+
+	var result: Dictionary = {
+		"albedo": ImageTexture.create_from_image(alb_img),
+		"normal": ImageTexture.create_from_image(norm_img),
+	}
+	_texture_cache[tkey] = result
+	return result
+
+
+static func _get_or_build_terrazzo_floor_textures(canonical: String) -> Dictionary:
+	var tkey: StringName = StringName("tex:pbr_terrazzo_floor_256:" + canonical)
+	if _texture_cache.has(tkey):
+		return _texture_cache[tkey] as Dictionary
+
+	const SIZE: int = 256
+	var inv_s: float = 1.0 / float(SIZE)
+	var nkey: StringName = &"tex:pbr_terrazzo_floor_norm_256"
+	var need_norm: bool = not _texture_cache.has(nkey)
+	var heights: PackedFloat32Array = PackedFloat32Array()
+	if need_norm:
+		heights.resize(SIZE * SIZE)
+	var alb_bytes: PackedByteArray = PackedByteArray()
+	alb_bytes.resize(SIZE * SIZE * 3)
+
+	var mat_r: float = 0.840
+	var mat_g: float = 0.800
+	var mat_b: float = 0.720
+	var lt_r: float = 0.950
+	var lt_g: float = 0.930
+	var lt_b: float = 0.880
+	var ac_r: float = 0.770
+	var ac_g: float = 0.670
+	var ac_b: float = 0.490
+	var dk_r: float = 0.360
+	var dk_g: float = 0.350
+	var dk_b: float = 0.340
+	var is_deco: bool = false
+
+	match canonical:
+		"gold_inlay":
+			mat_r = 0.808
+			mat_g = 0.722
+			mat_b = 0.533
+			lt_r = 0.940
+			lt_g = 0.900
+			lt_b = 0.780
+			ac_r = 0.640
+			ac_g = 0.520
+			ac_b = 0.310
+			dk_r = 0.250
+			dk_g = 0.220
+			dk_b = 0.180
+		"dark":
+			mat_r = 0.210
+			mat_g = 0.220
+			mat_b = 0.240
+			lt_r = 0.640
+			lt_g = 0.650
+			lt_b = 0.670
+			ac_r = 0.760
+			ac_g = 0.650
+			ac_b = 0.430
+			dk_r = 0.110
+			dk_g = 0.120
+			dk_b = 0.130
+		"crimson_deco":
+			mat_r = 0.440
+			mat_g = 0.150
+			mat_b = 0.180
+			lt_r = 0.910
+			lt_g = 0.860
+			lt_b = 0.770
+			ac_r = 0.800
+			ac_g = 0.680
+			ac_b = 0.440
+			dk_r = 0.240
+			dk_g = 0.080
+			dk_b = 0.100
+			is_deco = true
+		_:
+			pass
+
+	for py: int in range(SIZE):
+		var v: float = float(py) * inv_s
+		var gy: float = fposmod(v * 2.0, 1.0)
+		var dy_strip: float = minf(gy, 1.0 - gy)
+		for px: int in range(SIZE):
+			var u: float = float(px) * inv_s
+			var gx: float = fposmod(u * 2.0, 1.0)
+			var dx_strip: float = minf(gx, 1.0 - gx)
+			var d_strip: float = minf(dx_strip, dy_strip)
+
+			var brass_mask: float = 1.0 - smoothstep(0.009, 0.017, d_strip)
+			var seam_dip: float = (
+				smoothstep(0.009, 0.015, d_strip)
+				* (1.0 - smoothstep(0.015, 0.025, d_strip))
+			)
+
+			var c1: float = _tile_value_noise(u, v, 32, 1301)
+			var c2: float = _tile_value_noise(u, v, 48, 1319)
+			var c3: float = _tile_value_noise(u, v, 64, 1361)
+			var cloud: float = _tile_value_noise(u, v, 8, 1381)
+
+			var chip_light: float = clampf(
+				smoothstep(0.63, 0.69, c1) + smoothstep(0.68, 0.73, c3) * 0.75,
+				0.0,
+				1.0
+			)
+			var chip_accent: float = smoothstep(0.64, 0.70, c2) * (1.0 - chip_light * 0.60)
+			var chip_dark: float = clampf(
+				smoothstep(0.33, 0.27, c1) * 0.80 + smoothstep(0.30, 0.24, c3) * 0.70,
+				0.0,
+				1.0
+			) * (1.0 - chip_light)
+
+			var base_r: float = mat_r
+			var base_g: float = mat_g
+			var base_b: float = mat_b
+			if is_deco:
+				var deco_band: float = (
+					smoothstep(0.028, 0.036, d_strip)
+					* (1.0 - smoothstep(0.062, 0.070, d_strip))
+				)
+				base_r = lerpf(base_r, 0.860, deco_band * 0.72)
+				base_g = lerpf(base_g, 0.800, deco_band * 0.72)
+				base_b = lerpf(base_b, 0.700, deco_band * 0.72)
+
+			var cloud_mod: float = 0.96 + (cloud - 0.5) * 0.08
+			var r_col: float = base_r * cloud_mod
+			var g_col: float = base_g * cloud_mod
+			var b_col: float = base_b * cloud_mod
+
+			r_col = lerpf(r_col, ac_r, chip_accent)
+			g_col = lerpf(g_col, ac_g, chip_accent)
+			b_col = lerpf(b_col, ac_b, chip_accent)
+			r_col = lerpf(r_col, dk_r, chip_dark)
+			g_col = lerpf(g_col, dk_g, chip_dark)
+			b_col = lerpf(b_col, dk_b, chip_dark)
+			r_col = lerpf(r_col, lt_r, chip_light)
+			g_col = lerpf(g_col, lt_g, chip_light)
+			b_col = lerpf(b_col, lt_b, chip_light)
+
+			# Warm brass divider strip stays consistent warm brass across all variants
+			var brass_shine: float = 0.92 + (_tile_value_noise(u, v, 32, 1399) - 0.5) * 0.16
+			r_col = lerpf(r_col * (1.0 - seam_dip * 0.18), 0.810 * brass_shine, brass_mask)
+			g_col = lerpf(g_col * (1.0 - seam_dip * 0.18), 0.680 * brass_shine, brass_mask)
+			b_col = lerpf(b_col * (1.0 - seam_dip * 0.18), 0.370 * brass_shine, brass_mask)
+
+			var idx: int = py * SIZE + px
+			if need_norm:
+				heights[idx] = (
+					0.52 + chip_light * 0.05 + chip_accent * 0.04 - chip_dark * 0.03
+					+ (cloud - 0.5) * 0.04 - seam_dip * 0.16 + brass_mask * 0.06
+				)
+			var off3: int = idx * 3
+			alb_bytes[off3] = clampi(int(round(clampf(r_col, 0.04, 0.98) * 255.0)), 0, 255)
+			alb_bytes[off3 + 1] = clampi(int(round(clampf(g_col, 0.04, 0.98) * 255.0)), 0, 255)
+			alb_bytes[off3 + 2] = clampi(int(round(clampf(b_col, 0.04, 0.96) * 255.0)), 0, 255)
+
+	var norm_tex: Texture2D = null
+	if need_norm:
+		var norm_bytes: PackedByteArray = _build_normal_bytes_from_heights(heights, SIZE, 1.05)
+		var norm_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, norm_bytes)
+		norm_img.generate_mipmaps()
+		norm_tex = ImageTexture.create_from_image(norm_img)
+		_texture_cache[nkey] = norm_tex
+	else:
+		norm_tex = _texture_cache[nkey] as Texture2D
+
+	var alb_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, alb_bytes)
+	alb_img.generate_mipmaps()
+	var result: Dictionary = {
+		"albedo": ImageTexture.create_from_image(alb_img),
+		"normal": norm_tex,
+	}
+	_texture_cache[tkey] = result
+	return result
+
+
+static func _get_or_build_epoxy_shop_floor_textures(is_cold_aisle: bool) -> Dictionary:
+	var tkey: StringName = (
+		&"tex:pbr_epoxy_cold_aisle_256" if is_cold_aisle else &"tex:pbr_epoxy_shop_floor_256"
+	)
+	if _texture_cache.has(tkey):
+		return _texture_cache[tkey] as Dictionary
+
+	const SIZE: int = 256
+	var inv_s: float = 1.0 / float(SIZE)
+	var heights: PackedFloat32Array = PackedFloat32Array()
+	heights.resize(SIZE * SIZE)
+	var alb_bytes: PackedByteArray = PackedByteArray()
+	alb_bytes.resize(SIZE * SIZE * 3)
+
+	if is_cold_aisle:
+		for py: int in range(SIZE):
+			var v: float = float(py) * inv_s
+			var gy: float = fposmod(v * 2.0, 1.0)
+			var dy_edge: float = minf(gy, 1.0 - gy)
+			var zy: float = smoothstep(0.13, 0.15, gy) * smoothstep(0.87, 0.85, gy)
+			for px: int in range(SIZE):
+				var u: float = float(px) * inv_s
+				var gx: float = fposmod(u * 2.0, 1.0)
+				var dx_edge: float = minf(gx, 1.0 - gx)
+				var d_edge: float = minf(dx_edge, dy_edge)
+				var trim_mask: float = 1.0 - smoothstep(0.012, 0.022, d_edge)
+
+				var zx: float = smoothstep(0.13, 0.15, gx) * smoothstep(0.87, 0.85, gx)
+				var hx: float = fposmod(gx * 16.0, 1.0) - 0.5
+				var hy: float = fposmod(gy * 16.0, 1.0) - 0.5
+				var r_hole: float = sqrt(hx * hx + hy * hy)
+				var hole_mask: float = (1.0 - smoothstep(0.22, 0.30, r_hole)) * zx * zy
+				var micro: float = _tile_value_noise(u, v, 64, 1423)
+
+				var mod_v: float = 0.96 + (micro - 0.5) * 0.08
+				var r_col: float = 0.530 * mod_v
+				var g_col: float = 0.590 * mod_v
+				var b_col: float = 0.660 * mod_v
+
+				r_col = lerpf(r_col, 0.220, trim_mask)
+				g_col = lerpf(g_col, 0.250, trim_mask)
+				b_col = lerpf(b_col, 0.290, trim_mask)
+				r_col = lerpf(r_col, 0.110, hole_mask)
+				g_col = lerpf(g_col, 0.130, hole_mask)
+				b_col = lerpf(b_col, 0.170, hole_mask)
+
+				var idx: int = py * SIZE + px
+				heights[idx] = 0.78 + (micro - 0.5) * 0.06 - trim_mask * 0.22 - hole_mask * 0.58
+				var off3: int = idx * 3
+				alb_bytes[off3] = clampi(int(round(clampf(r_col, 0.05, 0.90) * 255.0)), 0, 255)
+				alb_bytes[off3 + 1] = clampi(int(round(clampf(g_col, 0.05, 0.92) * 255.0)), 0, 255)
+				alb_bytes[off3 + 2] = clampi(int(round(clampf(b_col, 0.06, 0.95) * 255.0)), 0, 255)
+	else:
+		for py: int in range(SIZE):
+			var v: float = float(py) * inv_s
+			var dy_j: float = minf(v, 1.0 - v)
+			for px: int in range(SIZE):
+				var u: float = float(px) * inv_s
+				var dx_j: float = minf(u, 1.0 - u)
+				var d_joint: float = minf(dx_j, dy_j)
+				var joint_mask: float = 1.0 - smoothstep(0.005, 0.012, d_joint)
+
+				var grit_a: float = _tile_value_noise(u, v, 64, 1451)
+				var grit_b: float = _tile_value_noise(u, v, 32, 1471)
+				var coat_var: float = _tile_value_noise(u, v, 8, 1487)
+
+				var lum: float = (
+					0.80 + (grit_a - 0.5) * 0.09
+					+ (grit_b - 0.5) * 0.06
+					+ (coat_var - 0.5) * 0.05
+				)
+				lum = lerpf(lum, 0.54, joint_mask)
+
+				var idx: int = py * SIZE + px
+				heights[idx] = (
+					0.65 + grit_a * 0.18 + grit_b * 0.10
+					+ (coat_var - 0.5) * 0.06 - joint_mask * 0.30
+				)
+				var off3: int = idx * 3
+				var byte_v: int = clampi(int(round(clampf(lum, 0.25, 0.96) * 255.0)), 0, 255)
+				alb_bytes[off3] = byte_v
+				alb_bytes[off3 + 1] = byte_v
+				alb_bytes[off3 + 2] = byte_v
+
+	var norm_strength: float = 2.1 if is_cold_aisle else 1.35
+	var norm_bytes: PackedByteArray = _build_normal_bytes_from_heights(heights, SIZE, norm_strength)
+	var alb_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, alb_bytes)
+	alb_img.generate_mipmaps()
+	var norm_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, norm_bytes)
+	norm_img.generate_mipmaps()
+
+	var result: Dictionary = {
+		"albedo": ImageTexture.create_from_image(alb_img),
+		"normal": ImageTexture.create_from_image(norm_img),
+	}
+	_texture_cache[tkey] = result
+	return result
+
+
+static func _get_or_build_plaster_wall_textures() -> Dictionary:
+	var tkey: StringName = &"tex:pbr_plaster_wall_256"
+	if _texture_cache.has(tkey):
+		return _texture_cache[tkey] as Dictionary
+
+	const SIZE: int = 256
+	var inv_s: float = 1.0 / float(SIZE)
+	var heights: PackedFloat32Array = PackedFloat32Array()
+	heights.resize(SIZE * SIZE)
+	var alb_bytes: PackedByteArray = PackedByteArray()
+	alb_bytes.resize(SIZE * SIZE * 3)
+
+	for py: int in range(SIZE):
+		var v: float = float(py) * inv_s
+		for px: int in range(SIZE):
+			var u: float = float(px) * inv_s
+			var trowel: float = _tile_value_noise(u, v, 8, 1511)
+			var med_stipple: float = _tile_value_noise(u, v, 32, 1531)
+			var fine_stipple: float = _tile_value_noise(u, v, 64, 1553)
+			var val: float = clampf(
+				0.968 + (trowel - 0.5) * 0.032
+				+ (med_stipple - 0.5) * 0.028
+				+ (fine_stipple - 0.5) * 0.034,
+				0.90,
+				1.0
+			)
+			var idx: int = py * SIZE + px
+			heights[idx] = trowel * 0.32 + med_stipple * 0.34 + fine_stipple * 0.34
+			var byte_v: int = clampi(int(round(val * 255.0)), 0, 255)
+			var off3: int = idx * 3
+			alb_bytes[off3] = byte_v
+			alb_bytes[off3 + 1] = byte_v
+			alb_bytes[off3 + 2] = byte_v
+
+	var norm_bytes: PackedByteArray = _build_normal_bytes_from_heights(heights, SIZE, 1.20)
+	var alb_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, alb_bytes)
+	alb_img.generate_mipmaps()
+	var norm_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, norm_bytes)
+	norm_img.generate_mipmaps()
+
+	var result: Dictionary = {
+		"albedo": ImageTexture.create_from_image(alb_img),
+		"normal": ImageTexture.create_from_image(norm_img),
+	}
+	_texture_cache[tkey] = result
+	return result
+
+
+static func _get_or_build_acoustic_ceiling_textures() -> Dictionary:
+	var tkey: StringName = &"tex:pbr_acoustic_ceiling_256"
+	if _texture_cache.has(tkey):
+		return _texture_cache[tkey] as Dictionary
+
+	const SIZE: int = 256
+	var inv_s: float = 1.0 / float(SIZE)
+	var heights: PackedFloat32Array = PackedFloat32Array()
+	heights.resize(SIZE * SIZE)
+	var alb_bytes: PackedByteArray = PackedByteArray()
+	alb_bytes.resize(SIZE * SIZE * 3)
+
+	for py: int in range(SIZE):
+		var v: float = float(py) * inv_s
+		var gy: float = fposmod(v * 2.0, 1.0)
+		var dy_bar: float = minf(gy, 1.0 - gy)
+		for px: int in range(SIZE):
+			var u: float = float(px) * inv_s
+			var gx: float = fposmod(u * 2.0, 1.0)
+			var dx_bar: float = minf(gx, 1.0 - gx)
+			var d_bar: float = minf(dx_bar, dy_bar)
+
+			var tbar_mask: float = 1.0 - smoothstep(0.014, 0.022, d_bar)
+			var reveal_mask: float = (
+				smoothstep(0.014, 0.022, d_bar)
+				* (1.0 - smoothstep(0.028, 0.038, d_bar))
+			)
+
+			var fissure_n: float = _tile_value_noise_xy(u, v, 48, 20, 1607)
+			var fissure: float = (
+				smoothstep(0.70, 0.84, fissure_n)
+				* (1.0 - tbar_mask) * (1.0 - reveal_mask)
+			)
+			var pinhole: float = (
+				smoothstep(0.74, 0.86, _tile_value_noise(u, v, 64, 1627))
+				* (1.0 - tbar_mask)
+			)
+			var fiber: float = _tile_value_noise(u, v, 32, 1657)
+
+			var val: float = clampf(
+				0.965 + (fiber - 0.5) * 0.04
+				- fissure * 0.16 - pinhole * 0.10
+				- reveal_mask * 0.22 - tbar_mask * 0.05,
+				0.55,
+				1.0
+			)
+			var idx: int = py * SIZE + px
+			heights[idx] = (
+				0.78 + (fiber - 0.5) * 0.06
+				- fissure * 0.28 - pinhole * 0.16
+				- reveal_mask * 0.42 - tbar_mask * 0.24
+			)
+			var byte_v: int = clampi(int(round(val * 255.0)), 0, 255)
+			var off3: int = idx * 3
+			alb_bytes[off3] = byte_v
+			alb_bytes[off3 + 1] = byte_v
+			alb_bytes[off3 + 2] = byte_v
+
+	var norm_bytes: PackedByteArray = _build_normal_bytes_from_heights(heights, SIZE, 2.0)
+	var alb_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, alb_bytes)
+	alb_img.generate_mipmaps()
+	var norm_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, norm_bytes)
+	norm_img.generate_mipmaps()
+
+	var result: Dictionary = {
+		"albedo": ImageTexture.create_from_image(alb_img),
+		"normal": ImageTexture.create_from_image(norm_img),
+	}
+	_texture_cache[tkey] = result
+	return result
+
+
+static func _get_or_build_oak_wood_textures() -> Dictionary:
+	var tkey: StringName = &"tex:pbr_oak_wood_256"
+	if _texture_cache.has(tkey):
+		return _texture_cache[tkey] as Dictionary
+
+	const SIZE: int = 256
+	const PLANKS_X: int = 4
+	var inv_s: float = 1.0 / float(SIZE)
+	var heights: PackedFloat32Array = PackedFloat32Array()
+	heights.resize(SIZE * SIZE)
+	var alb_bytes: PackedByteArray = PackedByteArray()
+	alb_bytes.resize(SIZE * SIZE * 3)
+
+	for py: int in range(SIZE):
+		var v: float = float(py) * inv_s
+		for px: int in range(SIZE):
+			var u: float = float(px) * inv_s
+			var ux: float = u * float(PLANKS_X)
+			var plank_ix: int = int(floor(ux)) % PLANKS_X
+			var fx: float = ux - floor(ux)
+			var v_butt: float = fposmod(v + _proc_hash2i(plank_ix, 0, 1703), 1.0)
+
+			var seam_x: float = 1.0 - smoothstep(0.008, 0.022, minf(fx, 1.0 - fx))
+			var seam_y: float = 1.0 - smoothstep(0.003, 0.009, minf(v_butt, 1.0 - v_butt))
+			var seam: float = maxf(seam_x, seam_y * 0.85)
+			var plank_tone: float = (
+				_proc_hash2i(plank_ix, int(floor(v_butt * 2.0)), 1709) - 0.5
+			) * 0.10
+
+			var warp: float = (_tile_value_noise_xy(u, v, 8, 4, 1721) - 0.5) * 0.035
+			var u_w: float = fposmod(u + warp + float(plank_ix) * 0.17, 1.0)
+			var rings: float = _tile_value_noise_xy(u_w, v, 64, 8, 1733)
+			var fine_pores: float = _tile_value_noise_xy(u_w, v, 64, 32, 1747)
+			var medullary: float = smoothstep(0.72, 0.88, _tile_value_noise_xy(u, v, 16, 48, 1759))
+
+			var val: float = clampf(
+				0.86 + plank_tone + (rings - 0.5) * 0.16
+				+ (fine_pores - 0.5) * 0.08 + medullary * 0.06
+				- seam * 0.28,
+				0.42,
+				1.0
+			)
+			var r_col: float = clampf(val * 1.02, 0.35, 1.0)
+			var g_col: float = clampf(val * 0.99, 0.32, 1.0)
+			var b_col: float = clampf(val * 0.94, 0.28, 0.98)
+
+			var idx: int = py * SIZE + px
+			heights[idx] = 0.72 + rings * 0.14 + fine_pores * 0.10 - seam * 0.38
+			var off3: int = idx * 3
+			alb_bytes[off3] = clampi(int(round(r_col * 255.0)), 0, 255)
+			alb_bytes[off3 + 1] = clampi(int(round(g_col * 255.0)), 0, 255)
+			alb_bytes[off3 + 2] = clampi(int(round(b_col * 255.0)), 0, 255)
+
+	var norm_bytes: PackedByteArray = _build_normal_bytes_from_heights(heights, SIZE, 1.55)
+	var alb_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, alb_bytes)
+	alb_img.generate_mipmaps()
+	var norm_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, norm_bytes)
+	norm_img.generate_mipmaps()
+
+	var result: Dictionary = {
+		"albedo": ImageTexture.create_from_image(alb_img),
+		"normal": ImageTexture.create_from_image(norm_img),
+	}
+	_texture_cache[tkey] = result
+	return result
+
+
+static func _get_or_build_copper_faraday_mesh_textures() -> Dictionary:
+	var tkey: StringName = &"tex:pbr_copper_faraday_mesh_256"
+	if _texture_cache.has(tkey):
+		return _texture_cache[tkey] as Dictionary
+
+	const SIZE: int = 256
+	const WIRES: int = 16
+	const W_HALF: float = 0.29
+	var inv_s: float = 1.0 / float(SIZE)
+	var heights: PackedFloat32Array = PackedFloat32Array()
+	heights.resize(SIZE * SIZE)
+	var alb_bytes: PackedByteArray = PackedByteArray()
+	alb_bytes.resize(SIZE * SIZE * 3)
+
+	for py: int in range(SIZE):
+		var v: float = float(py) * inv_s
+		var gy: float = v * float(WIRES)
+		var iy: int = int(floor(gy)) % WIRES
+		var fy: float = gy - floor(gy)
+		var dy: float = absf(fy - 0.5)
+		var on_h: bool = dy < W_HALF
+		var prof_h: float = sqrt(maxf(0.0, 1.0 - (dy / W_HALF) * (dy / W_HALF))) if on_h else 0.0
+		var cos_y: float = cos((fy - 0.5) * PI)
+
+		for px: int in range(SIZE):
+			var u: float = float(px) * inv_s
+			var gx: float = u * float(WIRES)
+			var ix: int = int(floor(gx)) % WIRES
+			var fx: float = gx - floor(gx)
+			var dx: float = absf(fx - 0.5)
+			var on_v: bool = dx < W_HALF
+			var prof_v: float = sqrt(maxf(0.0, 1.0 - (dx / W_HALF) * (dx / W_HALF))) if on_v else 0.0
+			var cos_x: float = cos((fx - 0.5) * PI)
+
+			var parity: int = (ix + iy) & 1
+			var wave_v: float = 0.12 * (1.0 if parity == 0 else -1.0) * cos_y
+			var wave_h: float = 0.12 * (-1.0 if parity == 0 else 1.0) * cos_x
+
+			var wire_h: float = 0.08
+			var shade: float = 0.0
+			if on_v and on_h:
+				if parity == 0:
+					wire_h = 0.58 + prof_v * 0.30 + wave_v
+					shade = 0.88 + prof_v * 0.18
+				else:
+					wire_h = 0.58 + prof_h * 0.30 + wave_h
+					shade = 0.88 + prof_h * 0.18
+			elif on_v:
+				var ao_v: float = (1.0 - smoothstep(W_HALF, 0.48, dy)) * (0.28 if parity == 1 else 0.06)
+				wire_h = 0.52 + prof_v * 0.28 + wave_v
+				shade = (0.84 + prof_v * 0.20) * (1.0 - ao_v)
+			elif on_h:
+				var ao_h: float = (1.0 - smoothstep(W_HALF, 0.48, dx)) * (0.28 if parity == 0 else 0.06)
+				wire_h = 0.52 + prof_h * 0.28 + wave_h
+				shade = (0.84 + prof_h * 0.20) * (1.0 - ao_h)
+
+			var patina: float = _tile_value_noise(u, v, 8, 1811)
+			var r_col: float = 0.160
+			var g_col: float = 0.120
+			var b_col: float = 0.100
+			if shade > 0.0:
+				r_col = lerpf(0.860, 0.700, patina * 0.50) * shade
+				g_col = lerpf(0.510, 0.390, patina * 0.50) * shade
+				b_col = lerpf(0.310, 0.240, patina * 0.50) * shade
+
+			var idx: int = py * SIZE + px
+			heights[idx] = wire_h
+			var off3: int = idx * 3
+			alb_bytes[off3] = clampi(int(round(clampf(r_col, 0.08, 0.98) * 255.0)), 0, 255)
+			alb_bytes[off3 + 1] = clampi(int(round(clampf(g_col, 0.06, 0.72) * 255.0)), 0, 255)
+			alb_bytes[off3 + 2] = clampi(int(round(clampf(b_col, 0.05, 0.52) * 255.0)), 0, 255)
+
+	var norm_bytes: PackedByteArray = _build_normal_bytes_from_heights(heights, SIZE, 2.5)
+	var alb_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, alb_bytes)
+	alb_img.generate_mipmaps()
+	var norm_img: Image = Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, norm_bytes)
+	norm_img.generate_mipmaps()
+
+	var result: Dictionary = {
+		"albedo": ImageTexture.create_from_image(alb_img),
+		"normal": ImageTexture.create_from_image(norm_img),
+	}
+	_texture_cache[tkey] = result
+	return result
+
+
 static func get_foliage() -> StandardMaterial3D:
 	var cache_key: StringName = &"std:foliage"
 	var cached: StandardMaterial3D = _get_cached_standard_material(cache_key)
@@ -2035,6 +2738,388 @@ static func get_emissive_accent(color: Color, energy: float = 2.0) -> StandardMa
 
 
 # =============================================================================
+# Dry Indoor PBR Architectural Materials (Cached StandardMaterial3D)
+# =============================================================================
+
+static func get_brick_indoor_dry(variant: StringName = &"default") -> StandardMaterial3D:
+	var raw_norm: String = String(variant).strip_edges().to_lower()
+	var canonical: String = "default"
+	match raw_norm:
+		"glazed", "dark":
+			canonical = raw_norm
+		_:
+			canonical = "default"
+
+	var cache_key: StringName = StringName("std:brick_indoor_dry:" + canonical)
+	var cached: StandardMaterial3D = _get_cached_standard_material(cache_key)
+	if cached != null:
+		return cached
+
+	var mat: StandardMaterial3D = _new_standard_material()
+	mat.metallic = 0.0
+	mat.metallic_specular = 0.28
+	mat.roughness = 0.80 if canonical == "glazed" else 0.88
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3(0.55, 0.55, 0.55)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+
+	var cc0_set: Dictionary = get_cc0_pbr_texture_set(&"purdue_brick")
+	if not cc0_set.is_empty():
+		var arm_tex: Texture2D = cc0_set["arm"] as Texture2D
+		match canonical:
+			"glazed":
+				mat.albedo_color = Color(1.00, 0.84, 0.76, 1.0)
+				mat.normal_scale = 0.68
+			"dark":
+				mat.albedo_color = Color(0.66, 0.54, 0.50, 1.0)
+				mat.normal_scale = 0.90
+			_:
+				mat.albedo_color = Color(0.96, 0.86, 0.80, 1.0)
+				mat.normal_scale = 0.82
+		mat.albedo_texture = cc0_set["albedo"] as Texture2D
+		mat.normal_enabled = true
+		mat.normal_texture = cc0_set["normal_gl"] as Texture2D
+		mat.ao_enabled = true
+		mat.ao_texture = arm_tex
+		mat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+		mat.ao_light_affect = 0.32
+	else:
+		var tex_set: Dictionary = _get_or_build_brick_indoor_dry_textures()
+		match canonical:
+			"glazed":
+				mat.albedo_color = Color(1.00, 0.90, 0.84, 1.0)
+				mat.normal_scale = 0.65
+			"dark":
+				mat.albedo_color = Color(0.68, 0.58, 0.55, 1.0)
+				mat.normal_scale = 0.86
+			_:
+				mat.albedo_color = Color(1.00, 1.00, 1.00, 1.0)
+				mat.normal_scale = 0.80
+		mat.albedo_texture = tex_set["albedo"] as Texture2D
+		mat.normal_enabled = true
+		mat.normal_texture = tex_set["normal"] as Texture2D
+
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_limestone_indoor_dry(variant: StringName = &"default") -> StandardMaterial3D:
+	var raw_norm: String = String(variant).strip_edges().to_lower()
+	var canonical: String = "default"
+	match raw_norm:
+		"honed", "trim":
+			canonical = raw_norm
+		_:
+			canonical = "default"
+
+	var cache_key: StringName = StringName("std:limestone_indoor_dry:" + canonical)
+	var cached: StandardMaterial3D = _get_cached_standard_material(cache_key)
+	if cached != null:
+		return cached
+
+	var mat: StandardMaterial3D = _new_standard_material()
+	mat.metallic = 0.0
+	mat.metallic_specular = 0.32 if canonical == "honed" else 0.28
+	mat.roughness = 0.81 if canonical == "honed" else 0.85
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3(0.48, 0.48, 0.48)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+
+	var cc0_set: Dictionary = get_cc0_pbr_texture_set(&"indiana_limestone")
+	if not cc0_set.is_empty():
+		var arm_tex: Texture2D = cc0_set["arm"] as Texture2D
+		match canonical:
+			"honed":
+				mat.albedo_color = Color(0.95, 0.92, 0.86, 1.0)
+				mat.normal_scale = 0.44
+			"trim":
+				mat.albedo_color = Color(0.98, 0.95, 0.89, 1.0)
+				mat.normal_scale = 0.60
+			_:
+				mat.albedo_color = Color(0.92, 0.89, 0.82, 1.0)
+				mat.normal_scale = 0.68
+		mat.albedo_texture = cc0_set["albedo"] as Texture2D
+		mat.normal_enabled = true
+		mat.normal_texture = cc0_set["normal_gl"] as Texture2D
+		mat.ao_enabled = true
+		mat.ao_texture = arm_tex
+		mat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+		mat.ao_light_affect = 0.28
+	else:
+		var tex_set: Dictionary = _get_or_build_limestone_indoor_dry_textures()
+		match canonical:
+			"honed":
+				mat.albedo_color = Color(0.98, 0.96, 0.92, 1.0)
+				mat.normal_scale = 0.42
+			"trim":
+				mat.albedo_color = Color(1.00, 0.98, 0.93, 1.0)
+				mat.normal_scale = 0.56
+			_:
+				mat.albedo_color = Color(0.95, 0.92, 0.86, 1.0)
+				mat.normal_scale = 0.66
+		mat.albedo_texture = tex_set["albedo"] as Texture2D
+		mat.normal_enabled = true
+		mat.normal_texture = tex_set["normal"] as Texture2D
+
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_terrazzo_floor(variant: StringName = &"default") -> StandardMaterial3D:
+	var raw_norm: String = String(variant).strip_edges().to_lower()
+	var canonical: String = "default"
+	match raw_norm:
+		"gold_inlay", "dark", "crimson_deco":
+			canonical = raw_norm
+		_:
+			canonical = "default"
+
+	var cache_key: StringName = StringName("std:terrazzo_floor:" + canonical)
+	var cached: StandardMaterial3D = _get_cached_standard_material(cache_key)
+	if cached != null:
+		return cached
+
+	var tex_set: Dictionary = _get_or_build_terrazzo_floor_textures(canonical)
+	var mat: StandardMaterial3D = _new_standard_material()
+	mat.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
+	mat.albedo_texture = tex_set["albedo"] as Texture2D
+	mat.roughness = 0.80
+	mat.metallic = 0.04
+	mat.metallic_specular = 0.40
+	mat.normal_enabled = true
+	mat.normal_texture = tex_set["normal"] as Texture2D
+	mat.normal_scale = 0.35
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3(0.45, 0.45, 0.45)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_epoxy_shop_floor(variant: StringName = &"default") -> StandardMaterial3D:
+	var raw_norm: String = String(variant).strip_edges().to_lower()
+	var canonical: String = "default"
+	match raw_norm:
+		"safety_stripe", "cold_aisle":
+			canonical = raw_norm
+		_:
+			canonical = "default"
+
+	var cache_key: StringName = StringName("std:epoxy_shop_floor:" + canonical)
+	var cached: StandardMaterial3D = _get_cached_standard_material(cache_key)
+	if cached != null:
+		return cached
+
+	var mat: StandardMaterial3D = _new_standard_material()
+	mat.roughness = 0.82
+	mat.metallic = 0.05
+	mat.metallic_specular = 0.38
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3(0.50, 0.50, 0.50)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+
+	if canonical == "cold_aisle":
+		var cold_set: Dictionary = _get_or_build_epoxy_shop_floor_textures(true)
+		mat.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
+		mat.albedo_texture = cold_set["albedo"] as Texture2D
+		mat.normal_enabled = true
+		mat.normal_texture = cold_set["normal"] as Texture2D
+		mat.normal_scale = 0.65
+	else:
+		var shop_set: Dictionary = _get_or_build_epoxy_shop_floor_textures(false)
+		if canonical == "safety_stripe":
+			mat.albedo_color = Color(0.94, 0.80, 0.36, 1.0)
+		else:
+			mat.albedo_color = Color(0.56, 0.60, 0.66, 1.0)
+		mat.albedo_texture = shop_set["albedo"] as Texture2D
+		mat.normal_enabled = true
+		var cc0_set: Dictionary = get_cc0_pbr_texture_set(&"campus_concrete_paver")
+		if not cc0_set.is_empty():
+			var arm_tex: Texture2D = cc0_set["arm"] as Texture2D
+			mat.normal_texture = cc0_set["normal_gl"] as Texture2D
+			mat.normal_scale = 0.38
+			mat.ao_enabled = true
+			mat.ao_texture = arm_tex
+			mat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+			mat.ao_light_affect = 0.24
+		else:
+			mat.normal_texture = shop_set["normal"] as Texture2D
+			mat.normal_scale = 0.45
+
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_plaster_wall(variant: StringName = &"default") -> StandardMaterial3D:
+	var raw_norm: String = String(variant).strip_edges().to_lower()
+	var canonical: String = "default"
+	match raw_norm:
+		"warm_cream", "sage_ece", "burgundy_velvet":
+			canonical = raw_norm
+		_:
+			canonical = "default"
+
+	var cache_key: StringName = StringName("std:plaster_wall:" + canonical)
+	var cached: StandardMaterial3D = _get_cached_standard_material(cache_key)
+	if cached != null:
+		return cached
+
+	var tex_set: Dictionary = _get_or_build_plaster_wall_textures()
+	var mat: StandardMaterial3D = _new_standard_material()
+	match canonical:
+		"warm_cream":
+			mat.albedo_color = Color(0.93, 0.88, 0.78, 1.0)
+			mat.normal_scale = 0.44
+		"sage_ece":
+			mat.albedo_color = Color(0.74, 0.80, 0.75, 1.0)
+			mat.normal_scale = 0.44
+		"burgundy_velvet":
+			mat.albedo_color = Color(0.42, 0.12, 0.16, 1.0)
+			mat.normal_scale = 0.56
+		_:
+			mat.albedo_color = Color(0.91, 0.89, 0.84, 1.0)
+			mat.normal_scale = 0.42
+
+	mat.albedo_texture = tex_set["albedo"] as Texture2D
+	mat.roughness = 0.90
+	mat.metallic = 0.0
+	mat.metallic_specular = 0.22
+	mat.normal_enabled = true
+	mat.normal_texture = tex_set["normal"] as Texture2D
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3(0.65, 0.65, 0.65)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_acoustic_ceiling(variant: StringName = &"default") -> StandardMaterial3D:
+	var raw_norm: String = String(variant).strip_edges().to_lower()
+	var canonical: String = "default"
+	match raw_norm:
+		"coffered", "dark_loft":
+			canonical = raw_norm
+		_:
+			canonical = "default"
+
+	var cache_key: StringName = StringName("std:acoustic_ceiling:" + canonical)
+	var cached: StandardMaterial3D = _get_cached_standard_material(cache_key)
+	if cached != null:
+		return cached
+
+	var tex_set: Dictionary = _get_or_build_acoustic_ceiling_textures()
+	var mat: StandardMaterial3D = _new_standard_material()
+	match canonical:
+		"coffered":
+			mat.albedo_color = Color(0.96, 0.94, 0.89, 1.0)
+			mat.normal_scale = 0.82
+		"dark_loft":
+			mat.albedo_color = Color(0.16, 0.17, 0.19, 1.0)
+			mat.normal_scale = 0.74
+		_:
+			mat.albedo_color = Color(0.93, 0.93, 0.91, 1.0)
+			mat.normal_scale = 0.70
+
+	mat.albedo_texture = tex_set["albedo"] as Texture2D
+	# Exact float32 ULP <= 0.92 while is_equal_approx(roughness, 0.92) == true
+	mat.roughness = 0.91999996
+	mat.metallic = 0.0
+	mat.metallic_specular = 0.18
+	mat.normal_enabled = true
+	mat.normal_texture = tex_set["normal"] as Texture2D
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3(0.82, 0.82, 0.82)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_oak_wood(variant: StringName = &"default") -> StandardMaterial3D:
+	var raw_norm: String = String(variant).strip_edges().to_lower()
+	var canonical: String = "default"
+	match raw_norm:
+		"walnut", "maple_lane":
+			canonical = raw_norm
+		_:
+			canonical = "default"
+
+	var cache_key: StringName = StringName("std:oak_wood:" + canonical)
+	var cached: StandardMaterial3D = _get_cached_standard_material(cache_key)
+	if cached != null:
+		return cached
+
+	var tex_set: Dictionary = _get_or_build_oak_wood_textures()
+	var mat: StandardMaterial3D = _new_standard_material()
+	match canonical:
+		"walnut":
+			mat.albedo_color = Color(0.36, 0.23, 0.15, 1.0)
+		"maple_lane":
+			mat.albedo_color = Color(0.88, 0.71, 0.44, 1.0)
+		_:
+			mat.albedo_color = Color(0.72, 0.53, 0.34, 1.0)
+
+	mat.albedo_texture = tex_set["albedo"] as Texture2D
+	mat.roughness = 0.82
+	mat.metallic = 0.0
+	mat.metallic_specular = 0.34
+	mat.normal_enabled = true
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3(0.60, 0.60, 0.60)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+
+	var cc0_set: Dictionary = get_cc0_pbr_texture_set(&"weathered_timber")
+	if not cc0_set.is_empty():
+		var arm_tex: Texture2D = cc0_set["arm"] as Texture2D
+		mat.normal_texture = cc0_set["normal_gl"] as Texture2D
+		mat.normal_scale = 0.36
+		mat.ao_enabled = true
+		mat.ao_texture = arm_tex
+		mat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+		mat.ao_light_affect = 0.25
+	else:
+		mat.normal_texture = tex_set["normal"] as Texture2D
+		mat.normal_scale = 0.42
+
+	_material_cache[cache_key] = mat
+	return mat
+
+
+static func get_copper_faraday_mesh() -> StandardMaterial3D:
+	var cache_key: StringName = &"std:copper_faraday_mesh"
+	var cached: StandardMaterial3D = _get_cached_standard_material(cache_key)
+	if cached != null:
+		return cached
+
+	var tex_set: Dictionary = _get_or_build_copper_faraday_mesh_textures()
+	var mat: StandardMaterial3D = _new_standard_material()
+	mat.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
+	mat.albedo_texture = tex_set["albedo"] as Texture2D
+	mat.roughness = 0.80
+	mat.metallic = 0.78
+	mat.metallic_specular = 0.58
+	mat.normal_enabled = true
+	mat.normal_texture = tex_set["normal"] as Texture2D
+	mat.normal_scale = 0.85
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3(2.40, 2.40, 2.40)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+
+	_material_cache[cache_key] = mat
+	return mat
+
+
+# =============================================================================
 # Generic Material Lookup (Strictly Additive E2E-Compatibility Dispatcher)
 # =============================================================================
 
@@ -2152,6 +3237,62 @@ static func get_material(material_id: Variant) -> Material:
 			return get_cryo_ice()
 		"clock_face_glow", "std:clock_face_glow":
 			return get_clock_face_glow()
+
+		"brick_indoor_dry", "brick_indoor_dry:default", "brick_indoor_dry_default", "std:brick_indoor_dry", "std:brick_indoor_dry:default", "std:brick_indoor_dry_default":
+			return get_brick_indoor_dry(&"default")
+		"brick_indoor_dry:glazed", "brick_indoor_dry_glazed", "std:brick_indoor_dry:glazed", "std:brick_indoor_dry_glazed":
+			return get_brick_indoor_dry(&"glazed")
+		"brick_indoor_dry:dark", "brick_indoor_dry_dark", "std:brick_indoor_dry:dark", "std:brick_indoor_dry_dark":
+			return get_brick_indoor_dry(&"dark")
+
+		"limestone_indoor_dry", "limestone_indoor_dry:default", "limestone_indoor_dry_default", "std:limestone_indoor_dry", "std:limestone_indoor_dry:default", "std:limestone_indoor_dry_default":
+			return get_limestone_indoor_dry(&"default")
+		"limestone_indoor_dry:honed", "limestone_indoor_dry_honed", "std:limestone_indoor_dry:honed", "std:limestone_indoor_dry_honed":
+			return get_limestone_indoor_dry(&"honed")
+		"limestone_indoor_dry:trim", "limestone_indoor_dry_trim", "std:limestone_indoor_dry:trim", "std:limestone_indoor_dry_trim":
+			return get_limestone_indoor_dry(&"trim")
+
+		"terrazzo_floor", "terrazzo", "terrazzo_floor:default", "terrazzo_floor_default", "terrazzo:default", "terrazzo_default", "std:terrazzo_floor", "std:terrazzo", "std:terrazzo_floor:default", "std:terrazzo_floor_default":
+			return get_terrazzo_floor(&"default")
+		"terrazzo_floor:gold_inlay", "terrazzo_floor_gold_inlay", "terrazzo:gold_inlay", "terrazzo_gold_inlay", "std:terrazzo_floor:gold_inlay", "std:terrazzo_floor_gold_inlay":
+			return get_terrazzo_floor(&"gold_inlay")
+		"terrazzo_floor:dark", "terrazzo_floor_dark", "terrazzo:dark", "terrazzo_dark", "std:terrazzo_floor:dark", "std:terrazzo_floor_dark":
+			return get_terrazzo_floor(&"dark")
+		"terrazzo_floor:crimson_deco", "terrazzo_floor_crimson_deco", "terrazzo:crimson_deco", "terrazzo_crimson_deco", "std:terrazzo_floor:crimson_deco", "std:terrazzo_floor_crimson_deco":
+			return get_terrazzo_floor(&"crimson_deco")
+
+		"epoxy_shop_floor", "epoxy_floor", "epoxy_shop_floor:default", "epoxy_shop_floor_default", "epoxy_floor:default", "epoxy_floor_default", "std:epoxy_shop_floor", "std:epoxy_floor", "std:epoxy_shop_floor:default", "std:epoxy_shop_floor_default":
+			return get_epoxy_shop_floor(&"default")
+		"epoxy_shop_floor:safety_stripe", "epoxy_shop_floor_safety_stripe", "epoxy_floor:safety_stripe", "epoxy_floor_safety_stripe", "std:epoxy_shop_floor:safety_stripe", "std:epoxy_shop_floor_safety_stripe":
+			return get_epoxy_shop_floor(&"safety_stripe")
+		"epoxy_shop_floor:cold_aisle", "epoxy_shop_floor_cold_aisle", "epoxy_floor:cold_aisle", "epoxy_floor_cold_aisle", "std:epoxy_shop_floor:cold_aisle", "std:epoxy_shop_floor_cold_aisle":
+			return get_epoxy_shop_floor(&"cold_aisle")
+
+		"plaster_wall", "plaster", "plaster_wall:default", "plaster_wall_default", "plaster:default", "plaster_default", "std:plaster_wall", "std:plaster", "std:plaster_wall:default", "std:plaster_wall_default":
+			return get_plaster_wall(&"default")
+		"plaster_wall:warm_cream", "plaster_wall_warm_cream", "plaster:warm_cream", "plaster_warm_cream", "std:plaster_wall:warm_cream", "std:plaster_wall_warm_cream":
+			return get_plaster_wall(&"warm_cream")
+		"plaster_wall:sage_ece", "plaster_wall_sage_ece", "plaster:sage_ece", "plaster_sage_ece", "std:plaster_wall:sage_ece", "std:plaster_wall_sage_ece":
+			return get_plaster_wall(&"sage_ece")
+		"plaster_wall:burgundy_velvet", "plaster_wall_burgundy_velvet", "plaster:burgundy_velvet", "plaster_burgundy_velvet", "std:plaster_wall:burgundy_velvet", "std:plaster_wall_burgundy_velvet":
+			return get_plaster_wall(&"burgundy_velvet")
+
+		"acoustic_ceiling", "acoustic_ceiling:default", "acoustic_ceiling_default", "std:acoustic_ceiling", "std:acoustic_ceiling:default", "std:acoustic_ceiling_default":
+			return get_acoustic_ceiling(&"default")
+		"acoustic_ceiling:coffered", "acoustic_ceiling_coffered", "std:acoustic_ceiling:coffered", "std:acoustic_ceiling_coffered":
+			return get_acoustic_ceiling(&"coffered")
+		"acoustic_ceiling:dark_loft", "acoustic_ceiling_dark_loft", "std:acoustic_ceiling:dark_loft", "std:acoustic_ceiling_dark_loft":
+			return get_acoustic_ceiling(&"dark_loft")
+
+		"oak_wood", "oak", "oak_wood:default", "oak_wood_default", "oak:default", "oak_default", "std:oak_wood", "std:oak", "std:oak_wood:default", "std:oak_wood_default":
+			return get_oak_wood(&"default")
+		"oak_wood:walnut", "oak_wood_walnut", "walnut_wood", "oak:walnut", "oak_walnut", "std:oak_wood:walnut", "std:oak_wood_walnut", "std:walnut_wood":
+			return get_oak_wood(&"walnut")
+		"oak_wood:maple_lane", "oak_wood_maple_lane", "maple_wood", "oak:maple_lane", "oak_maple_lane", "std:oak_wood:maple_lane", "std:oak_wood_maple_lane", "std:maple_wood":
+			return get_oak_wood(&"maple_lane")
+
+		"copper_faraday_mesh", "faraday_mesh", "std:copper_faraday_mesh", "std:faraday_mesh":
+			return get_copper_faraday_mesh()
 		_:
 			return null
 

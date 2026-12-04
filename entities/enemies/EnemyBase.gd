@@ -47,12 +47,22 @@ const DEFAULT_RAIN_WETNESS: float = 0.65
 const MAX_VELOCITY_MPS: float = 60.0
 const WEAKPOINT_SPATIAL_MARGIN_M: float = 0.35
 
+const DEFAULT_DETECTION_RANGE_M: float = 48.0
+const ALERTED_DETECTION_RANGE_M: float = 65.0
+const PROXIMITY_HEARING_RANGE_M: float = 15.0
+const VISION_CONE_MIN_DOT: float = -0.25
+const RECENTLY_DAMAGED_MEMORY_SEC: float = 8.0
+const ALERTED_MEMORY_SEC: float = 5.0
+const PATROL_WAYPOINT_REACH_M: float = 1.25
+
 @export var enemy_type: StringName = &"enemy_star_stalker"
 @export var max_hp: float = 100.0
 @export var max_shield: float = 0.0
 @export var move_speed: float = 8.0
 @export var preferred_range: float = 10.0
-@export var detection_range: float = 80.0
+@export var detection_range: float = 48.0
+@export var patrol_waypoints: PackedVector3Array = PackedVector3Array()
+@export var leash_radius: float = 70.0
 @export var default_weakpoint_multiplier: float = 2.0
 @export var weakpoint_kill_ram_refund: float = 1.5
 @export var bounty_credits: int = 25
@@ -77,6 +87,11 @@ var current_target: Node3D:
 	get:
 		return _current_target
 
+## Public read-only recent-damage memory flag (8.0s window after taking hull/shield damage).
+var recently_damaged: bool:
+	get:
+		return _recently_damaged_timer > 0.0
+
 # Public runtime combat & status state
 var hp: float = 100.0
 var shield: float = 0.0
@@ -93,6 +108,18 @@ var stagger_timer: float = 0.0
 var _weakpoint_areas: Array[Area3D] = []
 var _pending_weakpoint_area: Variant = null
 var _current_target: Node3D = null
+var _recently_damaged_timer: float = 0.0
+var _alerted_timer: float = 0.0
+var _leash_disengage_cooldown: float = 0.0
+var _has_target_los: bool = false
+var _home_anchor_pos: Vector3 = Vector3.ZERO
+var _home_anchor_initialized: bool = false
+var _returning_to_home: bool = false
+var _patrol_index: int = 0
+var _patrol_wait_timer: float = 0.0
+var _patrol_stuck_timer: float = 0.0
+var _patrol_sample_timer: float = 0.0
+var _last_patrol_check_pos: Vector3 = Vector3.ZERO
 var _cached_projectile_manager: Node = null
 var _cryo_decay_delay_timer: float = 0.0
 var _hit_flash_timer: float = 0.0
@@ -135,6 +162,9 @@ func _ready() -> void:
 	if is_boss:
 		add_to_group(&"boss")
 
+	if not is_boss and is_finite(detection_range) and detection_range >= 79.0:
+		detection_range = DEFAULT_DETECTION_RANGE_M
+
 	# Guard initial same-frame spawn repositioning against Jolt kinematic-sweep velocity spikes
 	# and cross-body depenetration shoves (e.g., if Player._physics_process ticks before deferred flush).
 	var spawn_rid: RID = get_rid()
@@ -164,6 +194,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_current_target = null
+	_has_target_los = false
 	_clear_hit_flash()
 	_clear_death_char_overlay()
 	_hit_flash_mat = null
@@ -235,13 +267,23 @@ func _physics_process(delta: float) -> void:
 	var frozen_scale: float = brittle_frozen_speed_scale if is_finite(brittle_frozen_speed_scale) else 0.0
 	var frozen_locked: bool = is_brittle_frozen() and frozen_scale <= 0.0
 	if is_emp_stunned() or frozen_locked or is_staggered():
+		if is_emp_stunned() or not is_instance_valid(_current_target):
+			_has_target_los = false
+		else:
+			_has_target_los = has_static_los_to_target(_current_target)
 		velocity.x = move_toward(velocity.x, 0.0, 18.0 * dt)
 		velocity.z = move_toward(velocity.z, 0.0, 18.0 * dt)
 		if not use_gravity:
 			velocity.y = move_toward(velocity.y, 0.0, 18.0 * dt)
 	else:
+		var pre_ai_vel_x: float = velocity.x
+		var pre_ai_vel_z: float = velocity.z
 		var target: Node3D = acquire_target()
 		_ai_tick(dt, target)
+		if target == null and _should_run_ground_patrol():
+			velocity.x = pre_ai_vel_x
+			velocity.z = pre_ai_vel_z
+			_tick_ground_patrol(dt)
 
 	velocity = sanitize_vec3(velocity)
 	var max_v_sq: float = MAX_VELOCITY_MPS * MAX_VELOCITY_MPS
@@ -317,6 +359,10 @@ func apply_damage(
 
 	var actual_dealt: float = shield_dealt + hp_dealt
 	if actual_dealt > 0.0:
+		if not is_dead:
+			_recently_damaged_timer = RECENTLY_DAMAGED_MEMORY_SEC
+			_alerted_timer = maxf(_alerted_timer, 10.0)
+			_leash_disengage_cooldown = 0.0
 		_apply_hit_flash(effective_wp)
 		enemy_damaged.emit(self, actual_dealt, hp, max_hp, shield, max_shield, effective_wp, safe_hit_pos)
 		_notify_hud_enemy_damaged(actual_dealt, effective_wp, safe_hit_pos)
@@ -484,6 +530,7 @@ func apply_quickhack(hack_id: StringName, source: Node = null, params: Dictionar
 			var dur: float = _safe_param_float(params, "duration_sec", OPTIC_BLIND_DURATION_SEC, 0.1)
 			blind_timer = maxf(blind_timer, dur)
 			_current_target = null
+			_has_target_los = false
 			_on_blinded(dur, source)
 			return true
 
@@ -491,6 +538,7 @@ func apply_quickhack(hack_id: StringName, source: Node = null, params: Dictionar
 			var dur: float = _safe_param_float(params, "duration_sec", IFF_FRENZY_DURATION_SEC, 0.1)
 			iff_frenzy_timer = maxf(iff_frenzy_timer, dur)
 			_current_target = null
+			_has_target_los = false
 			_on_iff_frenzy_entered(dur, source)
 			return true
 
@@ -686,19 +734,157 @@ func safe_look_at_horizontal(target_pos: Vector3, delta: float, turn_speed: floa
 	rotation.y = lerp_angle(current_yaw, target_yaw, weight)
 
 
+func has_current_target_los() -> bool:
+	return _has_target_los and is_instance_valid(_current_target) and not is_dead and not is_blinded()
+
+
+func has_static_los_to_target(target_node: Node3D) -> bool:
+	if not is_instance_valid(target_node) or not is_inside_tree() or not target_node.is_inside_tree():
+		return false
+	if not target_node.global_position.is_finite():
+		return false
+	var w3d: World3D = get_world_3d()
+	if w3d == null or w3d.direct_space_state == null:
+		return true
+
+	var my_pos: Vector3 = sanitize_vec3(global_position)
+	var cand_pos: Vector3 = target_node.global_position
+
+	var eye_pos: Vector3 = my_pos + (Vector3(0.0, 0.85, 0.0) if use_gravity else Vector3(0.0, 0.2, 0.0))
+	var eye_socket: Node3D = get_socket(&"Socket_Eye")
+	if is_instance_valid(eye_socket) and eye_socket.is_inside_tree() and eye_socket.global_position.is_finite():
+		eye_pos = eye_socket.global_position
+		if use_gravity and eye_pos.y < my_pos.y + 0.55:
+			eye_pos.y = my_pos.y + 0.55
+
+	var aim_pos: Vector3 = cand_pos
+	if is_instance_valid(target_node) and target_node is EnemyBase:
+		var eb_target: EnemyBase = target_node as EnemyBase
+		aim_pos = cand_pos + (Vector3(0.0, 0.65, 0.0) if eb_target.use_gravity else Vector3.ZERO)
+	elif is_instance_valid(target_node) and target_node is CharacterBody3D:
+		aim_pos = cand_pos + Vector3(0.0, 1.05, 0.0)
+	else:
+		aim_pos = cand_pos + (Vector3(0.0, 0.85, 0.0) if cand_pos.y < my_pos.y + 0.35 else Vector3(0.0, 0.25, 0.0))
+
+	if eye_pos.distance_squared_to(aim_pos) <= 1e-6:
+		return true
+
+	var exclude: Array[RID] = []
+	var self_rid: RID = get_rid()
+	if self_rid.is_valid():
+		exclude.append(self_rid)
+	if is_instance_valid(target_node) and target_node is CollisionObject3D:
+		var target_rid: RID = (target_node as CollisionObject3D).get_rid()
+		if target_rid.is_valid():
+			exclude.append(target_rid)
+
+	var space_state: PhysicsDirectSpaceState3D = w3d.direct_space_state
+	var q1: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+		eye_pos,
+		aim_pos,
+		PhysicsLayersScript.WORLD_STATIC,
+		exclude
+	)
+	q1.collide_with_bodies = true
+	q1.collide_with_areas = false
+	if space_state.intersect_ray(q1).is_empty():
+		return true
+
+	var q2: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+		eye_pos + Vector3(0.0, 0.45, 0.0),
+		aim_pos + Vector3(0.0, 0.45, 0.0),
+		PhysicsLayersScript.WORLD_STATIC,
+		exclude
+	)
+	q2.collide_with_bodies = true
+	q2.collide_with_areas = false
+	return space_state.intersect_ray(q2).is_empty()
+
+
+func _ensure_home_anchor_synced(my_pos: Vector3) -> void:
+	var safe_pos: Vector3 = sanitize_vec3(my_pos)
+	if not _home_anchor_initialized:
+		_home_anchor_pos = safe_pos
+		_last_safe_position = safe_pos
+		_last_patrol_check_pos = safe_pos
+		_home_anchor_initialized = true
+		return
+	if (
+		patrol_waypoints.is_empty()
+		and _last_safe_position.is_finite()
+		and safe_pos.distance_squared_to(_last_safe_position) > 625.0
+	):
+		_home_anchor_pos = safe_pos
+		_last_safe_position = safe_pos
+		_last_patrol_check_pos = safe_pos
+		_returning_to_home = false
+
+
+func _get_leash_anchor_pos(my_pos: Vector3) -> Vector3:
+	if not patrol_waypoints.is_empty():
+		var best_wp: Vector3 = _home_anchor_pos
+		var best_d_sq: float = INF
+		var found_wp: bool = false
+		for wp: Vector3 in patrol_waypoints:
+			if not wp.is_finite():
+				continue
+			var d_sq: float = my_pos.distance_squared_to(wp)
+			if d_sq < best_d_sq:
+				best_d_sq = d_sq
+				best_wp = wp
+				found_wp = true
+		if found_wp:
+			return best_wp
+	return _home_anchor_pos if _home_anchor_pos.is_finite() else my_pos
+
+
 func acquire_target() -> Node3D:
 	if is_dead or is_blinded() or not is_inside_tree():
 		_current_target = null
+		_has_target_los = false
 		return null
 	var tree: SceneTree = get_tree()
 	if tree == null:
 		_current_target = null
+		_has_target_los = false
 		return null
 
 	var my_pos: Vector3 = sanitize_vec3(global_position)
-	var max_range: float = maxf(1.0, detection_range if is_finite(detection_range) else 80.0)
+	_ensure_home_anchor_synced(my_pos)
+	var anchor_pos: Vector3 = _get_leash_anchor_pos(my_pos)
+
+	var enforce_leash: bool = (
+		not is_boss
+		and not is_iff_frenzied()
+		and is_finite(leash_radius)
+		and leash_radius > 0.0
+	)
+	var my_anchor_dist_xz: float = Vector2(my_pos.x - anchor_pos.x, my_pos.z - anchor_pos.z).length()
+	if enforce_leash:
+		if is_instance_valid(_current_target) and my_anchor_dist_xz > leash_radius:
+			_current_target = null
+			_has_target_los = false
+			_alerted_timer = 0.0
+			_recently_damaged_timer = 0.0
+			_leash_disengage_cooldown = 1.5
+			_returning_to_home = true
+		if _leash_disengage_cooldown > 0.0 and _recently_damaged_timer <= 0.0:
+			_current_target = null
+			_has_target_los = false
+			return null
+
+	var base_range: float = maxf(
+		1.0,
+		detection_range if is_finite(detection_range) else DEFAULT_DETECTION_RANGE_M
+	)
+	var is_alerted: bool = (_recently_damaged_timer > 0.0) or (_alerted_timer > 0.0) or is_iff_frenzied()
+	var max_range: float = maxf(base_range, ALERTED_DETECTION_RANGE_M) if (is_alerted and not is_boss) else base_range
 	var best_dist_sq: float = max_range * max_range
 	var best_target: Node3D = null
+
+	var raw_fwd := Vector3(-global_transform.basis.z.x, 0.0, -global_transform.basis.z.z)
+	var fwd_len_sq: float = raw_fwd.length_squared()
+	var fwd: Vector3 = (raw_fwd / sqrt(fwd_len_sq)) if (is_finite(fwd_len_sq) and fwd_len_sq > 1e-6) else Vector3.FORWARD
 
 	var search_group: StringName = &"enemies" if is_iff_frenzied() else &"player"
 	for node: Node in tree.get_nodes_in_group(search_group):
@@ -709,15 +895,161 @@ func acquire_target() -> Node3D:
 		if "is_dead" in node and bool(node.get("is_dead")):
 			continue
 		var n3d: Node3D = node as Node3D
-		if not n3d.global_position.is_finite():
+		if not n3d.is_inside_tree() or not n3d.global_position.is_finite():
 			continue
-		var dist_sq: float = my_pos.distance_squared_to(n3d.global_position)
-		if dist_sq <= best_dist_sq:
-			best_dist_sq = dist_sq
-			best_target = n3d
+		var cand_pos: Vector3 = n3d.global_position
+		var dist_sq: float = my_pos.distance_squared_to(cand_pos)
+		if not is_finite(dist_sq) or dist_sq > best_dist_sq:
+			continue
 
-	_current_target = best_target
+		if enforce_leash:
+			var horiz_to_cand: float = Vector2(cand_pos.x - my_pos.x, cand_pos.z - my_pos.z).length()
+			var cand_anchor_dist: float = Vector2(cand_pos.x - anchor_pos.x, cand_pos.z - anchor_pos.z).length()
+			if horiz_to_cand > leash_radius or (my_anchor_dist_xz > leash_radius and cand_anchor_dist > leash_radius):
+				continue
+
+		var dist_3d: float = sqrt(dist_sq)
+		var flat_to := Vector3(cand_pos.x - my_pos.x, 0.0, cand_pos.z - my_pos.z)
+		var flat_len_sq: float = flat_to.length_squared()
+		var in_cone: bool = true if flat_len_sq <= 1e-6 else (fwd.dot(flat_to / sqrt(flat_len_sq)) >= VISION_CONE_MIN_DOT)
+		var in_sensory_arc: bool = (
+			is_boss
+			or is_iff_frenzied()
+			or (_recently_damaged_timer > 0.0)
+			or (_alerted_timer > 0.0 and n3d == _current_target)
+			or (dist_3d <= PROXIMITY_HEARING_RANGE_M)
+			or in_cone
+		)
+		if not in_sensory_arc:
+			continue
+
+		if not has_static_los_to_target(n3d):
+			continue
+
+		best_dist_sq = dist_sq
+		best_target = n3d
+
+	if best_target != null:
+		_current_target = best_target
+		_has_target_los = true
+		_alerted_timer = maxf(_alerted_timer, ALERTED_MEMORY_SEC)
+		_returning_to_home = false
+		_patrol_stuck_timer = 0.0
+		_patrol_sample_timer = 0.0
+	else:
+		if _current_target != null and patrol_waypoints.is_empty():
+			_returning_to_home = true
+		_current_target = null
+		_has_target_los = false
+
 	return best_target
+
+
+func _should_run_ground_patrol() -> bool:
+	if (
+		is_dead
+		or is_blinded()
+		or is_emp_stunned()
+		or is_staggered()
+		or is_brittle_frozen()
+		or not use_gravity
+		or is_boss
+	):
+		return false
+	if "_is_kamikaze" in self and bool(get("_is_kamikaze")):
+		return false
+	if "_state" in self and int(get("_state")) != 0:
+		return false
+	if "_ai_state" in self and int(get("_ai_state")) != 0:
+		return false
+	return not patrol_waypoints.is_empty() or _returning_to_home
+
+
+func _tick_ground_patrol(dt: float) -> void:
+	if not is_inside_tree():
+		return
+	var my_pos: Vector3 = sanitize_vec3(global_position)
+	_ensure_home_anchor_synced(my_pos)
+
+	var goal_pos: Vector3 = _home_anchor_pos
+	var wp_count: int = patrol_waypoints.size()
+
+	if wp_count > 0:
+		_patrol_index = posmod(_patrol_index, wp_count)
+		if _patrol_wait_timer > 0.0:
+			velocity.x = move_toward(velocity.x, 0.0, 18.0 * dt)
+			velocity.z = move_toward(velocity.z, 0.0, 18.0 * dt)
+			return
+
+		goal_pos = sanitize_vec3(patrol_waypoints[_patrol_index])
+		var flat_dist: float = Vector2(goal_pos.x - my_pos.x, goal_pos.z - my_pos.z).length()
+		if flat_dist <= PATROL_WAYPOINT_REACH_M:
+			_patrol_index = (_patrol_index + 1) % wp_count
+			_patrol_stuck_timer = 0.0
+			_patrol_sample_timer = 0.0
+			_last_patrol_check_pos = my_pos
+			if wp_count >= 2:
+				_patrol_wait_timer = 0.25
+			velocity.x = move_toward(velocity.x, 0.0, 18.0 * dt)
+			velocity.z = move_toward(velocity.z, 0.0, 18.0 * dt)
+			return
+	elif _returning_to_home:
+		goal_pos = sanitize_vec3(_home_anchor_pos)
+		var home_dist: float = Vector2(goal_pos.x - my_pos.x, goal_pos.z - my_pos.z).length()
+		if home_dist <= 1.8:
+			_returning_to_home = false
+			_patrol_stuck_timer = 0.0
+			_patrol_sample_timer = 0.0
+			velocity.x = move_toward(velocity.x, 0.0, 18.0 * dt)
+			velocity.z = move_toward(velocity.z, 0.0, 18.0 * dt)
+			return
+	else:
+		return
+
+	if _patrol_stuck_timer <= 0.0 and _patrol_sample_timer <= 0.0:
+		_last_patrol_check_pos = my_pos
+
+	safe_look_at_horizontal(goal_pos, dt, 6.0)
+	var dir: Vector3 = safe_direction_to(
+		Vector3(my_pos.x, 0.0, my_pos.z),
+		Vector3(goal_pos.x, 0.0, goal_pos.z)
+	)
+	var patrol_spd: float = maxf(2.4, get_effective_move_speed() * 0.58)
+	velocity.x = move_toward(velocity.x, dir.x * patrol_spd, 18.0 * dt)
+	velocity.z = move_toward(velocity.z, dir.z * patrol_spd, 18.0 * dt)
+
+	if wp_count >= 2:
+		_patrol_sample_timer += dt
+		_patrol_stuck_timer += dt
+		if _patrol_sample_timer >= 0.5:
+			_patrol_sample_timer = 0.0
+			var moved_xz: float = Vector2(
+				my_pos.x - _last_patrol_check_pos.x,
+				my_pos.z - _last_patrol_check_pos.z
+			).length()
+			if moved_xz >= 0.15:
+				_last_patrol_check_pos = my_pos
+				_patrol_stuck_timer = 0.0
+			elif _patrol_stuck_timer >= 1.5:
+				_patrol_index = (_patrol_index + 1) % wp_count
+				_patrol_stuck_timer = 0.0
+				_last_patrol_check_pos = my_pos
+	elif _returning_to_home:
+		_patrol_sample_timer += dt
+		_patrol_stuck_timer += dt
+		if _patrol_sample_timer >= 0.5:
+			_patrol_sample_timer = 0.0
+			var moved_home_xz: float = Vector2(
+				my_pos.x - _last_patrol_check_pos.x,
+				my_pos.z - _last_patrol_check_pos.z
+			).length()
+			if moved_home_xz >= 0.15:
+				_last_patrol_check_pos = my_pos
+				_patrol_stuck_timer = 0.0
+			elif _patrol_stuck_timer >= 2.5:
+				_returning_to_home = false
+				_patrol_stuck_timer = 0.0
+				_last_patrol_check_pos = my_pos
 
 
 # ==============================================================================
@@ -984,6 +1316,14 @@ func _tick_status_timers(dt: float) -> void:
 		iff_frenzy_timer = maxf(0.0, iff_frenzy_timer - dt)
 	if stagger_timer > 0.0:
 		stagger_timer = maxf(0.0, stagger_timer - dt)
+	if _recently_damaged_timer > 0.0:
+		_recently_damaged_timer = maxf(0.0, _recently_damaged_timer - dt)
+	if _alerted_timer > 0.0:
+		_alerted_timer = maxf(0.0, _alerted_timer - dt)
+	if _leash_disengage_cooldown > 0.0:
+		_leash_disengage_cooldown = maxf(0.0, _leash_disengage_cooldown - dt)
+	if _patrol_wait_timer > 0.0:
+		_patrol_wait_timer = maxf(0.0, _patrol_wait_timer - dt)
 	if _hit_flash_timer > 0.0:
 		_hit_flash_timer = maxf(0.0, _hit_flash_timer - dt)
 		_update_hit_flash()
@@ -1125,6 +1465,11 @@ func _die(was_weakpoint_kill: bool, source: Node) -> void:
 	shield = 0.0
 	velocity = Vector3.ZERO
 	_current_target = null
+	_has_target_los = false
+	_recently_damaged_timer = 0.0
+	_alerted_timer = 0.0
+	_leash_disengage_cooldown = 0.0
+	_returning_to_home = false
 	_clear_hit_flash()
 	_death_elapsed = 0.0
 	_death_total_duration = death_despawn_delay_sec if (is_finite(death_despawn_delay_sec) and death_despawn_delay_sec > 0.0) else 1.25

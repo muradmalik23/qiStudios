@@ -1,0 +1,88 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://world/PurdueOneToOneWorld.gd" id="1_purdue_1to1"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_night"]
+sky_top_color = Color(0.016, 0.026, 0.068, 1)
+sky_horizon_color = Color(0.145, 0.14, 0.195, 1)
+ground_bottom_color = Color(0.018, 0.022, 0.036, 1)
+ground_horizon_color = Color(0.105, 0.098, 0.125, 1)
+sky_energy_multiplier = 1.05
+
+[sub_resource type="Sky" id="Sky_night"]
+sky_material = SubResource("ProceduralSkyMaterial_night")
+
+[sub_resource type="Environment" id="Environment_night"]
+background_mode = 2
+sky = SubResource("Sky_night")
+ambient_light_source = 3
+ambient_light_color = Color(0.11, 0.145, 0.24, 1)
+ambient_light_sky_contribution = 0.75
+ambient_light_energy = 0.5
+reflected_light_source = 2
+tonemap_mode = 4
+tonemap_exposure = 1.09
+tonemap_white = 8.0
+tonemap_agx_white = 8.0
+tonemap_agx_contrast = 1.34
+glow_enabled = true
+glow_intensity = 0.72
+glow_bloom = 0.08
+glow_hdr_threshold = 1.08
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.018
+volumetric_fog_albedo = Color(0.36, 0.44, 0.58, 1)
+volumetric_fog_emission = Color(0.006, 0.009, 0.018, 1)
+volumetric_fog_emission_energy = 0.04
+volumetric_fog_gi_inject = 0.48
+volumetric_fog_anisotropy = 0.54
+volumetric_fog_length = 220.0
+volumetric_fog_detail_spread = 2.2
+volumetric_fog_ambient_inject = 0.06
+volumetric_fog_sky_affect = 0.12
+adjustment_enabled = true
+adjustment_brightness = 1.0
+adjustment_contrast = 1.12
+adjustment_saturation = 1.18
+
+[node name="PurdueOneToOneWorld" type="Node3D" groups=["main_world", "purdue_1to1_world"]]
+script = ExtResource("1_purdue_1to1")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_night")
+
+[node name="MoonLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.848048, 0.326251, -0.417582, 0, 0.788011, 0.615661, 0.529919, -0.52211, 0.668271, 0, 48, 0)
+light_color = Color(0.56, 0.72, 1, 1)
+light_energy = 1.15
+light_volumetric_fog_energy = 0.42
+shadow_enabled = true
+shadow_bias = 0.06
+shadow_normal_bias = 1.5
+
+[node name="CityHorizonRim" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.848048, -0.110176, 0.518339, 0, 0.978148, 0.207912, -0.529919, 0.176319, -0.829516, 0, 32, 0)
+light_color = Color(1, 0.68, 0.3, 1)
+light_energy = 0.38
+light_volumetric_fog_energy = 0.18
+shadow_enabled = false
+
+[node name="ReflectionProbesRoot" type="Node3D" parent="."]
+
+[node name="CampusRoot" type="Node3D" parent="."]
+
+[node name="VehiclesRoot" type="Node3D" parent="."]
+
+[node name="EnemiesRoot" type="Node3D" parent="."]
+
+[node name="WorldSystems" type="Node3D" parent="."]
+
+[node name="InteractablesRoot" type="Node3D" parent="."]
+
+[node name="Callboxes" type="Node3D" parent="InteractablesRoot"]
+
+[node name="MentorNPCs" type="Node3D" parent="InteractablesRoot"]
+
+[node name="StoryAlliesRoot" type="Node3D" parent="InteractablesRoot"]
+
+[node name="UIRoot" type="Node" parent="."]

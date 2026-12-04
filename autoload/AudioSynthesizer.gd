@@ -134,18 +134,23 @@ func _ready() -> void:
 	_initialized = true
 
 
+func _enter_tree() -> void:
+	if _initialized:
+		_connect_event_bus()
+
+
 func _exit_tree() -> void:
 	_disconnect_event_bus()
 	stop_advisor_voice()
-	if _advisor_player != null:
+	if is_instance_valid(_advisor_player):
 		if _advisor_player.playing:
 			_advisor_player.stop()
 		_advisor_player.stream = null
-	if _vocoder != null:
+	if is_instance_valid(_vocoder):
 		_vocoder.stop()
-	if _synthwave != null:
+	if is_instance_valid(_synthwave):
 		_synthwave.stop()
-	if _voice_pool != null:
+	if is_instance_valid(_voice_pool):
 		_voice_pool.stop_all()
 	SFXPatchesScript.clear_cache()
 	_duck_sources.clear()
@@ -411,9 +416,9 @@ func trigger_train_horn(world_pos: Vector3 = Vector3.ZERO) -> void:
 		return
 	var wav: AudioStreamWAV = SFXPatchesScript.get_wav_stream(&"train_horn")
 	if world_pos == Vector3.ZERO:
-		_voice_pool.play_2d(wav, BUS_VEHICLES, 1.5, 1.0, 10)
+		_voice_pool.play_2d(wav, BUS_VEHICLES, -1.5, 1.0, 10)
 	else:
-		_voice_pool.play_3d(wav, world_pos, BUS_VEHICLES, 2.0, 1.0, 10, 240.0)
+		_voice_pool.play_3d(wav, world_pos, BUS_VEHICLES, -1.0, 1.0, 10, 240.0)
 
 
 func generate_test_buffer(source_kind: StringName, frame_count: int = 2048) -> PackedVector2Array:
@@ -505,7 +510,10 @@ func get_registered_patch_ids() -> Array[StringName]:
 func _event_bus() -> EventBusScript:
 	if not is_inside_tree():
 		return null
-	return get_node_or_null("/root/EventBus") as EventBusScript
+	var node: Node = get_node_or_null("/root/EventBus")
+	if is_instance_valid(node) and node is EventBusScript:
+		return node as EventBusScript
+	return null
 
 
 func _should_call_native_play() -> bool:

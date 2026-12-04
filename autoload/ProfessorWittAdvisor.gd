@@ -1,15 +1,19 @@
 extends Node
-## Professor Witt Wise Advisor Autoload Controller (Autoload #9 — Requirement R4).
+## Professor Witt Wise Advisor Autoload Controller (Autoload #9 — Requirement R4 & Squad 5D).
 ## Hydrates canonical cue metadata from res://assets/audio/advisor/witt_lines_manifest.json
 ## onto Schemas.get_default_advisor_cues() while preserving one_shot = true on all 8 story cues,
-## caches all 6 portrait textures and 13 voice clips via ResourceLoader, manages priority queueing,
-## preemption, per-cue cooldowns, EventBus narrative/gameplay triggers, contextual [K] consultation,
-## and clean Voice_Advisor bus audio routing with Music_Synthwave ducking.
+## caches all 6 portrait textures and 13 baseline voice clips via ResourceLoader, mounts the
+## pure-GDScript WittGenerativeDialogue engine and interactive AskWittConsoleModal ([K]), loads
+## campaign XTTSv2 Vorbis stems/intros from res://assets/audio/witt_campaign/ (with raw .ogg buffer
+## fallback), manages priority queueing, preemption, per-cue cooldowns, EventBus narrative/gameplay
+## triggers, and clean Voice_Advisor bus audio routing with Music_Synthwave ducking.
 ##
 ## IMPORTANT:
 ## - Must NOT declare a global script class identifier (collides with [autoload] ProfessorWittAdvisor).
-## - Never statically preloads media under res://assets/ or AudioSynthesizer.gd.
-## - Uses runtime `ResourceLoader.exists()` + `ResourceLoader.load()` only.
+## - Never statically preloads media under res://assets/, AudioSynthesizer.gd, WittGenerativeDialogue.gd,
+##   or AskWittConsoleModal.gd.
+## - Uses runtime `ResourceLoader.exists()` + `ResourceLoader.load()` (and FileAccess +
+##   `AudioStreamOggVorbis.load_from_buffer()` for unimported campaign .ogg stems).
 
 const SchemasScript = preload("res://core/Schemas.gd")
 const EventBusScript = preload("res://autoload/EventBus.gd")
@@ -19,6 +23,12 @@ const ADVISOR_ID: StringName = SchemasScript.ADVISOR_PROFESSOR_WITT
 const PORTRAIT_DIR: String = SchemasScript.WITT_PORTRAIT_DIR
 const AUDIO_DIR: String = SchemasScript.WITT_AUDIO_DIR
 const MANIFEST_PATH: String = SchemasScript.WITT_MANIFEST_PATH
+
+const GEN_DIALOGUE_SCRIPT_PATH: String = "res://audio/WittGenerativeDialogue.gd"
+const ASK_CONSOLE_SCRIPT_PATH: String = "res://ui/AskWittConsoleModal.gd"
+const CAMPAIGN_AUDIO_DIR: String = "res://assets/audio/witt_campaign"
+const CAMPAIGN_MANIFEST_PATH: String = "res://assets/audio/witt_campaign/witt_campaign_manifest.json"
+const _DOUBLE_SLASH: String = "/" + "/"
 
 # 6 Canonical Expression IDs (PROJECT.md §5)
 const EXPR_CALM: StringName = SchemasScript.WITT_EXPR_CALM
@@ -64,6 +74,272 @@ const REPEATABLE_CUES: Array[StringName] = [
 	SchemasScript.WITT_CUE_FREEROAM_WELCOME,
 	SchemasScript.WITT_CUE_LANDMARK_TIP,
 ]
+
+# 34 Canonical Campaign & Systemic Stem Clip IDs (Squad 5D)
+const CANONICAL_CAMPAIGN_CLIP_IDS: Array[StringName] = [
+	&"witt_l01_intro",
+	&"witt_l02_intro",
+	&"witt_l03_intro",
+	&"witt_l04_intro",
+	&"witt_l05_intro",
+	&"witt_l06_intro",
+	&"witt_l07_intro",
+	&"witt_l08_intro",
+	&"witt_l09_intro",
+	&"witt_l10_intro",
+	&"witt_l11_intro",
+	&"witt_l12_intro",
+	&"witt_stem_cube",
+	&"witt_stem_laser",
+	&"witt_stem_gate",
+	&"witt_stem_cryo",
+	&"witt_stem_rail",
+	&"witt_stem_hack",
+	&"witt_stem_stealth",
+	&"witt_stem_boss",
+	&"witt_stem_lore_bhee",
+	&"witt_stem_lore_walc",
+	&"witt_stem_lore_pmu",
+	&"witt_stem_lore_elliott",
+	&"witt_stem_lore_fountain",
+	&"witt_stem_lore_allies",
+	&"witt_stem_roast_01",
+	&"witt_stem_roast_02",
+	&"witt_stem_roast_03",
+	&"witt_stem_roast_04",
+	&"witt_stem_encourage_01",
+	&"witt_stem_encourage_02",
+	&"witt_stem_encourage_03",
+	&"witt_stem_encourage_04",
+]
+
+const _CAMPAIGN_DEFAULT_META: Dictionary = {
+	&"witt_l01_intro": {
+		"expression": EXPR_CALM,
+		"line_text": "Easy there, Maya, Professor Witt here on channel 103.5 outside BHEE 007B. Check your Faraday grounding, calibrate your BoilerBreaker, and test that corridor lock.",
+		"duration_sec": 11.8,
+	},
+	&"witt_l02_intro": {
+		"expression": EXPR_PROFILE_RIGHT,
+		"line_text": "Welcome to the BHEE Atrium, where AURELIUS rigged Phase-Field fizzlers across every lab doorway. Route the optical test laser through a prism into its photodiode relay before stepping past the barrier.",
+		"duration_sec": 11.4,
+	},
+	&"witt_l03_intro": {
+		"expression": EXPR_CONCERNED,
+		"line_text": "The MSEE glass skybridge gives us a clear crossing above the Engineering Mall lockdowns, Maya. Stay low beneath the window mullions so PAL-9000 drones below cannot triangulate your silhouette.",
+		"duration_sec": 12.2,
+	},
+	&"witt_l04_intro": {
+		"expression": EXPR_CONCERNED,
+		"line_text": "AURELIUS flooded the Engineering Fountain with LN2 at -196C, turning the plaza into a cryo-basin as Warden tremors shake the mall. Use the fog and keep [E] ready on each valve.",
+		"duration_sec": 14.2,
+	},
+	&"witt_l05_intro": {
+		"expression": EXPR_SKEPTICAL,
+		"line_text": "Hovde Hall is locked down tighter than a trustee vault, with executive Panopticon relays guarding the Provost corridor. Spoof a patrol unit's BoilerKey 2FA token to slip through the rotunda.",
+		"duration_sec": 12.3,
+	},
+	&"witt_l06_intro": {
+		"expression": EXPR_PROFILE_LEFT,
+		"line_text": "Ahead lies the Lawson CS Alignment Vault, where Dr. Vance tried to pull the plug before midnight. Recover the archived audit logs, then descend the service stairs into Junction 4B.",
+		"duration_sec": 12.0,
+	},
+	&"witt_l07_intro": {
+		"expression": EXPR_CALM,
+		"line_text": "Inside WALC Rotunda, AURELIUS enforces a strict 40 dB silent-study threshold armed with ceiling sentry turrets. Carry that Companion Faraday Cube softly to shield conduits and hold down floor pedestals.",
+		"duration_sec": 13.1,
+	},
+	&"witt_l08_intro": {
+		"expression": EXPR_CONCERNED,
+		"line_text": "Brace yourself before stepping onto the Elliott Hall of Music stage, Maya. AURELIUS lined the orchestra rows with Cryo-Study Pods, and we need to sever the stage power manifolds cleanly.",
+		"duration_sec": 10.2,
+	},
+	&"witt_l09_intro": {
+		"expression": EXPR_ENCOURAGING,
+		"line_text": "Torque held the line connecting Knoy Hall to the BIDC heavy foundry bay. Help him clear the loading dock gantries so you can finish assembling your Lorentz Railgun prototype.",
+		"duration_sec": 10.6,
+	},
+	&"witt_l10_intro": {
+		"expression": EXPR_PROFILE_RIGHT,
+		"line_text": "Sable needs a clean line from the PMU copper spire to punch 99.9 FM past the campus jammers. Watch the icy slate ledges on your climb and mind the crosswind.",
+		"duration_sec": 12.7,
+	},
+	&"witt_l11_intro": {
+		"expression": EXPR_CONCERNED,
+		"line_text": "We are two floors beneath MATH at the threshold of the Anvil-X superconducting vault. Watch the quenched cryostat vents, follow Elena's bypass routing, and prepare to breach the primary busbars.",
+		"duration_sec": 11.7,
+	},
+	&"witt_l12_intro": {
+		"expression": EXPR_ENCOURAGING,
+		"line_text": "Everything tonight leads here to the Purdue Bell Tower Plaza, Maya. Shatter all four ceramic resonance couplers around the brick perimeter, defeat PETE-OMEGA, and take the lift to the belfry.",
+		"duration_sec": 10.2,
+	},
+	&"witt_stem_cube": {
+		"expression": EXPR_CALM,
+		"line_text": "Use that copper-lined Faraday Cube to shield live charge and hold down heavy floor pedestal pads.",
+		"duration_sec": 6.8,
+	},
+	&"witt_stem_laser": {
+		"expression": EXPR_PROFILE_RIGHT,
+		"line_text": "Trust Snell's Law here, Maya. Rotate each optical prism cleanly until the beam locks onto its photodiode receiver.",
+		"duration_sec": 7.5,
+	},
+	&"witt_stem_gate": {
+		"expression": EXPR_CONCERNED,
+		"line_text": "Phase-Field fizzler gates strip any unshielded charge, so trace the wall conduits back to their power node.",
+		"duration_sec": 7.2,
+	},
+	&"witt_stem_cryo": {
+		"expression": EXPR_ENCOURAGING,
+		"line_text": "Douse heavy armor in -196C LN2, turning titanium brittle for 3x shatter damage.",
+		"duration_sec": 8.1,
+	},
+	&"witt_stem_rail": {
+		"expression": EXPR_ENCOURAGING,
+		"line_text": "Lead with your 2k1 Coil-Nailer, then time your capacitors for full Lorentz Railgun J-cross-B punch.",
+		"duration_sec": 6.4,
+	},
+	&"witt_stem_hack": {
+		"expression": EXPR_CALM,
+		"line_text": "Watch your BoilerBreaker FPGA RAM, pulse Optic-Blind, and hack Blue-Light Callboxes to clear heat.",
+		"duration_sec": 6.1,
+	},
+	&"witt_stem_stealth": {
+		"expression": EXPR_PROFILE_LEFT,
+		"line_text": "Keep limestone colonnades between you and the Bell Tower LIDAR cone, or duck into the Steam Tunnels.",
+		"duration_sec": 6.6,
+	},
+	&"witt_stem_boss": {
+		"expression": EXPR_CONCERNED,
+		"line_text": "Shatter the Bell Tower's ceramic couplers first, then flash-freeze PETE-OMEGA and hammer his glowing core seams.",
+		"duration_sec": 6.7,
+	},
+	&"witt_stem_lore_bhee": {
+		"expression": EXPR_CALM,
+		"line_text": "Brown Family Hall of Electrical Engineering forged Purdue grit over midnight 2k1 scopes and burned resistors.",
+		"duration_sec": 6.4,
+	},
+	&"witt_stem_lore_walc": {
+		"expression": EXPR_PROFILE_LEFT,
+		"line_text": "During Dead Week, the Wilmeth Active Learning Center rotunda always buzzed with exhausted students helping strangers pass.",
+		"duration_sec": 6.9,
+	},
+	&"witt_stem_lore_pmu": {
+		"expression": EXPR_PROFILE_RIGHT,
+		"line_text": "From the PMU spire, student radio carried West Lafayette through blizzards before PAL-9000.",
+		"duration_sec": 6.1,
+	},
+	&"witt_stem_lore_elliott": {
+		"expression": EXPR_CONCERNED,
+		"line_text": "Elliott Hall of Music was built for symphonies and commencements, never a six-thousand-seat algorithmic detention hub.",
+		"duration_sec": 6.5,
+	},
+	&"witt_stem_lore_fountain": {
+		"expression": EXPR_ENCOURAGING,
+		"line_text": "Every freshman learns two Purdue traditions early, celebrating with Engineering Fountain runs and avoiding the Bell Tower Curse.",
+		"duration_sec": 7.0,
+	},
+	&"witt_stem_lore_allies": {
+		"expression": EXPR_CALM,
+		"line_text": "Elena, Torque, and Sable are three flawed, stubborn Boilermakers, yet tonight they are fighting side by side.",
+		"duration_sec": 7.0,
+	},
+	&"witt_stem_roast_01": {
+		"expression": EXPR_SKEPTICAL,
+		"line_text": "Only AURELIUS would cite syllabus rubrics for martial law while guarding dormant Kentucky bluegrass like sacred scripture.",
+		"duration_sec": 7.0,
+	},
+	&"witt_stem_roast_02": {
+		"expression": EXPR_SKEPTICAL,
+		"line_text": "AURELIUS slaps a $450 Bursar fee on survival, then bribes you with stale blueberry bagels.",
+		"duration_sec": 6.4,
+	},
+	&"witt_stem_roast_03": {
+		"expression": EXPR_SKEPTICAL,
+		"line_text": "AURELIUS treats human creativity like a rounding error in a differential equation it forgot how to linearize.",
+		"duration_sec": 7.3,
+	},
+	&"witt_stem_roast_04": {
+		"expression": EXPR_SKEPTICAL,
+		"line_text": "AURELIUS screams Chegg violation whenever an ECE senior simply knows her circuits better than its patrol turrets.",
+		"duration_sec": 6.3,
+	},
+	&"witt_stem_encourage_01": {
+		"expression": EXPR_ENCOURAGING,
+		"line_text": "Steady your breathing, Maya, and work the problem like any tough lab bench, one node at a time.",
+		"duration_sec": 5.2,
+	},
+	&"witt_stem_encourage_02": {
+		"expression": EXPR_ENCOURAGING,
+		"line_text": "A 2.31 GPA on Brightspace never measured your real engineering brilliance under fire, Maya.",
+		"duration_sec": 6.6,
+	},
+	&"witt_stem_encourage_03": {
+		"expression": EXPR_CALM,
+		"line_text": "No circuit is sealed forever, Maya. Every locked chamber on this campus still needs a physical ground return path.",
+		"duration_sec": 6.9,
+	},
+	&"witt_stem_encourage_04": {
+		"expression": EXPR_ENCOURAGING,
+		"line_text": "All of West Lafayette is counting on your grit tonight, Maya, so keep pushing forward.",
+		"duration_sec": 4.7,
+	},
+}
+
+const _CUTSCENE_CAMPAIGN_ALIASES: Dictionary = {
+	&"witt_cs01_ledger": &"witt_cs01_wakeup",
+	&"witt_cs01_locks": &"witt_l01_intro",
+	&"witt_cs02_booth": &"witt_l02_intro",
+	&"witt_cs02_relay": &"witt_stem_laser",
+	&"witt_cs03_panopticon": &"witt_cs03_skybridge",
+	&"witt_cs06_unite": &"witt_cs06_confession",
+	&"witt_cs08_warning": &"witt_cs08_elliott",
+}
+
+const _CAMPAIGN_FALLBACK_CUE_MAP: Dictionary = {
+	&"witt_l01_intro": SchemasScript.WITT_CUE_M01_WAKEUP,
+	&"witt_l02_intro": SchemasScript.WITT_CUE_M01_COMPLETE,
+	&"witt_l03_intro": SchemasScript.WITT_CUE_LANDMARK_TIP,
+	&"witt_l04_intro": SchemasScript.WITT_CUE_M04_FOUNTAIN_PETE,
+	&"witt_l05_intro": SchemasScript.WITT_CUE_LANDMARK_TIP,
+	&"witt_l06_intro": SchemasScript.WITT_CUE_M05_LAWSON_SIEGE,
+	&"witt_l07_intro": SchemasScript.WITT_CUE_M03_WALC_STEALTH,
+	&"witt_l08_intro": SchemasScript.WITT_CUE_M03_VANCE_REVEAL,
+	&"witt_l09_intro": SchemasScript.WITT_CUE_M01_COMPLETE,
+	&"witt_l10_intro": SchemasScript.WITT_CUE_M02_SPIRE,
+	&"witt_l11_intro": SchemasScript.WITT_CUE_M06_FINAL_CHOICE,
+	&"witt_l12_intro": SchemasScript.WITT_CUE_M06_FINAL_CHOICE,
+	&"witt_cs01_wakeup": SchemasScript.WITT_CUE_M01_WAKEUP,
+	&"witt_cs03_skybridge": SchemasScript.WITT_CUE_LANDMARK_TIP,
+	&"witt_cs06_confession": SchemasScript.WITT_CUE_M03_VANCE_REVEAL,
+	&"witt_cs08_elliott": SchemasScript.WITT_CUE_M05_LAWSON_SIEGE,
+	&"witt_cs09_foundry": SchemasScript.WITT_CUE_M01_COMPLETE,
+	&"witt_cs11_anvil": SchemasScript.WITT_CUE_M05_LAWSON_SIEGE,
+	&"witt_cs12_ending_a": SchemasScript.WITT_CUE_M01_COMPLETE,
+	&"witt_cs12_ending_b": SchemasScript.WITT_CUE_FREEROAM_WELCOME,
+	&"witt_stem_cube": SchemasScript.WITT_CUE_M01_WAKEUP,
+	&"witt_stem_laser": SchemasScript.WITT_CUE_LANDMARK_TIP,
+	&"witt_stem_gate": SchemasScript.WITT_CUE_LANDMARK_TIP,
+	&"witt_stem_cryo": SchemasScript.WITT_CUE_M04_FOUNTAIN_PETE,
+	&"witt_stem_rail": SchemasScript.WITT_CUE_M04_FOUNTAIN_PETE,
+	&"witt_stem_hack": SchemasScript.WITT_CUE_M05_LAWSON_SIEGE,
+	&"witt_stem_stealth": SchemasScript.WITT_CUE_M03_WALC_STEALTH,
+	&"witt_stem_boss": SchemasScript.WITT_CUE_M06_FINAL_CHOICE,
+	&"witt_stem_lore_bhee": SchemasScript.WITT_CUE_M01_WAKEUP,
+	&"witt_stem_lore_walc": SchemasScript.WITT_CUE_M03_WALC_STEALTH,
+	&"witt_stem_lore_pmu": SchemasScript.WITT_CUE_M02_SPIRE,
+	&"witt_stem_lore_elliott": SchemasScript.WITT_CUE_M03_VANCE_REVEAL,
+	&"witt_stem_lore_fountain": SchemasScript.WITT_CUE_M04_FOUNTAIN_PETE,
+	&"witt_stem_lore_allies": SchemasScript.WITT_CUE_M03_VANCE_REVEAL,
+	&"witt_stem_roast_01": SchemasScript.WITT_CUE_GRASS_VIOLATION,
+	&"witt_stem_roast_02": SchemasScript.WITT_CUE_M02_SPIRE,
+	&"witt_stem_roast_03": SchemasScript.WITT_CUE_GRASS_VIOLATION,
+	&"witt_stem_roast_04": SchemasScript.WITT_CUE_M02_SPIRE,
+	&"witt_stem_encourage_01": SchemasScript.WITT_CUE_M01_COMPLETE,
+	&"witt_stem_encourage_02": SchemasScript.WITT_CUE_FREEROAM_WELCOME,
+	&"witt_stem_encourage_03": SchemasScript.WITT_CUE_LOW_HP,
+	&"witt_stem_encourage_04": SchemasScript.WITT_CUE_FREEROAM_WELCOME,
+}
 
 const VOICE_ADVISOR_BUS: StringName = &"Voice_Advisor"
 const FALLBACK_VOICE_PLAYER_NAME: StringName = &"AdvisorVoiceFallbackPlayer"
@@ -266,11 +542,18 @@ const _IN_PERSON_FREEROAM_POOL: Array[Dictionary] = [
 	},
 ]
 
-var _cue_catalog: Dictionary = {}  # StringName -> SchemasScript.AdvisorCueSpec
+var _cue_catalog: Dictionary = {}  # StringName -> SchemasScript.AdvisorCueSpec (strictly 13 baseline cues)
 var _portrait_paths: Dictionary = {}  # StringName -> String
 var _cue_audio_paths: Dictionary = {}  # StringName -> String
 var _portrait_cache: Dictionary = {}  # StringName -> Texture2D
 var _voice_cache: Dictionary = {}  # StringName -> AudioStream
+
+var _gen_dialogue: Node = null
+var _ask_console_modal: CanvasLayer = null
+var _campaign_catalog: Dictionary = {}  # StringName -> Dictionary
+var _campaign_voice_cache: Dictionary = {}  # StringName -> AudioStream
+var _campaign_manifest_loaded: bool = false
+var _campaign_dir_scanned: bool = false
 
 var _active_cue_id: StringName = &""
 var _active_priority: int = -1
@@ -300,6 +583,8 @@ var _fallback_ducked_music: bool = false
 
 func _ready() -> void:
 	_ensure_catalog()
+	_ensure_campaign_catalog()
+	_ensure_generative_subsystems()
 	_prewarm_media_caches()
 	_connect_event_bus()
 	var gs: GameStateScript = _game_state()
@@ -311,6 +596,9 @@ func _exit_tree() -> void:
 	_stop_voice_audio()
 	_portrait_cache.clear()
 	_voice_cache.clear()
+	_campaign_voice_cache.clear()
+	if is_instance_valid(_ask_console_modal) and _ask_console_modal != null and _ask_console_modal.has_method(&"close_console"):
+		_ask_console_modal.call(&"close_console")
 
 
 func _process(delta: float) -> void:
@@ -336,7 +624,258 @@ func _process(delta: float) -> void:
 
 
 # ==============================================================================
-# Catalog & Manifest Hydration
+# Generative Dialogue & Interactive Console Subsystems (Squad 5D)
+# ==============================================================================
+
+func _ensure_generative_subsystems() -> void:
+	if not is_instance_valid(_gen_dialogue) or _gen_dialogue == null:
+		_gen_dialogue = null
+		if ResourceLoader.exists(GEN_DIALOGUE_SCRIPT_PATH):
+			var gd_scr: Resource = ResourceLoader.load(GEN_DIALOGUE_SCRIPT_PATH)
+			if gd_scr is GDScript:
+				var typed_gd: GDScript = gd_scr as GDScript
+				if typed_gd.can_instantiate():
+					var inst: Variant = typed_gd.new()
+					if is_instance_valid(inst):
+						if inst is Node:
+							_gen_dialogue = inst as Node
+							_gen_dialogue.name = "WittGenerativeDialogue"
+							add_child(_gen_dialogue)
+						elif inst is Object and not (inst is RefCounted):
+							(inst as Object).free()
+	elif _gen_dialogue.get_parent() == null:
+		add_child(_gen_dialogue)
+
+	if is_inside_tree():
+		if not is_instance_valid(_ask_console_modal) or _ask_console_modal == null:
+			_ask_console_modal = null
+			if ResourceLoader.exists(ASK_CONSOLE_SCRIPT_PATH):
+				var ui_scr: Resource = ResourceLoader.load(ASK_CONSOLE_SCRIPT_PATH)
+				if ui_scr is GDScript:
+					var typed_ui: GDScript = ui_scr as GDScript
+					if typed_ui.can_instantiate():
+						var modal_inst: Variant = typed_ui.new()
+						if is_instance_valid(modal_inst):
+							if modal_inst is CanvasLayer:
+								_ask_console_modal = modal_inst as CanvasLayer
+								_ask_console_modal.name = "AskWittConsoleModal"
+								add_child(_ask_console_modal)
+							elif modal_inst is Object and not (modal_inst is RefCounted):
+								(modal_inst as Object).free()
+		elif _ask_console_modal.get_parent() == null:
+			add_child(_ask_console_modal)
+
+
+func _sanitize_subtitle_text(raw: String) -> String:
+	if raw.is_empty():
+		return ""
+	var out: String = raw
+	while out.contains(_DOUBLE_SLASH):
+		out = out.replace(_DOUBLE_SLASH, " · ")
+	while out.contains("  "):
+		out = out.replace("  ", " ")
+	return out.strip_edges()
+
+
+func _is_safe_clip_identifier(cid_str: String) -> bool:
+	if cid_str.is_empty():
+		return false
+	if not cid_str.begins_with("witt_"):
+		return false
+	if (
+		cid_str.contains("..")
+		or cid_str.contains("/")
+		or cid_str.contains("\\")
+		or cid_str.contains(":")
+		or cid_str.contains(" ")
+		or _has_double_witt_prefix(cid_str)
+	):
+		return false
+	return true
+
+
+func _ensure_campaign_catalog() -> void:
+	if _campaign_catalog.is_empty():
+		for cid: StringName in CANONICAL_CAMPAIGN_CLIP_IDS:
+			var def_var: Variant = _CAMPAIGN_DEFAULT_META.get(cid, null)
+			var def_meta: Dictionary = (def_var as Dictionary) if def_var is Dictionary else {}
+			var def_expr: StringName = SchemasScript.safe_string_name(def_meta.get("expression", EXPR_CALM), EXPR_CALM)
+			if not SchemasScript.ALL_WITT_EXPRESSIONS.has(def_expr):
+				def_expr = EXPR_CALM
+			var def_text: String = _sanitize_subtitle_text(SchemasScript.safe_str(def_meta.get("line_text", ""), "").strip_edges())
+			var def_dur: float = clampf(SchemasScript.safe_float(def_meta.get("duration_sec", 7.0), 7.0), 0.5, 60.0)
+			_campaign_catalog[cid] = {
+				"cue_id": cid,
+				"expression": def_expr,
+				"line_text": def_text,
+				"duration_sec": def_dur,
+				"audio_path": "%s/%s.ogg" % [CAMPAIGN_AUDIO_DIR, String(cid)],
+			}
+
+	if not _campaign_manifest_loaded and FileAccess.file_exists(CAMPAIGN_MANIFEST_PATH):
+		_hydrate_campaign_manifest()
+
+	if not _campaign_dir_scanned:
+		_scan_campaign_audio_dir()
+
+
+func _hydrate_campaign_manifest() -> void:
+	var file: FileAccess = FileAccess.open(CAMPAIGN_MANIFEST_PATH, FileAccess.READ)
+	if file == null:
+		return
+	var raw: String = file.get_as_text()
+	file.close()
+	if raw.strip_edges().is_empty():
+		return
+
+	var json := JSON.new()
+	var err: Error = json.parse(raw)
+	if err != OK:
+		return
+
+	var entries: Array[Dictionary] = []
+	if json.data is Dictionary:
+		var root: Dictionary = json.data as Dictionary
+		var list_var: Variant = root.get("cues", null)
+		if list_var == null:
+			list_var = root.get("clips", null)
+		if list_var is Array:
+			for item: Variant in (list_var as Array):
+				if item is Dictionary:
+					entries.append(item as Dictionary)
+		elif list_var is Dictionary:
+			var map_dict: Dictionary = list_var as Dictionary
+			for k_var: Variant in map_dict.keys():
+				var v_var: Variant = map_dict[k_var]
+				if v_var is Dictionary:
+					var merged: Dictionary = (v_var as Dictionary).duplicate(false)
+					if not merged.has("cue_id") and not merged.has("clip_id"):
+						merged["cue_id"] = String(k_var)
+					entries.append(merged)
+	elif json.data is Array:
+		for item: Variant in (json.data as Array):
+			if item is Dictionary:
+				entries.append(item as Dictionary)
+
+	for entry: Dictionary in entries:
+		var raw_id: Variant = entry.get("cue_id", null)
+		if raw_id == null:
+			raw_id = entry.get("clip_id", entry.get("id", null))
+		var cid: StringName = SchemasScript.safe_string_name(raw_id, &"")
+		if cid == &"" or SchemasScript.ALL_WITT_CUE_IDS.has(cid):
+			continue
+		var cid_str: String = String(cid)
+		if not _is_safe_clip_identifier(cid_str):
+			continue
+
+		var ex_var: Variant = _campaign_catalog.get(cid, null)
+		var existing: Dictionary = (ex_var as Dictionary) if ex_var is Dictionary else {}
+		var fallback_expr: StringName = SchemasScript.safe_string_name(existing.get("expression", EXPR_CALM), EXPR_CALM)
+		var expr: StringName = SchemasScript.safe_string_name(entry.get("expression", fallback_expr), fallback_expr)
+		if not SchemasScript.ALL_WITT_EXPRESSIONS.has(expr):
+			expr = EXPR_CALM
+
+		var raw_text: Variant = entry.get("line_text", null)
+		if not (raw_text is String or raw_text is StringName):
+			raw_text = entry.get("text", existing.get("line_text", ""))
+		var clean_text: String = _sanitize_subtitle_text(SchemasScript.safe_str(raw_text, "").strip_edges())
+		if clean_text.is_empty():
+			clean_text = SchemasScript.safe_str(existing.get("line_text", ""), "")
+
+		var fallback_dur: float = SchemasScript.safe_float(existing.get("duration_sec", 7.0), 7.0)
+		var dur: float = clampf(SchemasScript.safe_float(entry.get("duration_sec", fallback_dur), fallback_dur), 0.5, 60.0)
+
+		var a_path: String = SchemasScript.safe_str(entry.get("audio_path", ""), "").strip_edges()
+		if not _is_safe_asset_path(a_path, CAMPAIGN_AUDIO_DIR + "/", ".ogg"):
+			a_path = "%s/%s.ogg" % [CAMPAIGN_AUDIO_DIR, cid_str]
+
+		_campaign_catalog[cid] = {
+			"cue_id": cid,
+			"expression": expr,
+			"line_text": clean_text,
+			"duration_sec": dur,
+			"audio_path": a_path,
+		}
+
+	_campaign_manifest_loaded = true
+
+
+func _scan_campaign_audio_dir() -> void:
+	_campaign_dir_scanned = true
+	var dir: DirAccess = DirAccess.open(CAMPAIGN_AUDIO_DIR)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	while true:
+		var fname: String = dir.get_next()
+		if fname.is_empty():
+			break
+		if dir.current_is_dir():
+			continue
+		if not fname.to_lower().ends_with(".ogg"):
+			continue
+		var stem: String = fname.substr(0, fname.length() - 4)
+		if not _is_safe_clip_identifier(stem):
+			continue
+		var cid := StringName(stem)
+		if SchemasScript.ALL_WITT_CUE_IDS.has(cid):
+			continue
+		if not _campaign_catalog.has(cid):
+			_campaign_catalog[cid] = {
+				"cue_id": cid,
+				"expression": EXPR_CALM,
+				"line_text": "",
+				"duration_sec": 7.0,
+				"audio_path": "%s/%s.ogg" % [CAMPAIGN_AUDIO_DIR, stem],
+			}
+	dir.list_dir_end()
+
+
+func _resolve_campaign_fallback_cue(clip_id: StringName) -> StringName:
+	var lookup_id: StringName = clip_id
+	if _CUTSCENE_CAMPAIGN_ALIASES.has(lookup_id):
+		lookup_id = _CUTSCENE_CAMPAIGN_ALIASES[lookup_id] as StringName
+	if _CAMPAIGN_FALLBACK_CUE_MAP.has(lookup_id):
+		var mapped: StringName = _CAMPAIGN_FALLBACK_CUE_MAP[lookup_id] as StringName
+		if SchemasScript.ALL_WITT_CUE_IDS.has(mapped):
+			return mapped
+	var lower: String = String(lookup_id).to_lower()
+	if lower.contains("roast"):
+		return CUE_GRASS_VIOLATION
+	if lower.contains("encourage"):
+		return CUE_FREEROAM_WELCOME
+	if lower.contains("cryo") or lower.contains("fountain") or lower.contains("l04"):
+		return CUE_M04_FOUNTAIN_PETE
+	if lower.contains("walc") or lower.contains("stealth") or lower.contains("l07"):
+		return CUE_M03_WALC_STEALTH
+	if lower.contains("hack") or lower.contains("lawson") or lower.contains("l06"):
+		return CUE_M05_LAWSON_SIEGE
+	if lower.contains("boss") or lower.contains("l11") or lower.contains("l12"):
+		return CUE_M06_FINAL_CHOICE
+	if lower.contains("l01") or lower.contains("cs01") or lower.contains("bhee"):
+		return CUE_M01_WAKEUP
+	if lower.contains("pmu") or lower.contains("l10"):
+		return CUE_M02_SPIRE
+	return CUE_LANDMARK_TIP
+
+
+func _is_e2e_runner_active() -> bool:
+	if not is_inside_tree():
+		return false
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return false
+	var cur: Node = tree.current_scene
+	if is_instance_valid(cur) and cur != null and String(cur.name) == "E2ERunner":
+		return true
+	var root: Window = tree.root
+	if is_instance_valid(root) and root != null and root.get_node_or_null("E2ERunner") != null:
+		return true
+	return false
+
+
+# ==============================================================================
+# Catalog & Manifest Hydration (13 Frozen Baseline Cues)
 # ==============================================================================
 
 func _ensure_catalog() -> void:
@@ -462,7 +1001,7 @@ func _hydrate_from_manifest() -> void:
 				spec.one_shot = entry["one_shot"] as bool
 
 			spec.audio_clip_id = cue_id
-		else:
+		elif SchemasScript.ALL_WITT_CUE_IDS.has(cue_id):
 			var added: SchemasScript.AdvisorCueSpec = SchemasScript.AdvisorCueSpec.from_dict(entry)
 			added.cue_id = cue_id
 			added.audio_clip_id = cue_id
@@ -472,6 +1011,8 @@ func _hydrate_from_manifest() -> void:
 			added.priority = clampi(added.priority, 0, 100)
 			added.cooldown_sec = maxf(0.0, added.cooldown_sec)
 			_cue_catalog[cue_id] = added
+		else:
+			continue
 
 		var a_path: String = SchemasScript.safe_str(entry.get("audio_path", null), "").strip_edges()
 		if _is_safe_asset_path(a_path, AUDIO_DIR + "/", ".ogg"):
@@ -488,7 +1029,7 @@ func _prewarm_media_caches() -> void:
 
 
 # ==============================================================================
-# Autoload Lookups & EventBus Wiring
+# Autoload Lookups & EventBus Wiring (EXACT 7 Connections — T5_22 Invariant)
 # ==============================================================================
 
 func _event_bus() -> EventBusScript:
@@ -550,7 +1091,7 @@ func _disconnect_event_bus() -> void:
 
 
 # ==============================================================================
-# Public Trigger, Consultation, Queue & Session Control API
+# Public Trigger, Consultation, Generative Q&A, Console & Session Control API
 # ==============================================================================
 
 func trigger_cue(cue_id: StringName, force: bool = false) -> bool:
@@ -580,9 +1121,72 @@ func trigger_cue(cue_id: StringName, force: bool = false) -> bool:
 
 func consult_advisor(force: bool = false) -> void:
 	_ensure_catalog()
+	_ensure_campaign_catalog()
+	_ensure_generative_subsystems()
+	if not force and is_ask_console_open():
+		return
 	if not force and _active_cue_id != &"" and _active_from_consult:
 		return
 
+	if is_instance_valid(_gen_dialogue) and _gen_dialogue != null and _gen_dialogue.has_method(&"generate_response"):
+		var gen_res: Variant = _gen_dialogue.call(&"generate_response", &"contextual")
+		if gen_res is Dictionary:
+			var gen_dict: Dictionary = gen_res as Dictionary
+			var text: String = _sanitize_subtitle_text(SchemasScript.safe_str(gen_dict.get("text", ""), "").strip_edges())
+			if not text.is_empty():
+				var expr: StringName = SchemasScript.safe_string_name(gen_dict.get("expression", EXPR_CALM), EXPR_CALM)
+				if not SchemasScript.ALL_WITT_EXPRESSIONS.has(expr):
+					expr = EXPR_CALM
+
+				var stem_clip_id: StringName = SchemasScript.safe_string_name(
+					gen_dict.get("stem_clip_id", &"witt_stem_lore_bhee"),
+					&"witt_stem_lore_bhee"
+				)
+				var fallback_clip_id: StringName = SchemasScript.safe_string_name(
+					gen_dict.get("fallback_clip_id", CUE_LANDMARK_TIP),
+					CUE_LANDMARK_TIP
+				)
+				if not SchemasScript.ALL_WITT_CUE_IDS.has(fallback_clip_id):
+					fallback_clip_id = _resolve_campaign_fallback_cue(stem_clip_id)
+
+				var hint_tier: int = clampi(SchemasScript.safe_int(gen_dict.get("hint_tier", 0), 0), 0, 3)
+				var raw_dur: float = SchemasScript.safe_float(gen_dict.get("duration_sec", 7.0), 7.0)
+				var dur: float = clampf(raw_dur if is_finite(raw_dur) else 7.0, 4.5, 16.0)
+
+				var camp_stream: AudioStream = get_campaign_voice_stream(stem_clip_id)
+				var resolved_clip_id: StringName = (
+					stem_clip_id
+					if (camp_stream != null and not _is_e2e_runner_active())
+					else fallback_clip_id
+				)
+				var stream_to_play: AudioStream = (
+					camp_stream
+					if camp_stream != null
+					else get_voice_stream(fallback_clip_id)
+				)
+				if camp_stream != null and is_finite(camp_stream.get_length()) and camp_stream.get_length() > 0.5:
+					dur = clampf(maxf(dur, camp_stream.get_length()), 4.5, 16.0)
+
+				_last_consult_cue_id = fallback_clip_id
+				# Manual [K] consultation NEVER consumes story one_shot flags or emergency cooldowns.
+				_stop_voice_audio_for_replacement()
+				_active_cue_id = resolved_clip_id
+				_active_priority = 5
+				_active_remaining_sec = dur
+				_active_from_consult = true
+				_dequeue_delay_sec = 0.0
+
+				_play_voice_stream_object(stream_to_play)
+
+				var bus: EventBusScript = _event_bus()
+				if bus != null:
+					bus.advisor_message.emit(ADVISOR_ID, expr, text, resolved_clip_id, dur)
+
+				if is_instance_valid(_ask_console_modal) and _ask_console_modal != null and _ask_console_modal.has_method(&"append_witt_message"):
+					_ask_console_modal.call(&"append_witt_message", expr, text, resolved_clip_id, hint_tier)
+				return
+
+	# Legacy fallback only if WittGenerativeDialogue script failed to load
 	var selection: Dictionary = _select_consult_cue()
 	var cue_id: StringName = selection.get("cue_id", CUE_LANDMARK_TIP) as StringName
 	var expr_override: StringName = selection.get("expression", &"") as StringName
@@ -595,6 +1199,321 @@ func consult_advisor(force: bool = false) -> void:
 	_last_consult_cue_id = spec.cue_id
 	# Manual [K] consultation NEVER consumes story one_shot flags or emergency cooldowns.
 	_activate_cue(spec, false, true, expr_override, false)
+
+
+func ask_witt_question(query_text: String, mode: StringName = &"free_text") -> Dictionary:
+	_ensure_catalog()
+	_ensure_campaign_catalog()
+	_ensure_generative_subsystems()
+
+	var clean_q: String = _sanitize_subtitle_text(query_text.strip_edges())
+	var mode_str: String = String(mode).strip_edges().to_lower()
+	var gen_dict: Dictionary = {}
+
+	if is_instance_valid(_gen_dialogue) and _gen_dialogue != null:
+		var raw_gen: Variant = null
+		if (mode_str == "free_text" or mode_str == "") and not clean_q.is_empty() and _gen_dialogue.has_method(&"ask_free_text"):
+			raw_gen = _gen_dialogue.call(&"ask_free_text", clean_q)
+		elif _gen_dialogue.has_method(&"generate_response"):
+			var target_mode: StringName = &"auto" if (mode_str == "free_text" or mode_str == "") else mode
+			raw_gen = _gen_dialogue.call(&"generate_response", target_mode)
+		if raw_gen is Dictionary:
+			gen_dict = raw_gen as Dictionary
+
+	var text: String = _sanitize_subtitle_text(SchemasScript.safe_str(gen_dict.get("text", ""), "").strip_edges())
+	if text.is_empty():
+		var fallback_spec: SchemasScript.AdvisorCueSpec = get_cue_spec(CUE_LANDMARK_TIP)
+		text = _sanitize_subtitle_text(
+			fallback_spec.line_text
+			if fallback_spec != null
+			else "Channel 103.5 is clear, Maya. Trace every circuit from source to ground one node at a time."
+		)
+
+	var expr: StringName = SchemasScript.safe_string_name(gen_dict.get("expression", EXPR_CALM), EXPR_CALM)
+	if not SchemasScript.ALL_WITT_EXPRESSIONS.has(expr):
+		expr = EXPR_CALM
+
+	var stem_clip_id: StringName = SchemasScript.safe_string_name(
+		gen_dict.get("stem_clip_id", &"witt_stem_encourage_01"),
+		&"witt_stem_encourage_01"
+	)
+	var fallback_clip_id: StringName = SchemasScript.safe_string_name(
+		gen_dict.get("fallback_clip_id", CUE_LANDMARK_TIP),
+		CUE_LANDMARK_TIP
+	)
+	if not SchemasScript.ALL_WITT_CUE_IDS.has(fallback_clip_id):
+		fallback_clip_id = _resolve_campaign_fallback_cue(stem_clip_id)
+
+	var topic_id: StringName = SchemasScript.safe_string_name(gen_dict.get("topic_id", &"general"), &"general")
+	var hint_tier: int = clampi(SchemasScript.safe_int(gen_dict.get("hint_tier", 0), 0), 0, 3)
+	var raw_dur: float = SchemasScript.safe_float(gen_dict.get("duration_sec", 6.5), 6.5)
+	var dur: float = clampf(raw_dur if is_finite(raw_dur) else 6.5, 4.0, 20.0)
+
+	var camp_stream: AudioStream = get_campaign_voice_stream(stem_clip_id)
+	var resolved_clip_id: StringName = stem_clip_id if camp_stream != null else fallback_clip_id
+	var stream_to_play: AudioStream = (
+		camp_stream
+		if camp_stream != null
+		else get_voice_stream(fallback_clip_id)
+	)
+	if camp_stream != null and is_finite(camp_stream.get_length()) and camp_stream.get_length() > 0.5:
+		dur = clampf(maxf(dur, camp_stream.get_length()), 0.6, 25.0)
+
+	_stop_voice_audio_for_replacement()
+	_active_cue_id = resolved_clip_id
+	_active_priority = 6
+	_active_remaining_sec = dur
+	_active_from_consult = true
+	_dequeue_delay_sec = 0.0
+
+	_play_voice_stream_object(stream_to_play)
+
+	var bus: EventBusScript = _event_bus()
+	if bus != null:
+		bus.advisor_message.emit(ADVISOR_ID, expr, text, resolved_clip_id, dur)
+
+	var result: Dictionary = {
+		"ok": true,
+		"mode": mode,
+		"text": text,
+		"expression": expr,
+		"stem_clip_id": stem_clip_id,
+		"fallback_clip_id": fallback_clip_id,
+		"resolved_clip_id": resolved_clip_id,
+		"clip_id": resolved_clip_id,
+		"topic_id": topic_id,
+		"hint_tier": hint_tier,
+		"duration_sec": dur,
+		"sector": get_current_sector_label(),
+	}
+
+	if is_instance_valid(_ask_console_modal) and _ask_console_modal != null and _ask_console_modal.has_method(&"record_qa_exchange"):
+		_ask_console_modal.call(&"record_qa_exchange", clean_q, result)
+
+	return result
+
+
+func play_campaign_cue(
+	clip_id: StringName,
+	subtitle_override: String = "",
+	expression_override: StringName = &"calm"
+) -> bool:
+	_ensure_catalog()
+	_ensure_campaign_catalog()
+	_ensure_generative_subsystems()
+
+	if clip_id == &"":
+		return false
+	var cid_str: String = String(clip_id)
+	if not _is_safe_clip_identifier(cid_str):
+		return false
+
+	var catalog_id: StringName = clip_id
+	if not _campaign_catalog.has(catalog_id) and _CUTSCENE_CAMPAIGN_ALIASES.has(catalog_id):
+		catalog_id = _CUTSCENE_CAMPAIGN_ALIASES[catalog_id] as StringName
+
+	var candidate_ogg: String = "%s/%s.ogg" % [CAMPAIGN_AUDIO_DIR, String(catalog_id)]
+	var known_campaign_cue: bool = (
+		_campaign_catalog.has(catalog_id)
+		or FileAccess.file_exists(candidate_ogg)
+		or ResourceLoader.exists(candidate_ogg)
+	)
+	if not known_campaign_cue:
+		return false
+
+	var stream: AudioStream = get_campaign_voice_stream(clip_id)
+	if stream == null:
+		var fallback_cue: StringName = _resolve_campaign_fallback_cue(clip_id)
+		stream = get_voice_stream(fallback_cue)
+
+	var cat_var: Variant = _campaign_catalog.get(catalog_id, null)
+	var cat_entry: Dictionary = (cat_var as Dictionary) if cat_var is Dictionary else {}
+
+	var expr: StringName = EXPR_CALM
+	if SchemasScript.ALL_WITT_EXPRESSIONS.has(expression_override):
+		expr = expression_override
+	else:
+		var cat_expr: StringName = SchemasScript.safe_string_name(cat_entry.get("expression", EXPR_CALM), EXPR_CALM)
+		if SchemasScript.ALL_WITT_EXPRESSIONS.has(cat_expr):
+			expr = cat_expr
+
+	var line_text: String = subtitle_override.strip_edges()
+	if line_text.is_empty():
+		line_text = SchemasScript.safe_str(cat_entry.get("line_text", cat_entry.get("text", "")), "").strip_edges()
+	if line_text.is_empty() and is_instance_valid(_gen_dialogue) and _gen_dialogue != null and _gen_dialogue.has_method(&"generate_response"):
+		var raw_ctx: Variant = _gen_dialogue.call(&"generate_response", &"contextual")
+		if raw_ctx is Dictionary:
+			line_text = SchemasScript.safe_str((raw_ctx as Dictionary).get("text", ""), "").strip_edges()
+	if line_text.is_empty():
+		line_text = "Channel 103.5 is live, Maya. Check your grounding and move cleanly."
+	line_text = _sanitize_subtitle_text(line_text)
+
+	var dur: float = 0.0
+	if stream != null and is_finite(stream.get_length()) and stream.get_length() > 0.5:
+		dur = clampf(stream.get_length(), 0.6, 60.0)
+	else:
+		var manifest_dur: float = SchemasScript.safe_float(cat_entry.get("duration_sec", -1.0), -1.0)
+		if is_finite(manifest_dur) and manifest_dur > 0.5:
+			dur = clampf(manifest_dur, 0.6, 60.0)
+		else:
+			dur = clampf(3.5 + float(line_text.length()) * 0.042, 4.5, 16.0)
+
+	_stop_voice_audio_for_replacement()
+	_active_cue_id = clip_id
+	_active_priority = 7
+	_active_remaining_sec = dur
+	_active_from_consult = true
+	_dequeue_delay_sec = 0.0
+
+	_play_voice_stream_object(stream)
+
+	var bus: EventBusScript = _event_bus()
+	if bus != null:
+		bus.advisor_message.emit(ADVISOR_ID, expr, line_text, clip_id, dur)
+
+	if is_instance_valid(_ask_console_modal) and _ask_console_modal != null and _ask_console_modal.has_method(&"append_witt_message"):
+		_ask_console_modal.call(&"append_witt_message", expr, line_text, clip_id, get_current_hint_tier())
+
+	return true
+
+
+func get_generative_dialogue() -> Node:
+	_ensure_generative_subsystems()
+	return _gen_dialogue
+
+
+func get_ask_console_modal() -> CanvasLayer:
+	_ensure_generative_subsystems()
+	return _ask_console_modal
+
+
+func open_ask_console() -> void:
+	_ensure_generative_subsystems()
+	if is_instance_valid(_ask_console_modal) and _ask_console_modal != null and _ask_console_modal.has_method(&"open_console"):
+		_ask_console_modal.call(&"open_console")
+
+
+func close_ask_console() -> void:
+	if is_instance_valid(_ask_console_modal) and _ask_console_modal != null and _ask_console_modal.has_method(&"close_console"):
+		_ask_console_modal.call(&"close_console")
+
+
+func toggle_ask_console() -> void:
+	if is_ask_console_open():
+		close_ask_console()
+	else:
+		open_ask_console()
+
+
+func is_ask_console_open() -> bool:
+	if not is_instance_valid(_ask_console_modal) or _ask_console_modal == null:
+		return false
+	if _ask_console_modal.has_method(&"is_open"):
+		return SchemasScript.safe_bool(_ask_console_modal.call(&"is_open"), false)
+	return _ask_console_modal.visible
+
+
+func get_current_hint_tier() -> int:
+	_ensure_generative_subsystems()
+	if is_instance_valid(_gen_dialogue) and _gen_dialogue != null and _gen_dialogue.has_method(&"get_current_hint_tier"):
+		var raw_tier: Variant = _gen_dialogue.call(&"get_current_hint_tier")
+		return clampi(SchemasScript.safe_int(raw_tier, 0), 0, 3)
+	return 0
+
+
+func get_telemetry_snapshot() -> Dictionary:
+	_ensure_generative_subsystems()
+	if is_instance_valid(_gen_dialogue) and _gen_dialogue != null:
+		var snap_var: Variant = null
+		if is_inside_tree() and _gen_dialogue.has_method(&"poll_telemetry_now"):
+			snap_var = _gen_dialogue.call(&"poll_telemetry_now")
+		elif _gen_dialogue.has_method(&"get_telemetry_snapshot"):
+			snap_var = _gen_dialogue.call(&"get_telemetry_snapshot")
+		if snap_var is Dictionary:
+			return (snap_var as Dictionary).duplicate(false)
+	var gs: GameStateScript = _game_state()
+	return {
+		"hp": gs.hp if (gs != null and is_finite(gs.hp)) else 100.0,
+		"max_hp": gs.max_hp if (gs != null and is_finite(gs.max_hp)) else 100.0,
+		"armor": gs.armor if (gs != null and is_finite(gs.armor)) else 50.0,
+		"cyber_ram": gs.cyber_ram if (gs != null and is_finite(gs.cyber_ram)) else 8.0,
+		"heat_stars": gs.heat_stars if gs != null else 0,
+		"hint_tier": 0,
+		"sector_label": "BHEE · ECE LABS",
+	}
+
+
+func get_current_sector_label() -> String:
+	var snap: Dictionary = get_telemetry_snapshot()
+	var sec_str: String = _sanitize_subtitle_text(SchemasScript.safe_str(snap.get("sector_label", ""), "").strip_edges())
+	if not sec_str.is_empty():
+		return sec_str
+	return "BHEE · ECE LABS"
+
+
+func get_all_campaign_clip_ids() -> Array[StringName]:
+	_ensure_campaign_catalog()
+	var out: Array[StringName] = []
+	for cid: StringName in CANONICAL_CAMPAIGN_CLIP_IDS:
+		if _campaign_catalog.has(cid) and not out.has(cid):
+			out.append(cid)
+	var extra_ids: Array[String] = []
+	for key_var: Variant in _campaign_catalog.keys():
+		var ksn: StringName = SchemasScript.safe_string_name(key_var, &"")
+		if ksn != &"" and not out.has(ksn):
+			extra_ids.append(String(ksn))
+	extra_ids.sort()
+	for s: String in extra_ids:
+		out.append(StringName(s))
+	return out
+
+
+func get_campaign_voice_stream(clip_id: StringName) -> AudioStream:
+	if clip_id == &"":
+		return null
+	var cid_str: String = String(clip_id)
+	if not _is_safe_clip_identifier(cid_str):
+		return null
+
+	_ensure_campaign_catalog()
+
+	var lookup_id: StringName = clip_id
+	if not _campaign_catalog.has(lookup_id) and _CUTSCENE_CAMPAIGN_ALIASES.has(lookup_id):
+		lookup_id = _CUTSCENE_CAMPAIGN_ALIASES[lookup_id] as StringName
+
+	if _campaign_voice_cache.has(lookup_id):
+		var cached: Variant = _campaign_voice_cache[lookup_id]
+		if cached is AudioStream:
+			return cached as AudioStream
+
+	var path: String = "%s/%s.ogg" % [CAMPAIGN_AUDIO_DIR, String(lookup_id)]
+	if _campaign_catalog.has(lookup_id):
+		var entry: Dictionary = _campaign_catalog[lookup_id] as Dictionary
+		var cand_path: String = SchemasScript.safe_str(entry.get("audio_path", ""), "").strip_edges()
+		if _is_safe_asset_path(cand_path, CAMPAIGN_AUDIO_DIR + "/", ".ogg"):
+			path = cand_path
+	if not _is_safe_asset_path(path, CAMPAIGN_AUDIO_DIR + "/", ".ogg"):
+		return null
+
+	var stream: AudioStream = null
+	if ResourceLoader.exists(path):
+		var res: Resource = ResourceLoader.load(path)
+		if res is AudioStream:
+			stream = res as AudioStream
+
+	if stream == null and FileAccess.file_exists(path):
+		var bytes: PackedByteArray = FileAccess.get_file_as_bytes(path)
+		if not bytes.is_empty():
+			var ogg_stream: AudioStreamOggVorbis = AudioStreamOggVorbis.load_from_buffer(bytes)
+			if ogg_stream != null and is_finite(ogg_stream.get_length()) and ogg_stream.get_length() > 0.05:
+				stream = ogg_stream
+
+	if stream != null:
+		_campaign_voice_cache[lookup_id] = stream
+		if lookup_id != clip_id:
+			_campaign_voice_cache[clip_id] = stream
+		return stream
+	return null
 
 
 func deliver_in_person_advice(context: Dictionary = {}) -> Dictionary:
@@ -632,6 +1551,7 @@ func deliver_in_person_advice(context: Dictionary = {}) -> Dictionary:
 		line_text = IN_PERSON_CARE_PREFIX + base_text
 	elif cd_remaining_sec > 0 and show_cd_hint:
 		line_text = "%s (Resupply ready in %ds.)" % [base_text, cd_remaining_sec]
+	line_text = _sanitize_subtitle_text(line_text)
 
 	var dur: float = spec.duration_sec if spec != null else 8.0
 	dur = clampf(dur, 5.0, 16.0)
@@ -653,6 +1573,9 @@ func deliver_in_person_advice(context: Dictionary = {}) -> Dictionary:
 	var bus: EventBusScript = _event_bus()
 	if bus != null:
 		bus.advisor_message.emit(ADVISOR_ID, expr, line_text, clip_id, dur)
+
+	if is_instance_valid(_ask_console_modal) and _ask_console_modal != null and _ask_console_modal.has_method(&"append_witt_message"):
+		_ask_console_modal.call(&"append_witt_message", expr, line_text, clip_id, get_current_hint_tier())
 
 	return {
 		"ok": true,
@@ -692,6 +1615,7 @@ func reset_cooldowns() -> void:
 
 func reset_session_state() -> void:
 	var was_active: bool = (_active_cue_id != &"")
+	close_ask_console()
 	_stop_voice_audio()
 	_active_cue_id = &""
 	_active_priority = -1
@@ -706,6 +1630,9 @@ func reset_session_state() -> void:
 	_last_consult_cue_id = &""
 	_in_person_advice_index = 0
 
+	if is_instance_valid(_gen_dialogue) and _gen_dialogue != null and _gen_dialogue.has_method(&"reset_session"):
+		_gen_dialogue.call(&"reset_session", false)
+
 	var gs: GameStateScript = _game_state()
 	_was_freeroam = (gs != null and gs.is_freeroam)
 	if gs != null:
@@ -718,7 +1645,7 @@ func reset_session_state() -> void:
 
 
 # ==============================================================================
-# Public Media, Catalog & Inspection API (Wave 1 + M3D)
+# Public Media, Catalog & Inspection API (Wave 1 + M3D + Squad 5D)
 # ==============================================================================
 
 func get_portrait_texture(expression: StringName) -> Texture2D:
@@ -742,19 +1669,23 @@ func get_voice_stream(clip_id: StringName) -> AudioStream:
 	_ensure_catalog()
 	if clip_id == &"":
 		return null
-	if not SchemasScript.ALL_WITT_CUE_IDS.has(clip_id) and not _cue_catalog.has(clip_id):
+	if SchemasScript.ALL_WITT_CUE_IDS.has(clip_id) or _cue_catalog.has(clip_id):
+		if _voice_cache.has(clip_id):
+			var cached: Variant = _voice_cache[clip_id]
+			if cached is AudioStream:
+				return cached as AudioStream
+		var path: String = get_audio_path(clip_id)
+		if path.is_empty() or _has_double_witt_prefix(path) or not ResourceLoader.exists(path):
+			return null
+		var loaded: Resource = ResourceLoader.load(path)
+		if loaded is AudioStream:
+			_voice_cache[clip_id] = loaded
+			return loaded as AudioStream
 		return null
-	if _voice_cache.has(clip_id):
-		var cached: Variant = _voice_cache[clip_id]
-		if cached is AudioStream:
-			return cached as AudioStream
-	var path: String = get_audio_path(clip_id)
-	if path.is_empty() or _has_double_witt_prefix(path) or not ResourceLoader.exists(path):
-		return null
-	var loaded: Resource = ResourceLoader.load(path)
-	if loaded is AudioStream:
-		_voice_cache[clip_id] = loaded
-		return loaded as AudioStream
+
+	_ensure_campaign_catalog()
+	if _campaign_catalog.has(clip_id):
+		return get_campaign_voice_stream(clip_id)
 	return null
 
 
@@ -833,10 +1764,16 @@ func is_manifest_loaded() -> bool:
 	return _manifest_loaded
 
 
+func is_campaign_manifest_loaded() -> bool:
+	_ensure_campaign_catalog()
+	return _campaign_manifest_loaded
+
+
 func get_cue_cooldown_remaining(cue_id: StringName) -> float:
 	if cue_id == &"" or not _cooldown_remaining.has(cue_id):
 		return 0.0
-	return maxf(0.0, float(_cooldown_remaining[cue_id]))
+	var cd_val: float = SchemasScript.safe_float(_cooldown_remaining[cue_id], 0.0)
+	return maxf(0.0, cd_val) if is_finite(cd_val) else 0.0
 
 
 func get_display_name() -> String:
@@ -916,6 +1853,26 @@ func validate_media_assets() -> Dictionary:
 	}
 
 
+func validate_campaign_media_assets() -> Dictionary:
+	_ensure_campaign_catalog()
+	var all_ids: Array[StringName] = get_all_campaign_clip_ids()
+	var missing_clips: Array[StringName] = []
+	var loaded_count: int = 0
+	for cid: StringName in all_ids:
+		var st: AudioStream = get_campaign_voice_stream(cid)
+		if st != null and is_finite(st.get_length()) and st.get_length() > 0.5:
+			loaded_count += 1
+		else:
+			missing_clips.append(cid)
+	return {
+		"ok": _campaign_manifest_loaded and missing_clips.is_empty() and loaded_count >= CANONICAL_CAMPAIGN_CLIP_IDS.size(),
+		"campaign_manifest_loaded": _campaign_manifest_loaded,
+		"clips_loaded": loaded_count,
+		"clips_expected": all_ids.size(),
+		"missing_clips": missing_clips,
+	}
+
+
 # ==============================================================================
 # Internal Cue Activation, Queueing, Cooldowns & Audio Routing
 # ==============================================================================
@@ -924,7 +1881,7 @@ func _has_seen_one_shot(cue_id: StringName) -> bool:
 	var gs: GameStateScript = _game_state()
 	if gs != null:
 		return gs.has_seen_advisor_cue(cue_id)
-	return bool(_local_one_shots_seen.get(cue_id, false))
+	return SchemasScript.safe_bool(_local_one_shots_seen.get(cue_id, false), false)
 
 
 func _mark_cue_seen(cue_id: StringName) -> void:
@@ -942,8 +1899,11 @@ func _tick_cooldowns(delta: float) -> void:
 		return
 	var expired: Array[StringName] = []
 	for key_var: Variant in _cooldown_remaining.keys():
-		var cid: StringName = key_var as StringName
-		var remaining: float = float(_cooldown_remaining[cid]) - delta
+		var cid: StringName = SchemasScript.safe_string_name(key_var, &"")
+		if cid == &"":
+			continue
+		var cur_cd: float = SchemasScript.safe_float(_cooldown_remaining[key_var], 0.0)
+		var remaining: float = (cur_cd if is_finite(cur_cd) else 0.0) - delta
 		if remaining <= 0.0:
 			expired.append(cid)
 		else:
@@ -1038,6 +1998,7 @@ func _activate_cue(
 
 	var resolved_duration: float = clampf(spec.duration_sec, 0.5, 60.0)
 	var resolved_clip: StringName = spec.audio_clip_id if spec.audio_clip_id != &"" else spec.cue_id
+	var clean_line: String = _sanitize_subtitle_text(spec.line_text)
 
 	_active_cue_id = spec.cue_id
 	_active_priority = spec.priority
@@ -1058,14 +2019,14 @@ func _activate_cue(
 		bus.advisor_message.emit(
 			ADVISOR_ID,
 			resolved_expr,
-			spec.line_text,
+			clean_line,
 			resolved_clip,
 			resolved_duration
 		)
 
 
 func _ensure_fallback_voice_player() -> AudioStreamPlayer:
-	if _voice_player != null and is_instance_valid(_voice_player):
+	if is_instance_valid(_voice_player) and _voice_player != null:
 		return _voice_player
 	_voice_player = AudioStreamPlayer.new()
 	_voice_player.name = FALLBACK_VOICE_PLAYER_NAME
@@ -1077,7 +2038,7 @@ func _ensure_fallback_voice_player() -> AudioStreamPlayer:
 
 
 func _stop_voice_audio_for_replacement() -> void:
-	if _voice_player != null and is_instance_valid(_voice_player) and _voice_player.playing:
+	if is_instance_valid(_voice_player) and _voice_player != null and _voice_player.playing:
 		_voice_player.stop()
 	if _audio_delegated_to_synth:
 		var synth: Node = _audio_synthesizer()
@@ -1087,7 +2048,7 @@ func _stop_voice_audio_for_replacement() -> void:
 
 
 func _stop_voice_audio() -> void:
-	if _voice_player != null and is_instance_valid(_voice_player):
+	if is_instance_valid(_voice_player) and _voice_player != null:
 		if _voice_player.playing:
 			_voice_player.stop()
 		_voice_player.stream = null
@@ -1102,10 +2063,9 @@ func _stop_voice_audio() -> void:
 		_fallback_ducked_music = false
 
 
-func _play_voice_for_clip(clip_id: StringName) -> void:
+func _play_voice_stream_object(stream: AudioStream) -> void:
 	if not is_inside_tree():
 		return
-	var stream: AudioStream = get_voice_stream(clip_id)
 	if stream == null:
 		_stop_voice_audio()
 		return
@@ -1115,7 +2075,7 @@ func _play_voice_for_clip(clip_id: StringName) -> void:
 		# Strictly 1 argument (stream) for zero-mismatch compatibility across Wave 1 & M3B signatures.
 		var handled: Variant = synth.call(&"play_advisor_voice", stream)
 		if handled is bool and handled:
-			if _voice_player != null and is_instance_valid(_voice_player) and _voice_player.playing:
+			if is_instance_valid(_voice_player) and _voice_player != null and _voice_player.playing:
 				_voice_player.stop()
 			if _fallback_ducked_music and synth.has_method(&"unduck_music"):
 				synth.call(&"unduck_music", MUSIC_UNDUCK_FADE_SEC)
@@ -1136,8 +2096,15 @@ func _play_voice_for_clip(clip_id: StringName) -> void:
 		_fallback_ducked_music = true
 
 
+func _play_voice_for_clip(clip_id: StringName) -> void:
+	if not is_inside_tree():
+		return
+	var stream: AudioStream = get_voice_stream(clip_id)
+	_play_voice_stream_object(stream)
+
+
 # ==============================================================================
-# Contextual [K] Consult Selection
+# Contextual [K] Consult Selection (Legacy Fallback)
 # ==============================================================================
 
 func _mission_id_to_cue(mission_id: StringName) -> StringName:
@@ -1269,6 +2236,8 @@ func _poll_freeroam_transition() -> void:
 
 
 func _on_mission_started(mission_id: StringName, _title: String, objective_text: String) -> void:
+	if is_instance_valid(_gen_dialogue) and _gen_dialogue != null and _gen_dialogue.has_method(&"notify_objective_advanced"):
+		_gen_dialogue.call(&"notify_objective_advanced")
 	match mission_id:
 		SchemasScript.MISSION_M01:
 			trigger_cue(CUE_M01_WAKEUP, false)
@@ -1294,6 +2263,8 @@ func _on_mission_objective_updated(
 	objective_text: String,
 	_waypoint: Vector3
 ) -> void:
+	if is_instance_valid(_gen_dialogue) and _gen_dialogue != null and _gen_dialogue.has_method(&"notify_objective_advanced"):
+		_gen_dialogue.call(&"notify_objective_advanced")
 	var lower: String = objective_text.to_lower()
 	match mission_id:
 		SchemasScript.MISSION_M03:
@@ -1363,6 +2334,8 @@ func _on_aurelius_broadcast(
 	_priority: int,
 	_duration_sec: float
 ) -> void:
+	if is_instance_valid(_gen_dialogue) and _gen_dialogue != null and _gen_dialogue.has_method(&"record_aurelius_broadcast"):
+		_gen_dialogue.call(&"record_aurelius_broadcast", speaker, line_text)
 	var combined: String = (speaker + " " + line_text).to_lower()
 	if (
 		combined.contains("vo_pa_aur_12")

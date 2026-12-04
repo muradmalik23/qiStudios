@@ -1,4 +1,4 @@
-[gd_resource type="AudioBusLayout" load_steps=14 format=3]
+[gd_resource type="AudioBusLayout" format=3 uid="uid://cvbunnb8p44ly"]
 
 [sub_resource type="AudioEffectCompressor" id="AudioEffectCompressor_master"]
 resource_name = "MasterCompressor"
@@ -7,14 +7,11 @@ ratio = 3.0
 gain = 1.0
 attack_us = 500.0
 release_ms = 220.0
-mix = 1.0
 
 [sub_resource type="AudioEffectLimiter" id="AudioEffectLimiter_master"]
 resource_name = "MasterLimiter"
 ceiling_db = -0.5
 threshold_db = -1.0
-soft_clip_db = 2.0
-soft_clip_ratio = 10.0
 
 [sub_resource type="AudioEffectReverb" id="AudioEffectReverb_sfx"]
 resource_name = "CampusCourtyardReverb"
@@ -24,7 +21,6 @@ room_size = 0.45
 damping = 0.55
 spread = 0.85
 hipass = 0.2
-dry = 1.0
 wet = 0.18
 
 [sub_resource type="AudioEffectEQ6" id="AudioEffectEQ6_sfx"]
@@ -39,7 +35,6 @@ band_db/10000_hz = 1.0
 [sub_resource type="AudioEffectLowShelfFilter" id="AudioEffectLowShelfFilter_veh"]
 resource_name = "VehicleLowShelf"
 cutoff_hz = 180.0
-resonance = 0.5
 gain = 1.6
 db = 1
 
@@ -54,62 +49,42 @@ post_gain = -1.5
 [sub_resource type="AudioEffectCompressor" id="AudioEffectCompressor_music_aurelius"]
 resource_name = "MusicDuckAurelius"
 threshold = -24.0
-ratio = 4.0
-gain = 0.0
 attack_us = 200.0
 release_ms = 320.0
-mix = 1.0
 sidechain = &"Voice_Aurelius"
 
 [sub_resource type="AudioEffectCompressor" id="AudioEffectCompressor_music_advisor"]
 resource_name = "MusicDuckAdvisor"
 threshold = -24.0
-ratio = 4.0
-gain = 0.0
 attack_us = 200.0
 release_ms = 350.0
-mix = 1.0
 sidechain = &"Voice_Advisor"
 
 [sub_resource type="AudioEffectChorus" id="AudioEffectChorus_aurelius"]
 resource_name = "AureliusChorus"
-voice_count = 2
 dry = 0.8
 wet = 0.45
 voice/1/delay_ms = 14.0
-voice/1/rate_hz = 0.8
 voice/1/depth_ms = 2.5
 voice/1/level_db = -3.0
-voice/1/cutoff_hz = 8000.0
 voice/1/pan = -0.35
 voice/2/delay_ms = 22.0
 voice/2/rate_hz = 1.1
-voice/2/depth_ms = 3.0
 voice/2/level_db = -3.0
-voice/2/cutoff_hz = 8000.0
 voice/2/pan = 0.35
 
 [sub_resource type="AudioEffectDelay" id="AudioEffectDelay_aurelius"]
 resource_name = "AureliusSlapback"
-dry = 1.0
-tap1_active = true
 tap1_delay_ms = 95.0
 tap1_level_db = -9.0
 tap1_pan = -0.45
-tap2_active = true
 tap2_delay_ms = 145.0
-tap2_level_db = -12.0
 tap2_pan = 0.45
-feedback_active = false
-feedback_delay_ms = 340.0
-feedback_level_db = -6.0
-feedback_lowpass = 16000.0
 
 [sub_resource type="AudioEffectBandPassFilter" id="AudioEffectBandPassFilter_aurelius"]
 resource_name = "AureliusPABandPass"
 cutoff_hz = 1400.0
 resonance = 0.45
-gain = 1.0
 db = 1
 
 [sub_resource type="AudioEffectEQ6" id="AudioEffectEQ6_advisor"]
@@ -117,7 +92,6 @@ resource_name = "AdvisorWarmEQ"
 band_db/32_hz = -6.0
 band_db/100_hz = 1.5
 band_db/320_hz = 0.5
-band_db/1000_hz = 0.0
 band_db/3200_hz = 2.0
 band_db/10000_hz = 1.0
 
@@ -128,13 +102,8 @@ ratio = 2.5
 gain = 1.5
 attack_us = 1500.0
 release_ms = 180.0
-mix = 1.0
 
 [resource]
-bus/0/solo = false
-bus/0/mute = false
-bus/0/bypass_fx = false
-bus/0/volume_db = 0.0
 bus/0/effect/0/effect = SubResource("AudioEffectCompressor_master")
 bus/0/effect/0/enabled = true
 bus/0/effect/1/effect = SubResource("AudioEffectLimiter_master")

@@ -39,6 +39,14 @@ const BOILERKEY_MINIGAME_PATH: String = "res://ui/minigames/BoilerKeyBreachMinig
 const CIRCUIT_MINIGAME_PATH: String = "res://ui/minigames/CircuitOverclockMinigame.gd"
 const TRIVIA_MINIGAME_PATH: String = "res://ui/minigames/BoilermakerTriviaMinigame.gd"
 const STORY_ALLY_MODAL_PATH: String = "res://ui/StoryAllyModal.gd"
+const ASK_WITT_MODAL_SCRIPT_PATH: String = "res://ui/AskWittConsoleModal.gd"
+const DEFAULT_MINIMAP_FOOTER_TEXT: String = "[M] Map  \u00b7  West Lafayette"
+const AUTOMATED_RUNNER_SCENE_NAMES: Array[String] = [
+	"SmokeTestRunner",
+	"E2ERunner",
+	"Tier5Runner",
+	"VisualCaptureHarness",
+]
 
 const MINIGAME_MODAL_SPECS: Array[Dictionary] = [
 	{"id": &"boilerkey_breach", "path": BOILERKEY_MINIGAME_PATH, "name": "BoilerKeyBreachModal"},
@@ -138,6 +146,7 @@ var _hud_root: Control = null
 var _minimap_slot: Panel = null
 var _minimap_overlay: Control = null
 var _minimap: MinimapScript = null
+var _minimap_footer_label: Label = null
 var _objective_panel: Panel = null
 var _mission_title_lbl: Label = null
 var _objective_lbl: Label = null
@@ -208,6 +217,8 @@ var _advisor_panel: Node = null
 var _graphics_menu: Node = null
 var _menus_overlay: Node = null
 var _story_ally_modal: Control = null
+var _ask_witt_modal: Node = null
+var _toggling_ask_witt_modal: bool = false
 var _minigame_modals: Dictionary = {}  # StringName -> Control
 
 # Cached specs
@@ -271,6 +282,8 @@ var _cached_custom_pin_dist_m: int = -1
 var _gs_last_pin_active: bool = false
 var _gs_last_pin_pos: Vector3 = Vector3.ZERO
 var _gs_last_pin_label: String = ""
+var _last_minimap_footer_text: String = ""
+var _last_minimap_indoor_mode: int = -1
 
 # Stage 2B custom-drawn tactical overlay canvas (fullscreen Control, 0 children -> 0 zone overlaps)
 var _tactical_canvas: Control = null
@@ -349,10 +362,12 @@ func _enter_tree() -> void:
 	_sync_boss_bar_vertical_layout()
 	_connect_event_bus()
 	_connect_optional_overlay_signals()
+	_update_minimap_mode_label()
 
 
 func _ready() -> void:
 	layer = 10
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	if not is_in_group(&"hud"):
 		add_to_group(&"hud")
 	if not is_in_group(&"hud_controller"):
@@ -386,6 +401,7 @@ func _ready() -> void:
 	_sync_boss_bar_vertical_layout()
 	_connect_event_bus()
 	_hydrate_from_gamestate()
+	_update_minimap_mode_label()
 	mount_optional_overlays()
 	_refresh_guidance_target()
 	_sync_visor_postfx_visibility()
@@ -444,6 +460,27 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event == null:
+		return
+
+	if _is_ask_witt_modal_open():
+		var is_cancel_press: bool = (
+			(InputMap.has_action(&"ui_cancel") and event.is_action_pressed(&"ui_cancel"))
+			or (InputMap.has_action(&"pause_menu") and event.is_action_pressed(&"pause_menu"))
+			or (
+				event is InputEventKey
+				and event.is_pressed()
+				and not event.is_echo()
+				and (event as InputEventKey).physical_keycode == KEY_ESCAPE
+			)
+		)
+		if is_cancel_press:
+			_close_ask_witt_modal()
+			var vp_cancel: Viewport = get_viewport()
+			if vp_cancel != null:
+				vp_cancel.set_input_as_handled()
+			return
+
 	if event.is_action_pressed(&"map_toggle"):
 		if not _is_blocking_modal_open():
 			toggle_full_map()
@@ -452,18 +489,80 @@ func _unhandled_input(event: InputEvent) -> void:
 				vp.set_input_as_handled()
 		return
 
-	if event.is_action_pressed(&"advisor_consult"):
-		# Only act as fallback when no PlayerController is active in the scene tree.
-		if is_inside_tree() and get_tree().get_nodes_in_group(&"player").is_empty():
+	var is_consult_press: bool = (
+		(InputMap.has_action(&"advisor_consult") and event.is_action_pressed(&"advisor_consult"))
+		or (
+			event is InputEventKey
+			and event.is_pressed()
+			and not event.is_echo()
+			and ((event as InputEventKey).physical_keycode == KEY_K or (event as InputEventKey).keycode == KEY_K)
+		)
+	)
+	if is_consult_press:
+		var cur_sc: Node = get_tree().current_scene if (is_inside_tree() and get_tree() != null) else null
+		if is_instance_valid(cur_sc) and String(cur_sc.name) == "TitleScreen":
+			return
+		if _is_non_witt_blocking_modal_open():
+			return
+		# Inside automated test runners, preserve headless fallback without popping interactive console over test suites:
+		if not _is_ask_witt_modal_open() and _is_automated_test_runner_active():
+			if is_inside_tree() and get_tree() != null and get_tree().get_nodes_in_group(&"player").is_empty():
+				var adv_runner: Node = get_node_or_null("/root/ProfessorWittAdvisor")
+				if is_instance_valid(adv_runner) and adv_runner.has_method(&"consult_advisor"):
+					adv_runner.call(&"consult_advisor")
+					var vp_runner: Viewport = get_viewport()
+					if vp_runner != null:
+						vp_runner.set_input_as_handled()
+			return
+		var witt_modal: Node = _ensure_ask_witt_modal()
+		if is_instance_valid(witt_modal):
+			var was_open: bool = _is_ask_witt_modal_open()
+			if not was_open and is_full_map_open():
+				set_full_map(false)
+			_toggling_ask_witt_modal = true
+			if witt_modal.has_method(&"toggle_console"):
+				witt_modal.call(&"toggle_console")
+			elif witt_modal.has_method(&"toggle_modal"):
+				witt_modal.call(&"toggle_modal")
+			elif was_open and witt_modal.has_method(&"close_console"):
+				witt_modal.call(&"close_console")
+			elif was_open and witt_modal.has_method(&"close_modal"):
+				witt_modal.call(&"close_modal")
+			elif was_open and witt_modal.has_method(&"close"):
+				witt_modal.call(&"close")
+			elif (not was_open) and witt_modal.has_method(&"open_console"):
+				witt_modal.call(&"open_console")
+			elif (not was_open) and witt_modal.has_method(&"open_modal"):
+				witt_modal.call(&"open_modal")
+			elif (not was_open) and witt_modal.has_method(&"open"):
+				witt_modal.call(&"open")
+			else:
+				_set_node_visible(witt_modal, not was_open)
+			_toggling_ask_witt_modal = false
+			var now_open: bool = _is_ask_witt_modal_open()
+			if not was_open and now_open and is_inside_tree():
+				var adv_modal: Node = get_node_or_null("/root/ProfessorWittAdvisor")
+				if is_instance_valid(adv_modal) and adv_modal.has_method(&"consult_advisor"):
+					adv_modal.call(&"consult_advisor")
+			var vp_modal: Viewport = get_viewport()
+			if vp_modal != null:
+				vp_modal.set_input_as_handled()
+			return
+		# Fallback when AskWittConsoleModal.gd is not yet on disk:
+		if is_inside_tree() and get_tree() != null and get_tree().get_nodes_in_group(&"player").is_empty():
 			var adv: Node = get_node_or_null("/root/ProfessorWittAdvisor")
-			if adv != null and adv.has_method(&"consult_advisor"):
+			if is_instance_valid(adv) and adv.has_method(&"consult_advisor"):
 				adv.call(&"consult_advisor")
 				var vp: Viewport = get_viewport()
 				if vp != null:
 					vp.set_input_as_handled()
+		return
 
 
 func _process(delta: float) -> void:
+	if is_inside_tree() and get_tree() != null and get_tree().paused:
+		_update_minimap_mode_label()
+		return
 	var raw_dt: float = delta if is_finite(delta) and delta > 0.0 else (1.0 / 60.0)
 	var vis_dt: float = clampf(raw_dt, 1.0 / 120.0, 0.1)
 	_pulse_time += vis_dt
@@ -667,6 +766,14 @@ func get_menus_overlay() -> Control:
 	return _menus_overlay as Control
 
 
+func get_ask_witt_modal() -> Node:
+	return _ensure_ask_witt_modal()
+
+
+func refresh_minimap_header() -> void:
+	_update_minimap_mode_label()
+
+
 func get_minigame_modal(minigame_id: StringName) -> Control:
 	var canonical: StringName = _normalize_minigame_id(minigame_id)
 	if canonical == &"":
@@ -756,6 +863,7 @@ func mount_optional_overlays() -> void:
 	_try_mount_graphics_menu()
 	_try_mount_menus_overlay()
 	_try_mount_story_ally_modal()
+	_ensure_ask_witt_modal()
 	_try_mount_minigame_modals()
 
 
@@ -916,6 +1024,135 @@ func _try_mount_story_ally_modal() -> void:
 			ctrl.connect(sig_name, cb_open)
 
 
+static func _is_node_visible_any(n: Node) -> bool:
+	if not is_instance_valid(n):
+		return false
+	if n is CanvasItem:
+		return (n as CanvasItem).visible
+	if n is CanvasLayer:
+		return (n as CanvasLayer).visible
+	return false
+
+
+static func _set_node_visible(n: Node, v: bool) -> void:
+	if not is_instance_valid(n):
+		return
+	if n is CanvasItem:
+		(n as CanvasItem).visible = v
+	elif n is CanvasLayer:
+		(n as CanvasLayer).visible = v
+
+
+func _matches_automated_runner_node(node: Node) -> bool:
+	if not is_instance_valid(node):
+		return false
+	var nname: String = String(node.name)
+	for rname: String in AUTOMATED_RUNNER_SCENE_NAMES:
+		if nname == rname:
+			return true
+	var scr_var: Variant = node.get_script()
+	if is_instance_valid(scr_var) and scr_var is Script:
+		var spath: String = (scr_var as Script).resource_path
+		for rname2: String in AUTOMATED_RUNNER_SCENE_NAMES:
+			if spath.ends_with(rname2 + ".gd"):
+				return true
+	return false
+
+
+func _is_automated_test_runner_active() -> bool:
+	if _is_visual_capture_active():
+		return true
+	if not is_inside_tree():
+		return false
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return false
+	if is_instance_valid(tree.current_scene) and _matches_automated_runner_node(tree.current_scene):
+		return true
+	if tree.root != null:
+		for rchild: Node in tree.root.get_children():
+			if _matches_automated_runner_node(rchild):
+				return true
+	return false
+
+
+func _ensure_ask_witt_modal() -> Node:
+	if is_instance_valid(_ask_witt_modal) and not _ask_witt_modal.is_queued_for_deletion():
+		return _ask_witt_modal
+	_ask_witt_modal = null
+	if is_inside_tree():
+		var adv_singleton: Node = get_node_or_null("/root/ProfessorWittAdvisor")
+		if is_instance_valid(adv_singleton):
+			var adv_child: Node = adv_singleton.get_node_or_null("AskWittConsoleModal")
+			if is_instance_valid(adv_child) and not adv_child.is_queued_for_deletion():
+				_ask_witt_modal = adv_child
+				_connect_optional_overlay_signals()
+				return _ask_witt_modal
+		var tree: SceneTree = get_tree()
+		if tree != null:
+			for bnode: Node in tree.get_nodes_in_group(&"blocking_ui_modal"):
+				if is_instance_valid(bnode) and not bnode.is_queued_for_deletion() and String(bnode.name) == "AskWittConsoleModal":
+					_ask_witt_modal = bnode
+					_connect_optional_overlay_signals()
+					return _ask_witt_modal
+	if _overlay_slot == null or not is_instance_valid(_overlay_slot):
+		return null
+	var existing_child: Node = _overlay_slot.get_node_or_null("AskWittConsoleModal")
+	if is_instance_valid(existing_child) and not existing_child.is_queued_for_deletion():
+		_ask_witt_modal = existing_child
+		_connect_optional_overlay_signals()
+		return _ask_witt_modal
+	if not ResourceLoader.exists(ASK_WITT_MODAL_SCRIPT_PATH):
+		return null
+	var scr: Resource = load(ASK_WITT_MODAL_SCRIPT_PATH)
+	if not (is_instance_valid(scr) and scr is GDScript):
+		return null
+	var gd_scr: GDScript = scr as GDScript
+	if not gd_scr.can_instantiate():
+		return null
+	var inst: Variant = gd_scr.new()
+	if not (is_instance_valid(inst) and inst is Node):
+		if is_instance_valid(inst) and inst is Object and not (inst is RefCounted):
+			(inst as Object).free()
+		return null
+	var modal_node: Node = inst as Node
+	modal_node.name = "AskWittConsoleModal"
+	modal_node.process_mode = Node.PROCESS_MODE_ALWAYS
+	if modal_node is Control:
+		var mctrl: Control = modal_node as Control
+		mctrl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		if mctrl.z_index < 28:
+			mctrl.z_index = 28
+	if not modal_node.is_in_group(&"blocking_ui_modal"):
+		modal_node.add_to_group(&"blocking_ui_modal")
+	_set_node_visible(modal_node, false)
+	_ask_witt_modal = modal_node
+	_overlay_slot.add_child(modal_node)
+	_connect_optional_overlay_signals()
+	return _ask_witt_modal
+
+
+func _is_ask_witt_modal_open() -> bool:
+	if not is_instance_valid(_ask_witt_modal):
+		return false
+	if _ask_witt_modal.has_method(&"is_open"):
+		return bool(_ask_witt_modal.call(&"is_open"))
+	return _is_node_visible_any(_ask_witt_modal)
+
+
+func _close_ask_witt_modal() -> void:
+	if not is_instance_valid(_ask_witt_modal):
+		return
+	if _ask_witt_modal.has_method(&"close_console"):
+		_ask_witt_modal.call(&"close_console")
+	elif _ask_witt_modal.has_method(&"close_modal"):
+		_ask_witt_modal.call(&"close_modal")
+	elif _ask_witt_modal.has_method(&"close"):
+		_ask_witt_modal.call(&"close")
+	else:
+		_set_node_visible(_ask_witt_modal, false)
+
+
 func _try_mount_minigame_modals() -> void:
 	if _overlay_slot == null:
 		return
@@ -946,9 +1183,9 @@ func _instantiate_overlay_control_script(script_path: String, node_name: String)
 	if not scr.can_instantiate():
 		return null
 	var inst: Variant = scr.new()
-	if not (inst is Control):
-		if inst is Node:
-			(inst as Node).queue_free()
+	if not (is_instance_valid(inst) and inst is Control):
+		if is_instance_valid(inst) and inst is Object and not (inst is RefCounted):
+			(inst as Object).free()
 		return null
 	var ctrl: Control = inst as Control
 	ctrl.name = node_name
@@ -986,6 +1223,15 @@ func _connect_optional_overlay_signals() -> void:
 		for sig_name: StringName in [&"modal_opened", &"ally_modal_opened", &"menu_opened"]:
 			if _story_ally_modal.has_signal(sig_name) and not _story_ally_modal.is_connected(sig_name, cb_aux):
 				_story_ally_modal.connect(sig_name, cb_aux)
+	if is_instance_valid(_ask_witt_modal):
+		var cb_witt_open := Callable(self, &"_on_ask_witt_modal_opened")
+		var cb_witt_close := Callable(self, &"_on_optional_modal_closed")
+		for open_sig: StringName in [&"console_opened", &"modal_opened", &"opened"]:
+			if _ask_witt_modal.has_signal(open_sig) and not _ask_witt_modal.is_connected(open_sig, cb_witt_open):
+				_ask_witt_modal.connect(open_sig, cb_witt_open)
+		for close_sig: StringName in [&"console_closed", &"modal_closed", &"closed"]:
+			if _ask_witt_modal.has_signal(close_sig) and not _ask_witt_modal.is_connected(close_sig, cb_witt_close):
+				_ask_witt_modal.connect(close_sig, cb_witt_close)
 	for mid: Variant in _minigame_modals.keys():
 		var modal: Variant = _minigame_modals[mid]
 		if is_instance_valid(modal) and modal is Node:
@@ -1008,6 +1254,15 @@ func _disconnect_optional_overlay_signals() -> void:
 		for sig_name: StringName in [&"modal_opened", &"ally_modal_opened", &"menu_opened"]:
 			if _story_ally_modal.has_signal(sig_name) and _story_ally_modal.is_connected(sig_name, cb_aux):
 				_story_ally_modal.disconnect(sig_name, cb_aux)
+	if is_instance_valid(_ask_witt_modal):
+		var cb_witt_open := Callable(self, &"_on_ask_witt_modal_opened")
+		var cb_witt_close := Callable(self, &"_on_optional_modal_closed")
+		for open_sig: StringName in [&"console_opened", &"modal_opened", &"opened"]:
+			if _ask_witt_modal.has_signal(open_sig) and _ask_witt_modal.is_connected(open_sig, cb_witt_open):
+				_ask_witt_modal.disconnect(open_sig, cb_witt_open)
+		for close_sig: StringName in [&"console_closed", &"modal_closed", &"closed"]:
+			if _ask_witt_modal.has_signal(close_sig) and _ask_witt_modal.is_connected(close_sig, cb_witt_close):
+				_ask_witt_modal.disconnect(close_sig, cb_witt_close)
 	for mid: Variant in _minigame_modals.keys():
 		var modal: Variant = _minigame_modals[mid]
 		if is_instance_valid(modal) and modal is Node:
@@ -1026,33 +1281,71 @@ func _on_menus_overlay_opened(_tab_name: StringName = &"") -> void:
 		set_full_map(false)
 
 
-func _on_auxiliary_modal_opened(_arg: Variant = null) -> void:
+func _on_auxiliary_modal_opened(_arg: Variant = null, _arg2: Variant = null) -> void:
 	if is_full_map_open():
 		set_full_map(false)
 
 
-func _is_blocking_modal_open() -> bool:
-	if _menus_overlay != null and is_instance_valid(_menus_overlay):
+func _on_ask_witt_modal_opened(_arg: Variant = null, _arg2: Variant = null) -> void:
+	if is_full_map_open():
+		set_full_map(false)
+	if not _toggling_ask_witt_modal and is_inside_tree():
+		var adv: Node = get_node_or_null("/root/ProfessorWittAdvisor")
+		if is_instance_valid(adv) and adv.has_method(&"consult_advisor"):
+			adv.call(&"consult_advisor")
+
+
+func _on_optional_modal_closed(_arg: Variant = null, _arg2: Variant = null) -> void:
+	if _tactical_canvas != null and is_instance_valid(_tactical_canvas) and _tactical_canvas.visible:
+		_tactical_canvas.queue_redraw()
+
+
+func _is_non_witt_blocking_modal_open() -> bool:
+	if is_instance_valid(_menus_overlay):
 		if _menus_overlay.has_method(&"is_any_open") and bool(_menus_overlay.call(&"is_any_open")):
 			return true
-	if _graphics_menu != null and is_instance_valid(_graphics_menu):
-		if _graphics_menu is CanvasItem and (_graphics_menu as CanvasItem).visible:
+		if _is_node_visible_any(_menus_overlay):
 			return true
-	if _story_ally_modal != null and is_instance_valid(_story_ally_modal) and _story_ally_modal.visible:
-		return true
+	if is_instance_valid(_graphics_menu):
+		if _graphics_menu.has_method(&"is_open") and bool(_graphics_menu.call(&"is_open")):
+			return true
+		if _is_node_visible_any(_graphics_menu):
+			return true
+	if is_instance_valid(_story_ally_modal):
+		if _story_ally_modal.has_method(&"is_open") and bool(_story_ally_modal.call(&"is_open")):
+			return true
+		if _story_ally_modal.visible:
+			return true
 	for mid: Variant in _minigame_modals.keys():
 		var modal: Variant = _minigame_modals[mid]
-		if is_instance_valid(modal) and modal is CanvasItem and (modal as CanvasItem).visible:
-			return true
+		if is_instance_valid(modal) and modal is Node:
+			var mnode: Node = modal as Node
+			if mnode.has_method(&"is_open") and bool(mnode.call(&"is_open")):
+				return true
+			if _is_node_visible_any(mnode):
+				return true
 	if is_inside_tree() and get_tree() != null:
 		for bnode: Node in get_tree().get_nodes_in_group(&"blocking_ui_modal"):
-			if bnode == null or not is_instance_valid(bnode) or bnode.is_queued_for_deletion():
+			if not is_instance_valid(bnode) or bnode.is_queued_for_deletion():
 				continue
-			if bnode is CanvasItem and (bnode as CanvasItem).visible:
+			if bnode == _ask_witt_modal or String(bnode.name) == "AskWittConsoleModal":
+				continue
+			if is_instance_valid(_ask_witt_modal) and _ask_witt_modal.is_ancestor_of(bnode):
+				continue
+			var bparent: Node = bnode.get_parent()
+			if is_instance_valid(bparent) and String(bparent.name) == "AskWittConsoleModal":
+				continue
+			if _is_node_visible_any(bnode):
 				return true
 			if bnode.has_method(&"is_open") and bool(bnode.call(&"is_open")):
 				return true
 	return false
+
+
+func _is_blocking_modal_open() -> bool:
+	if _is_ask_witt_modal_open():
+		return true
+	return _is_non_witt_blocking_modal_open()
 
 
 # ==============================================================================
@@ -1318,9 +1611,55 @@ func _hydrate_active_mission_from_gamestate(gs: Node) -> void:
 	_refresh_guidance_target()
 
 
+func _update_minimap_mode_label() -> void:
+	if _minimap_footer_label == null or not is_instance_valid(_minimap_footer_label):
+		if _minimap_slot != null and is_instance_valid(_minimap_slot):
+			_minimap_footer_label = _minimap_slot.get_node_or_null("MinimapFooterLabel") as Label
+		if _minimap_footer_label == null or not is_instance_valid(_minimap_footer_label):
+			return
+	var tree: SceneTree = get_tree() if is_inside_tree() else null
+	var has_campaign_world_node: bool = (tree != null and tree.get_first_node_in_group(&"campaign_world") != null)
+	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	var in_indoor_campaign: bool = false
+	if not has_campaign_world_node and is_instance_valid(gs) and gs.has_method(&"is_campaign_mode") and bool(gs.call(&"is_campaign_mode")):
+		var cur_scene: Node = tree.current_scene if tree != null else null
+		if is_instance_valid(cur_scene):
+			var sc_name: String = String(cur_scene.name)
+			var sc_path: String = cur_scene.scene_file_path
+			var is_main_world: bool = (sc_name == "MainWorld" or sc_path.ends_with("MainWorld.tscn"))
+			var is_purdue_1to1: bool = (sc_name == "PurdueOneToOneWorld" or sc_path.ends_with("PurdueOneToOneWorld.tscn"))
+			if not is_main_world and not is_purdue_1to1:
+				var cur_mid_str: String = String(_read_gamestate_mission_id(gs))
+				if (
+					sc_name.contains("Campaign")
+					or sc_path.contains("CampaignWorld")
+					or (cur_mid_str.is_empty() and not sc_name.contains("Runner") and not sc_name.contains("Capture"))
+				):
+					in_indoor_campaign = true
+	var is_schematic: bool = has_campaign_world_node or in_indoor_campaign
+	var desired_text: String = DEFAULT_MINIMAP_FOOTER_TEXT
+	if is_schematic:
+		var raw_lvl: Variant = gs.get("campaign_level_index") if is_instance_valid(gs) else null
+		var parsed_lvl: int = 1
+		if raw_lvl is int:
+			parsed_lvl = raw_lvl as int
+		elif raw_lvl is float and is_finite(raw_lvl as float):
+			parsed_lvl = int(roundf(raw_lvl as float))
+		var lvl_idx: int = clampi(parsed_lvl, 1, 12)
+		desired_text = "CHAMBER SCHEMATIC \u00b7 L%02d" % lvl_idx
+	if _last_minimap_footer_text != desired_text or _minimap_footer_label.text != desired_text:
+		_minimap_footer_label.text = desired_text
+		_last_minimap_footer_text = desired_text
+	var mode_int: int = 1 if is_schematic else 0
+	if _last_minimap_indoor_mode != mode_int:
+		_last_minimap_indoor_mode = mode_int
+		_minimap_footer_label.add_theme_color_override(&"font_color", COLOR_GOLD_MATTE if is_schematic else COLOR_SLATE_MUTED)
+
+
 func _poll_gamestate_dirty_fields() -> void:
 	if not is_inside_tree():
 		return
+	_update_minimap_mode_label()
 	var gs: Node = get_node_or_null("/root/GameState")
 	if gs == null:
 		return
@@ -2785,6 +3124,8 @@ static func _safe_clamped(val: float, lo: float, hi: float, fallback: float = 0.
 
 func _cache_scene_nodes() -> void:
 	_visor_postfx = get_node_or_null("VisorPostFX") as ColorRect
+	if _visor_postfx != null:
+		_visor_postfx.process_mode = Node.PROCESS_MODE_PAUSABLE
 	if _visor_postfx != null and _visor_postfx.material is ShaderMaterial:
 		_visor_mat = _visor_postfx.material as ShaderMaterial
 		if not _visor_mat.resource_local_to_scene:
@@ -2796,11 +3137,15 @@ func _cache_scene_nodes() -> void:
 	_hud_root = get_node_or_null("HUDRoot") as Control
 	if _hud_root == null:
 		return
+	_hud_root.process_mode = Node.PROCESS_MODE_PAUSABLE
 
 	_minimap_slot = _hud_root.get_node_or_null("MinimapSlot") as Panel
 	if _minimap_slot != null:
 		_minimap_overlay = _minimap_slot.get_node_or_null("MinimapOverlay") as Control
 		_minimap = _minimap_slot.get_node_or_null("MinimapViewportContainer/MinimapSubViewport") as MinimapScript
+		_minimap_footer_label = _minimap_slot.get_node_or_null("MinimapFooterLabel") as Label
+	else:
+		_minimap_footer_label = null
 
 	_objective_panel = _hud_root.get_node_or_null("ObjectivePanel") as Panel
 	if _objective_panel != null:
@@ -2881,6 +3226,8 @@ func _cache_scene_nodes() -> void:
 		_prompt_action_lbl = _prompt_panel.get_node_or_null("PromptActionLabel") as Label
 
 	_overlay_slot = _hud_root.get_node_or_null("OverlaySlot") as Control
+	if _overlay_slot != null:
+		_overlay_slot.process_mode = Node.PROCESS_MODE_ALWAYS
 
 
 func _build_hud_chrome_and_icons() -> void:
@@ -3146,7 +3493,9 @@ func _apply_tactical_theme() -> void:
 	_style_progress_bar(_lock_bar, COLOR_CRIMSON, COLOR_BAR_TRACK)
 
 	# Editorial typography hierarchy: matte panels use _style_label, frameless panels use _style_floating_label.
-	if _minimap_slot != null:
+	if _minimap_footer_label != null:
+		_style_label(_minimap_footer_label, &"body_regular", 10, COLOR_SLATE_MUTED, false)
+	elif _minimap_slot != null:
 		var mf: Label = _minimap_slot.get_node_or_null("MinimapFooterLabel") as Label
 		if mf != null:
 			_style_label(mf, &"body_regular", 10, COLOR_SLATE_MUTED, false)
@@ -3302,9 +3651,11 @@ func _ensure_tactical_canvas() -> void:
 	var existing: Node = get_node_or_null("TacticalUXCanvas")
 	if is_instance_valid(existing) and existing is Control:
 		_tactical_canvas = existing as Control
+		_tactical_canvas.process_mode = Node.PROCESS_MODE_PAUSABLE
 	else:
 		_tactical_canvas = Control.new()
 		_tactical_canvas.name = "TacticalUXCanvas"
+		_tactical_canvas.process_mode = Node.PROCESS_MODE_PAUSABLE
 		_tactical_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_tactical_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_tactical_canvas.clip_contents = false
