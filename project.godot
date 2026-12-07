@@ -31,6 +31,7 @@ Net="*res://autoload/Net.gd"
 LanDiscovery="*res://autoload/LanDiscovery.gd"
 Match="*res://autoload/Match.gd"
 SaveManager="*res://autoload/SaveManager.gd"
+EnemyMarkers="*res://ui/hud/EnemyMarkers.gd"
 
 [display]
 

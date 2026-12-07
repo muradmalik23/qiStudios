@@ -128,11 +128,16 @@ static func set_setting(section: StringName, key: StringName, value: Variant) ->
 
 static func player_name() -> String:
 	var n := str(get_setting(&"network", &"player_name", "")).strip_edges()
-	# Settings' schema default is "Boilermaker": treat it as unset so players get their OS name.
+	# Settings' schema default is "Boilermaker": treat it as unset (never use the OS user name).
 	if n == "" or n == "Boilermaker":
-		var env_user := OS.get_environment("USERNAME")
-		n = env_user if env_user != "" else "Boilermaker"
+		n = "Operator"
 	return n.left(16)
+
+
+## True once the player has chosen their own callsign.
+static func has_custom_name() -> bool:
+	var n := str(get_setting(&"network", &"player_name", "")).strip_edges()
+	return n != "" and n != "Boilermaker"
 
 
 static func set_player_name(n: String) -> void:

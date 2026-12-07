@@ -557,6 +557,8 @@ func _eb_host_physics(delta: float) -> void:
 			velocity.y = 0.0
 		else:
 			velocity.y = maxf(velocity.y - safe_gravity * dt, -40.0)
+	if use_gravity:
+		_eb_unsink_tick(dt)
 
 	if eb_prof_on:
 		_eb_prof_add(&"lodgrav", prof_lod)
@@ -741,6 +743,12 @@ func _apply_damage_impl(
 ) -> float:
 	var explicit_wp: Variant = _pending_weakpoint_area
 	_pending_weakpoint_area = null
+	# Friendly-fire guard: robot fire (incl. splash) never hurts robots. Allowed only when either side is
+	# player-faction (hacked) or the shooter is IFF-frenzied (player hack effects).
+	if source != null and is_instance_valid(source) and source is EnemyBase and faction != &"player":
+		var src_eb: EnemyBase = source as EnemyBase
+		if src_eb == self or (src_eb.faction != &"player" and not src_eb.is_iff_frenzied()):
+			return 0.0
 
 	if not is_net_authority():
 		return 0.0
@@ -3333,6 +3341,41 @@ func _fell_out_of_world() -> void:
 	push_warning("EnemyBase: %s fell out of the world at %s; despawning (no bounty)." % [str(enemy_type), str(global_position)])
 	set_physics_process(false)
 	queue_free()
+
+
+# ---- sunk-in-ground recovery (host): >1.5 m below terrain height -> lift to terrain + 0.2 ----
+static var _eb_osm_script: Script = null
+static var _eb_osm_checked: bool = false
+var _eb_unsink_cd: float = 0.0
+
+
+func _eb_unsink_tick(dt: float) -> void:
+	if not is_net_authority() or not is_inside_tree():
+		return
+	_eb_unsink_cd -= dt
+	if _eb_unsink_cd > 0.0:
+		return
+	_eb_unsink_cd = 0.25 + randf() * 0.05
+	if not _eb_osm_checked:
+		_eb_osm_checked = true
+		if ResourceLoader.exists("res://world/osm/OsmCampusLoader.gd"):
+			var ls: Script = load("res://world/osm/OsmCampusLoader.gd") as Script
+			if ls != null:
+				for m: Dictionary in ls.get_script_method_list():
+					if StringName(m.get("name", "")) == &"get_ground_height":
+						_eb_osm_script = ls
+						break
+	if _eb_osm_script == null:
+		return
+	var gp: Vector3 = global_position
+	var h: Variant = _eb_osm_script.call(&"get_ground_height", Vector2(gp.x, gp.z))
+	if not (h is float or h is int) or not is_finite(float(h)):
+		return
+	var gh: float = float(h)
+	if gp.y < gh - 1.5:
+		global_position = Vector3(gp.x, gh + 0.2, gp.z)
+		velocity.y = maxf(velocity.y, 0.0)
+		_last_safe_position = global_position
 
 
 # ---- streaming hold: no static ground within 80 m below -> suspend gravity (host) ----

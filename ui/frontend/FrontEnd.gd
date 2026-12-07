@@ -206,7 +206,7 @@ func _build_profile_chip() -> void:
 	name_edit.name = "NameEdit"
 	name_edit.max_length = 16
 	name_edit.placeholder_text = "Enter callsign"
-	name_edit.text = FeApi.player_name()
+	name_edit.text = FeApi.player_name() if FeApi.has_custom_name() else ""
 	name_edit.custom_minimum_size = Vector2(300, 48)
 	name_edit.add_theme_font_override("font", FeStyle.tracked(&"bold", 2))
 	name_edit.add_theme_font_size_override("font_size", 34)
@@ -944,7 +944,7 @@ func handle_back() -> bool:
 		cancel_connect()
 		return true
 	if name_edit.has_focus():
-		name_edit.text = _name_before if _name_before != "" else FeApi.player_name()
+		name_edit.text = _name_before if _name_before != "" else (FeApi.player_name() if FeApi.has_custom_name() else "")
 		play_btn.grab_focus()
 		return true
 	if _play_open:
@@ -1054,11 +1054,10 @@ func _cycle_tab(dir: int) -> void:
 func _commit_name() -> void:
 	var n := name_edit.text.strip_edges().left(16)
 	if n == "":
-		n = FeApi.player_name()
-		name_edit.text = n
+		name_edit.text = FeApi.player_name() if FeApi.has_custom_name() else ""
 		avatar.queue_redraw()
 		return
-	if n != FeApi.player_name() and not _demo:
+	if (n != FeApi.player_name() or not FeApi.has_custom_name()) and not _demo:
 		FeApi.set_player_name(n)
 		FeApi.call_safe(FeApi.net(), &"set_player_name", [n])
 		toasts.call(&"show_toast", "Callsign set: %s" % n, &"ok")
@@ -1067,8 +1066,18 @@ func _commit_name() -> void:
 
 
 # ================================================================== host / solo
-func _on_host_requested(mode: StringName, difficulty: StringName) -> void:
+func _require_name() -> bool:
 	_commit_name()
+	if _demo or FeApi.has_custom_name():
+		return true
+	toasts.call(&"show_toast", "Enter your callsign first", &"warn")
+	name_edit.grab_focus()
+	return false
+
+
+func _on_host_requested(mode: StringName, difficulty: StringName) -> void:
+	if not _require_name():
+		return
 	var err := FeApi.host_game(FeApi.player_name())
 	if err != OK:
 		var msg := "Couldn't host: networking isn't available in this build" if err == ERR_UNAVAILABLE \
@@ -1081,7 +1090,8 @@ func _on_host_requested(mode: StringName, difficulty: StringName) -> void:
 
 
 func _on_solo_requested(mode: StringName, difficulty: StringName) -> void:
-	_commit_name()
+	if not _require_name():
+		return
 	FeApi.start_offline(FeApi.player_name())
 	FeApi.set_match_option(&"mode", mode)
 	FeApi.set_match_option(&"difficulty", difficulty)
@@ -1142,7 +1152,8 @@ func join_ip(raw: String, from_browser: bool = false) -> void:
 	if not from_browser:
 		FeApi.set_last_ip(ip)
 		last_ip_btn.text = "LAST USED  ·  %s" % ip
-	_commit_name()
+	if not _require_name():
+		return
 	_connect_from_browser = from_browser
 	if _demo:
 		_show_connecting(ip)

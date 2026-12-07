@@ -1358,9 +1358,42 @@ func _sync_scene_load(path: String, gen: int) -> void:
 	if path.is_empty() or not ResourceLoader.exists(path):
 		push_warning("Net: scene missing: %s" % path)
 		return
+	# Show a loading screen and let it draw before the (blocking) synchronous load.
+	var overlay := _make_loading_overlay()
+	get_tree().root.add_child(overlay)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if gen != _load_gen:
+		overlay.queue_free()
+		print("NET_STATE discarded_stale_load scene=%s" % path)
+		return
 	var err: Error = get_tree().change_scene_to_file(path)
 	if err != OK:
 		push_warning("Net: change_scene_to_file failed (%d): %s" % [err, path])
+	for _i in 3:
+		await get_tree().process_frame
+	if is_instance_valid(overlay):
+		overlay.queue_free()
+
+
+func _make_loading_overlay() -> CanvasLayer:
+	var layer := CanvasLayer.new()
+	layer.name = "NetLoadingOverlay"
+	layer.layer = 120
+	var bg := ColorRect.new()
+	bg.color = Color(0.04, 0.04, 0.05, 1.0)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(bg)
+	var lbl := Label.new()
+	lbl.text = "CLOCKING IN…\nLOADING PURDUE CAMPUS"
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lbl.add_theme_font_size_override("font_size", 40)
+	lbl.add_theme_color_override("font_color", Color(0.81, 0.73, 0.57))
+	bg.add_child(lbl)
+	return layer
 
 
 func _poll_scene_load() -> void:

@@ -891,6 +891,59 @@ func _physics_process(delta: float) -> void:
 		_sync_game_state_transform()
 
 
+# ---- Fell-through-the-world recovery ---------------------------------------------------------
+const FALL_GUARD_DEPTH_M := 6.0
+const FALL_GUARD_KILL_Y := -120.0
+static var _fg_ground_script: Script = null
+static var _fg_ground_tried := false
+var _fg_safe_pos: Vector3 = Vector3.INF
+var _fg_below_t: float = 0.0
+var _fg_check_t: float = 0.0
+var _fg_ground_y: float = NAN
+
+
+func _fg_terrain_y(p: Vector3) -> float:
+	if not _fg_ground_tried:
+		_fg_ground_tried = true
+		_fg_ground_script = load("res://procgen/OsmGroundAndRoadsBuilder.gd") as Script
+	if _fg_ground_script == null:
+		return NAN
+	var h: Variant = _fg_ground_script.call(&"ground_height", Vector2(p.x, p.z))
+	return float(h) if (h is float or h is int) else NAN
+
+
+func _fall_guard(delta: float) -> void:
+	if _in_vehicle_seat:
+		_fg_below_t = 0.0
+		return
+	_fg_check_t -= delta
+	if _fg_check_t <= 0.0:
+		_fg_check_t = 0.1
+		_fg_ground_y = _fg_terrain_y(global_position)
+	var p: Vector3 = global_position
+	var has_ground: bool = is_finite(_fg_ground_y) and _fg_ground_y != 0.0
+	if is_on_floor() and (not has_ground or p.y >= _fg_ground_y - 1.5):
+		_fg_safe_pos = p
+		_fg_below_t = 0.0
+		return
+	var below: bool = p.y < FALL_GUARD_KILL_Y or (has_ground and p.y < _fg_ground_y - FALL_GUARD_DEPTH_M)
+	if not below:
+		_fg_below_t = 0.0
+		return
+	_fg_below_t += delta
+	if _fg_below_t < 0.3 and p.y >= FALL_GUARD_KILL_Y:
+		return
+	_fg_below_t = 0.0
+	var dest: Vector3 = _fg_safe_pos
+	if not dest.is_finite():
+		dest = SchemasScript.POS_BHEE_SPAWN
+	if has_ground:
+		dest.y = maxf(dest.y, _fg_terrain_y(dest) + 0.5)
+	global_position = dest + Vector3(0.0, 1.0, 0.0)
+	velocity = Vector3.ZERO
+	push_warning("PlayerController: player fell through the world at %s; recovered to %s." % [str(p), str(global_position)])
+
+
 func _server_tick(delta: float) -> void:
 	_tick_status(delta)
 	var local: bool = is_local()
@@ -1396,6 +1449,7 @@ func _simulate(delta: float, authoritative: bool) -> void:
 	if not global_position.is_finite():
 		global_position = SchemasScript.POS_BHEE_SPAWN
 		velocity = Vector3.ZERO
+	_fall_guard(delta)
 
 	# Camera & WeaponRig locomotion feedback (local view only)
 	if local:
