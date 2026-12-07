@@ -12,7 +12,7 @@ import bpy
 import numpy as np
 
 ATLAS = 1024
-ATLAS_VERSION = 4
+ATLAS_VERSION = 5
 CALLSIGNS = ["ANVIL", "RELAY", "KILN", "VECTOR", "PATCH"]
 
 
@@ -258,22 +258,22 @@ def build_atlas(out_dir, cc0_dir, force=False):
     ph = np.mod(yy, period)
     edge = 3.0
     hband = np.clip(np.minimum(ph - (period - band) * 0.5, (period + band) * 0.5 - ph) / edge, 0, 1)
-    tack_p = T / 8.0
+    tack_p = T / 6.0
     tx = np.mod(xx + tack_p * 0.5, tack_p)
     tack = np.clip(1.0 - np.abs(tx - tack_p * 0.5) / 3.0, 0, 1) * (hband > 0.5)
     # webbing loops bulge slightly between bartacks
-    loop = np.sin(np.clip(tx / tack_p, 0, 1) * np.pi) * 0.35
-    h = hband * (0.8 + loop) - tack * 0.5
+    loop = np.sin(np.clip(tx / tack_p, 0, 1) * np.pi) * 0.12
+    h = hband * (0.8 + loop) - tack * 0.3
     # webbing weave: fine horizontal ribs
-    rib = 0.08 * np.sin(yy * 2.2) * (hband > 0)
-    hn = _height_to_normal(h + rib, 1.4)
+    rib = 0.04 * np.sin(yy * 2.2) * (hband > 0)
+    hn = _height_to_normal(h + rib, 1.0)
     # blend fabric normal (RNM-lite)
     m_n = fn.copy()
     m_n[..., :2] += hn[..., :2]
     m_n /= np.linalg.norm(m_n, axis=-1, keepdims=True)
-    m_alb = fab_alb * (1.0 + 0.10 * hband[..., None]) * (1.0 - 0.15 * tack[..., None])
+    m_alb = fab_alb * (1.0 + 0.10 * hband[..., None]) * (1.0 - 0.08 * tack[..., None])
     m_ao = 1.0 - 0.25 * (1 - hband) * (np.abs(ph - period * 0.5) < band * 0.5 + edge * 2)
-    m_ao = np.clip(m_ao, 0.72, 1.0)
+    m_ao = np.clip(m_ao, 0.80, 1.0)
     alb[T:2 * T, T:2 * T] = m_alb
     nrm[T:2 * T, T:2 * T] = m_n
     rough[T:2 * T, T:2 * T] = fab_rough * 0.97

@@ -68,6 +68,10 @@ class Kit:
     pass
 
 
+# garments that must not donate skin weights (hair cards, hood, eyes/brows/lashes: head-only, floaty)
+SKIN_SRC_EXCLUDE = ("hair", "hood", "eye", "brow", "lash")
+
+
 def _head_clothes(clothes):
     """Clothes that should be enclosed by helmets (hair yes, hoods no)."""
     out = []
@@ -90,6 +94,8 @@ def _make_kit(variant, ctx):
     clothes = [c for c in (ctx.get("clothes") or []) if c is not None and c.type == 'MESH']
     K.probe_all = L.Probe(K.arm, K.body, clothes)
     K.probe_body = L.Probe(K.arm, K.body, [])
+    skin_src = [c for c in clothes if not any(k in c.name.lower() for k in SKIN_SRC_EXCLUDE)]
+    K.probe_skin = L.Probe(K.arm, K.body, skin_src, weights_all=True) if skin_src else K.probe_body
     hc = _head_clothes(clothes)
     K.probe_head = K.probe_all if len(hc) == len(clothes) else L.Probe(K.arm, K.body, hc)
     K.hf = L.HeadFit(K.probe_head)
@@ -104,7 +110,7 @@ def _apply_skin(K, ob, spec):
     elif kind == "transfer":
         _, allowed, remap, fb = spec[:4]
         bias = spec[4] if len(spec) > 4 else None
-        L.skin_transfer(ob, K.probe_body, allowed, remap, fallback=fb, smooth_iter=3, bias=bias)
+        L.skin_transfer(ob, K.probe_skin, allowed, remap, fallback=fb, smooth_iter=3, bias=bias)
     elif kind == "anchor":
         _, p, allowed, remap = spec
         ws = _weights_at(K, p, allowed, remap)
@@ -119,7 +125,7 @@ def _apply_skin(K, ob, spec):
 
 
 def _weights_at(K, p, allowed, remap):
-    P = K.probe_body
+    P = K.probe_skin
     loc, nrm, idx, dist = P.wbvh.find_nearest(p, 2.0)
     ws = {}
     if idx is not None:

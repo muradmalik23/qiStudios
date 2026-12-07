@@ -11,9 +11,12 @@ const SKEL_PATH := "Rig/Skeleton3D:"
 
 ## UAL clips used by the runtime (finger tracks removed: fingers are procedural).
 const CLIPS := [&"Idle", &"Walk", &"Jog_Fwd", &"Sprint", &"Crouch_Idle", &"Crouch_Fwd", &"Jump",
-	&"Death01", &"Sitting_Idle", &"Driving", &"Idle_Talking", &"Pistol_Idle"]
+	&"Death01", &"Sitting_Idle", &"Driving", &"Idle_Talking", &"Pistol_Idle", &"Pistol_Aim_Neutral"]
 const LOOPED := [&"Idle", &"Walk", &"Jog_Fwd", &"Sprint", &"Crouch_Idle", &"Crouch_Fwd", &"Jump",
-	&"Sitting_Idle", &"Driving", &"Idle_Talking", &"Pistol_Idle"]
+	&"Sitting_Idle", &"Driving", &"Idle_Talking", &"Pistol_Idle", &"Pistol_Aim_Neutral"]
+## Bones driven by the far-LOD "carry" overlay (arms in a two-hand aim pose, weapon on the hand).
+const FAR_BONES := ["DEF-shoulder.L", "DEF-upper_arm.L", "DEF-forearm.L", "DEF-hand.L",
+	"DEF-shoulder.R", "DEF-upper_arm.R", "DEF-forearm.R", "DEF-hand.R"]
 
 ## Gait data: clip length (s), phase offset so phase 0 = left foot fully forward, natural ground
 ## speed at playback rate 1 (m/s, measured from stance-foot travel, then tuned by eye).
@@ -257,5 +260,14 @@ static func _build_tree() -> AnimationNodeBlendTree:
 	bt.add_node(&"mode", tr, Vector2(1500, 500))
 	for i in inputs.size():
 		bt.connect_node(&"mode", i, inputs[i])
-	bt.connect_node(&"output", 0, &"mode")
+	# Far LOD: arms overlay (filtered Blend2) so the weapon parented to the right hand reads as held.
+	_anim(bt, &"carry", &"Pistol_Aim_Neutral", Vector2(1500, 800))
+	var far := AnimationNodeBlend2.new()
+	far.filter_enabled = true
+	for b: String in FAR_BONES:
+		far.set_filter_path(NodePath(SKEL_PATH + b), true)
+	bt.add_node(&"far", far, Vector2(1800, 600))
+	bt.connect_node(&"far", 0, &"mode")
+	bt.connect_node(&"far", 1, &"carry")
+	bt.connect_node(&"output", 0, &"far")
 	return bt

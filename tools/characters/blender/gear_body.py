@@ -28,13 +28,13 @@ HIPS_REMAP = {"DEF-thigh.L": "DEF-hips", "DEF-thigh.R": "DEF-hips", "DEF-spine.0
 
 
 def _belt_bias(p, r):
-    # keep a little thigh influence on the belt so the front/side band follows the hip crease when
-    # the legs fold (crouch/sit) instead of sinking into the thighs; the rest goes to the pelvis
+    # keep most of the garment's thigh influence (75%) on the belt band so it follows the trouser
+    # waist when the legs fold (crouch/sit) instead of sinking into it; the rest goes to the pelvis
     out = {}
     for b, w in r.items():
         if b.startswith("DEF-thigh"):
-            out[b] = out.get(b, 0.0) + w * 0.4
-            out["DEF-hips"] = out.get("DEF-hips", 0.0) + w * 0.6
+            out[b] = out.get(b, 0.0) + w * 0.75
+            out["DEF-hips"] = out.get("DEF-hips", 0.0) + w * 0.25
         else:
             out[b] = out.get(b, 0.0) + w
     return out
@@ -139,7 +139,7 @@ class Plate:
             w -= c - math.sqrt(max(0.0, c * c - (c - dz) ** 2))
         return w
 
-    def build(self, K, name, mat, bevel=0.006, segs=2):
+    def build(self, K, name, mat, bevel=0.006, segs=1):
         rows = []
         for j in range(self.nz):
             z = self.z0 + (self.z1 - self.z0) * j / (self.nz - 1)
@@ -230,12 +230,12 @@ def strap(K, name, pts, ups, w, h, mat, tile=None, region=None, closed=False):
 def pouch(K, name, M, w, h, d, flap=True, mag_tops=0, molle=True, lid_tile=None, bulge=0.006):
     """Pouch on a frame (z out of the panel); returns list of objects."""
     parts = []
-    body = L.rbox(name, K.coll, w, h, d, r=0.007, segs=2, mat=K.m["gear"], bulge=bulge,
+    body = L.rbox(name, K.coll, w, h, d, r=0.007, segs=1, mat=K.m["gear"], bulge=bulge,
                   M=M @ Matrix.Translation((0, 0, d * 0.5)))
     L.uv_box(body, L.REG_MOLLE if molle else L.REG_FABRIC, world=0.26)
     parts.append(body)
     if flap:
-        fl = L.rbox(name + "_flap", K.coll, w + 0.004, h * 0.36, d * 0.16, r=0.004, segs=2, mat=K.m["gear"],
+        fl = L.rbox(name + "_flap", K.coll, w + 0.004, h * 0.36, d * 0.16, r=0.004, segs=1, mat=K.m["gear"],
                     M=M @ Matrix.Translation((0, h * 0.5 - h * 0.15, d + 0.002)) @ Matrix.Rotation(R(-8), 4, 'X'))
         L.uv_box(fl, L.REG_FABRIC, world=0.26)
         tab = L.rbox(name + "_tab", K.coll, 0.016, 0.012, 0.004, r=0.0018, segs=1, mat=K.m["gear"],
@@ -387,14 +387,7 @@ def plate_carrier(K, heavy=False, v=0):
         Mb = L.frame_matrix(p, V((0, 0, 1)).cross(n), V((0, 0, 1)), n)
         bk = buckle(K, "pc_buckle%d" % s, Mb, 0.026, 0.034)
         out.append(T(bk, ("anchor", p, TORSO, TORSO_REMAP)))
-        if heavy:
-            # side plate pocket
-            p2, n2, _ = band_point(K, rings[1][0], rings[1][1], R(90 * s), (cz[0] + cz[3]) * 0.5, 0.018)
-            Ms = L.frame_matrix(p2, V((0, 0, 1)).cross(n2), V((0, 0, 1)), n2)
-            sp = L.rbox("pc_side%d" % s, K.coll, 0.13, 0.15, 0.022, r=0.008, segs=2, mat=m["gear"], bulge=0.004,
-                        M=Ms @ Matrix.Translation((0, 0, 0.011)))
-            L.uv_box(sp, L.REG_MOLLE, world=0.26)
-            out.append(T(sp, ("anchor", p2, TORSO, TORSO_REMAP)))
+
     # shoulder straps
     for s in (1, -1):
         x = s * (0.085 if not heavy else 0.092)
@@ -438,7 +431,7 @@ def plate_carrier(K, heavy=False, v=0):
     # admin panel + velcro + insignia above the mags
     za = zc + mag_h * 0.5 + 0.045
     M = front.frame(0, za, thick)
-    adm = L.rbox("pc_admin", K.coll, 0.18 if not heavy else 0.20, 0.072, 0.020, r=0.007, segs=2, mat=m["gear"],
+    adm = L.rbox("pc_admin", K.coll, 0.18 if not heavy else 0.20, 0.072, 0.020, r=0.007, segs=1, mat=m["gear"],
                  bulge=0.004, M=M @ Matrix.Translation((0, 0, 0.010)))
     L.uv_box(adm, L.REG_FABRIC, world=0.26)
     Mv = M @ Matrix.Translation((0, 0, 0.022))
@@ -475,7 +468,7 @@ def plate_carrier(K, heavy=False, v=0):
     # back pack panel (hydration / zip-on)
     zp_ = (z_bot + zg) * 0.5 - 0.01
     Mp = back.frame(0, zp_, thick * 0.8)
-    bp = L.rbox("pc_bpack", K.coll, 0.20 if not heavy else 0.22, (zg - z_bot) * 0.78, 0.035, r=0.012, segs=2,
+    bp = L.rbox("pc_bpack", K.coll, 0.20 if not heavy else 0.22, (zg - z_bot) * 0.78, 0.035, r=0.012, segs=1,
                 mat=m["gear"], bulge=0.010, M=Mp @ Matrix.Translation((0, 0, 0.0175)))
     L.uv_box(bp, L.REG_MOLLE, world=0.26)
     out.append(T(bp, ("anchor", back.point(0, zp_), TORSO, TORSO_REMAP)))
@@ -496,12 +489,6 @@ def plate_carrier(K, heavy=False, v=0):
     if heavy:
         out += shoulder_pads(K)
         out += groin_flap(K, front, z_bot)
-        # grenade / breaching charge pouches on the cummerbund front-left
-        for k, thd in enumerate((52, 66)):
-            p, n, t = band_point(K, c, rs, R(thd), cz[1] + 0.03, 0.006 + 0.014)
-            Mg = L.frame_matrix(p, V((0, 0, 1)).cross(n), V((0, 0, 1)), n)
-            gp_ = pouch(K, "pc_gren%d" % k, Mg, 0.050, 0.080, 0.040, flap=True, lid_tile="steel")
-            out.append(T(L.join(gp_, "pc_grenj%d" % k), ("anchor", p, TORSO, TORSO_REMAP)))
     return out
 
 
@@ -530,15 +517,19 @@ def shoulder_pads(K):
         rr.sort()
         rad = (rr[int(len(rr) * 0.75)] if rr else 0.06) + 0.010
         lames = []
-        for li, (s0, s1, extra) in enumerate(((-0.01, 0.075, 0.0), (0.055, 0.135, -0.006))):
+        # pauldron: domed cap over the top of the deltoid (not a full cuff) with a crescent outline that
+        # is longest on top and tapers toward front/back; second smaller lame overlaps below it
+        for li, (s0, s1, extra) in enumerate(((-0.015, 0.085, 0.0), (0.060, 0.125, -0.004))):
             rows = []
             for j in range(4):
-                ss = s0 + (s1 - s0) * j / 3.0
                 row = []
                 for i in range(7):
-                    ph = R(-105 + 210 * i / 6.0)
-                    flare = 0.010 * (j / 3.0) ** 2
-                    rrr = rad + extra + flare + li * 0.006
+                    phd = -80 + 160 * i / 6.0
+                    ph = R(phd)
+                    taper = 0.45 + 0.55 * math.cos(R(phd * 0.95))
+                    end0 = -0.015 + 0.100 * taper  # outer edge of the top lame, per column
+                    flare = 0.008 * (j / 3.0) ** 2
+                    rrr = rad + extra + flare + li * 0.006 + 0.008 * math.cos(ph) * (1 - (j / 3.0) * 0.5)
                     d = V((0, 0, 1)) * math.cos(ph) + V((0, -1, 0)) * math.sin(ph)
                     row.append(a0 + axis * ss + d * rrr)
                 rows.append(row)
@@ -548,8 +539,8 @@ def shoulder_pads(K):
             L.uv_box(ob, L.REG_FABRIC, world=0.3)
             lames.append(ob)
         # gold edge trim on the outer lame
-        edge = [a0 + axis * 0.135 + (V((0, 0, 1)) * math.cos(R(-100 + 200 * i / 6.0)) +
-                                     V((0, -1, 0)) * math.sin(R(-100 + 200 * i / 6.0))) * (rad + 0.016)
+        edge = [a0 + axis * (0.023 + 0.100 * (0.45 + 0.55 * math.cos(R(-76 + 152 * i / 6.0)))) + (V((0, 0, 1)) * math.cos(R(-76 + 152 * i / 6.0)) +
+                                     V((0, -1, 0)) * math.sin(R(-76 + 152 * i / 6.0))) * (rad + 0.012 + 0.004 * math.cos(R(-76 + 152 * i / 6.0)))
                 for i in range(7)]
         ups = [axis] * 7
         tr = L.sweep("pc_deltg%d" % s, K.coll, edge, ups, L.rounded_rect_profile(0.008, 0.008, 0.003, 1), K.m["gold"])
@@ -697,15 +688,15 @@ def battle_belt(K, heavy=False, slim=False):
     zb = lv["hips"] + (0.055 if not slim else 0.045)
     hh = 0.055 if not slim else 0.040
     zs = [zb - hh * 0.5, zb, zb + hh * 0.5]
-    belt, rings = ring_band(K, "bb_belt", zs, 0.006, 0.014 if not slim else 0.008, m["gear"], n=30, stiff=True)
+    belt, rings = ring_band(K, "bb_belt", zs, 0.006, 0.014 if not slim else 0.008, m["gear"], n=22, stiff=True)
     L.uv_box(belt, L.REG_MOLLE if not slim else L.REG_FABRIC, world=0.24)
     out.append(T(belt, BELT_SKIN))
     c, rs = rings[1]
     thick = 0.014 if not slim else 0.008
     # inner/upper edge piping in gold? -> keep belt edge gold stitch line at top (thin)
     edge_pts, edge_up = [], []
-    for i in range(31):
-        th = 2 * math.pi * i / 30
+    for i in range(23):
+        th = 2 * math.pi * i / 22
         p, n, t = band_point(K, c, rs, th, zs[-1] - 0.004, 0.006 + thick + 0.0005)
         edge_pts.append(p)
         edge_up.append(n)
@@ -717,7 +708,7 @@ def battle_belt(K, heavy=False, slim=False):
     # cobra buckle front
     p, n, t = band_point(K, c, rs, 0.0, zb, 0.006 + thick)
     Mb = L.frame_matrix(p, V((1, 0, 0)), V((0, 0, 1)), n)
-    bk = L.rbox("bb_buckle", K.coll, 0.055, 0.044 if not slim else 0.034, 0.010, r=0.004, segs=2, mat=m["gold"],
+    bk = L.rbox("bb_buckle", K.coll, 0.055, 0.044 if not slim else 0.034, 0.010, r=0.004, segs=1, mat=m["gold"],
                 M=Mb @ Matrix.Translation((0, 0, 0.005)))
     L.uv_strip(bk)
     bk2 = L.rbox("bb_buckle2", K.coll, 0.022, 0.030 if not slim else 0.022, 0.006, r=0.002, segs=1, mat=m["gear"],
@@ -738,13 +729,13 @@ def battle_belt(K, heavy=False, slim=False):
                      ("rigid", "DEF-hips")))
     # holster right hip (polymer shell + pistol grip)
     M, p = frame_at(-96, -0.035)
-    hol = L.rbox("bb_hol", K.coll, 0.050, 0.17, 0.040, r=0.012, segs=2, mat=m["gear"], taper=0.05,
+    hol = L.rbox("bb_hol", K.coll, 0.050, 0.17, 0.040, r=0.012, segs=1, mat=m["gear"], taper=0.05,
                  M=M @ Matrix.Translation((0.0, -0.035, 0.020)) @ Matrix.Rotation(R(-8), 4, 'Z'))
     L.uv_solid(hol, "polymer")
-    grip = L.rbox("bb_grip", K.coll, 0.032, 0.085, 0.030, r=0.008, segs=2, mat=m["gear"],
+    grip = L.rbox("bb_grip", K.coll, 0.032, 0.085, 0.030, r=0.008, segs=1, mat=m["gear"],
                   M=M @ Matrix.Translation((0.028, 0.065, 0.020)) @ Matrix.Rotation(R(-24), 4, 'Z'))
     L.uv_solid(grip, "graphite")
-    hood = L.rbox("bb_hood", K.coll, 0.046, 0.022, 0.046, r=0.008, segs=2, mat=m["gear"],
+    hood = L.rbox("bb_hood", K.coll, 0.046, 0.022, 0.046, r=0.008, segs=1, mat=m["gear"],
                   M=M @ Matrix.Translation((0.0, 0.050, 0.022)))
     L.uv_solid(hood, "gunmetal")
     pl = L.rbox("bb_hplate", K.coll, 0.010, 0.020, 0.006, r=0.002, segs=1, mat=m["gold"],
@@ -763,12 +754,7 @@ def battle_belt(K, heavy=False, slim=False):
             gh.add([vtx.index], 1 - wt, 'REPLACE')
             gt.add([vtx.index], wt, 'REPLACE')
     out.append(T(hj, ("custom", hol_fn)))
-    # dump pouch back-left, IFAK back-right (accent cross), tourniquet holder
-    M, p = frame_at(150, -0.02)
-    dp = L.rbox("bb_dump", K.coll, 0.11, 0.09, 0.040, r=0.014, segs=2, mat=m["gear"], bulge=0.012,
-                M=M @ Matrix.Translation((0, -0.01, 0.02)))
-    L.uv_box(dp, L.REG_FABRIC, world=0.26)
-    out.append(T(dp, ("rigid", "DEF-hips")))
+    # IFAK back-right (accent cross), tourniquet holder
     M, p = frame_at(-150, -0.012)
     ifk = pouch(K, "bb_ifak", M, 0.12, 0.075, 0.045, flap=True)
     cr1 = L.rbox("bb_cross1", K.coll, 0.030, 0.008, 0.003, r=0.001, segs=1, mat=m["accent"],
@@ -779,7 +765,7 @@ def battle_belt(K, heavy=False, slim=False):
     L.uv_strip(cr2)
     out.append(T(L.join(ifk + [cr1, cr2], "bb_ifakj"), ("rigid", "DEF-hips")))
     M, p = frame_at(-62, -0.01)
-    tq = L.rbox("bb_tq", K.coll, 0.036, 0.085, 0.032, r=0.008, segs=2, mat=m["gear"],
+    tq = L.rbox("bb_tq", K.coll, 0.036, 0.085, 0.032, r=0.008, segs=1, mat=m["gear"],
                 M=M @ Matrix.Translation((0, -0.01, 0.016)))
     L.uv_solid(tq, "polymer")
     tqb = L.rbox("bb_tqb", K.coll, 0.040, 0.010, 0.036, r=0.003, segs=1, mat=m["gear"],
@@ -828,7 +814,7 @@ def limb_band(K, name, bone, t0, t1, offset, thick, mat, only=None, nrows=2, n=1
     ob = L.grid_obj(name, K.coll, rows, mat, closed_u=True)
     c0 = K.probe_all.head(bone).lerp(K.probe_all.tail(bone), (t0 + t1) * 0.5)
     L.orient_grid_outward(ob, c0)
-    L.finish(ob, bevel=0.002, segs=1, angle=40, solidify=thick, sol_offset=1.0)
+    L.finish(ob, bevel=0, angle=40, solidify=thick, sol_offset=1.0, weighted=True)
     return ob
 
 
@@ -853,17 +839,26 @@ def knee_pads(K):
                     samples.append((dz, ph, (h[0] - c).dot(d)))
         rmax = max(x[2] for x in samples) if samples else 0.06
         rows = []
-        NJ, NI = 6, 7
+        # compact oval cap contoured to the kneecap: elliptical outline (angular half-width shrinks
+        # toward top/bottom), patella dome in the middle, edges rolled in to hug the leg
+        NJ, NI = 7, 7
+        z0, z1 = -0.042, 0.050
         for j in range(NJ):
-            dz = -0.055 + 0.115 * j / (NJ - 1)
+            tj = j / (NJ - 1)
+            dz = z0 + (z1 - z0) * tj
+            ez = 2 * tj - 1
+            half = 30 + 24 * math.sqrt(max(0.0, 1 - ez * ez))
             row = []
             for i in range(NI):
-                ph = R(-62 + 124 * i / (NI - 1))
+                ti = 2 * i / (NI - 1) - 1
+                ph = R(half * ti)
                 d = V((math.sin(ph), -math.cos(ph), 0))
-                loc = [x[2] for x in samples if abs(x[0] - dz) < 0.03 and abs(x[1] - ph) < R(25)]
+                loc = [x[2] for x in samples if abs(x[0] - dz) < 0.025 and abs(x[1] - ph) < R(20)]
                 r = max(loc) if loc else rmax
-                dome = 0.007 * math.cos(math.pi * (dz - 0.0025) / 0.13) * math.cos(ph * 0.8)
-                row.append(knee + V((0, 0, dz)) + d * (max(r, rmax * 0.9) + 0.005 + dome))
+                rr_ = (ti * ti + ez * ez)
+                dome = 0.009 * max(0.0, 1 - rr_ * 0.8)
+                roll = -0.004 * max(0.0, rr_ - 0.6)
+                row.append(knee + V((0, 0, dz)) + d * (max(r, rmax * 0.88) + 0.004 + dome + roll))
             rows.append(row)
         # smooth rows/cols for rigid cap look
         for _ in range(2):
@@ -871,21 +866,21 @@ def knee_pads(K):
                       rows[j][min(NI - 1, i + 1)]) / 8.0 for i in range(NI)] for j in range(NJ)]
         cap = L.grid_obj("kp_cap%d" % s, K.coll, rows, K.m["gear"])
         L.orient_grid_outward(cap, knee + V((0, 0.05, 0)))
-        L.finish(cap, bevel=0.004, segs=2, angle=35, solidify=0.012, sol_offset=1.0)
+        L.finish(cap, bevel=0.003, segs=1, angle=35, solidify=0.010, sol_offset=1.0)
         L.uv_solid(cap, "polymer")
         # gold logo plate + accent strip
-        mid = rows[2][3]
+        mid = rows[3][3]
         n = (mid - (knee + V((0, 0.0, 0)))).normalized()
         n = V((n.x, n.y, 0)).normalized()
         Ml = L.frame_matrix(mid + n * 0.0135, V((1, 0, 0)), V((0, 0, 1)), n)
-        lg = L.rbox("kp_logo%d" % s, K.coll, 0.030, 0.012, 0.003, r=0.0012, segs=1, mat=K.m["gold"],
-                    M=Ml @ Matrix.Translation((0, 0.022, 0.0)))
+        lg = L.rbox("kp_logo%d" % s, K.coll, 0.024, 0.010, 0.003, r=0.0012, segs=1, mat=K.m["gold"],
+                    M=Ml @ Matrix.Translation((0, 0.016, 0.0)))
         L.uv_strip(lg)
-        ac = L.rbox("kp_acc%d" % s, K.coll, 0.040, 0.004, 0.003, r=0.001, segs=1, mat=K.m["accent"],
-                    M=Ml @ Matrix.Translation((0, -0.024, 0.0)))
+        ac = L.rbox("kp_acc%d" % s, K.coll, 0.030, 0.0035, 0.003, r=0.001, segs=1, mat=K.m["accent"],
+                    M=Ml @ Matrix.Translation((0, -0.018, 0.0)))
         L.uv_strip(ac)
         # padded fabric backing ring + lower strap on shin
-        lo = limb_band(K, "kp_strap%d" % s, "DEF-shin" + sfx, 0.14, 0.20, 0.004, 0.005, K.m["gear"],
+        lo = limb_band(K, "kp_strap%d" % s, "DEF-shin" + sfx, 0.155, 0.185, 0.003, 0.0035, K.m["gear"], n=12,
                        only={"DEF-shin" + sfx})
         L.uv_box(lo, L.REG_FABRIC, world=0.3)
         # cap follows the body's own knee-front blend (thigh/shin) so it tracks the kneecap when
@@ -893,7 +888,7 @@ def knee_pads(K):
         out.append(T(L.join([cap, lg, ac], "kp%d" % s),
                      ("anchor", mid.copy(), {"DEF-shin" + sfx, "DEF-thigh" + sfx}, {})))
         out.append(T(lo, ("rigid", "DEF-shin" + sfx)))
-        up = limb_band(K, "kp_ustrap%d" % s, "DEF-thigh" + sfx, 0.80, 0.86, 0.004, 0.005, K.m["gear"],
+        up = limb_band(K, "kp_ustrap%d" % s, "DEF-thigh" + sfx, 0.835, 0.865, 0.003, 0.0035, K.m["gear"], n=12,
                        only={"DEF-thigh" + sfx})
         L.uv_box(up, L.REG_FABRIC, world=0.3)
         out.append(T(up, ("rigid", "DEF-thigh" + sfx)))

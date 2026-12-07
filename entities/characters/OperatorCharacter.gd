@@ -22,6 +22,9 @@ const SEAT_PRESETS := {
 const HEAD_TO_TOP := 0.29     # helmet top above the head bone (world up), like PlayerAvatar
 const FULL_RATE_DIST := 20.0
 const HALF_RATE_DIST := 45.0
+const IK_DIST := 25.0          # beyond: plain AnimationTree (no poser / IK), weapon parented to the hand
+const SLOW_DIST := 60.0        # beyond: update every 3rd frame
+const P_FAR := &"parameters/far/blend_amount"
 
 const MODE_LOCO := 0
 const MODE_SIT := 1
@@ -161,6 +164,10 @@ var _accum := 0.0
 var _frames := 0
 var _onscreen := true
 var _procedural := true
+var _far := false              # far LOD active (weapon on the hand attachment, no procedural layer)
+var _far_forced := false
+var _shadow_only := false
+var _last_fire_t := -1.0
 var _cam_dist := 0.0
 ## Last frame's measured CPU cost of advance() in microseconds (perf diagnostics).
 var last_cost_usec := 0
@@ -294,8 +301,8 @@ func build(variant: int, accent: Color, cosmetics: Dictionary = {}) -> void:
 
 
 func _teardown() -> void:
-	if _weapon != null and _weapon.get_parent() == _pivot:
-		_pivot.remove_child(_weapon)
+	if _weapon != null and _weapon.get_parent() != null and (_weapon.get_parent() == _pivot or _weapon.get_parent() == _hand_r):
+		_weapon.get_parent().remove_child(_weapon)
 	if _body != null:
 		_body.queue_free()
 		remove_child(_body)
@@ -440,7 +447,7 @@ func set_reviving(on: bool) -> void:
 
 
 func set_seated(on: bool, profile: Variant = &"upright") -> void:
-	if on == _seated and (not on or profile == _seat_src):
+	if on == _seated and (not on or (typeof(profile) == typeof(_seat_src) and profile == _seat_src)):
 		return
 	_seated = on
 	_seat_src = profile
@@ -510,24 +517,36 @@ func _attach_weapon(model: Node3D, weapon_id: StringName) -> void:
 	_prof = WP.build(model, weapon_id)
 	_cls = _prof["cls"]
 	_muzzle = _prof["muzzle"]
+	_park_weapon()
 	_set_weapon_shadow(model, _shadow_applied != 0)
 	_w_finger_r = -1.0
 	_w_finger_l = -1.0
 
 
+## One shot. Safe to call every frame (full-auto): impulses closer than 40 ms coalesce and the
+## recoil spring is clamped, so repeated calls never blow up.
 func play_fire(strength: float = 1.0) -> void:
+	if _t - _last_fire_t < 0.04 and _last_fire_t >= 0.0:
+		return
+	_last_fire_t = _t
 	var k := float(_prof.get("recoil", 1.0)) if not _prof.is_empty() else 0.5
-	_rec_v += 9.0 * clampf(strength, 0.0, 3.0) * k
+	_rec_v = minf(_rec_v + 9.0 * clampf(strength, 0.0, 3.0) * k, 14.0)
 
 
+## Starts the reload gesture; calls while one is already running are ignored (idempotent).
 func play_reload(duration: float = 2.0) -> void:
 	if _cls == &"melee1h" or _cls == &"melee2h" or _weapon == null:
+		return
+	if _reload_t >= 0.0:
 		return
 	_reload_dur = maxf(0.4, duration)
 	_reload_t = 0.0
 
 
+## Idempotent while a switch gesture is in progress.
 func play_switch() -> void:
+	if _switch_t >= 0.0 and _switch_t < 0.5:
+		return
 	_switch_t = 0.0
 	_reload_t = -1.0
 
@@ -677,12 +696,25 @@ func set_shadow(on: bool) -> void:
 	_apply_shadow(_cam_dist < FULL_RATE_DIST)
 
 
+## First-person owner: every mesh (body, cosmetics, weapon) only casts shadows, never renders.
+func set_shadow_only(on: bool) -> void:
+	_shadow_only = on
+	_shadow_applied = -1
+	_apply_shadow(_cam_dist < FULL_RATE_DIST)
+
+
+func _shadow_mode(on: bool) -> GeometryInstance3D.ShadowCastingSetting:
+	if _shadow_only:
+		return GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	return GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
 func _apply_shadow(near: bool) -> void:
-	var want := 1 if (_shadow_on and near) else 0
+	var want := 2 if _shadow_only else (1 if (_shadow_on and near) else 0)
 	if want == _shadow_applied:
 		return
 	_shadow_applied = want
-	var mode := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if want == 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mode := _shadow_mode(want == 1)
 	for m in _meshes:
 		m.cast_shadow = mode
 	if _weapon != null:
@@ -691,7 +723,7 @@ func _apply_shadow(near: bool) -> void:
 
 func _set_weapon_shadow(n: Node, on: bool) -> void:
 	if n is GeometryInstance3D:
-		(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		(n as GeometryInstance3D).cast_shadow = _shadow_mode(on)
 	for c in n.get_children():
 		_set_weapon_shadow(c, on)
 
@@ -701,6 +733,37 @@ func set_auto_advance(on: bool) -> void:
 	set_process(on)
 
 
+## Manual drivers (auto_advance off): force the far LOD (plain AnimationTree, weapon on the hand).
+func set_far_lod(on: bool) -> void:
+	_far_forced = on
+	_set_far(on)
+
+
+func _set_far(on: bool) -> void:
+	_procedural = not on
+	if on == _far:
+		return
+	_far = on
+	if _tree != null:
+		_tree.set(P_FAR, 0.0)
+	_park_weapon()
+
+
+## Parents the weapon to the pivot (near: procedural hold) or the right-hand attachment (far LOD).
+func _park_weapon() -> void:
+	if _weapon == null or _pivot == null or _hand_r == null:
+		return
+	var want: Node3D = _hand_r if _far else _pivot
+	if _weapon.get_parent() != want:
+		if _weapon.get_parent() != null:
+			_weapon.get_parent().remove_child(_weapon)
+		want.add_child(_weapon)
+	if _far and not _prof.is_empty():
+		_weapon.transform = (_prof["grip_r"] as Transform3D).affine_inverse()
+	else:
+		_weapon.transform = Transform3D.IDENTITY
+
+
 func _process(delta: float) -> void:
 	if not _built:
 		return
@@ -708,8 +771,8 @@ func _process(delta: float) -> void:
 	_cam_dist = cam.global_position.distance_to(global_position) if cam != null else 0.0
 	var d := _cam_dist / _lod_bias
 	var interval := 1
-	if d > HALF_RATE_DIST:
-		interval = 4
+	if d > SLOW_DIST:
+		interval = 3
 	elif d > FULL_RATE_DIST:
 		interval = 2
 	if not _onscreen:
@@ -719,7 +782,7 @@ func _process(delta: float) -> void:
 	_frames += 1
 	if _frames < interval:
 		return
-	_procedural = _onscreen
+	_set_far(_far_forced or not _onscreen or d > IK_DIST)
 	advance(_accum)
 	_accum = 0.0
 	_frames = 0
@@ -735,6 +798,13 @@ func advance(delta: float) -> void:
 	delta = clampf(delta, 0.0, 0.25)
 	_t += delta
 	_update_state(delta)
+	if _far:
+		# Far LOD: plain AnimationTree; the weapon rides the right-hand attachment.
+		var carry := _weapon_shown and (_mode == MODE_LOCO or _mode == MODE_POSE)
+		_tree.set(P_FAR, 1.0 if carry else 0.0)
+		_tree.advance(delta)
+		last_cost_usec = Time.get_ticks_usec() - t0
+		return
 	_tree.advance(delta)
 	if _poser.ok:
 		_poser.read()
@@ -1059,7 +1129,11 @@ func _stage_seat_legs(seat_w: float, slide_w: float) -> void:
 		var sn := p.shin_l if side == 0 else p.shin_r
 		var ft := p.ft_l if side == 0 else p.ft_r
 		var hip_c := _s2c * p.gpos[th]
-		var dir_t := Vector3(sx * sin(splay * 2.0), -cos(thigh), -sin(thigh)).normalized()
+		var th_a := thigh
+		var need := (hip_c.y - foot_y - 0.97 * l2) / l1   # high seat: drop the knee so the foot reaches the floor
+		if need > cos(th_a):
+			th_a = acos(clampf(need, -1.0, 1.0))
+		var dir_t := Vector3(sx * sin(splay * 2.0), -cos(th_a), -sin(th_a)).normalized()
 		var knee := hip_c + dir_t * l1
 		var dy := knee.y - foot_y
 		var dir_s := Vector3(0, -1, 0)

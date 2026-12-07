@@ -172,7 +172,17 @@ def build_variant(v, opts, credits):
         if r["empties"]:
             BL.log(f"  {k}: filled {r['empties']} unweighted verts")
 
+    # ---- push inner layers under outer ones (no poke-through)
+    if "pants" in parts and "top" in parts:
+        BL.hug_under(parts["pants"], parts["top"], parts["body"])
+    for inner, outer in (("body", "pants"), ("body", "top"), ("pants", "top"), ("pants", "boots"),
+                         ("top", "gloves"), ("body", "boots"), ("body", "gloves")):
+        if inner in parts and outer in parts:
+            BL.tuck_under(parts[inner], parts[outer])
+
     # ---- cull hidden body, decimate
+    if "gloves" in parts:  # full gloves: no skin inside (would poke through when fingers curl)
+        BL.cull_by_bones(parts["body"], ("DEF-f_", "DEF-thumb"), thr=0.5)
     covers = [parts[r] for r in ("top", "pants", "boots", "gloves") if r in parts]
     BL.cull_covered(parts["body"], covers)
     neck_z = ual["DEF-neck"][0].z
@@ -181,6 +191,13 @@ def build_variant(v, opts, credits):
         BL.decimate_to(o, BUDGET.get(k, 3000), protect_group="protect" if k == "body" else None)
     if "protect" in parts["body"].vertex_groups:
         parts["body"].vertex_groups.remove(parts["body"].vertex_groups["protect"])
+    # second layering pass on the decimated meshes (decimation moves hems/silhouettes)
+    if "pants" in parts and "top" in parts:
+        BL.hug_under(parts["pants"], parts["top"], parts["body"])
+    for inner, outer in (("body", "pants"), ("body", "top"), ("pants", "top"), ("pants", "boots"),
+                         ("top", "gloves"), ("body", "boots"), ("body", "gloves")):
+        if inner in parts and outer in parts:
+            BL.tuck_under(parts[inner], parts[outer], gap=0.007)
 
     # ---- materials / atlases
     # intermediates live in build/ (the GLB embeds the images; nothing to import in assets/)
@@ -194,11 +211,15 @@ def build_variant(v, opts, credits):
         salb = BM.resize_np(salb, 2048, 2048)
     tint = np.array(spec.get("skin_tint", (1, 1, 1)) + (1.0,), np.float32)
     salb = np.clip(salb * tint[None, None, :], 0, 1)
+    rgb = np.power(salb[..., :3], spec.get("skin_gamma", 1.15))
+    lum_ = rgb.mean(axis=2, keepdims=True)
+    salb[..., :3] = np.clip(lum_ + (rgb - lum_) * 1.18, 0, 1)
     salb[..., 3] = 1.0
     i_salb = BM.save_np(salb, os.path.join(tex, f"op{v}_skin_albedo.png"))
     i_snrm = BM.save_np(BM.skin_detail_normal(1024, seed=11 + v), os.path.join(tex, f"op{v}_skin_normal.png"),
                         colorspace="Non-Color")
-    mats["skin"] = BM.make_material("M_Skin", i_salb, i_snrm, None, rough=0.5, normal_strength=0.35)
+    mats["skin"] = BM.make_material("M_Skin", i_salb, i_snrm, None, rough=0.52, normal_strength=0.5)
+    _skin_sss(mats["skin"], spec)
     credits.append({"asset": os.path.basename(spec["skin"]), "path": spec["skin"],
                     "author": BL.author_from_path(spec["skin"], ""), "license": "CC0", "variant": v})
 
@@ -211,7 +232,7 @@ def build_variant(v, opts, credits):
         info = BL.mhclo_material_info(spec[path_key])
         credits.append({"asset": info["name"], "path": spec[path_key],
                         "author": BL.author_from_path(spec[path_key], info["author"]),
-                        "license": info.get("license", "CC0") or "CC0", "variant": v})
+                        "license": info.get("license") or "CC0 (MakeHuman system asset)", "variant": v})
         if "diffuse" in info:
             a = BM.load_np(info["diffuse"])
             if "alpha" in info:
@@ -221,7 +242,7 @@ def build_variant(v, opts, credits):
             a = np.ones((256, 256, 4), np.float32)
         a = recolor_alpha_safe(a, col, detail_gain=1.0, hp_radius=6, keep_lowfreq=0.6)
         nrm = BM.load_np(info["normal"]) if "normal" in info else None
-        ha.put(HAIR_RECTS[k], a, nrm, rough=0.45 if k == "hair" else 0.6)
+        ha.put(HAIR_RECTS[k], a, nrm, rough=0.62 if k == "hair" else 0.7)
         rng = BM.remap_uvs(parts[k], ha.uv_rect(HAIR_RECTS[k]))
         BL.log(f"  uv {k} range {rng}")
     i_ha = BM.save_np(ha.alb, os.path.join(tex, f"op{v}_hair_albedo.png"))
@@ -235,7 +256,7 @@ def build_variant(v, opts, credits):
         k = g["role"]
         info = BL.mhclo_material_info(g["path"])
         credits.append({"asset": info["name"], "path": g["path"], "author": BL.author_from_path(g["path"], info["author"]),
-                        "license": info.get("license", "CC0") or "CC0", "variant": v})
+                        "license": info.get("license") or "CC0 (MakeHuman system asset)", "variant": v})
         rect = CLOTH_RECTS[k]
         w, hh = rect[2], rect[3]
         if "diffuse" in info:
@@ -245,7 +266,7 @@ def build_variant(v, opts, credits):
             a = np.ones((hh, w, 4), np.float32) * 0.6
         ao = BM.resize_np(BM.load_np(info["ao"]), w, hh) if "ao" in info else None
         a[..., 3] = 1.0
-        a = BM.recolor(a, g["color"], ao=ao, detail_gain=0.9, hp_radius=8, keep_lowfreq=0.35)
+        a = BM.recolor(a, g["color"], ao=ao, detail_gain=g.get("detail_gain", 0.9), hp_radius=8, keep_lowfreq=0.35)
         nrm = BM.resize_np(BM.load_np(info["normal"]), w, hh) if "normal" in info else BM.flat_normal(w, hh)
         if k in ("top", "pants"):
             nrm = blend_normals(nrm, fabric_normal_tiled(w, hh, 28), k=0.3)
@@ -302,6 +323,7 @@ def build_variant(v, opts, credits):
                 BL.log(f"  piping {kind}: none")
                 continue
             BL.transfer_weights(host, rb)
+            rb["pipe_kind"] = kind
             rb.data.materials.append(mats["accent"])
             ribbons.append(rb)
             BL.log(f"  piping {rb.name}: {BL.tri_count(rb)} tris")
@@ -341,6 +363,8 @@ def build_variant(v, opts, credits):
     # ---- gear
     gear_res = None
     gear_err = None
+    if opts["save_blend"]:
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(BL.BUILD_DIR, f"operator_{v}_pregear.blend"), copy=True)
     if opts["gear"]:
         try:
             import gear_kit
@@ -357,6 +381,20 @@ def build_variant(v, opts, credits):
             gear_err = f"{type(e).__name__}: {e}"
             BL.log("  GEAR FAILED:", gear_err)
             traceback.print_exc()
+
+    # ---- gold team trim (M_Gold is shared with gear; create it only if gear didn't)
+    gold_kinds = set(spec.get("gold_piping", ["collar"]))
+    gold_rbs = [rb for rb in ribbons if rb.get("pipe_kind") in gold_kinds]
+    if gold_rbs:
+        m_gold = bpy.data.materials.get("M_Gold") or BM.make_material(
+            "M_Gold", base_color=BM.srgb_to_lin((0.812, 0.725, 0.569)), rough=0.3, metal=0.85)
+        for rb in gold_rbs:
+            rb.data.materials.clear()
+            rb.data.materials.append(m_gold)
+            BL.log(f"  gold trim {rb.name}")
+
+    # ---- licence gate (hard fail)
+    check_licences(credits)
 
     # ---- join Operator_Base
     base_objs = [parts["body"]] + [o for k, o in parts.items() if k != "body"] + ribbons
@@ -454,6 +492,35 @@ def build_variant(v, opts, credits):
     with open(os.path.join(BL.BUILD_DIR, f"build_v{v}.log"), "w") as fh:
         fh.write("\n".join(BL.LOG))
     return stats
+
+
+ALLOWED_LICENCE_PREFIXES = ("CC0", "CCBY")
+
+
+def check_licences(entries):
+    """Fail the build if any recorded asset isn't CC0 / CC-0 / CC-BY (AGPL, GPL, CC-BY-SA, NC... are rejected)."""
+    bad = []
+    for c in entries:
+        lic = str(c.get("license") or "").upper()
+        norm = lic.replace("-", "").replace("_", "").replace(" ", "")
+        ok = norm.startswith(ALLOWED_LICENCE_PREFIXES) and "GPL" not in norm
+        if norm.startswith("CCBY") and any(x in norm[4:8] for x in ("SA", "NC", "ND")):
+            ok = False
+        if not ok:
+            bad.append(f"{c.get('asset')} [{c.get('license')}] ({c.get('path')})")
+    if bad:
+        raise RuntimeError("LICENCE GATE: disallowed asset licence(s): " + "; ".join(bad))
+
+
+def _skin_sss(mat, spec):
+    """Light subsurface for the Blender renders (glTF/Godot ignore it; albedo carries the tone)."""
+    try:
+        bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+        bsdf.inputs["Subsurface Weight"].default_value = spec.get("skin_sss", 0.12)
+        bsdf.inputs["Subsurface Radius"].default_value = (1.0, 0.35, 0.18)
+        bsdf.inputs["Subsurface Scale"].default_value = 0.012
+    except Exception as e:  # noqa: BLE001
+        BL.log("  skin sss skipped:", e)
 
 
 def patch_glb_hidden(path, hidden):

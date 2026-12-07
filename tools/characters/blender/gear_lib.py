@@ -37,7 +37,7 @@ def smoothstep(a, b, x):
 class Probe:
     """Ray/nearest queries against body (+clothes) in rest pose, with per-face dominant bone."""
 
-    def __init__(self, arm, body, clothes=()):
+    def __init__(self, arm, body, clothes=(), weights_all=False):
         self.arm = arm
         self.body = body
         deps = bpy.context.evaluated_depsgraph_get()
@@ -73,10 +73,13 @@ class Probe:
                     b = vdom[i]
                     cnt[b] = cnt.get(b, 0) + 1
                 owners.append(max(cnt.items(), key=lambda kv: kv[1])[0])
-            if oi == 0:
-                self.wverts = [verts[base + i] for i in range(len(me.vertices))]
-                self.wpolys = [list(p.vertices) for p in me.polygons]
-                self.wgroups = vw
+            if oi == 0 or weights_all:
+                # weight source: body only, or body + every skinned garment (real operator bodies are
+                # split: body_v* is just the exposed skin, the torso/legs are covered by top/pants)
+                wb = len(self.wverts)
+                self.wverts += [verts[base + i] for i in range(len(me.vertices))]
+                self.wpolys += [[wb + i for i in p.vertices] for p in me.polygons]
+                self.wgroups += vw
             eo.to_mesh_clear()
         self.verts, self.polys, self.owners = verts, polys, owners
         self.bvh = BVHTree.FromPolygons(verts, polys)
@@ -437,7 +440,7 @@ def frame_matrix(origin, x, y, z):
 
 # ---- primitives (local space, then placed with a frame matrix)
 def rbox(name, coll, sx, sy, sz, r=0.004, segs=2, mat=None, taper=0.0, M=None, bulge=0.0):
-    if max(sx, sy, sz) < 0.05:
+    if max(sx, sy, sz) < 0.10:
         segs = min(segs, 1)
     """Rounded box centred at origin, size sx,sy,sz. `taper` shrinks the +Z face in X/Y (pouch lids),
     `bulge` pushes the +Z face centre outward (pillowy fabric)."""

@@ -532,6 +532,88 @@ def bvh_of(objs: Sequence[Any]) -> BVHTree:
     return BVHTree.FromPolygons(verts, polys, all_triangles=False, epsilon=0.0)
 
 
+def tuck_under(inner: Any, outer: Any, gap: float = 0.005, reach: float = 0.03) -> int:
+    """Move vertices of `inner` that lie outside / too close to `outer` inward along their normal."""
+    bvh = bvh_of([outer])
+    mw = inner.matrix_world
+    mwi = mw.inverted()
+    nm = mw.to_3x3().inverted().transposed()
+    moved = 0
+    for v in inner.data.vertices:
+        p = mw @ v.co
+        n = (nm @ v.normal).normalized()
+        start = p - n * reach
+        hit = bvh.ray_cast(start, n, reach * 2.0)
+        if hit[0] is None:
+            continue
+        # only treat as covering if the outer surface faces the same way
+        if hit[1] is not None and hit[1].dot(n) < 0.3:
+            continue
+        s = hit[3] - reach  # signed distance of outer surface from p along n
+        if s < gap:
+            v.co = mwi @ (p + n * (s - gap))
+            moved += 1
+    # second pass: nearest-point test (catches verts near the outer garment's hem/edges)
+    for v in inner.data.vertices:
+        p = mw @ v.co
+        q, qn, _i, d = bvh.find_nearest(p, reach)
+        if q is None:
+            continue
+        qn = qn.normalized()
+        dp = p - q
+        h = dp.dot(qn)  # >0: outside the outer surface
+        lateral = (dp - qn * h).length
+        if h > -gap and lateral < 0.006:
+            v.co = mwi @ (p - qn * (h + gap))
+            moved += 1
+    log(f"  tuck {inner.name} under {outer.name}: moved {moved} verts")
+    return moved
+
+
+def hug_under(inner: Any, outer: Any, body: Any, gap: float = 0.006, band: float = 0.02) -> int:
+    """Shrink-wrap the part of `inner` that lies above the hem of `outer` onto the body
+    (e.g. trouser waistband under a sweater), blending over `band` metres below the hem."""
+    omw = outer.matrix_world
+    zmin = min((omw @ v.co).z for v in outer.data.vertices)
+    bvh = bvh_of([body])
+    mw = inner.matrix_world
+    mwi = mw.inverted()
+    z1 = zmin - 0.012
+    z0 = z1 - band
+    n = 0
+    for v in inner.data.vertices:
+        p = mw @ v.co
+        if p.z <= z0:
+            continue
+        q, qn, _i, d = bvh.find_nearest(p, 0.10)
+        if q is None:
+            continue
+        tgt = q + qn.normalized() * gap
+        # only pull inward (never push the garment outward)
+        if (p - q).dot(qn) <= gap:
+            continue
+        w = 1.0 if p.z >= z1 else (p.z - z0) / (z1 - z0)
+        v.co = mwi @ p.lerp(tgt, w)
+        n += 1
+    log(f"  hug {inner.name} under {outer.name} (hem z {zmin:.3f}): {n} verts")
+    return n
+
+
+def cull_by_bones(obj: Any, prefixes: Sequence[str], thr: float = 0.6) -> int:
+    """Delete faces whose verts are all dominated (summed weight > thr) by bones matching prefixes."""
+    gidx = {g.index for g in obj.vertex_groups if any(g.name.startswith(p) for p in prefixes)}
+    if not gidx:
+        return 0
+    dom = np.zeros(len(obj.data.vertices), dtype=bool)
+    for v in obj.data.vertices:
+        s = sum(ge.weight for ge in v.groups if ge.group in gidx)
+        dom[v.index] = s > thr
+    fmask = np.array([all(dom[i] for i in p.vertices) for p in obj.data.polygons], dtype=bool)
+    n = delete_faces(obj, fmask)
+    log(f"  culled {n} faces of {obj.name} under {prefixes}")
+    return n
+
+
 def cull_covered(body: Any, covers: Sequence[Any], max_dist: float = 0.05) -> int:
     """Delete body faces fully hidden under garments (ray along normal hits a garment)."""
     if not covers:

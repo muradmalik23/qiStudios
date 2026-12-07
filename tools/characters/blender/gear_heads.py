@@ -329,7 +329,7 @@ HIGHCUT = [(0, 9.0), (35, 8.0), (62, 16.0), (100, 18.0), (128, -4.0), (180, -20.
 def helmet_ballistic(K, name):
     """v0: high-cut ballistic helmet, gold anodised shell, rails, NVG shroud, flip-down tinted visor."""
     emin = emin_from_keys(HIGHCUT)
-    sh, trim, rim = shell(K, name + "_shell", emin, K.m["gold"], extra=0.013, thick=0.008, na=36, nr=8,
+    sh, trim, rim = shell(K, name + "_shell", emin, K.m["gold"], extra=0.013, thick=0.008, na=30, nr=8,
                           rim_trim=(0.010, 0.004), bevel=0.002)
     L.uv_strip(sh)
     parts = [sh, trim]
@@ -408,7 +408,7 @@ def helmet_breacher(K, name):
     hf = K.hf
     # shell covers everything except the face opening
     emin = emin_from_keys([(0, 8.0), (50, 4.0), (75, -40.0), (110, -46.0), (180, -44.0)])
-    sh, trim, rim = shell(K, name + "_shell", emin, K.m["gear"], extra=0.016, thick=0.010, na=36, nr=9,
+    sh, trim, rim = shell(K, name + "_shell", emin, K.m["gear"], extra=0.016, thick=0.010, na=24, nr=7,
                           rim_trim=(0.012, 0.004), bevel=0.003, t_pow=1.15)
     L.uv_solid(sh, "graphite")
     parts = [sh, trim]
@@ -455,7 +455,7 @@ def helmet_breacher(K, name):
             d = hf.dir(R(a), R(e))
             p = hf.c + d * (r_mand(a, e) + 0.012)
             out = V((s, 0, 0))
-            b = L.cyl(name + "_bolt%d%d" % (s, e), K.coll, 0.010, 0.008, verts=12, r=0.002, segs=1,
+            b = L.cyl(name + "_bolt%d%d" % (s, e), K.coll, 0.010, 0.008, verts=8, r=0.0, segs=1,
                       mat=K.m["gold"], M=L.frame_matrix(p, V((0, -1, 0)), V((0, 0, 1)), out))
             L.uv_strip(b)
             parts.append(b)
@@ -469,7 +469,7 @@ def helmet_breacher(K, name):
     for s in (1, -1):
         parts += rail(K, s, 22.0, 70.0, 128.0, 0.026, name + "_rail%d" % s)
     # top ridge + gold crest stripe
-    pts = [(0, 14 + 8 * i) for i in range(10)] + [(180, 80 - 8 * i) for i in range(8)]
+    pts = [(0, 14 + 12 * i) for i in range(7)] + [(180, 76 - 14 * i) for i in range(5)]
     prof = L.rounded_rect_profile(0.030, 0.008, 0.003, 1)
     prof = [(x, y + 0.002) for x, y in prof]
     crest = on_shell_sweep(K, name + "_crest", pts, 0.024, prof, K.m["gear"])
@@ -478,7 +478,7 @@ def helmet_breacher(K, name):
     gstripe = on_shell_sweep(K, name + "_gstripe", pts, 0.0335, [(0.005, 0.0), (0.005, 0.003), (-0.005, 0.003), (-0.005, 0.0)], K.m["gold"])
     L.uv_strip(gstripe)
     parts += [crest, gstripe]
-    parts.append(emissive_strip(K, name + "_glow", [(180 + a, -6) for a in range(-35, 36, 7)], 0.0265))
+    parts.append(emissive_strip(K, name + "_glow", [(180 + a, -6) for a in range(-35, 36, 10)], 0.0265))
     return parts
 
 
@@ -546,10 +546,10 @@ def goggles(K, name, style="wrap", strap_extra=0.012):
     """Wrap goggles (v3) / sealed goggles (v4) with strap around the head."""
     hf = K.hf
     parts = []
-    e0, e1 = -24, 0
-    a_half = 76 if style == "wrap" else 70
+    e0, e1 = (-24, 0) if style == "wrap" else (-21, -3)
+    a_half = 76 if style == "wrap" else 58
     s = face_scale(K, e0, e1)
-    clr = 0.014 if style == "wrap" else 0.020
+    clr = 0.014 if style == "wrap" else 0.016
 
     def rad(a, e):
         d = hf.dir(R(a), R(e))
@@ -572,7 +572,7 @@ def goggles(K, name, style="wrap", strap_extra=0.012):
     for j in range(ne - 1, 0, -1):
         border.append(P[j][0])
     ups = [(p - hf.c).normalized() for p in border]
-    fw = 0.010 if style == "wrap" else 0.014
+    fw = 0.010 if style == "wrap" else 0.010
     fr = L.sweep(name + "_frame", K.coll, border, ups, L.rounded_rect_profile(fw, 0.012, 0.004, 1), K.m["gear"],
                  closed=True)
     L.finish(fr, weighted=True)

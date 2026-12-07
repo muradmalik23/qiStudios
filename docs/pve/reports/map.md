@@ -38,7 +38,7 @@ Status at code freeze (2026-12-07 11:45): all deliverables are in. Every Map `.g
 - Offline exit repro: exit 0.
 
 **Screenshot tours** (Vulkan, capture lock; every image listed was inspected by the lead or a worker):
-- Full sets: `build/captures/map/rc2/` (128 views) + `rc2_night/`, and **rc3** in `build/captures/map/rc3*/`.
+- Full sets: `build/captures/map/rc2/` (128 views) + `rc2_night/`, and **rc3**: `build/captures/map/rc3/` (155 views, 0 failures) + `rc3_night/` (8/8).
 - Focused sets: `bellpass/`, `bellsill2/`, `acc4/` (Bell Tower); `landmarks_c4/` (fountain); `lmc_after/`, `lmc_slay2/` (Slayter, arch, airport, CoRec); `bldc_after2/` (Krannert/Lawson/MSEE); `bld_gh4/` (Cary gatehouse); `bld_uh2/` (University Hall); `bld_uh/` (Hawkins); `dorms_fix2/` (all dorms); `roads9/`; `walkways5/`, `walkways5b/`, `patio1/`, `patio2/`, `lmkeep1/`; `terrain_v6/`, `terrain_v6_night/`; `farwater2/`.
 - Accuracy review: `docs/pve/map/ACCURACY_REVIEW.md`. All 4 P0 items are fixed; the P1 items are fixed except the deliberately kept OSM trees on Memorial Mall.
 
@@ -57,7 +57,11 @@ Status at code freeze (2026-12-07 11:45): all deliverables are in. Every Map `.g
 - Streaming: max mount 4 ms, max deferred item 3.3 ms, road main-thread time at most 1.8 ms.
 - HUD cost, measured with interleaved A/B: ≤ 0.6 ms.
 - Before this work, the flythrough was 34.8 fps (1% low 12.8, max 353 ms).
-- Logs: `build/logs/map/perf_rc3_1080_gpA.json` (and gpC/1440 once those are added).
+- Logs: `build/logs/map/perf_rc3_1080_gpA.json` and `perf_rc3_1080_gpC.json`.
+- gpC (11:48) ran under foreign CPU load (two external Godot launches): flythrough 101 fps (1% low 40). Its GPU times match gpA exactly, so the fps gap is CPU contention. gpA is the reference number.
+- 1440 High was contended. The GPU-time estimate is about 95–105 fps, and VRAM is 2.6 GB.
+- Gameplay costs about 0.6–0.8 ms per frame (nogp vs gp). Top attributions in gpA: NPCs 2.4 ms, Systems 1.9, MatchOverlay 1.3, GraphicsPresetManager 1.3, Vehicles 1.1.
+- Stream focus ran in every Vulkan rc3 perf run with no measurable cost and no errors.
 - The gpB/nogp runs overlapped heavy external load and are not representative.
 
 ## 5. Known gaps (honest)
@@ -74,6 +78,22 @@ Status at code freeze (2026-12-07 11:45): all deliverables are in. Every Map `.g
 - **Far world:** the far ring ends about 2.5 km out, and the far water is slightly greyer than the near water.
 - **Capture harness:** an intermittent access violation in engine finalize, after `quit(0)`, in about 1 of 11 windowed captures. The PNGs are written correctly, and gameplay and headless exits are clean. A "14 Texture RIDs leaked" warning likely comes from objects that exist only on the renderer path; the suspect is PedestrianCrowdManager (not Map). `capture.ps1 -EngineVerbose` is ready to name the leaked objects.
 - **SDFGI:** it renders some shadowed low-lying lawns near-black (e.g. south of Krannert). This is an environment/graphics setting, not Map code.
+- **rc3 visual defects** (found by review after the freeze, so they were not fixed). rc3 = 155 day views + 8 night views, 0 capture failures:
+  - High:
+    - The orange strip "in the sky" in `bld_c_krannert_s` is a capture-view error, not a world defect. The view's eye sits inside Young Hall (way/117396581), so the camera sees the roof parapet from below, and the interior shows as near-black under SDFGI. Fix (post-freeze): re-aim the view in `tools/map/views.json`. Probe: `tests/pve/map/krannert_s_probe.gd`. `bld_hub_slope` has the same cause: its eye is inside way/1424680532, an apartment block at 150 S Chauncey. Both views need re-aiming after the freeze.
+    - The terraced houses in `bld_slope_houses` are half-buried in the hillside, with speckled retaining walls.
+    - The Match curtain in `bld_windsor_street` isn't hidden by `-Clean`.
+    - The `08_ground_pmu_front` camera sits inside a pine canopy (framing only).
+  - Medium:
+    - A speckle/dither band on the sky and roofs in `lmb_pmu_west` and the roads top views (likely the far-LOD fade).
+    - A wavy dark patch on the road in `dallg_hawkins`.
+  - Low:
+    - Stripes on the Unfinished P base.
+    - A pale box at the base of the airport tower.
+    - Trees on the CoRec infield.
+    - Purdue Village lot and road overlap.
+    - 3 road stubs at Windsor.
+    - Grass islands and tint seams on the river.
 - **Untested path:** `request_stream_focus` has passed headless tests but hasn't been exercised in a live Vulkan Match run yet.
 - **Other teams' items Map found:**
   - Match: the sector boundary curtains (beige panels), and objective Label3Ds that are visible from 1 km and stack over bosses (`map_to_match_beige_panels.md`, `enemies_to_map_world_labels_in_boss_arenas.md`).

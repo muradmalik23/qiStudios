@@ -240,6 +240,11 @@ def make_hood(body: Any, hair: Optional[Any], ual: Dict[str, Tuple[Vector, Vecto
             u = (math.atan2(co.x, co.y - head_h.y) / (2 * math.pi)) + 0.5
             v = (co.z - z_cut) / 0.35
             uvl.data[li].uv = (u, v)
+    ntri = sum(len(p.vertices) - 2 for p in ob.data.polygons)
+    if ntri > 1500:
+        dec = ob.modifiers.new("Dec", "DECIMATE")
+        dec.decimate_type = "COLLAPSE"
+        dec.ratio = 1500.0 / ntri
     sol = ob.modifiers.new("Sol", "SOLIDIFY")
     sol.thickness = 0.005
     sol.offset = 1.0
