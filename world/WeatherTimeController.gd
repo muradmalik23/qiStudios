@@ -18,11 +18,15 @@ const DEFAULT_TIME_SCALE_HOURS_PER_SEC: float = 1.0 / 180.0
 const DEFAULT_TRANSITION_DURATION_SEC: float = 0.8
 const DEFAULT_WEATHER_CYCLE_PERIOD_SEC: float = 180.0
 
-const FOG_DENSITY_MIN: float = 0.0142
-const FOG_DENSITY_MAX_ULTRA: float = 0.0235
-const FOG_DENSITY_MAX_HIGH: float = 0.0220
-const ANALYTICAL_FOG_MIN: float = 0.0042
-const ANALYTICAL_FOG_MAX_LAPTOP: float = 0.0090
+const FOG_DENSITY_MIN: float = 0.0020
+# Deep night (22:00-04:00) multipliers on top of the blue-hour look.
+const NIGHT_DEEP_MOON_MUL: float = 0.55
+const NIGHT_DEEP_SKY_MUL: float = 0.5
+const NIGHT_DEEP_AMBIENT_MUL: float = 0.72
+const FOG_DENSITY_MAX_ULTRA: float = 0.0050
+const FOG_DENSITY_MAX_HIGH: float = 0.0047
+const ANALYTICAL_FOG_MIN: float = 0.0008
+const ANALYTICAL_FOG_MAX_LAPTOP: float = 0.0032
 
 const STEAM_TUNNEL_RAIN_SUPPRESS_Y: float = -5.0
 const RAIN_STREAK_MAX_PARTICLES: int = 1800
@@ -33,9 +37,9 @@ const _EXTERNAL_RAIN_SPLASH_BASE_AMOUNT: float = 240.0
 const WEATHER_PRESETS: Dictionary = {
 	&"clear_night": {
 		"wetness": 0.10,
-		"vol_fog_ultra": 0.0145,
-		"vol_fog_high": 0.0142,
-		"anal_fog_laptop": 0.0042,
+		"vol_fog_ultra": 0.0022,
+		"vol_fog_high": 0.0021,
+		"anal_fog_laptop": 0.0009,
 		"anisotropy": 0.52,
 		"cloud_coverage": 0.30,
 		"cloud_speed": 0.010,
@@ -57,9 +61,9 @@ const WEATHER_PRESETS: Dictionary = {
 	},
 	&"light_rain": {
 		"wetness": 0.65,
-		"vol_fog_ultra": 0.0164,
-		"vol_fog_high": 0.0160,
-		"anal_fog_laptop": 0.0048,
+		"vol_fog_ultra": 0.0028,
+		"vol_fog_high": 0.0027,
+		"anal_fog_laptop": 0.0012,
 		"anisotropy": 0.55,
 		"cloud_coverage": 0.78,
 		"cloud_speed": 0.016,
@@ -81,9 +85,9 @@ const WEATHER_PRESETS: Dictionary = {
 	},
 	&"wabash_storm": {
 		"wetness": 0.95,
-		"vol_fog_ultra": 0.0184,
-		"vol_fog_high": 0.0178,
-		"anal_fog_laptop": 0.0078,
+		"vol_fog_ultra": 0.0040,
+		"vol_fog_high": 0.0038,
+		"anal_fog_laptop": 0.0019,
 		"anisotropy": 0.58,
 		"cloud_coverage": 0.88,
 		"cloud_speed": 0.030,
@@ -105,9 +109,9 @@ const WEATHER_PRESETS: Dictionary = {
 	},
 	&"cryo_fog": {
 		"wetness": 0.34,
-		"vol_fog_ultra": 0.0225,
-		"vol_fog_high": 0.0212,
-		"anal_fog_laptop": 0.0078,
+		"vol_fog_ultra": 0.0050,
+		"vol_fog_high": 0.0047,
+		"anal_fog_laptop": 0.0028,
 		"anisotropy": 0.56,
 		"cloud_coverage": 0.62,
 		"cloud_speed": 0.012,
@@ -154,10 +158,10 @@ var _last_applied_clock_hours: float = DEFAULT_TIME_OF_DAY_HOURS
 var _has_explicit_wetness_override: bool = false
 
 var _active_preset: StringName = SchemasScript.PRESET_RTX_ULTRA
-var _current_fog_density: float = 0.0164
-var _target_fog_density: float = 0.0164
-var _current_analytical_fog_density: float = 0.0048
-var _target_analytical_fog_density: float = 0.0048
+var _current_fog_density: float = 0.0028
+var _target_fog_density: float = 0.0028
+var _current_analytical_fog_density: float = 0.0012
+var _target_analytical_fog_density: float = 0.0012
 var _current_anisotropy: float = 0.55
 var _target_anisotropy: float = 0.55
 var _current_cloud_coverage: float = 0.78
@@ -198,8 +202,8 @@ var _is_transitioning: bool = false
 var _transition_elapsed: float = 0.0
 var _transition_total: float = DEFAULT_TRANSITION_DURATION_SEC
 var _start_rain_wetness: float = DEFAULT_RAIN_WETNESS
-var _start_fog_density: float = 0.0164
-var _start_analytical_fog_density: float = 0.0048
+var _start_fog_density: float = 0.0028
+var _start_analytical_fog_density: float = 0.0012
 var _start_anisotropy: float = 0.55
 var _start_cloud_coverage: float = 0.78
 var _start_cloud_speed: float = 0.016
@@ -800,6 +804,8 @@ func _apply_environment_atmosphere() -> void:
 		return
 
 	var daylight: float = _compute_daylight_factor(_time_of_day_hours)
+	_push_building_night_factor(1.0 - clampf(daylight, 0.0, 1.0))
+	_update_night_only_lights(1.0 - clampf(daylight, 0.0, 1.0))
 	var dusk_warmth: float = _compute_dusk_factor(_time_of_day_hours)
 	var flash: float = clampf(_lightning_intensity, 0.0, 1.5)
 	var heat_blend: float = clampf(_heat_tint_blend, 0.0, 0.55)
@@ -835,7 +841,8 @@ func _apply_environment_atmosphere() -> void:
 	if flash > 0.001:
 		amb_col = amb_col.lerp(Color(0.75, 0.85, 1.0, 1.0), minf(1.0, flash * 0.50))
 	env.ambient_light_color = amb_col
-	env.ambient_light_energy = maxf(0.0, _current_ambient_energy + daylight * 0.25 + flash * 0.45)
+	var deep: float = _compute_night_depth(_time_of_day_hours)
+	env.ambient_light_energy = maxf(0.0, _current_ambient_energy * lerpf(1.0, NIGHT_DEEP_AMBIENT_MUL, deep) + daylight * 0.25 + flash * 0.45)
 
 	# Modulate ProceduralSkyMaterial or storm_sky.gdshader ShaderMaterial only when values
 	# actually differ (> 0.0005) so idle frames never trigger unnecessary cubemap churn.
@@ -850,7 +857,7 @@ func _apply_environment_atmosphere() -> void:
 			var flash_col := Color(0.62, 0.76, 1.0, 1.0)
 			top_col = top_col.lerp(flash_col, minf(1.0, flash * 0.38))
 			hor_col = hor_col.lerp(flash_col, minf(1.0, flash * 0.55))
-		var new_sky_energy: float = maxf(0.2, 1.05 + daylight * 0.35 + flash * 0.65)
+		var new_sky_energy: float = maxf(0.2, 1.05 * lerpf(1.0, NIGHT_DEEP_SKY_MUL, deep) + daylight * 0.35 + flash * 0.65)
 		if _colors_differ(sky_mat.sky_top_color, top_col, 0.0005):
 			sky_mat.sky_top_color = top_col
 		if _colors_differ(sky_mat.sky_horizon_color, hor_col, 0.0005):
@@ -874,12 +881,14 @@ func _apply_environment_atmosphere() -> void:
 			var target_heat: float = clampf(heat_blend / 0.45, 0.0, 1.0)
 			var target_cov: float = clampf(_current_cloud_coverage * preset_cov_scale, 0.0, 1.0)
 			var target_speed: float = clampf(_current_cloud_speed, 0.0, 0.2)
-			var target_energy: float = clampf(base_sky_energy + daylight * 0.35 + flash * 0.40, 0.1, 3.0)
+			var target_energy: float = clampf(base_sky_energy * lerpf(1.0, NIGHT_DEEP_SKY_MUL, deep) + daylight * 0.35 + flash * 0.40, 0.1, 3.0)
 			_set_sky_shader_float_if_changed(sky_smat, &"lightning_flash", target_flash)
 			_set_sky_shader_float_if_changed(sky_smat, &"heat_crimson_tint", target_heat)
 			_set_sky_shader_float_if_changed(sky_smat, &"cloud_coverage", target_cov)
 			_set_sky_shader_float_if_changed(sky_smat, &"cloud_speed", target_speed)
 			_set_sky_shader_float_if_changed(sky_smat, &"sky_energy", target_energy)
+			# no stars in daylight: 0 when daylight > 0.1, full by deep dusk
+			_set_sky_shader_float_if_changed(sky_smat, &"star_visibility", 1.0 - smoothstep(0.015, 0.1, daylight))
 
 	# Sync distant 360-deg aerial-perspective skyline material (when present) to blue-hour palette
 	var skyline_mat: ShaderMaterial = _get_skyline_aerial_material()
@@ -970,6 +979,7 @@ func _apply_directional_light() -> void:
 		pitch_deg = -lerpf(24.0, 38.0, moon_arc)
 		yaw_deg = lerpf(-64.0, 28.0, night_t)
 		base_energy = lerpf(0.84, 0.98, moon_arc) * _current_light_energy_mul
+		base_energy *= lerpf(1.0, NIGHT_DEEP_MOON_MUL, _compute_night_depth(hours))
 		celestial_color = _current_light_color
 
 	var flash: float = clampf(_lightning_intensity, 0.0, 1.5)
@@ -1002,6 +1012,76 @@ func _apply_directional_light() -> void:
 					var cur_m_var: Variant = sky_smat.get_shader_parameter(&"moon_dir")
 					if not (cur_m_var is Vector3) or (cur_m_var as Vector3).distance_to(m_dir) > 0.002:
 						sky_smat.set_shader_parameter(&"moon_dir", m_dir)
+
+
+const _BUILDING_MATERIALS_PATH := "res://materials/BuildingMaterials.gd"
+var _building_materials_script: Script = null
+var _building_materials_ok: int = -1  # -1 unknown, 0 unavailable, 1 ready
+var _last_building_night: float = -1.0
+
+
+## Feeds the building window/facade night factor (BuildingMaterials.set_night_factor); cached, skips unchanged.
+func _push_building_night_factor(f: float) -> void:
+	if _building_materials_ok == 0 or absf(f - _last_building_night) < 0.001:
+		return
+	if _building_materials_ok < 0:
+		_building_materials_ok = 0
+		if ResourceLoader.exists(_BUILDING_MATERIALS_PATH):
+			_building_materials_script = load(_BUILDING_MATERIALS_PATH) as Script
+			if _building_materials_script != null and _building_materials_script.has_method(&"set_night_factor"):
+				_building_materials_ok = 1
+		if _building_materials_ok == 0:
+			return
+	_last_building_night = f
+	_building_materials_script.call(&"set_night_factor", f)
+
+
+# Night-only fill lights (warm city horizon rims). Hidden by day so they cost nothing (no light-cull / volumetric
+# work) and faded in with the night factor. NOT the bound MoonLight: that is also the in-game SUN by day.
+const _NIGHT_ONLY_LIGHT_NAMES: Array[String] = ["CityHorizonRim", "CityWarmHorizonRim"]
+const _NIGHT_LIGHT_ON_FROM: float = 0.05
+const _NIGHT_LIGHT_FULL_AT: float = 0.25
+var _night_lights: Array = []  # [WeakRef, base_energy]
+var _night_lights_scanned: bool = false
+var _last_night_light_f: float = -1.0
+
+
+func _update_night_only_lights(f: float) -> void:
+	if absf(f - _last_night_light_f) < 0.002:
+		return
+	if not _night_lights_scanned:
+		var anchor: DirectionalLight3D = _get_bound_directional_light()
+		if anchor == null or anchor.get_parent() == null:
+			return
+		_night_lights_scanned = true
+		for nm: String in _NIGHT_ONLY_LIGHT_NAMES:
+			var l: Light3D = anchor.get_parent().find_child(nm, true, false) as Light3D
+			if l != null and l != anchor:
+				_night_lights.append([weakref(l), l.light_energy])
+	_last_night_light_f = f
+	var w: float = smoothstep(_NIGHT_LIGHT_ON_FROM, _NIGHT_LIGHT_FULL_AT, f)
+	for e: Array in _night_lights:
+		var l: Light3D = (e[0] as WeakRef).get_ref() as Light3D
+		if l == null or not is_instance_valid(l):
+			continue
+		var on: bool = w > 0.0
+		if l.visible != on:
+			l.visible = on
+		if on:
+			var en: float = float(e[1]) * w
+			if absf(l.light_energy - en) > 0.0005:
+				l.light_energy = en
+
+
+## 0 through blue hour (until 20:00 / after 06:00), ramps to 1 by 21:30 and back from 04:30: deep night reads as
+## night (dimmer moon, sky and fill) while staying readable.
+func _compute_night_depth(hours: float) -> float:
+	var h: float = _normalize_hours(hours)
+	if h >= 20.0:
+		return smoothstep(20.0, 21.5, h)
+	if h < 6.0:
+		return 1.0 - smoothstep(4.5, 6.0, h)
+	return 0.0
 
 
 func _compute_daylight_factor(hours: float) -> float:
@@ -1078,18 +1158,10 @@ func _play_thunder_audio(strength: float) -> void:
 		return
 	if AudioServer.get_driver_name() == "Dummy":
 		return
-	var synth: Node = _get_autoload(&"AudioSynthesizer")
-	if synth == null:
-		return
-	var patch_id: StringName = &"sfx_pete_stomp"
-	if synth.has_method(&"get_registered_patch_ids"):
-		var ids_var: Variant = synth.call(&"get_registered_patch_ids")
-		if ids_var is Array and (ids_var as Array).has(&"sfx_thunder"):
-			patch_id = &"sfx_thunder"
-	if synth.has_method(&"play_sfx"):
-		var vol_db: float = clampf(-16.0 + strength * 4.0, -20.0, -8.0)
-		var pitch: float = 1.0 if patch_id == &"sfx_thunder" else 0.42
-		synth.call(&"play_sfx", patch_id, vol_db, pitch)
+	# Thunder goes straight to AudioDirector (no legacy AudioSynthesizer forward; no sfx_thunder id exists yet).
+	var ad: Node = _get_autoload(&"AudioDirector")
+	if ad != null and ad.has_method(&"play_sfx"):
+		ad.call(&"play_sfx", &"sfx_pete_stomp", null, {"volume_db": clampf(-16.0 + strength * 4.0, -20.0, -8.0), "pitch": 0.42})
 
 
 func _build_rain_particle_rigs() -> void:

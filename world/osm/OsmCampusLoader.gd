@@ -1,7 +1,10 @@
 class_name OsmCampusLoader
 extends RefCounted
 
-const OSM_JSON_PATH: String = "res://world/osm/purdue_osm_1to1.json"
+const OSM_JSON_PATH: String = "res://data/purdue/campus_osm.json"
+## Pre-2026 456-building core-campus file, used only if the full bake is missing.
+const LEGACY_OSM_JSON_PATH: String = "res://world/osm/purdue_osm_1to1.json"
+const TERRAIN_DATA_PATH: String = "res://procgen/terrain/TerrainData.gd"
 const CHUNK_SIZE_M: float = 160.0
 const FLAGSHIP_WALKABLE_CODES: Array[String] = ["BHEE", "MSEE", "KNOY", "WALC", "LWSN", "HOVD", "ELLT", "PMU", "BELL"]
 const CODE_ALIASES: Dictionary = {"UH": "UNIV", "LMBS": "DUDL", "COREC": "CREC"}
@@ -32,6 +35,15 @@ static var _walkways: Array[Dictionary] = []
 static var _plazas: Array[Dictionary] = []
 static var _chunks: Dictionary = {}
 static var _non_empty_chunks: Array[Vector2i] = []
+static var _areas: Array[Dictionary] = []
+static var _trees: PackedVector2Array = PackedVector2Array()
+static var _water_lines: Array[Dictionary] = []
+static var _aeroway_lines: Array[Dictionary] = []
+static var _residence_halls: Array[Dictionary] = []
+static var _loaded_path: String = ""
+static var _load_time_ms: float = 0.0
+static var _terrain_script: Variant = null
+static var _terrain_checked: bool = false
 
 
 # ==============================================================================
@@ -43,14 +55,19 @@ static func ensure_loaded() -> bool:
 		return true
 
 	clear_cache()
+	var t0_us: int = Time.get_ticks_usec()
 
-	if not FileAccess.file_exists(OSM_JSON_PATH):
-		push_error("OsmCampusLoader: Missing OSM JSON at %s" % OSM_JSON_PATH)
+	var path: String = OSM_JSON_PATH
+	if not FileAccess.file_exists(path):
+		push_warning("OsmCampusLoader: %s missing, falling back to legacy %s" % [OSM_JSON_PATH, LEGACY_OSM_JSON_PATH])
+		path = LEGACY_OSM_JSON_PATH
+	if not FileAccess.file_exists(path):
+		push_error("OsmCampusLoader: Missing OSM JSON at %s" % path)
 		return false
 
-	var file: FileAccess = FileAccess.open(OSM_JSON_PATH, FileAccess.READ)
+	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
 	if file == null:
-		push_error("OsmCampusLoader: Failed to open %s" % OSM_JSON_PATH)
+		push_error("OsmCampusLoader: Failed to open %s" % path)
 		return false
 
 	var raw_text: String = file.get_as_text()
@@ -58,7 +75,7 @@ static func ensure_loaded() -> bool:
 
 	var parsed: Variant = JSON.parse_string(raw_text)
 	if typeof(parsed) != TYPE_DICTIONARY:
-		push_error("OsmCampusLoader: Invalid JSON root in %s" % OSM_JSON_PATH)
+		push_error("OsmCampusLoader: Invalid JSON root in %s" % path)
 		return false
 
 	var root: Dictionary = parsed as Dictionary
@@ -68,8 +85,11 @@ static func ensure_loaded() -> bool:
 	_parse_roads(root)
 	_parse_walkways(root)
 	_parse_plazas(root)
+	_parse_areas_trees_lines(root)
 	_finalize_chunks()
 
+	_loaded_path = path
+	_load_time_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
 	_loaded = true
 	return true
 
@@ -94,6 +114,89 @@ static func clear_cache() -> void:
 	_plazas.clear()
 	_chunks.clear()
 	_non_empty_chunks.clear()
+	_areas.clear()
+	_trees = PackedVector2Array()
+	_water_lines.clear()
+	_aeroway_lines.clear()
+	_residence_halls.clear()
+	_loaded_path = ""
+	_load_time_ms = 0.0
+
+
+## Path of the JSON actually loaded (campus_osm.json, or the legacy file as fallback).
+static func get_loaded_path() -> String:
+	ensure_loaded()
+	return _loaded_path
+
+
+## Wall time of the last ensure_loaded() parse, in milliseconds.
+static func get_load_time_ms() -> float:
+	return _load_time_ms
+
+
+## Terrain height (world Y, metres) at a world XZ point. Delegates to
+## res://procgen/terrain/TerrainData.gd height_at(x, z) (the baked game heightfield);
+## returns 0.0 if the terrain data is unavailable.
+static func get_ground_height(xz: Vector2) -> float:
+	if not _terrain_checked:
+		_terrain_checked = true
+		if ResourceLoader.exists(TERRAIN_DATA_PATH):
+			var scr: Script = load(TERRAIN_DATA_PATH) as Script
+			if scr != null and bool(scr.call(&"ensure_loaded")):
+				_terrain_script = scr
+	if _terrain_script == null:
+		return 0.0
+	var ts: Script = _terrain_script as Script
+	return float(ts.call(&"height_at", xz.x, xz.y))
+
+
+## Ground-floor Y of a building (bake: ground_min_y + clamp(ground_max_y - ground_min_y, 0, 0.6)).
+static func get_building_base_y(short_code_or_id: String) -> float:
+	ensure_loaded()
+	var b: Dictionary = get_building_by_code(short_code_or_id)
+	if b.is_empty():
+		b = get_building_by_id(short_code_or_id)
+	if b.is_empty():
+		return 0.0
+	return _to_float(b.get("base_y", 0.0), 0.0)
+
+
+## Land-cover polygons: {id, class (grass/parking/scrub/garden/pitch/wood/water/park/...), class_raw,
+## name, area_m2, center_vec2, outer_ring (CCW), hole_rings (CW), aabb_xz, parking?, capacity?}
+static func get_areas(area_class: String = "") -> Array[Dictionary]:
+	ensure_loaded()
+	if area_class.is_empty():
+		return _areas
+	var out: Array[Dictionary] = []
+	for a: Dictionary in _areas:
+		if _to_str(a.get("class", ""), "") == area_class:
+			out.append(a)
+	return out
+
+
+## OSM natural=tree positions (+ tree_row samples), world XZ.
+static func get_trees() -> PackedVector2Array:
+	ensure_loaded()
+	return _trees
+
+
+## Waterway centrelines: {id, class (river/stream/drain/track_line), name, width_m, points}
+static func get_water_lines() -> Array[Dictionary]:
+	ensure_loaded()
+	return _water_lines
+
+
+## Airport taxiway/runway centrelines: {id, class, name, width_m, points}
+static func get_aeroway_lines() -> Array[Dictionary]:
+	ensure_loaded()
+	return _aeroway_lines
+
+
+## Every university residence-hall building dict (is_residence_hall == true): same dicts as
+## get_all_buildings(), so they carry name, residence_group, outer_ring, center_vec2, base_y, entrances...
+static func get_residence_halls() -> Array[Dictionary]:
+	ensure_loaded()
+	return _residence_halls
 
 
 static func get_origin_info() -> Dictionary:
@@ -638,14 +741,32 @@ static func _parse_buildings(root: Dictionary) -> void:
 			"is_flagship_walkable": is_flagship,
 			"entrances": entrances,
 			"portals": empty_portals,
+			"min_height_m": _to_float(raw.get("min_height_m", 0.0), 0.0),
+			"ground_min_y": _to_float(raw.get("ground_min_y", 0.0), 0.0),
+			"ground_max_y": _to_float(raw.get("ground_max_y", 0.0), 0.0),
+			"base_y": _to_float(raw.get("base_y", 0.0), 0.0),
+			"style": _to_str(raw.get("style", ""), ""),
+			"style_detail": _to_str(raw.get("style_detail", ""), ""),
+			"is_residence_hall": _to_bool(raw.get("is_residence_hall", false), false),
+			"residence_group": _to_str(raw.get("residence_group", ""), ""),
+			"residence_kind": _to_str(raw.get("residence_kind", ""), ""),
+			"height_source": _to_str(raw.get("height_source", ""), ""),
+			"tags_min": (raw.get("tags_min", {}) as Dictionary) if typeof(raw.get("tags_min", {})) == TYPE_DICTIONARY else {},
 		}
 
 		if is_flagship:
 			var resolved_portals: Array[Dictionary] = _resolve_flagship_portals(bldg)
+			var base_y: float = float(bldg["base_y"])
+			for portal: Dictionary in resolved_portals:
+				var wp: Vector3 = portal.get("world_pos", Vector3.ZERO)
+				wp.y = base_y
+				portal["world_pos"] = wp
 			bldg["portals"] = resolved_portals
 			_portals_by_code[short_code] = resolved_portals
 
 		_buildings.append(bldg)
+		if bool(bldg["is_residence_hall"]):
+			_residence_halls.append(bldg)
 		if not bldg_id.is_empty():
 			_buildings_by_id[bldg_id] = bldg
 
@@ -706,6 +827,12 @@ static func _parse_roads(root: Dictionary) -> void:
 			"midpoint_vec2": midpoint_vec2,
 			"aabb_xz": aabb_xz,
 			"owner_chunk": owner_chunk,
+			"kind": _to_str(raw.get("kind", "road"), "road"),
+			"layer": _to_int(raw.get("layer", 0), 0),
+			"bridge": _to_bool(raw.get("bridge", false), false),
+			"tunnel": _to_str(raw.get("tunnel", ""), ""),
+			"sidewalk": _to_str(raw.get("sidewalk", ""), ""),
+			"maxspeed": _to_str(raw.get("maxspeed", ""), ""),
 		}
 
 		_roads.append(road)
@@ -744,6 +871,10 @@ static func _parse_walkways(root: Dictionary) -> void:
 			"midpoint_vec2": midpoint_vec2,
 			"aabb_xz": aabb_xz,
 			"owner_chunk": owner_chunk,
+			"kind": _to_str(raw.get("kind", "footway"), "footway"),
+			"layer": _to_int(raw.get("layer", 0), 0),
+			"bridge": _to_bool(raw.get("bridge", false), false),
+			"tunnel": _to_str(raw.get("tunnel", ""), ""),
 		}
 
 		_walkways.append(walkway)
@@ -797,6 +928,73 @@ static func _parse_plazas(root: Dictionary) -> void:
 
 		_plazas.append(plaza)
 		_index_plaza_into_chunks(plaza)
+
+
+static func _parse_areas_trees_lines(root: Dictionary) -> void:
+	var areas_var: Variant = root.get("areas", [])
+	if typeof(areas_var) == TYPE_ARRAY:
+		for item_var: Variant in (areas_var as Array):
+			if typeof(item_var) != TYPE_DICTIONARY:
+				continue
+			var raw: Dictionary = item_var as Dictionary
+			var outer_ring: PackedVector2Array = _clean_open_ring(_to_packed_vec2_array(raw.get("polygon_xz", [])))
+			if outer_ring.size() < 3:
+				continue
+			if signed_area_xz(outer_ring) < 0.0:
+				outer_ring.reverse()
+			var hole_rings: Array[PackedVector2Array] = []
+			var holes_var: Variant = raw.get("holes_xz", [])
+			if typeof(holes_var) == TYPE_ARRAY:
+				for hole_item: Variant in (holes_var as Array):
+					var h_ring: PackedVector2Array = _clean_open_ring(_to_packed_vec2_array(hole_item))
+					if h_ring.size() >= 3:
+						if signed_area_xz(h_ring) > 0.0:
+							h_ring.reverse()
+						hole_rings.append(h_ring)
+			var aabb_xz: Rect2 = _compute_aabb_xz(outer_ring)
+			var area: Dictionary = {
+				"id": _to_str(raw.get("id", ""), ""),
+				"class": _to_str(raw.get("class", ""), ""),
+				"class_raw": _to_str(raw.get("class_raw", ""), ""),
+				"name": _to_str(raw.get("name", ""), ""),
+				"area_m2": _to_float(raw.get("area_m2", 0.0), 0.0),
+				"center_vec2": _to_vec2(raw.get("center_xz", null), aabb_xz.get_center()),
+				"outer_ring": outer_ring,
+				"hole_rings": hole_rings,
+				"aabb_xz": aabb_xz,
+			}
+			for k: String in ["parking", "capacity", "surface", "levels"]:
+				if raw.has(k):
+					area[k] = raw[k]
+			_areas.append(area)
+
+	var trees_var: Variant = root.get("trees", [])
+	if typeof(trees_var) == TYPE_ARRAY:
+		_trees = _to_packed_vec2_array(trees_var)
+
+	for key: String in ["water_lines", "aeroway_lines"]:
+		var lines_var: Variant = root.get(key, [])
+		if typeof(lines_var) != TYPE_ARRAY:
+			continue
+		for item_var: Variant in (lines_var as Array):
+			if typeof(item_var) != TYPE_DICTIONARY:
+				continue
+			var raw_l: Dictionary = item_var as Dictionary
+			var pts: PackedVector2Array = _to_packed_vec2_array(raw_l.get("points_xz", []))
+			if pts.size() < 2:
+				continue
+			var line: Dictionary = {
+				"id": _to_str(raw_l.get("id", ""), ""),
+				"class": _to_str(raw_l.get("class", ""), ""),
+				"name": _to_str(raw_l.get("name", ""), ""),
+				"width_m": _to_float(raw_l.get("width_m", 2.0), 2.0),
+				"points": pts,
+				"aabb_xz": _compute_aabb_xz(pts),
+			}
+			if key == "water_lines":
+				_water_lines.append(line)
+			else:
+				_aeroway_lines.append(line)
 
 
 static func _make_empty_chunk_dict(chunk: Vector2i) -> Dictionary:

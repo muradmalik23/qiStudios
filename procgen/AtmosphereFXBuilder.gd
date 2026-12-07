@@ -590,12 +590,6 @@ static func build_atmosphere_fx(
 	vapor_shader.code = _SOFT_VAPOR_PUFF_SHADER_CODE
 	var curb_steam_shader := Shader.new()
 	curb_steam_shader.code = _CURB_STEAM_SHADER_CODE
-	var ground_mist_shader := Shader.new()
-	ground_mist_shader.code = _GROUND_MIST_SHADER_CODE
-	var portico_cone_shader := Shader.new()
-	portico_cone_shader.code = _PORTICO_MIE_CONE_SHADER_CODE
-	var portico_aura_shader := Shader.new()
-	portico_aura_shader.code = _PORTICO_AURA_SHADER_CODE
 
 	# 1. Noir Lighting Rig (optional HeroMoonLight + CityWarmHorizonRim + curated Accent Pools)
 	var lighting_rig: Node3D = _build_lighting_rig(include_directional_lights)
@@ -617,13 +611,10 @@ static func build_atmosphere_fx(
 	var curb_steam_fx: Node3D = _build_storm_drain_steam_fx(curb_steam_shader)
 	root.add_child(curb_steam_fx)
 
-	# 6. Low-Lying Ground Mist Ribbons (3 spatially culled zones x 10 = 30 zero-depth_texture sheets)
-	var ground_mist_fx: Node3D = _build_ground_mist_wisps_fx(ground_mist_shader)
-	root.add_child(ground_mist_fx)
-
-	# 7. Architectural Portico & Bell Tower Gothic Vault Mie Halos (15 batched specs, ALPHA <= 0.10)
-	var portico_halos_fx: Node3D = _build_portico_mist_halos(portico_cone_shader, portico_aura_shader)
-	root.add_child(portico_halos_fx)
+	# 6./7. GroundMistWispsFX and PorticoMistHalos are intentionally NOT built (Map review P0 #4):
+	# both used hardcoded legacy coordinates at absolute y~0.2..1.0 (not terrain-relative) and drew
+	# translucent cones / aura quads / tilted sheets over Hovde's portico, steps and the Engineering Mall.
+	# _build_ground_mist_wisps_fx / _build_portico_mist_halos are kept only for reference.
 
 	apply_graphics_preset(root, preset)
 
@@ -653,24 +644,25 @@ static func upgrade_fountain_cryo_fog_volume(scene_root: Node) -> int:
 			# STRICT T1_F09_01 CONTRACT: Preserve exact size (110, 6.4, 110), position, and shape!
 			var fog_mat := ShaderMaterial.new()
 			fog_mat.shader = cryo_shader
-			fog_mat.set_shader_parameter(&"core_density", 0.072)
-			fog_mat.set_shader_parameter(&"terrace_density", 0.022)
-			fog_mat.set_shader_parameter(&"outer_whisper_density", 0.0014)
-			fog_mat.set_shader_parameter(&"core_radius_m", 20.0)
-			fog_mat.set_shader_parameter(&"outer_radius_m", 54.0)
+			# Map review: confine to the fountain basin (~9 m) and keep it neutral (no cyan tint over the Mall).
+			fog_mat.set_shader_parameter(&"core_density", 0.03)
+			fog_mat.set_shader_parameter(&"terrace_density", 0.0)
+			fog_mat.set_shader_parameter(&"outer_whisper_density", 0.0)
+			fog_mat.set_shader_parameter(&"core_radius_m", 8.0)
+			fog_mat.set_shader_parameter(&"outer_radius_m", 9.0)
 			fog_mat.set_shader_parameter(&"billow_speed", 0.26)
-			fog_mat.set_shader_parameter(&"albedo_core", Color(0.76, 0.93, 1.00, 1.0))
-			fog_mat.set_shader_parameter(&"albedo_outer", Color(0.62, 0.80, 0.94, 1.0))
-			fog_mat.set_shader_parameter(&"emission_core", Color(0.032, 0.19, 0.31, 1.0))
+			fog_mat.set_shader_parameter(&"albedo_core", Color(0.86, 0.87, 0.88, 1.0))
+			fog_mat.set_shader_parameter(&"albedo_outer", Color(0.84, 0.85, 0.86, 1.0))
+			fog_mat.set_shader_parameter(&"emission_core", Color(0.0, 0.0, 0.0, 1.0))
 			fv.material = fog_mat
 			upgraded_count += 1
 		elif current is OmniLight3D and current.name == "CryoBasinUplight":
 			# Tame harsh basin uplight spill without deleting or renaming any node
 			var uplight: OmniLight3D = current as OmniLight3D
-			uplight.light_color = Color(0.32, 0.82, 0.96, 1.0)
-			uplight.light_energy = 2.0
-			uplight.light_volumetric_fog_energy = 1.4
-			uplight.omni_range = 20.0
+			uplight.light_color = Color(0.95, 0.95, 0.93, 1.0)
+			uplight.light_energy = 0.8
+			uplight.light_volumetric_fog_energy = 0.3
+			uplight.omni_range = 9.0
 			uplight.omni_attenuation = 1.75
 
 		var child_count: int = current.get_child_count()

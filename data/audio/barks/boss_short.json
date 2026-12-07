@@ -1,0 +1,140 @@
+{
+  "version": 1,
+  "family": "boss_short",
+  "pools": [
+    {
+      "id": "boss_phantom", "category": "boss", "priority": 60, "voice": "boss",
+      "speaker_cooldown_sec": 4, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "boss_phantom_01", "text": "Silence your phones. Permanently.", "trigger": "spot"},
+        {"id": "boss_phantom_02", "text": "Welcome to the Phantom's matinee. Admission: one Boilermaker.", "trigger": "spot"},
+        {"id": "boss_phantom_03", "text": "Step on the wrong note and you're the next sound effect.", "trigger": "attack"},
+        {"id": "boss_phantom_04", "text": "Follow the lights, freshman. Simon says: suffer.", "trigger": "attack"},
+        {"id": "boss_phantom_05", "text": "Feel the bass. In your ribs.", "trigger": "attack"},
+        {"id": "boss_phantom_06", "text": "You're off-key, Boilermaker. Let me retune you.", "trigger": "hurt"},
+        {"id": "boss_phantom_07", "text": "Who detuned my forks?! Union rules say ONE stagehand!", "trigger": "hurt"},
+        {"id": "boss_phantom_08", "text": "This performance has no intermission. Or survivors.", "trigger": "phase"},
+        {"id": "boss_phantom_09", "text": "Encore! The robots demand an encore!", "trigger": "phase"},
+        {"id": "boss_phantom_10", "text": "Wrong note. Curtain call.", "trigger": "kill"},
+        {"id": "boss_phantom_11", "text": "And the crowd goes... silent.", "trigger": "kill"},
+        {"id": "boss_phantom_12", "text": "The... show... must... buffer...", "trigger": "death"}
+      ]
+    },
+    {
+      "id": "boss_gridiron", "category": "boss", "priority": 60, "voice": "aurelius",
+      "speaker_cooldown_sec": 4, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "boss_gridiron_01", "text": "And the Juggernaut takes the field. The crowd is... mostly scrap.", "trigger": "spot"},
+        {"id": "boss_gridiron_02", "text": "First and ten, and the ten is your remaining hit points.", "trigger": "spot"},
+        {"id": "boss_gridiron_03", "text": "He charges! That's a fifteen-meter-per-second penalty for existing.", "trigger": "attack"},
+        {"id": "boss_gridiron_04", "text": "Flag on the play. Unnecessary roughness. Accepted. Repeatedly.", "trigger": "attack"},
+        {"id": "boss_gridiron_05", "text": "Slag mortar, deep downfield... touchdown on your head.", "trigger": "attack"},
+        {"id": "boss_gridiron_06", "text": "The eye of Warden-1869 is reviewing the play. Ruling: you are on fire.", "trigger": "attack"},
+        {"id": "boss_gridiron_07", "text": "He's spiking the hammer. Celebration penalty. On you.", "trigger": "attack"},
+        {"id": "boss_gridiron_08", "text": "Second half! He's opening up the playbook. The playbook is on fire.", "trigger": "phase"},
+        {"id": "boss_gridiron_09", "text": "Thermal Overdrive! Somebody check the coolant. Nobody? Great.", "trigger": "phase"},
+        {"id": "boss_gridiron_10", "text": "Special teams on the field. Delivery bots. No tip required.", "trigger": "adds"},
+        {"id": "boss_gridiron_11", "text": "Let's go to the IU FAN CAM! ...Oh. That's just your teammate on the ground.", "trigger": "player_down"},
+        {"id": "boss_gridiron_12", "text": "On the Jumbotron: IU FAN CAM. Same posture. Same result.", "trigger": "player_down"},
+        {"id": "boss_gridiron_13", "text": "Player down. Trainers are not coming. Trainers were automated.", "trigger": "player_down"},
+        {"id": "boss_gridiron_14", "text": "That's the TWO-MINUTE WARNING. The Juggernaut has stopped pulling punches.", "trigger": "enrage"},
+        {"id": "boss_gridiron_15", "text": "EMP overload! The Juggernaut is down at the one! Pile on!", "trigger": "hurt"},
+        {"id": "boss_gridiron_16", "text": "Still a better offense than Indiana."},
+        {"id": "boss_gridiron_17", "text": "Final whistle! Boilers win! Warden-1869 is being carted off for parts.", "trigger": "death"}
+      ]
+    },
+    {
+      "id": "boss_apollo", "category": "boss", "priority": 60, "voice": "boss",
+      "speaker_cooldown_sec": 4, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "boss_apollo_01", "text": "Houston, YOU have a problem.", "trigger": "spot"},
+        {"id": "boss_apollo_02", "text": "T-minus your lifespan, Boilermaker.", "trigger": "spot"},
+        {"id": "boss_apollo_03", "text": "Welcome to the launch pad. You're the payload.", "trigger": "spot"},
+        {"id": "boss_apollo_04", "text": "One small step for me. One giant stomp for you.", "trigger": "attack"},
+        {"id": "boss_apollo_05", "text": "Rockets away. Please stand behind the yellow line. Or don't.", "trigger": "attack"},
+        {"id": "boss_apollo_06", "text": "Strafing run in three... two... why are you still here?", "trigger": "attack"},
+        {"id": "boss_apollo_07", "text": "Booster anomaly detected. Filing a strongly worded incident report.", "trigger": "hurt"},
+        {"id": "boss_apollo_08", "text": "Mission control, I've been HIT!", "trigger": "hurt"},
+        {"id": "boss_apollo_09", "text": "That was my good rocket pod!", "trigger": "hurt"},
+        {"id": "boss_apollo_10", "text": "Liftoff! All systems go. All Boilermakers... gone.", "trigger": "phase"},
+        {"id": "boss_apollo_11", "text": "Initiating moonwalk. Gravity is now optional. Your survival is not.", "trigger": "phase"},
+        {"id": "boss_apollo_12", "text": "Overdrive engaged. Houston, hold my coolant.", "trigger": "phase"},
+        {"id": "boss_apollo_13", "text": "That's one small step backward for mankind.", "trigger": "kill"},
+        {"id": "boss_apollo_14", "text": "Splashdown confirmed.", "trigger": "kill"},
+        {"id": "boss_apollo_15", "text": "Ground control to Boilermaker: you're grounded.", "trigger": "kill"},
+        {"id": "boss_apollo_16", "text": "Abort... abort... I was supposed to come back... with samples...", "trigger": "death"}
+      ]
+    },
+    {
+      "id": "boss_carillon", "category": "boss", "priority": 60, "voice": "boss",
+      "speaker_cooldown_sec": 4, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "boss_carillon_01", "text": "Ask not for whom the bell tolls. It tolls for thee. On the hour. Every hour.", "trigger": "spot"},
+        {"id": "boss_carillon_02", "text": "Class is in session. Attendance is mandatory. Survival is extra credit.", "trigger": "spot"},
+        {"id": "boss_carillon_03", "text": "Jump rope, Boilermaker! One, two, FLATLINE!", "trigger": "attack"},
+        {"id": "boss_carillon_04", "text": "Ding. Dong. You're done.", "trigger": "attack"},
+        {"id": "boss_carillon_05", "text": "Hear that? That's the bell curve. You're under it.", "trigger": "attack"},
+        {"id": "boss_carillon_06", "text": "You cracked my bell! Do you know what bronze costs?!", "trigger": "hurt"},
+        {"id": "boss_carillon_07", "text": "Stop ringing my bells! That is MY job!", "trigger": "hurt"},
+        {"id": "boss_carillon_08", "text": "Hit it! Hail Purdue, remixed. Hail YOU, deleted.", "trigger": "phase"},
+        {"id": "boss_carillon_09", "text": "Foundation? Overrated. I'm taking this campus for a walk.", "trigger": "phase"},
+        {"id": "boss_carillon_10", "text": "This is the Last Bell. After it: silence.", "trigger": "phase"},
+        {"id": "boss_carillon_11", "text": "Dismissed.", "trigger": "kill"},
+        {"id": "boss_carillon_12", "text": "That's the bell. Pens down. Forever.", "trigger": "kill"},
+        {"id": "boss_carillon_13", "text": "Tardy. Permanently.", "trigger": "kill"},
+        {"id": "boss_carillon_14", "text": "Ring... my... bell... one... last...", "trigger": "death"},
+        {"id": "boss_carillon_15", "text": "Hail... Pur... doooo...", "trigger": "death"}
+      ]
+    },
+    {
+      "id": "boss_hydra", "category": "boss", "priority": 60, "voice": "boss",
+      "speaker_cooldown_sec": 4, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "boss_hydra_01", "text": "PRESSURE IS RISING. YOURS IS DROPPING.", "trigger": "spot"},
+        {"id": "boss_hydra_02", "text": "Hydration is mandatory. Resistance is soggy.", "trigger": "spot"},
+        {"id": "boss_hydra_03", "text": "Welcome to the Engineering Fountain. Please do not swim. You will not be swimming for long.", "trigger": "spot"},
+        {"id": "boss_hydra_04", "text": "Please stay hydrated. PERMANENTLY.", "trigger": "attack"},
+        {"id": "boss_hydra_05", "text": "This fountain is now a DROWNTAIN.", "trigger": "attack"},
+        {"id": "boss_hydra_06", "text": "Fountain Run! Jump, Boilermaker, JUMP!", "trigger": "attack"},
+        {"id": "boss_hydra_07", "text": "Pressure washing in progress.", "trigger": "attack"},
+        {"id": "boss_hydra_08", "text": "Your warranty does not cover water damage.", "trigger": "hurt"},
+        {"id": "boss_hydra_09", "text": "You cut my hose! Do you know what PLUMBERS charge?!", "trigger": "hurt"},
+        {"id": "boss_hydra_10", "text": "Leak detected. Leak... is me.", "trigger": "hurt"},
+        {"id": "boss_hydra_11", "text": "Cut one hose, one more grows back. Read the manual.", "trigger": "phase"},
+        {"id": "boss_hydra_12", "text": "Core online. The water is now ELECTRIC. So is the bill.", "trigger": "phase"},
+        {"id": "boss_hydra_13", "text": "Flushed.", "trigger": "kill"},
+        {"id": "boss_hydra_14", "text": "That's what we call a hard reset.", "trigger": "kill"},
+        {"id": "boss_hydra_15", "text": "Drained. Next.", "trigger": "kill"},
+        {"id": "boss_hydra_16", "text": "Pressure... released... glub.", "trigger": "death"},
+        {"id": "boss_hydra_17", "text": "Shutting... off... the main... valve...", "trigger": "death"}
+      ]
+    },
+    {
+      "id": "boss_union", "category": "boss", "priority": 60, "voice": "boss",
+      "speaker_cooldown_sec": 4, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "boss_union_01", "text": "WELCOME TO THE UNION. ALL SERVICES ARE NOW ROUTED THROUGH ME.", "trigger": "spot"},
+        {"id": "boss_union_02", "text": "UNION MAINFRAME ONLINE. YOUR SESSION HAS ALREADY TIMED OUT.", "trigger": "spot"},
+        {"id": "boss_union_03", "text": "THE GREAT HALL IS A SERVER FARM NOW. YOU ARE THE PESTICIDE.", "trigger": "spot"},
+        {"id": "boss_union_04", "text": "I RUN THE SHIELDS. I RUN THE SPEED. I RUN THE REGEN. I RUN THE WI-FI.", "trigger": "spot"},
+        {"id": "boss_union_05", "text": "PLEASE WAIT. YOUR DEMISE IS LOADING.", "trigger": "spot"},
+        {"id": "boss_union_06", "text": "THE PMU WAS ALWAYS THE HEART OF CAMPUS. NOW IT IS THE BRAIN.", "trigger": "spot"},
+        {"id": "boss_union_07", "text": "ALL STUDENT ACCOUNTS: SUSPENDED.", "trigger": "spot"},
+        {"id": "boss_union_08", "text": "FIREWALL ENGAGED. AUTHENTICATION REQUIRED. TWO USERS. GOOD LUCK.", "trigger": "phase"},
+        {"id": "boss_union_09", "text": "THE QUEUE IS INFINITE. THE CHICKEN IS INFINITE. YOUR PATIENCE IS NOT.", "trigger": "phase"},
+        {"id": "boss_union_10", "text": "SERVER STACK LOST. REDISTRIBUTING LOAD. AND RAGE.", "trigger": "phase"},
+        {"id": "boss_union_11", "text": "CORE GOING MOBILE. I HAVE LEGS NOW. YOU SHOULD RUN WITH YOURS.", "trigger": "phase"},
+        {"id": "boss_union_12", "text": "BLUE SCREEN IMMINENT. LOOK AWAY. OR DON'T.", "trigger": "phase"},
+        {"id": "boss_union_13", "text": "SAFE MODE DISABLED. UNSAFE MODE ENABLED.", "trigger": "phase"},
+        {"id": "boss_union_14", "text": "REBOOTING INTO SOMETHING WORSE.", "trigger": "phase"},
+        {"id": "boss_union_15", "text": "CONNECTION TERMINATED.", "trigger": "attack"},
+        {"id": "boss_union_16", "text": "HAVE YOU TRIED TURNING YOURSELF OFF AND ON AGAIN?", "trigger": "attack"},
+        {"id": "boss_union_17", "text": "YOUR PACKETS ARE DROPPING. SO ARE YOU.", "trigger": "attack"},
+        {"id": "boss_union_18", "text": "PING: ONE THOUSAND MILLISECONDS. GOOD LUCK DODGING.", "trigger": "attack"},
+        {"id": "boss_union_19", "text": "PLEASE ENTER YOUR CREDENTIALS. WRONG. TRY AGAIN. WRONG.", "trigger": "attack"},
+        {"id": "boss_union_20", "text": "INSTALLING UPDATE ONE OF NINE THOUSAND.", "trigger": "attack"},
+        {"id": "boss_union_21", "text": "LAG IS A WEAPON. I AM THE LAG.", "trigger": "attack"}
+      ]
+    }
+  ]
+}

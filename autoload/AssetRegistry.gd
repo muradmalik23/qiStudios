@@ -1606,8 +1606,6 @@ func _exit_tree() -> void:
 		["res://entities/interactables/DestructibleProp.gd", &"clear_cache"],
 		["res://entities/interactables/HackableTerminal.gd", &"clear_cache"],
 		["res://entities/interactables/CircuitWorkbench.gd", &"clear_cache"],
-		["res://missions/StuntJumpManager.gd", &"clear_cache"],
-		["res://missions/TargetGalleryMinigame.gd", &"clear_cache"],
 	]:
 		var spath: String = str(cache_spec[0])
 		var mname: StringName = cache_spec[1] as StringName

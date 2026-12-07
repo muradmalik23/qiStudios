@@ -1,0 +1,61 @@
+{
+  "id": "cryo_scatter_12",
+  "name": "Cryo-12 LN2 Scattergun",
+  "nickname": "The Ice Cream Maker",
+  "slot": "primary",
+  "kind": "pellets",
+  "fire_mode": "pump",
+  "damage_type": "cryo",
+  "damage": 14,
+  "pellets": 8,
+  "rpm": 96,
+  "mag": 8,
+  "reserve": 48,
+  "infinite_reserve": false,
+  "reload_sec": 2.1,
+  "ammo_per_shot": 1,
+  "range_m": 24,
+  "spread_deg": 6.5,
+  "ads_spread_mult": 0.7,
+  "crit_mult": 1.5,
+  "shield_mult": 1.0,
+  "frozen_mult": 1.0,
+  "muzzle_speed": 0,
+  "charge_sec": 0,
+  "recoil": { "kick": 0.06, "pitch": 3.2, "yaw": 0.6, "trauma": 0.22 },
+  "price": 900,
+  "starter": false,
+  "flavor": "Liquid nitrogen: you used to make ice cream with it. Now you make scrap.",
+  "feel": "A white LN2 fog burst and an ice-crack hit sound. Frozen enemies go frosty blue and shatter like glass.",
+  "color": "#BFEFFF",
+  "color2": "#5AC8FA",
+  "sfx": {
+    "fire": "wpn_cryo_fire",
+    "fire_alt": "",
+    "charge": "",
+    "reload": "wpn_cryo_reload",
+    "dry": "wpn_dry_fire",
+    "equip": "wpn_cryo_equip",
+    "impact": "wpn_cryo_impact",
+    "pump": "wpn_cryo_pump",
+    "shatter": "wpn_cryo_shatter"
+  },
+  "params": { "cryo_per_pellet": 0.5, "brittle_stacks": 2 },
+  "perks": {
+    "senior": {
+      "id": "brain_freeze",
+      "name": "Brain Freeze",
+      "desc": "Pellets that hit a weakpoint add double cryo (1 stack instead of 0.5). Ow, my circuits.",
+      "params": { "weakpoint_cryo_per_pellet": 1.0 },
+      "overrides": {}
+    },
+    "grad": {
+      "id": "ice_cream_social",
+      "name": "Ice Cream Social",
+      "desc": "Shattering a BRITTLE enemy releases a 4 m frost nova that adds 1 cryo stack to every enemy caught in it. Everyone gets a scoop.",
+      "params": { "nova_radius": 4, "nova_stacks": 1 },
+      "overrides": {}
+    }
+  },
+  "notes": "damage is per pellet (8 x 14). reload_sec is a full-tube reload (GDD 2.1 s). BRITTLE x3 shatter is applied by EnemyBase, not here."
+}

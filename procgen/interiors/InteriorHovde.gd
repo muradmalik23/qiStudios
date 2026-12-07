@@ -20,8 +20,6 @@ const MaterialLibraryScript = preload("res://materials/MaterialLibrary.gd")
 const ArchPrimitivesScript = preload("res://procgen/ArchPrimitives.gd")
 const HackableTerminalScript = preload("res://entities/interactables/HackableTerminal.gd")
 
-const BOILERKEY_DOOR_SCENE_PATH: String = "res://entities/interactables/BoilerKeyDoor.tscn"
-const AUDIO_LOG_SCENE_PATH: String = "res://entities/interactables/BrightspaceAudioLog.tscn"
 const HACKABLE_TERMINAL_SCENE_PATH: String = "res://entities/interactables/HackableTerminal.tscn"
 
 const BUILDING_ID: StringName = &"hovde"
@@ -200,51 +198,6 @@ static func mount_interactables(interior_root: Node3D) -> Array[Node3D]:
 	if is_instance_valid(raw_sockets) and raw_sockets is Node3D:
 		sockets_node = raw_sockets as Node3D
 
-	# 1. Door_Hovde_PresidentSuite (BoilerKeyDoor)
-	var door_node: Node3D = null
-	var existing_door: Node = interactables_parent.get_node_or_null("Door_Hovde_PresidentSuite")
-	if is_instance_valid(existing_door) and existing_door is Node3D:
-		door_node = existing_door as Node3D
-	else:
-		var door_scene: PackedScene = load(BOILERKEY_DOOR_SCENE_PATH) as PackedScene
-		if door_scene != null:
-			var door_inst: Node3D = door_scene.instantiate() as Node3D
-			if is_instance_valid(door_inst) and door_inst is Node3D:
-				door_inst.name = "Door_Hovde_PresidentSuite"
-				if door_inst.has_method(&"configure_door"):
-					door_inst.call(
-						&"configure_door",
-						&"Door_Hovde_PresidentSuite",
-						true,
-						&"",
-						"Hovde 2F · President & Provost Executive Suite"
-					)
-				var door_marker: Marker3D = _find_socket_marker(sockets_node, "Socket_Door_Hovde_PresidentSuite")
-				door_node = InteriorKitScript.mount_boilerkey_door(door_inst, door_marker, interactables_parent)
-				if door_marker == null and is_instance_valid(door_node) and door_node is Node3D:
-					var fb_door_basis := Basis(Vector3.LEFT, Vector3.UP, Vector3.FORWARD)
-					door_node.transform = Transform3D(fb_door_basis, Vector3(0.0, FLOOR_2F_Y, 6.80))
-	if is_instance_valid(door_node) and door_node is Node3D:
-		mounted.append(door_node)
-
-	# 2. Log_BS08 (BrightspaceAudioLog)
-	var log_node: Node3D = null
-	var existing_log: Node = interactables_parent.get_node_or_null("Log_BS08")
-	if is_instance_valid(existing_log) and existing_log is Node3D:
-		log_node = existing_log as Node3D
-	else:
-		var log_scene: PackedScene = load(AUDIO_LOG_SCENE_PATH) as PackedScene
-		if log_scene != null:
-			var log_inst: Node3D = log_scene.instantiate() as Node3D
-			if is_instance_valid(log_inst) and log_inst is Node3D:
-				log_inst.name = "Log_BS08"
-				log_inst.set(&"log_id", &"LOG_BS_08")
-				var log_marker: Marker3D = _find_socket_marker(sockets_node, "Socket_Log_BS08")
-				var fb_log_xf := Transform3D(Basis.IDENTITY, Vector3(4.20, FLOOR_2F_Y, 10.30))
-				_mount_node_at_socket(log_inst, log_marker, interactables_parent, fb_log_xf)
-				log_node = log_inst
-	if is_instance_valid(log_node) and log_node is Node3D:
-		mounted.append(log_node)
 
 	# 3. HovdeExecutiveTerminal (HackableTerminal)
 	var term_node: Node3D = null

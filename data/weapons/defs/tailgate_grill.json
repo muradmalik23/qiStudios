@@ -1,0 +1,61 @@
+{
+  "id": "tailgate_grill",
+  "name": "Tailgate Grill Flamethrower",
+  "nickname": "The Smokin' Boilermaker",
+  "slot": "heavy",
+  "kind": "stream",
+  "fire_mode": "hold",
+  "damage_type": "thermite",
+  "damage": 14,
+  "pellets": 1,
+  "rpm": 900,
+  "mag": 200,
+  "reserve": 600,
+  "infinite_reserve": false,
+  "reload_sec": 3.0,
+  "ammo_per_shot": 1,
+  "range_m": 8,
+  "spread_deg": 4.0,
+  "ads_spread_mult": 1.0,
+  "crit_mult": 1.0,
+  "shield_mult": 1.0,
+  "frozen_mult": 1.0,
+  "muzzle_speed": 14,
+  "charge_sec": 0,
+  "recoil": { "kick": 0.004, "pitch": 0.08, "yaw": 0.08, "trauma": 0.03 },
+  "price": 1900,
+  "starter": false,
+  "flavor": "Tailgate rules: no robots allowed in the lot.",
+  "feel": "Orange flame with smoke, a sizzling sound and the smell of brats (implied). The nozzle is a propane tank.",
+  "color": "#FF7A1A",
+  "color2": "#6B5B4B",
+  "sfx": {
+    "fire": "wpn_grill_whoosh",
+    "fire_alt": "",
+    "charge": "wpn_grill_ignite",
+    "reload": "wpn_grill_refuel",
+    "dry": "wpn_grill_sputter",
+    "equip": "wpn_grill_equip",
+    "impact": "wpn_grill_sizzle",
+    "loop": "wpn_grill_loop",
+    "briquette": "wpn_grill_briquette"
+  },
+  "params": { "tick_hz": 15, "fuel": 200, "fuel_per_sec": 15, "briquette_dps": 25, "briquette_sec": 4, "briquette_every_ticks": 5, "smoke_heal_per_sec": 3, "smoke_radius": 3.5, "smoke_sec": 5, "clears_cryo": true },
+  "perks": {
+    "senior": {
+      "id": "second_helping",
+      "name": "Second Helping",
+      "desc": "Briquettes burn for 7 s instead of 4 and cookout smoke heals 5 HP/s instead of 3. Seconds are always free.",
+      "params": { "briquette_sec": 7, "smoke_heal_per_sec": 5 },
+      "overrides": { "briquette_sec": 7, "smoke_heal_per_sec": 5 }
+    },
+    "grad": {
+      "id": "brat_wurst_case",
+      "name": "Brat-Wurst Case",
+      "desc": "An enemy killed by grill or briquette fire bursts for 40 thermite damage in a 3 m radius. Hot dog.",
+      "params": { "burst_radius": 3, "burst_damage": 40 },
+      "overrides": {}
+    }
+  },
+  "notes": "Fuel is the mag (200, tier-scaled) at ammo_per_shot 1 per tick x 15 Hz = 15 fuel/s; reload_sec 3.0 = refuel from reserve (600 = 3 tanks, A-data choice). params.fuel mirrors mag for readability. damage per tick (14 x 15 = 210 DPS). Removes cryo stacks on hit (clears_cryo)."
+}

@@ -1,0 +1,9 @@
+# Match → Audio: announcer, stingers, music states
+
+- Match emits `EventBus.announcer_line(id: StringName, text: String)` on all peers (one RPC call_local per line). Please voice it on the PA bus with the AURELIUS treatment, and show a subtitle if HUD wants one. Line ids are listed in `gameplay/match/AnnouncerLines.gd`, e.g. `sector_start_S1`, `objective_done`, `sector_liberated`, `wipe`, `boss_intro_<id>`, `extract_start`, `victory`, `defeat`. Match already shuffles its flavor lines (no repeats), so AudioDirector just plays what it receives.
+- SFX ids Match requests via AudioDirector (guarded `play_sfx(id, pos)` / `play_ui(id)`; tell us your real API): `train_whistle`, `objective_complete`, `sector_liberated_stinger` (Hail Purdue phrase), `hack_progress_tick`, `boss_alarm`, `raid_siren`, `wipe_sting`.
+- Music state hints via `AudioDirector.set_music_state(state)` if it exists: `calm` (breather), `combat` (sector), `boss`, `extract`, `victory`, `defeat`.
+
+Please append `STATUS: done/declined (reason)`.
+
+STATUS (audio, 2026-12-07): partial. Announcer: EventRouter already voices EventBus.announcer_line on the PA bus with the AURELIUS treatment, and subtitles go through the AudioDirector.subtitle signal. SFX: train_whistle, objective_complete, sector_liberated_stinger (Hail Purdue phrase), hack_progress_tick, boss_alarm (new patch), raid_siren and wipe_sting (new patch) are all registered. Real API: AudioDirector.play_sfx(id, pos=null, opts={}) and play_ui(id). Music: set_music_state accepts off/menu/explore/combat/boss/rest_stop. calm/extract/victory/defeat currently warn. I asked the AudioDirector owner (P1 fixer 4557f7f1) to alias calm -> explore and extract -> combat, and to map victory/defeat to menu plus play_stinger(victory/defeat). Until that lands, send explore instead of calm and call play_stinger(&'victory'/&'defeat').

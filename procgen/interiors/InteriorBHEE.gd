@@ -29,7 +29,6 @@ const CANONICAL_WORLD_POS: Vector3 = Vector3(145.0, 0.0, -155.0)
 const CANONICAL_YAW_DEG: float = 0.0
 const INTERIOR_BOUNDS_LOCAL: AABB = AABB(Vector3(-19.0, -4.9, -14.2), Vector3(28.5, 18.9, 28.2))
 
-const BOILERKEY_DOOR_SCENE_PATH: String = "res://entities/interactables/BoilerKeyDoor.tscn"
 const CIRCUIT_WORKBENCH_SCENE_PATH: String = "res://entities/interactables/CircuitWorkbench.tscn"
 
 const SECURITY_DOOR_ID: StringName = &"SecurityDoor_BHEE_007B"
@@ -177,28 +176,6 @@ static func mount_interactables(interior_root: Node3D, include_workbench: bool =
 	if is_instance_valid(existing_sr) and existing_sr is Node3D:
 		sockets_root = existing_sr as Node3D
 
-	# 1. Idempotent SecurityDoor_BHEE_007B BoilerKeyDoor mount
-	var door_inst: Node3D = null
-	var existing_door: Node = interactables_root.get_node_or_null(NodePath(String(SECURITY_DOOR_ID)))
-	if is_instance_valid(existing_door) and existing_door is Node3D:
-		door_inst = existing_door as Node3D
-	elif is_instance_valid(sockets_root) and sockets_root is Node3D:
-		var door_marker: Marker3D = _find_socket_marker(
-			sockets_root,
-			[SECURITY_DOOR_ID, &"Socket_SecurityDoor_BHEE_007B"]
-		)
-		if is_instance_valid(door_marker) and door_marker is Marker3D:
-			var door_scene: PackedScene = _load_cached_packed_scene(BOILERKEY_DOOR_SCENE_PATH)
-			if door_scene != null:
-				var raw_door: Node = door_scene.instantiate()
-				if is_instance_valid(raw_door) and raw_door is Node3D:
-					door_inst = raw_door as Node3D
-					door_inst.name = String(SECURITY_DOOR_ID)
-					InteriorKitScript.mount_boilerkey_door(door_inst, door_marker, interactables_root)
-
-	if is_instance_valid(door_inst) and door_inst is Node3D:
-		_configure_security_door_instance(door_inst)
-		mounted.append(door_inst)
 
 	# 2. Idempotent CircuitWorkbench_007B mount inside ECE 007B Faraday Lab
 	if include_workbench:

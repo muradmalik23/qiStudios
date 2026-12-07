@@ -1,0 +1,18 @@
+{
+  "_doc": "Lobby loadout picker options (cost 0). Lobby sends Net.set_loadout({slot:{id,tier:0,mods:[]}}). Loadout.from_dict(): missing primary/secondary/melee -> starter; gadget1 = chosen gadget (default textbook_grenade); gadget2 missing -> first gadget in gadget2_default_order that is not gadget1. Heavy starts empty. Gadgets start with full carry per def (textbook 3, EMP 2, detour 2).",
+  "primary": [
+    { "id": "zucrow_carbine", "name": "Zucrow Pulse Carbine", "blurb": "Full-auto plasma carbine. 1.5x vs shields; every 12th shot pings the target for the team." }
+  ],
+  "secondary": [
+    { "id": "slide_rule_sidearm", "name": "Slide-Rule Sidearm", "blurb": "Semi-auto, infinite reserve. Headshots refund a round. No batteries, no Wi-Fi, no excuses." }
+  ],
+  "melee": [
+    { "id": "boilermaker_sledge", "name": "Boilermaker Sledge", "blurb": "Swing for 95, or hold to slam for 220 with a 6 m shockwave that staggers." }
+  ],
+  "gadget1": [
+    { "id": "textbook_grenade", "name": "MA 26100 Textbook Grenade", "blurb": "120 dmg, 6 m. Overwhelmed: +25% dmg taken, 30% slower for 6 s. Carry 3." },
+    { "id": "bluelight_emp", "name": "Blue-Light EMP Charge", "blurb": "95 emp, 12 m, 8 s stun. Opens Hot-Box hatches and drops drones. Carry 2." },
+    { "id": "detour_wall", "name": "Orange-Barrel Detour Wall", "blurb": "5-barrel, 6 m wall, 1,200 HP, 40 s. Robots that touch it get DETOURED. Carry 2." }
+  ],
+  "gadget2_default_order": ["bluelight_emp", "textbook_grenade"]
+}

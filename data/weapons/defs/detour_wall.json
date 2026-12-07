@@ -1,0 +1,63 @@
+{
+  "id": "detour_wall",
+  "name": "Orange-Barrel Detour Wall",
+  "nickname": "Road Work Ahead",
+  "slot": "gadget",
+  "kind": "deploy_wall",
+  "fire_mode": "deploy",
+  "damage_type": "kinetic",
+  "damage": 0,
+  "pellets": 0,
+  "rpm": 60,
+  "mag": 2,
+  "reserve": 0,
+  "infinite_reserve": false,
+  "reload_sec": 0,
+  "ammo_per_shot": 1,
+  "range_m": 6,
+  "spread_deg": 0,
+  "ads_spread_mult": 1.0,
+  "crit_mult": 1.0,
+  "shield_mult": 1.0,
+  "frozen_mult": 1.0,
+  "muzzle_speed": 0,
+  "charge_sec": 0,
+  "recoil": { "kick": 0.0, "pitch": 0.0, "yaw": 0.0, "trauma": 0.0 },
+  "price": 450,
+  "starter": true,
+  "pack_size": 2,
+  "flavor": "If it slows down 40,000 students every semester, it'll slow a robot.",
+  "feel": "They thunk down with blinking amber lights and a \"ROAD WORK AHEAD\" sign.",
+  "color": "#FF6A00",
+  "color2": "#FFC107",
+  "sfx": {
+    "fire": "wpn_detour_thunk",
+    "fire_alt": "",
+    "charge": "",
+    "reload": "",
+    "dry": "wpn_gadget_denied",
+    "equip": "wpn_equip_generic",
+    "impact": "wpn_detour_hit",
+    "blink": "wpn_detour_blink",
+    "detour_stun": "wpn_detour_stun",
+    "collapse": "wpn_detour_collapse"
+  },
+  "params": { "width_m": 6, "barrels": 5, "hp": 1200, "life_sec": 40, "carry": 2, "detour_stun": 1.5, "place_range_m": 6 },
+  "perks": {
+    "senior": {
+      "id": "lane_closure",
+      "name": "Lane Closure",
+      "desc": "The wall is 9 m wide with 7 barrels. Both lanes. Through finals week.",
+      "params": { "width_m": 9, "barrels": 7 },
+      "overrides": { "width_m": 9, "barrels": 7 }
+    },
+    "grad": {
+      "id": "indefinitely_delayed",
+      "name": "Indefinitely Delayed",
+      "desc": "The wall stands 80 s instead of 40 and DETOUR stuns for 3 s instead of 1.5. Estimated completion: TBD.",
+      "params": { "life_sec": 80, "detour_stun": 3.0 },
+      "overrides": { "life_sec": 80, "detour_stun": 3.0 }
+    }
+  },
+  "notes": "Deployable (F-gadgets): mag = carry (2), reserve 0, ammo_per_shot 1. range_m = placement distance. Wall hp 1200 at every tier (gadgets are not rarity-scaled: hp, life_sec, carry are exact GDD values; only perk overrides change them). Shop 450 BB per pack of 2."
+}

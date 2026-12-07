@@ -44,7 +44,7 @@ size = Vector3(0.46, 2.86, 0.46)
 height = 3.0
 radius = 2.2
 
-[node name="BlueLightCallbox" type="Node3D" groups=["interactable", "hackable", "blue_light_callboxes", "callboxes"]]
+[node name="BlueLightCallbox" type="Node3D" groups=["interactable", "blue_light_callboxes", "callboxes"]]
 script = ExtResource("1_bluelight_callbox")
 
 [node name="VisualRoot" type="Node3D" parent="."]

@@ -1,0 +1,62 @@
+{
+  "id": "zucrow_carbine",
+  "name": "Zucrow Pulse Carbine",
+  "nickname": "The Air Link",
+  "slot": "primary",
+  "kind": "hitscan",
+  "fire_mode": "auto",
+  "damage_type": "plasma",
+  "damage": 24,
+  "pellets": 1,
+  "rpm": 630,
+  "mag": 36,
+  "reserve": 216,
+  "infinite_reserve": false,
+  "reload_sec": 1.65,
+  "ammo_per_shot": 1,
+  "range_m": 85,
+  "spread_deg": 1.6,
+  "ads_spread_mult": 0.35,
+  "crit_mult": 2.0,
+  "shield_mult": 1.0,
+  "frozen_mult": 1.0,
+  "muzzle_speed": 0,
+  "charge_sec": 0,
+  "recoil": { "kick": 0.012, "pitch": 0.35, "yaw": 0.14, "trauma": 0.05 },
+  "price": 0,
+  "starter": true,
+  "tiered_base_price": 500,
+  "flavor": "Standard issue. Like the Purdue Air Link, but it connects.",
+  "feel": "Gold-and-black plasma tracers, a punchy synth thump, and a rotating vent ring on the receiver.",
+  "color": "#FFC72C",
+  "color2": "#16130E",
+  "sfx": {
+    "fire": "wpn_carbine_fire",
+    "fire_alt": "",
+    "charge": "",
+    "reload": "wpn_carbine_reload",
+    "dry": "wpn_dry_fire",
+    "equip": "wpn_carbine_equip",
+    "impact": "wpn_carbine_impact",
+    "tail": "wpn_carbine_tail",
+    "tracer_ping": "wpn_carbine_ping"
+  },
+  "params": { "tracer_every": 12, "ping_sec": 5 },
+  "perks": {
+    "senior": {
+      "id": "office_hours",
+      "name": "Office Hours",
+      "desc": "Enemies pinged by your 12th-shot tracer take +10% damage from the whole team for the 5 s ping. Attendance is mandatory.",
+      "params": { "marked_dmg_mult": 1.10, "marked_sec": 5 },
+      "overrides": {}
+    },
+    "grad": {
+      "id": "deans_list",
+      "name": "Dean's List",
+      "desc": "Every 5th kill gives an ally 25 HP.",
+      "params": { "kills_per_heal": 5, "ally_heal": 25, "target": "lowest_hp_ally_else_self" },
+      "overrides": {}
+    }
+  },
+  "notes": "Plasma x1.5 vs shields is applied by EnemyBase for damage_type plasma, so shield_mult stays 1.0 (do not double-apply). range/spread/recoil/reserve are A-data choices (GDD omits them); reserve = 6 mags (legacy spec)."
+}

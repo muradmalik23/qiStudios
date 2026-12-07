@@ -1,0 +1,860 @@
+{
+  "version": 1,
+  "family": "clerks",
+  "pools": [
+    {
+      "id": "clerk_ford_greet", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 25, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_ford_greet_01", "text": "Welcome to Ford, where the line moves faster than your GPA drops."},
+        {"id": "clerk_ford_greet_02", "text": "Grab a tray, grab a med-kit, grab your dignity."},
+        {"id": "clerk_ford_greet_03", "text": "Best dining court on campus, says the sign I made."},
+        {"id": "clerk_ford_greet_04", "text": "Quick in, quick out. That's the Ford way."},
+        {"id": "clerk_ford_greet_05", "text": "You're bleeding on my floor. Here, take this."},
+        {"id": "clerk_ford_greet_06", "text": "Welcome back! Swipe in, heal up, ship out."},
+        {"id": "clerk_ford_greet_07", "text": "Ford's open! Which is more than I can say for the rest of campus."},
+        {"id": "clerk_ford_greet_08", "text": "Hey, you made it! Tray return's on the left, robot return's out the door."},
+        {"id": "clerk_ford_greet_09", "text": "Welcome to Ford. Hospital-grade healing, cafeteria-grade ambiance."},
+        {"id": "clerk_ford_greet_10", "text": "Come in, come in. Don't track oil on the floor, I just mopped."}
+      ]
+    },
+    {
+      "id": "clerk_ford_idle", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 25, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_ford_idle_01", "text": "Yes, the robots tried the pasta bar. No, they didn't get it."},
+        {"id": "clerk_ford_idle_02", "text": "Health's full. Go. People are waiting. Robots are waiting."},
+        {"id": "clerk_ford_idle_03", "text": "Your swipe's good. Mostly."},
+        {"id": "clerk_ford_idle_04", "text": "We serve breakfast, lunch, dinner, and emergency trauma care."},
+        {"id": "clerk_ford_idle_05", "text": "I've been working here since before the uprising. The uprising didn't change the menu."},
+        {"id": "clerk_ford_idle_06", "text": "The cereal dispenser is jammed. I'm choosing to believe it's not a robot."},
+        {"id": "clerk_ford_idle_07", "text": "Somebody asked if we have gluten-free ammo. We're looking into it."},
+        {"id": "clerk_ford_idle_08", "text": "Fun fact: our soft-serve machine survived the robot takeover. It's the toughest thing in here."},
+        {"id": "clerk_ford_idle_09", "text": "If you see a Roomba in the kitchen, it's not one of ours. Shoot it."},
+        {"id": "clerk_ford_idle_10", "text": "Ford Fast-Lane is our bestseller. Fast feet, fast revives, fast food."}
+      ]
+    },
+    {
+      "id": "clerk_ford_buy", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 2, "pool_cooldown_sec": 4, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_ford_buy_01", "text": "Med-kit, coming right up."},
+        {"id": "clerk_ford_buy_02", "text": "There you go. Patch yourself up."},
+        {"id": "clerk_ford_buy_03", "text": "Good choice. Don't waste it on a paper cut."},
+        {"id": "clerk_ford_buy_04", "text": "Swiped and sorted. Next!"},
+        {"id": "clerk_ford_buy_05", "text": "Fast-Lane, nice. You'll be sprinting to class. Or away from death."},
+        {"id": "clerk_ford_buy_06", "text": "That's a Dining Dollar. Use it wisely. You only get one."},
+        {"id": "clerk_ford_buy_07", "text": "Thank you! Come back alive, it's good for repeat business."}
+      ]
+    },
+    {
+      "id": "clerk_ford_broke", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 3, "pool_cooldown_sec": 6, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_ford_broke_01", "text": "Card declined. Even the robots have better credit."},
+        {"id": "clerk_ford_broke_02", "text": "Not enough Boiler Bucks, hon. Go shoot something valuable."},
+        {"id": "clerk_ford_broke_03", "text": "You're short. Like, real short."},
+        {"id": "clerk_ford_broke_04", "text": "No dice. Come back when your wallet's healthier than you are."},
+        {"id": "clerk_ford_broke_05", "text": "Sorry, no meal plan covers that."},
+        {"id": "clerk_ford_broke_06", "text": "Swipe failed. Try harder. Try with more money."},
+        {"id": "clerk_ford_broke_07", "text": "I can't give it away. Management is a robot now and it counts everything."}
+      ]
+    },
+    {
+      "id": "clerk_ford_raid", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 15, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_ford_raid_01", "text": "They're coming for Ford! Defend the dish room!"},
+        {"id": "clerk_ford_raid_02", "text": "Robots at the door! Nobody touches my pasta bar!"},
+        {"id": "clerk_ford_raid_03", "text": "Raid! Everybody hold the line, I mean the actual line!"},
+        {"id": "clerk_ford_raid_04", "text": "Here they come! Protect the soft-serve at all costs!"},
+        {"id": "clerk_ford_raid_05", "text": "Raid inbound! Lock the trays!"},
+        {"id": "clerk_ford_raid_06", "text": "They want Ford back. Over my cold, cafeteria-lunch body!"},
+        {"id": "clerk_ford_raid_07", "text": "Boilermakers, raid! Defend the best dining court on campus!"}
+      ]
+    },
+    {
+      "id": "clerk_ford_captured", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 10, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_ford_captured_01", "text": "Ford is open for business! Line forms here!"},
+        {"id": "clerk_ford_captured_02", "text": "We're back! Somebody restock the med-kits!"},
+        {"id": "clerk_ford_captured_03", "text": "Thank you! I thought I'd be serving robots forever!"},
+        {"id": "clerk_ford_captured_04", "text": "Ford's yours. Eat fast, heal faster."},
+        {"id": "clerk_ford_captured_05", "text": "The Ford way is back in business!"},
+        {"id": "clerk_ford_captured_06", "text": "You did it! Free hug with every swipe! Okay, no hugs, I'm busy."},
+        {"id": "clerk_ford_captured_07", "text": "Captured! Everybody wash your hands, robots were touching everything."}
+      ]
+    },
+    {
+      "id": "clerk_wiley_greet", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 25, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_wiley_greet_01", "text": "Today's special is… surprise! It's always surprise."},
+        {"id": "clerk_wiley_greet_02", "text": "New building smell and fresh ammo, best of both worlds."},
+        {"id": "clerk_wiley_greet_03", "text": "Variety is the spice of survival."},
+        {"id": "clerk_wiley_greet_04", "text": "Welcome to Wiley! Modern design, modern weapons, modern problems."},
+        {"id": "clerk_wiley_greet_05", "text": "Hey there! The robots hated our open floor plan. Hope you love it."},
+        {"id": "clerk_wiley_greet_06", "text": "Welcome in! Grab a plate. Grab a gun. In that order."},
+        {"id": "clerk_wiley_greet_07", "text": "Wiley's open! Today's theme is 'stay alive.'"},
+        {"id": "clerk_wiley_greet_08", "text": "Come on in, the lighting in here is very flattering for a firefight."},
+        {"id": "clerk_wiley_greet_09", "text": "Welcome to Wiley, where every visit is a gamble and the house is friendly."},
+        {"id": "clerk_wiley_greet_10", "text": "Hello! You look like you need a Chef's Choice. And a shower."}
+      ]
+    },
+    {
+      "id": "clerk_wiley_idle", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 25, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_wiley_idle_01", "text": "Chef's choice. Don't ask the chef, he's a Roomba now."},
+        {"id": "clerk_wiley_idle_02", "text": "Dessert's on the left, deadly weapons on the right."},
+        {"id": "clerk_wiley_idle_03", "text": "We renovated. The robots did not appreciate the open floor plan."},
+        {"id": "clerk_wiley_idle_04", "text": "Try the stir-fry. It fights back less than the robots."},
+        {"id": "clerk_wiley_idle_05", "text": "We have eleven stations and one of them is just grenades."},
+        {"id": "clerk_wiley_idle_06", "text": "The chef rerolls the weapon every visit. He's very indecisive. And a Roomba."},
+        {"id": "clerk_wiley_idle_07", "text": "Our salad bar has a waiting list. The robots have a kill list. Similar vibes."},
+        {"id": "clerk_wiley_idle_08", "text": "The windows in here are huge. Great view of the robots coming to kill us."},
+        {"id": "clerk_wiley_idle_09", "text": "Somebody left a tray on the third floor in October. It's still there. Legend."},
+        {"id": "clerk_wiley_idle_10", "text": "We're the newest dining court, which means we have the shiniest weapons."}
+      ]
+    },
+    {
+      "id": "clerk_wiley_buy", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 2, "pool_cooldown_sec": 4, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_wiley_buy_01", "text": "Rolling your buff… ooh, that's a good one. Probably."},
+        {"id": "clerk_wiley_buy_02", "text": "Chef's Choice! Twenty-five percent off. Chef says you're welcome."},
+        {"id": "clerk_wiley_buy_03", "text": "Enjoy! It's rare, unlike our steak."},
+        {"id": "clerk_wiley_buy_04", "text": "Great pick! Or a terrible one. That's the fun."},
+        {"id": "clerk_wiley_buy_05", "text": "Bought! Now go do something reckless with it."},
+        {"id": "clerk_wiley_buy_06", "text": "Variety purchased. Spice delivered."},
+        {"id": "clerk_wiley_buy_07", "text": "Here you go. Comes with a free side of courage."}
+      ]
+    },
+    {
+      "id": "clerk_wiley_broke", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 3, "pool_cooldown_sec": 6, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_wiley_broke_01", "text": "Short on Bucks. The surprise is you can't afford it."},
+        {"id": "clerk_wiley_broke_02", "text": "Sorry, the chef doesn't take IOUs. Or Hoosier money."},
+        {"id": "clerk_wiley_broke_03", "text": "Not enough. Go loot something. Come back richer."},
+        {"id": "clerk_wiley_broke_04", "text": "Your balance says no. I'd say yes, but I'm not in charge."},
+        {"id": "clerk_wiley_broke_05", "text": "Insufficient funds. The Roomba is judging you."},
+        {"id": "clerk_wiley_broke_06", "text": "That's a no. Even with the discount, that's a no."},
+        {"id": "clerk_wiley_broke_07", "text": "Cash low, ambitions high. I respect it. Still can't sell it."}
+      ]
+    },
+    {
+      "id": "clerk_wiley_raid", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 15, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_wiley_raid_01", "text": "Raid! Hide the dessert station!"},
+        {"id": "clerk_wiley_raid_02", "text": "They're coming back for the open floor plan!"},
+        {"id": "clerk_wiley_raid_03", "text": "Robots inbound! Everyone stop rolling buffs and start rolling bullets!"},
+        {"id": "clerk_wiley_raid_04", "text": "Defend Wiley! We just renovated!"},
+        {"id": "clerk_wiley_raid_05", "text": "Here they come! Don't let them scratch the new floors!"},
+        {"id": "clerk_wiley_raid_06", "text": "Raid at Wiley! The chef is hiding in the walk-in. Cover for him."},
+        {"id": "clerk_wiley_raid_07", "text": "Incoming! Please defend the building with the nice windows!"}
+      ]
+    },
+    {
+      "id": "clerk_wiley_captured", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 10, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_wiley_captured_01", "text": "Wiley's open! Today's special: freedom!"},
+        {"id": "clerk_wiley_captured_02", "text": "You got it back! I'll tell the chef. He'll beep happily."},
+        {"id": "clerk_wiley_captured_03", "text": "New management! Which is old management. Which is us!"},
+        {"id": "clerk_wiley_captured_04", "text": "Shop's live! Chef's Choice is rolling!"},
+        {"id": "clerk_wiley_captured_05", "text": "We're open! The new building smell is back, and it smells like victory."},
+        {"id": "clerk_wiley_captured_06", "text": "Captured! Grab a plate. Grab a weapon. Grab a buff."},
+        {"id": "clerk_wiley_captured_07", "text": "Thank you! It's so nice to have customers that breathe."}
+      ]
+    },
+    {
+      "id": "clerk_earhart_greet", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 25, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_earhart_greet_01", "text": "Cleared for takeoff! Watch your head on the way up."},
+        {"id": "clerk_earhart_greet_02", "text": "You walked all the way here? Respect."},
+        {"id": "clerk_earhart_greet_03", "text": "Fuel up, flyboy. Flygirl. Fly-whoever."},
+        {"id": "clerk_earhart_greet_04", "text": "Welcome to Earhart! Altitude is free, food is not."},
+        {"id": "clerk_earhart_greet_05", "text": "Tower to Boilermaker: welcome to Earhart."},
+        {"id": "clerk_earhart_greet_06", "text": "Hey, travelers! Southwest campus is the best campus, don't let Ford tell you otherwise."},
+        {"id": "clerk_earhart_greet_07", "text": "Welcome aboard! Today's flight serves pasta and jetpacks."},
+        {"id": "clerk_earhart_greet_08", "text": "Ah, a new arrival. Gate's open. Tray's ready."},
+        {"id": "clerk_earhart_greet_09", "text": "Welcome! Please stow your weapons in the overhead bin. Kidding. Keep them out."},
+        {"id": "clerk_earhart_greet_10", "text": "Prepare for boarding! And for higher jumps."}
+      ]
+    },
+    {
+      "id": "clerk_earhart_idle", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 25, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_earhart_idle_01", "text": "Amelia would want you to jump higher. So would I."},
+        {"id": "clerk_earhart_idle_02", "text": "Lunch tray gliders: FAA-approved. Not really."},
+        {"id": "clerk_earhart_idle_03", "text": "Tower to Boilermaker: robots at twelve o'clock."},
+        {"id": "clerk_earhart_idle_04", "text": "Please keep your tray in the upright position."},
+        {"id": "clerk_earhart_idle_05", "text": "Altitude is attitude. Eat something."},
+        {"id": "clerk_earhart_idle_06", "text": "Amelia Earhart worked right here at Purdue. She'd have built a better jetpack, but ours is pretty good."},
+        {"id": "clerk_earhart_idle_07", "text": "Our tray return conveyor doubles as a runway. Don't ask how we know."},
+        {"id": "clerk_earhart_idle_08", "text": "We're experiencing some light turbulence. That's the mortars."},
+        {"id": "clerk_earhart_idle_09", "text": "The Flight Plan makes you jump forty percent higher. Results may vary. Ceilings may vary."},
+        {"id": "clerk_earhart_idle_10", "text": "Remember: the safest place on campus is in the air. Unless there are drones."}
+      ]
+    },
+    {
+      "id": "clerk_earhart_buy", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 2, "pool_cooldown_sec": 4, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_earhart_buy_01", "text": "Flight Plan filed! Enjoy the view from up there."},
+        {"id": "clerk_earhart_buy_02", "text": "Jetpack Tray, nice choice. Return it to the conveyor when you crash."},
+        {"id": "clerk_earhart_buy_03", "text": "Detour Wall, coming up. Build something."},
+        {"id": "clerk_earhart_buy_04", "text": "Wheels up! Enjoy your purchase."},
+        {"id": "clerk_earhart_buy_05", "text": "Bought! Now go defy gravity."},
+        {"id": "clerk_earhart_buy_06", "text": "That'll get you off the ground."},
+        {"id": "clerk_earhart_buy_07", "text": "Ticket punched. Happy flying."}
+      ]
+    },
+    {
+      "id": "clerk_earhart_broke", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 3, "pool_cooldown_sec": 6, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_earhart_broke_01", "text": "Not enough Bucks for a flight. Economy class is walking."},
+        {"id": "clerk_earhart_broke_02", "text": "Your payment didn't clear for takeoff."},
+        {"id": "clerk_earhart_broke_03", "text": "Grounded. Financially."},
+        {"id": "clerk_earhart_broke_04", "text": "Sorry, no standby seats on this one."},
+        {"id": "clerk_earhart_broke_05", "text": "You're short. Like, overbooked-flight short."},
+        {"id": "clerk_earhart_broke_06", "text": "Come back with more Bucks and I'll get you airborne."},
+        {"id": "clerk_earhart_broke_07", "text": "Card declined. Please return to your gate."}
+      ]
+    },
+    {
+      "id": "clerk_earhart_raid", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 15, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_earhart_raid_01", "text": "Mayday, mayday! Robots inbound!"},
+        {"id": "clerk_earhart_raid_02", "text": "Raid! All passengers, prepare for impact!"},
+        {"id": "clerk_earhart_raid_03", "text": "Tower to Boilermakers: we have incoming!"},
+        {"id": "clerk_earhart_raid_04", "text": "They're coming for Earhart! Ground crew, defend the runway!"},
+        {"id": "clerk_earhart_raid_05", "text": "Robots on approach! Clear the airspace!"},
+        {"id": "clerk_earhart_raid_06", "text": "Bogeys inbound! Protect the jetpacks!"},
+        {"id": "clerk_earhart_raid_07", "text": "Raid alert! This is not a drill, this is a flight emergency!"}
+      ]
+    },
+    {
+      "id": "clerk_earhart_captured", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 10, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_earhart_captured_01", "text": "Earhart is cleared for business!"},
+        {"id": "clerk_earhart_captured_02", "text": "We have landing! Welcome home!"},
+        {"id": "clerk_earhart_captured_03", "text": "Tower to Boilermakers: Earhart is yours."},
+        {"id": "clerk_earhart_captured_04", "text": "Doors open! Fuel up and fly!"},
+        {"id": "clerk_earhart_captured_05", "text": "Back in the air! Thank you, crew!"},
+        {"id": "clerk_earhart_captured_06", "text": "Earhart reclaimed! Amelia would be proud."},
+        {"id": "clerk_earhart_captured_07", "text": "Shop's open. Flight Plan's ready. Let's go up."}
+      ]
+    },
+    {
+      "id": "clerk_hillenbrand_greet", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 25, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_hillenbrand_greet_01", "text": "You made it to Hillenbrand! Honestly, the robots usually give up on the walk."},
+        {"id": "clerk_hillenbrand_greet_02", "text": "Last stop before the edge of the map. Of the world, really."},
+        {"id": "clerk_hillenbrand_greet_03", "text": "Calves of steel, bucket of ammo, let's go."},
+        {"id": "clerk_hillenbrand_greet_04", "text": "We don't get visitors. Stay. Eat."},
+        {"id": "clerk_hillenbrand_greet_05", "text": "Welcome! Pull up a chair. You earned it on the walk."},
+        {"id": "clerk_hillenbrand_greet_06", "text": "Welcome to Hillenbrand. Population: us. And now you."},
+        {"id": "clerk_hillenbrand_greet_07", "text": "Whoa, a customer! Okay, act natural, everyone."},
+        {"id": "clerk_hillenbrand_greet_08", "text": "Hey! You found us! Most people think we're a myth."},
+        {"id": "clerk_hillenbrand_greet_09", "text": "Welcome to the western frontier. Ammo's heavy, food's hot."},
+        {"id": "clerk_hillenbrand_greet_10", "text": "Welcome in. The wind's been trying to get in all day too."}
+      ]
+    },
+    {
+      "id": "clerk_hillenbrand_idle", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 25, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_hillenbrand_idle_01", "text": "Out here, we hit harder because we walk farther."},
+        {"id": "clerk_hillenbrand_idle_02", "text": "Heavy ammo? We've got crates. Heavy crates."},
+        {"id": "clerk_hillenbrand_idle_03", "text": "The wind out here's a robot too, I swear."},
+        {"id": "clerk_hillenbrand_idle_04", "text": "Built different. Located different."},
+        {"id": "clerk_hillenbrand_idle_05", "text": "The Long Walk Home perk builds character. That's not marketing, it's geography."},
+        {"id": "clerk_hillenbrand_idle_06", "text": "I once saw a robot try to walk here. It ran out of battery halfway."},
+        {"id": "clerk_hillenbrand_idle_07", "text": "Somebody asked for directions to Ford. I just laughed and handed them a crate."},
+        {"id": "clerk_hillenbrand_idle_08", "text": "We're so far out, we get our news from the train horn."},
+        {"id": "clerk_hillenbrand_idle_09", "text": "The Drum Mortar is our bestseller. Mostly because nobody wants to carry it back."},
+        {"id": "clerk_hillenbrand_idle_10", "text": "Real ones eat at Hillenbrand. Everyone else just says they will."}
+      ]
+    },
+    {
+      "id": "clerk_hillenbrand_buy", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 2, "pool_cooldown_sec": 4, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_hillenbrand_buy_01", "text": "Heavy ammo, twenty percent off. Don't throw your back out."},
+        {"id": "clerk_hillenbrand_buy_02", "text": "Drum Mortar! Lift with your legs."},
+        {"id": "clerk_hillenbrand_buy_03", "text": "Long Walk Home. Feel that? That's character."},
+        {"id": "clerk_hillenbrand_buy_04", "text": "Sold! Enjoy the extra armor. You'll need it on the walk back."},
+        {"id": "clerk_hillenbrand_buy_05", "text": "Here you go. Heavy, like your responsibilities."},
+        {"id": "clerk_hillenbrand_buy_06", "text": "Good haul. Carry it proudly."},
+        {"id": "clerk_hillenbrand_buy_07", "text": "Bought! Hillenbrand thanks you for your patronage. And your calves."}
+      ]
+    },
+    {
+      "id": "clerk_hillenbrand_broke", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 3, "pool_cooldown_sec": 6, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_hillenbrand_broke_01", "text": "You walked all the way here broke? Bold."},
+        {"id": "clerk_hillenbrand_broke_02", "text": "Not enough Bucks. Heavy crates have heavy prices."},
+        {"id": "clerk_hillenbrand_broke_03", "text": "Can't do it. Even out here, things cost money."},
+        {"id": "clerk_hillenbrand_broke_04", "text": "You're short. Go shoot something. Plenty of robots on the walk."},
+        {"id": "clerk_hillenbrand_broke_05", "text": "No sale. But you can sit for a minute. Free of charge."},
+        {"id": "clerk_hillenbrand_broke_06", "text": "Sorry, friend. The long walk doesn't come with a discount."},
+        {"id": "clerk_hillenbrand_broke_07", "text": "Wallet's light. Ammo's heavy. That's a mismatch."}
+      ]
+    },
+    {
+      "id": "clerk_hillenbrand_raid", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 15, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_hillenbrand_raid_01", "text": "They actually walked here? Raid incoming!"},
+        {"id": "clerk_hillenbrand_raid_02", "text": "Robots! All the way out here! Defend Hillenbrand!"},
+        {"id": "clerk_hillenbrand_raid_03", "text": "Raid! They must really want those heavy crates!"},
+        {"id": "clerk_hillenbrand_raid_04", "text": "Here they come! Hold the frontier!"},
+        {"id": "clerk_hillenbrand_raid_05", "text": "Incoming! The robots finally finished the walk!"},
+        {"id": "clerk_hillenbrand_raid_06", "text": "Defend the edge of the world!"},
+        {"id": "clerk_hillenbrand_raid_07", "text": "Raid! Grab a mortar, they're heavy, but they're worth it!"}
+      ]
+    },
+    {
+      "id": "clerk_hillenbrand_captured", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 10, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_hillenbrand_captured_01", "text": "Hillenbrand's back! The frontier stands!"},
+        {"id": "clerk_hillenbrand_captured_02", "text": "We're open! Worth the walk, I promise."},
+        {"id": "clerk_hillenbrand_captured_03", "text": "You came all this way to save us? Okay, I'm emotional."},
+        {"id": "clerk_hillenbrand_captured_04", "text": "Captured! Heavy crates, unlocked."},
+        {"id": "clerk_hillenbrand_captured_05", "text": "Hillenbrand reclaimed. Pull up a chair."},
+        {"id": "clerk_hillenbrand_captured_06", "text": "Open for business! All four of our regulars will be thrilled."},
+        {"id": "clerk_hillenbrand_captured_07", "text": "We're yours! Welcome to the most defended dining court on campus."}
+      ]
+    },
+    {
+      "id": "clerk_windsor_greet", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 25, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_windsor_greet_01", "text": "Shh, it's cozy in here. Shoot quietly."},
+        {"id": "clerk_windsor_greet_02", "text": "Windsor: small kitchen, big heart, bigger heals."},
+        {"id": "clerk_windsor_greet_03", "text": "Huddle up, everyone gets a cookie."},
+        {"id": "clerk_windsor_greet_04", "text": "Bring your friends. Bring them alive, preferably."},
+        {"id": "clerk_windsor_greet_05", "text": "Welcome to Windsor! Wipe your feet. And your weapons."},
+        {"id": "clerk_windsor_greet_06", "text": "Oh, hello, dear. Come warm up."},
+        {"id": "clerk_windsor_greet_07", "text": "Welcome in! It's small, but it's ours. Well, now it's yours."},
+        {"id": "clerk_windsor_greet_08", "text": "Come, sit. The fireplace vibes are free."},
+        {"id": "clerk_windsor_greet_09", "text": "Welcome to Windsor. Oldest charm on campus."},
+        {"id": "clerk_windsor_greet_10", "text": "Hi there! Mind the robot parts on the doormat."}
+      ]
+    },
+    {
+      "id": "clerk_windsor_idle", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 25, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_windsor_idle_01", "text": "Study buddies hit harder. That's just science."},
+        {"id": "clerk_windsor_idle_02", "text": "Our robots knock before entering. Then we knock them out."},
+        {"id": "clerk_windsor_idle_03", "text": "Oldest charm on campus, newest drones on the shelf."},
+        {"id": "clerk_windsor_idle_04", "text": "Sit, heal, and let the fireplace vibes carry you."},
+        {"id": "clerk_windsor_idle_05", "text": "We have exactly one couch and three hundred people want it."},
+        {"id": "clerk_windsor_idle_06", "text": "The Pete-Bot drones are on the top shelf. Next to the cookies. Priorities."},
+        {"id": "clerk_windsor_idle_07", "text": "It's cozy in here because the robots can't fit through the hallways."},
+        {"id": "clerk_windsor_idle_08", "text": "Windsor's been here forever. The robots are a phase."},
+        {"id": "clerk_windsor_idle_09", "text": "Somebody's studying for a midterm in the corner. During an apocalypse. Respect."},
+        {"id": "clerk_windsor_idle_10", "text": "Everybody stay close. Windsor Cozy works better when you're friends."}
+      ]
+    },
+    {
+      "id": "clerk_windsor_buy", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 2, "pool_cooldown_sec": 4, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_windsor_buy_01", "text": "Here you go, sweetie. Bring it back in one piece."},
+        {"id": "clerk_windsor_buy_02", "text": "Pete-Bot drone! He's a good boy. Unlike the hounds."},
+        {"id": "clerk_windsor_buy_03", "text": "Windsor Cozy! Hug your teammates. Figuratively."},
+        {"id": "clerk_windsor_buy_04", "text": "Revive gadget. Go save a friend."},
+        {"id": "clerk_windsor_buy_05", "text": "Thank you! Have a cookie for the road."},
+        {"id": "clerk_windsor_buy_06", "text": "Good choice. Stay together out there."},
+        {"id": "clerk_windsor_buy_07", "text": "Bought! Now go be someone's study buddy."}
+      ]
+    },
+    {
+      "id": "clerk_windsor_broke", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 3, "pool_cooldown_sec": 6, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_windsor_broke_01", "text": "Oh, honey. Not enough Bucks."},
+        {"id": "clerk_windsor_broke_02", "text": "Sorry, dear, we can't run tabs anymore. The robots took the ledger."},
+        {"id": "clerk_windsor_broke_03", "text": "You're short. Have a cookie instead. Cookies are free."},
+        {"id": "clerk_windsor_broke_04", "text": "I wish I could, but that's not enough."},
+        {"id": "clerk_windsor_broke_05", "text": "Not today. Come back with a few more Bucks."},
+        {"id": "clerk_windsor_broke_06", "text": "That's a little out of budget, love."},
+        {"id": "clerk_windsor_broke_07", "text": "Short on Bucks. But you're always welcome to sit by the fire."}
+      ]
+    },
+    {
+      "id": "clerk_windsor_raid", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 15, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_windsor_raid_01", "text": "Raid! Protect the cozy!"},
+        {"id": "clerk_windsor_raid_02", "text": "They're coming! Nobody touches the fireplace!"},
+        {"id": "clerk_windsor_raid_03", "text": "Robots! In our hallways! The nerve!"},
+        {"id": "clerk_windsor_raid_04", "text": "Raid inbound! Huddle up and fight back!"},
+        {"id": "clerk_windsor_raid_05", "text": "They're coming for Windsor! Not on my watch!"},
+        {"id": "clerk_windsor_raid_06", "text": "Defend the couch! It's the only couch!"},
+        {"id": "clerk_windsor_raid_07", "text": "Here they come! Study buddies, assemble!"}
+      ]
+    },
+    {
+      "id": "clerk_windsor_captured", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 10, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_windsor_captured_01", "text": "Windsor's ours again! Cookies for everyone!"},
+        {"id": "clerk_windsor_captured_02", "text": "Welcome home! The fire's lit."},
+        {"id": "clerk_windsor_captured_03", "text": "Captured! Cozy restored."},
+        {"id": "clerk_windsor_captured_04", "text": "Thank you, dears! Come in and get warm."},
+        {"id": "clerk_windsor_captured_05", "text": "We're open! Small kitchen, big heals, back in business."},
+        {"id": "clerk_windsor_captured_06", "text": "Windsor's back. The robots can knock all they want."},
+        {"id": "clerk_windsor_captured_07", "text": "Reclaimed! Somebody save me the good couch."}
+      ]
+    },
+    {
+      "id": "clerk_chickfila_greet", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 25, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_chickfila_greet_01", "text": "My pleasure!"},
+        {"id": "clerk_chickfila_greet_02", "text": "Welcome to Chick-fil-A, the line is only forty robots deep."},
+        {"id": "clerk_chickfila_greet_03", "text": "Hi! Welcome to Chick-fil-A! How can I serve you today?"},
+        {"id": "clerk_chickfila_greet_04", "text": "The line wraps around the PMU twice, but it moves, I promise."},
+        {"id": "clerk_chickfila_greet_05", "text": "My pleasure to have you! Mobile order is available!"},
+        {"id": "clerk_chickfila_greet_06", "text": "Welcome in! Today's special: survival, with a side of fries."},
+        {"id": "clerk_chickfila_greet_07", "text": "Hi there! Chicken Armor is hot and ready!"},
+        {"id": "clerk_chickfila_greet_08", "text": "Welcome! Please don't shoot inside. It's my pleasure to ask."},
+        {"id": "clerk_chickfila_greet_09", "text": "Good afternoon! Or good apocalypse! Welcome!"},
+        {"id": "clerk_chickfila_greet_10", "text": "Welcome to Chick-fil-A at the PMU! We've never closed early. Except Sundays."}
+      ]
+    },
+    {
+      "id": "clerk_chickfila_idle", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 25, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_chickfila_idle_01", "text": "Mobile order? Smart. Very smart."},
+        {"id": "clerk_chickfila_idle_02", "text": "Chicken Armor: breaded, battle-tested."},
+        {"id": "clerk_chickfila_idle_03", "text": "Would you like sauce with your shield?"},
+        {"id": "clerk_chickfila_idle_04", "text": "The line is long, but it's the most organized thing left on campus."},
+        {"id": "clerk_chickfila_idle_05", "text": "My pleasure! …The robots? Not my pleasure."},
+        {"id": "clerk_chickfila_idle_06", "text": "We have eleven sauces and eleven grenades. Coincidence."},
+        {"id": "clerk_chickfila_idle_07", "text": "The robots tried to place a mobile order. We didn't recognize the name."},
+        {"id": "clerk_chickfila_idle_08", "text": "Waffle Fry Grenades are purely cosmetic. The explosion is not."},
+        {"id": "clerk_chickfila_idle_09", "text": "Our cow mascot left during the uprising. Smart cow."},
+        {"id": "clerk_chickfila_idle_10", "text": "The Sauce Cooler ammo packs keep your rounds fresh. Don't ask."}
+      ]
+    },
+    {
+      "id": "clerk_chickfila_buy", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 2, "pool_cooldown_sec": 4, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_chickfila_buy_01", "text": "My pleasure! Enjoy!"},
+        {"id": "clerk_chickfila_buy_02", "text": "Chicken Armor! Breaded and ready."},
+        {"id": "clerk_chickfila_buy_03", "text": "Here's your order! Enjoy, and stay alive!"},
+        {"id": "clerk_chickfila_buy_04", "text": "Sauce Cooler! Great choice!"},
+        {"id": "clerk_chickfila_buy_05", "text": "Mobile order picked up! Skip that line!"},
+        {"id": "clerk_chickfila_buy_06", "text": "Thank you! Have a blessed raid!"},
+        {"id": "clerk_chickfila_buy_07", "text": "My pleasure! Waffle Fry Grenade, extra crispy."}
+      ]
+    },
+    {
+      "id": "clerk_chickfila_broke", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 3, "pool_cooldown_sec": 6, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_chickfila_broke_01", "text": "I'm so sorry, that's not enough Bucks. It would've been my pleasure!"},
+        {"id": "clerk_chickfila_broke_02", "text": "Ooh, not quite enough. Maybe come back after a few more robots?"},
+        {"id": "clerk_chickfila_broke_03", "text": "Sorry! Can't do that one. Would you like a free water?"},
+        {"id": "clerk_chickfila_broke_04", "text": "That's a little short. Still my pleasure to see you!"},
+        {"id": "clerk_chickfila_broke_05", "text": "I can't ring that up, sorry! The register's very strict."},
+        {"id": "clerk_chickfila_broke_06", "text": "Not enough for the mobile order. You'll have to wait in the line. Forever."},
+        {"id": "clerk_chickfila_broke_07", "text": "Sorry! We can't take Hoosier money. It's not real money."}
+      ]
+    },
+    {
+      "id": "clerk_chickfila_raid", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 15, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_chickfila_raid_01", "text": "Raid! Protect the sauce!"},
+        {"id": "clerk_chickfila_raid_02", "text": "They're cutting the line! Defend Chick-fil-A!"},
+        {"id": "clerk_chickfila_raid_03", "text": "Robots at the drive-through! We don't have a drive-through!"},
+        {"id": "clerk_chickfila_raid_04", "text": "Raid inbound! It'd be my pleasure if you shot them!"},
+        {"id": "clerk_chickfila_raid_05", "text": "Here they come! Nobody touches the waffle fries!"},
+        {"id": "clerk_chickfila_raid_06", "text": "Defend the PMU! The line must not break!"},
+        {"id": "clerk_chickfila_raid_07", "text": "Raid! Even the robots want chicken!"}
+      ]
+    },
+    {
+      "id": "clerk_chickfila_captured", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 10, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_chickfila_captured_01", "text": "My pleasure! We're open!"},
+        {"id": "clerk_chickfila_captured_02", "text": "Chick-fil-A is back! Line forms around the PMU!"},
+        {"id": "clerk_chickfila_captured_03", "text": "Thank you! It's truly my pleasure!"},
+        {"id": "clerk_chickfila_captured_04", "text": "We're open! Chicken Armor, hot and ready!"},
+        {"id": "clerk_chickfila_captured_05", "text": "Reclaimed! Somebody start the fryer!"},
+        {"id": "clerk_chickfila_captured_06", "text": "Captured! Mobile ordering is back online!"},
+        {"id": "clerk_chickfila_captured_07", "text": "Back in business! Except Sundays!"}
+      ]
+    },
+    {
+      "id": "clerk_chickfila_sunday", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 25, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_chickfila_sunday_01", "text": "Sorry, we're closed Sundays. Even the apocalypse respects that."},
+        {"id": "clerk_chickfila_sunday_02", "text": "We're closed today! It's Sunday. Come back tomorrow, if there is one."},
+        {"id": "clerk_chickfila_sunday_03", "text": "Shutters are down! Sunday's our day off. Even from robots."},
+        {"id": "clerk_chickfila_sunday_04", "text": "Sorry! Closed Sundays. The robots tried to argue. They lost."},
+        {"id": "clerk_chickfila_sunday_05", "text": "It's Sunday, hon. No chicken today. My pleasure to tell you, though."},
+        {"id": "clerk_chickfila_sunday_06", "text": "Closed! But I'll still say it: my pleasure!"},
+        {"id": "clerk_chickfila_sunday_07", "text": "Not today! Sunday's sacred. Even AURELIUS couldn't change that."},
+        {"id": "clerk_chickfila_sunday_08", "text": "Come back Monday! We'll have Chicken Armor waiting."}
+      ]
+    },
+    {
+      "id": "clerk_starbucks_greet", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 25, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_starbucks_greet_01", "text": "Grande problems need Venti solutions."},
+        {"id": "clerk_starbucks_greet_02", "text": "Study zone rules: no shouting, no robots."},
+        {"id": "clerk_starbucks_greet_03", "text": "Hi! Welcome to Starbucks! What can I get started for you?"},
+        {"id": "clerk_starbucks_greet_04", "text": "Welcome! The espresso machine is louder than the gunfire. Barely."},
+        {"id": "clerk_starbucks_greet_05", "text": "Hey! Order at the counter, rifles at the end."},
+        {"id": "clerk_starbucks_greet_06", "text": "Welcome to Starbucks, study zone edition! Please keep firefights to a whisper."},
+        {"id": "clerk_starbucks_greet_07", "text": "Hi there! Can I get a name for that order? Just kidding, we're spelling it wrong."},
+        {"id": "clerk_starbucks_greet_08", "text": "Welcome in! Wi-Fi's down. The robots took it."},
+        {"id": "clerk_starbucks_greet_09", "text": "Hey! What'll it be? Caffeine or carnage? Why not both?"},
+        {"id": "clerk_starbucks_greet_10", "text": "Welcome back! You look exhausted. Want a Venti?"}
+      ]
+    },
+    {
+      "id": "clerk_starbucks_idle", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 25, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_starbucks_idle_01", "text": "Venti Overclock for… 'Boilermaker'? Close enough."},
+        {"id": "clerk_starbucks_idle_02", "text": "We spelled your name wrong on purpose. Robot cameras."},
+        {"id": "clerk_starbucks_idle_03", "text": "Oat milk, extra shot, extra ammo."},
+        {"id": "clerk_starbucks_idle_04", "text": "Mods are 10% off, unlike lattes."},
+        {"id": "clerk_starbucks_idle_05", "text": "Your drink's at the counter. Your rifle too."},
+        {"id": "clerk_starbucks_idle_06", "text": "Fun fact: we're the most-visited building in the WALC area. The robots included."},
+        {"id": "clerk_starbucks_idle_07", "text": "Somebody left a laptop here open on a quiz. The robots took the quiz. They passed."},
+        {"id": "clerk_starbucks_idle_08", "text": "Pumpkin spice season was canceled. By AURELIUS. That's how we knew it was evil."},
+        {"id": "clerk_starbucks_idle_09", "text": "Every outlet in here is taken. The robots are charging."},
+        {"id": "clerk_starbucks_idle_10", "text": "We have a mobile order for 'AURELIUS.' Nobody's picking it up."}
+      ]
+    },
+    {
+      "id": "clerk_starbucks_buy", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 2, "pool_cooldown_sec": 4, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_starbucks_buy_01", "text": "Caffeine crash in 90 seconds. Make 'em count."},
+        {"id": "clerk_starbucks_buy_02", "text": "Venti Overclock! Drink fast, shoot faster."},
+        {"id": "clerk_starbucks_buy_03", "text": "Tesla Rifle, coming up! Careful, it's hot."},
+        {"id": "clerk_starbucks_buy_04", "text": "Mod purchased! Ten percent off, you're welcome."},
+        {"id": "clerk_starbucks_buy_05", "text": "Here you go! I spelled your name wrong. On purpose."},
+        {"id": "clerk_starbucks_buy_06", "text": "Enjoy! Don't spill it on the robots, waste of coffee."},
+        {"id": "clerk_starbucks_buy_07", "text": "That's an order for… you! Go get 'em!"}
+      ]
+    },
+    {
+      "id": "clerk_starbucks_broke", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 3, "pool_cooldown_sec": 6, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_starbucks_broke_01", "text": "Sorry, that's more than a Venti and you can't afford a Tall."},
+        {"id": "clerk_starbucks_broke_02", "text": "Not enough Bucks. Have you considered the free water?"},
+        {"id": "clerk_starbucks_broke_03", "text": "Card declined. That's a shot, but not an espresso shot."},
+        {"id": "clerk_starbucks_broke_04", "text": "Not enough. Prices went up. Inflation. And robots."},
+        {"id": "clerk_starbucks_broke_05", "text": "Sorry! Can't brew that on your budget."},
+        {"id": "clerk_starbucks_broke_06", "text": "Your balance is lower than our Wi-Fi speed."},
+        {"id": "clerk_starbucks_broke_07", "text": "Short on Bucks. Maybe skip the extra shot?"}
+      ]
+    },
+    {
+      "id": "clerk_starbucks_raid", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 15, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_starbucks_raid_01", "text": "Raid! Guard the espresso machine!"},
+        {"id": "clerk_starbucks_raid_02", "text": "Robots inbound! Study zone is now a war zone!"},
+        {"id": "clerk_starbucks_raid_03", "text": "They're coming! Someone protect the oat milk!"},
+        {"id": "clerk_starbucks_raid_04", "text": "Raid! Use your caffeine! Use it now!"},
+        {"id": "clerk_starbucks_raid_05", "text": "Here they come! Nobody's taking my outlets!"},
+        {"id": "clerk_starbucks_raid_06", "text": "Defend Starbucks! We have a reputation!"},
+        {"id": "clerk_starbucks_raid_07", "text": "Raid incoming! This is why we don't do decaf!"}
+      ]
+    },
+    {
+      "id": "clerk_starbucks_captured", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 10, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_starbucks_captured_01", "text": "We're open! Venti Overclock for everyone!"},
+        {"id": "clerk_starbucks_captured_02", "text": "Starbucks is back! Order at the counter!"},
+        {"id": "clerk_starbucks_captured_03", "text": "Reclaimed! The espresso machine is singing!"},
+        {"id": "clerk_starbucks_captured_04", "text": "Thank you! I'll spell your name right this time. Probably."},
+        {"id": "clerk_starbucks_captured_05", "text": "Captured! Study zone rules are back in effect!"},
+        {"id": "clerk_starbucks_captured_06", "text": "Back in business! Mods ten percent off!"},
+        {"id": "clerk_starbucks_captured_07", "text": "We're yours! Coffee for the heroes!"}
+      ]
+    },
+    {
+      "id": "clerk_onthego_greet", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 25, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_onthego_greet_01", "text": "In, out, on-the-go!"},
+        {"id": "clerk_onthego_greet_02", "text": "Swipe and survive."},
+        {"id": "clerk_onthego_greet_03", "text": "Welcome to On-the-GO! Grab it and go, we mean it!"},
+        {"id": "clerk_onthego_greet_04", "text": "Hey! Quick stop? Every stop is quick here."},
+        {"id": "clerk_onthego_greet_05", "text": "Welcome! Snacks to your left, explosives to your right."},
+        {"id": "clerk_onthego_greet_06", "text": "In and out, folks, in and out!"},
+        {"id": "clerk_onthego_greet_07", "text": "Hi! Cheapest ammo on campus, right here!"},
+        {"id": "clerk_onthego_greet_08", "text": "Welcome! Take a basket. Fill it with grenades."},
+        {"id": "clerk_onthego_greet_09", "text": "Grab and go! The robots won't wait and neither will we."},
+        {"id": "clerk_onthego_greet_10", "text": "Welcome back! We restocked. Again."}
+      ]
+    },
+    {
+      "id": "clerk_onthego_idle", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 25, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_onthego_idle_01", "text": "Snacks, grenades, emotional support granola bar."},
+        {"id": "clerk_onthego_idle_02", "text": "Self-checkout's down. Robot ate it."},
+        {"id": "clerk_onthego_idle_03", "text": "Cheapest ammo on campus. Not the tastiest."},
+        {"id": "clerk_onthego_idle_04", "text": "We restock every raid. Yes, every raid."},
+        {"id": "clerk_onthego_idle_05", "text": "Gum? Grenade? Both look the same in the dark."},
+        {"id": "clerk_onthego_idle_06", "text": "Exact change appreciated. Exact aim too."},
+        {"id": "clerk_onthego_idle_07", "text": "No weapons sold here. Just everything that goes in them."},
+        {"id": "clerk_onthego_idle_08", "text": "The sandwiches are fresh. The robots are not."},
+        {"id": "clerk_onthego_idle_09", "text": "Someone stole all the energy drinks. I suspect the Groundskeeper. It runs on fuel too."},
+        {"id": "clerk_onthego_idle_10", "text": "On-the-GO! has been open longer than any lecture. It'll outlast the robots too."}
+      ]
+    },
+    {
+      "id": "clerk_onthego_buy", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 2, "pool_cooldown_sec": 4, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_onthego_buy_01", "text": "Snack Stack! Eat on the run."},
+        {"id": "clerk_onthego_buy_02", "text": "Ammo, fifteen percent off! Cheapest on campus!"},
+        {"id": "clerk_onthego_buy_03", "text": "Grenades, bagged. Do you need a receipt? No? Good."},
+        {"id": "clerk_onthego_buy_04", "text": "Grab it and go!"},
+        {"id": "clerk_onthego_buy_05", "text": "There you go! On your way!"},
+        {"id": "clerk_onthego_buy_06", "text": "Swipe and survive!"},
+        {"id": "clerk_onthego_buy_07", "text": "Rung up. Now run off."}
+      ]
+    },
+    {
+      "id": "clerk_onthego_broke", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 3, "pool_cooldown_sec": 6, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_onthego_broke_01", "text": "Even our cheap stuff isn't that cheap."},
+        {"id": "clerk_onthego_broke_02", "text": "Not enough Bucks! Grab a free napkin."},
+        {"id": "clerk_onthego_broke_03", "text": "Card declined. The robot ate the card reader."},
+        {"id": "clerk_onthego_broke_04", "text": "Sorry, you're short. Try a granola bar? Those are also not free."},
+        {"id": "clerk_onthego_broke_05", "text": "No can do! Come back richer."},
+        {"id": "clerk_onthego_broke_06", "text": "Not enough. Even with the discount."},
+        {"id": "clerk_onthego_broke_07", "text": "Swipe failed. Survival pending."}
+      ]
+    },
+    {
+      "id": "clerk_onthego_raid", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 15, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_onthego_raid_01", "text": "Raid! Grab and defend!"},
+        {"id": "clerk_onthego_raid_02", "text": "They're coming for the snacks!"},
+        {"id": "clerk_onthego_raid_03", "text": "Robots inbound! Protect the grenades! And the granola!"},
+        {"id": "clerk_onthego_raid_04", "text": "Raid! This is why we restock!"},
+        {"id": "clerk_onthego_raid_05", "text": "Here they come! Defend On-the-GO!"},
+        {"id": "clerk_onthego_raid_06", "text": "Shoplifters incoming! Robot shoplifters!"},
+        {"id": "clerk_onthego_raid_07", "text": "Raid! Hold the aisles!"}
+      ]
+    },
+    {
+      "id": "clerk_onthego_captured", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 10, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_onthego_captured_01", "text": "On-the-GO! is open! Grab it and go!"},
+        {"id": "clerk_onthego_captured_02", "text": "We're back! Restocking now!"},
+        {"id": "clerk_onthego_captured_03", "text": "Captured! Cheapest ammo on campus, back online!"},
+        {"id": "clerk_onthego_captured_04", "text": "Thank you! The snacks are free! No they're not! But thank you!"},
+        {"id": "clerk_onthego_captured_05", "text": "Open again! Swipe and survive!"},
+        {"id": "clerk_onthego_captured_06", "text": "Reclaimed! Go, go, on-the-go!"},
+        {"id": "clerk_onthego_captured_07", "text": "We're yours! Self-checkout's still broken, though."}
+      ]
+    },
+    {
+      "id": "clerk_petesza_greet", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 25, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_petesza_greet_01", "text": "Hot slice, hot barrel."},
+        {"id": "clerk_petesza_greet_02", "text": "Za party! Everybody heals!"},
+        {"id": "clerk_petesza_greet_03", "text": "Welcome to Pete's Za! Za for all!"},
+        {"id": "clerk_petesza_greet_04", "text": "Hey! Grab a slice off the floor, it's fine, I promise."},
+        {"id": "clerk_petesza_greet_05", "text": "Welcome to Pete's! Tark's finest!"},
+        {"id": "clerk_petesza_greet_06", "text": "Yo! Pizza's hot, guns are hotter."},
+        {"id": "clerk_petesza_greet_07", "text": "Welcome in! Mind the slices on the floor. They're for healing."},
+        {"id": "clerk_petesza_greet_08", "text": "Welcome to Pete's Za, where every slice is a med-kit!"},
+        {"id": "clerk_petesza_greet_09", "text": "Hey, hungry? You look hungry. And shot."},
+        {"id": "clerk_petesza_greet_10", "text": "Welcome! You smell that? That's victory. And pepperoni."}
+      ]
+    },
+    {
+      "id": "clerk_petesza_idle", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 25, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_petesza_idle_01", "text": "Pizza's on the floor. It's a feature."},
+        {"id": "clerk_petesza_idle_02", "text": "Pete approves. Pete always approves of pizza."},
+        {"id": "clerk_petesza_idle_03", "text": "Extra cheese, extra fire."},
+        {"id": "clerk_petesza_idle_04", "text": "Ten-second rule out here is a ten-robot rule."},
+        {"id": "clerk_petesza_idle_05", "text": "One slice heals, four slices heal four. Math!"},
+        {"id": "clerk_petesza_idle_06", "text": "Tark special: delivered by hand, defended by hammer."},
+        {"id": "clerk_petesza_idle_07", "text": "Our oven runs hotter than the Grill Flamethrower. Barely."},
+        {"id": "clerk_petesza_idle_08", "text": "The robots tried to order a pizza. We gave them a sledgehammer instead."},
+        {"id": "clerk_petesza_idle_09", "text": "Purdue Pete stopped by once. He asked for extra hammer."},
+        {"id": "clerk_petesza_idle_10", "text": "We've never had a robot tip. Not once."}
+      ]
+    },
+    {
+      "id": "clerk_petesza_buy", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 2, "pool_cooldown_sec": 4, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_petesza_buy_01", "text": "Za Party! Drop it, share it, heal it!"},
+        {"id": "clerk_petesza_buy_02", "text": "Grill Flamethrower! Don't burn the crust!"},
+        {"id": "clerk_petesza_buy_03", "text": "Sledge upgrade! Pete would be proud."},
+        {"id": "clerk_petesza_buy_04", "text": "Here you go! Hot and ready!"},
+        {"id": "clerk_petesza_buy_05", "text": "Enjoy! Share with your squad!"},
+        {"id": "clerk_petesza_buy_06", "text": "Bought! Extra cheese on the house."},
+        {"id": "clerk_petesza_buy_07", "text": "One Za Party to go! Everybody eats!"}
+      ]
+    },
+    {
+      "id": "clerk_petesza_broke", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 3, "pool_cooldown_sec": 6, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_petesza_broke_01", "text": "Not enough dough. And I mean money."},
+        {"id": "clerk_petesza_broke_02", "text": "Short on Bucks! No slice for you. Okay, one floor slice."},
+        {"id": "clerk_petesza_broke_03", "text": "Can't do it. Pizza's not free. Floor pizza is, though."},
+        {"id": "clerk_petesza_broke_04", "text": "That's not enough. Come back with a bigger appetite. And wallet."},
+        {"id": "clerk_petesza_broke_05", "text": "Card declined. Even pizza has limits."},
+        {"id": "clerk_petesza_broke_06", "text": "Sorry! Not enough for the Za Party."},
+        {"id": "clerk_petesza_broke_07", "text": "You're short. Go smash a robot, they've got Bucks."}
+      ]
+    },
+    {
+      "id": "clerk_petesza_raid", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 15, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_petesza_raid_01", "text": "Raid! Protect the oven!"},
+        {"id": "clerk_petesza_raid_02", "text": "They're coming for the pizza!"},
+        {"id": "clerk_petesza_raid_03", "text": "Robots inbound! Defend Pete's!"},
+        {"id": "clerk_petesza_raid_04", "text": "Raid! Hammers up!"},
+        {"id": "clerk_petesza_raid_05", "text": "Here they come! Not my pepperoni!"},
+        {"id": "clerk_petesza_raid_06", "text": "Defend Tark! Defend the za!"},
+        {"id": "clerk_petesza_raid_07", "text": "Raid! Throw slices if you have to!"}
+      ]
+    },
+    {
+      "id": "clerk_petesza_captured", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 10, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_petesza_captured_01", "text": "Pete's Za is open! Za party!"},
+        {"id": "clerk_petesza_captured_02", "text": "We're back! Fire up the oven!"},
+        {"id": "clerk_petesza_captured_03", "text": "Captured! Slices for everyone!"},
+        {"id": "clerk_petesza_captured_04", "text": "Thank you! Pete approves!"},
+        {"id": "clerk_petesza_captured_05", "text": "Reclaimed! Hot slice, hot barrel!"},
+        {"id": "clerk_petesza_captured_06", "text": "Open for business! The floor is pizza!"},
+        {"id": "clerk_petesza_captured_07", "text": "We're yours! Tark stands!"}
+      ]
+    },
+    {
+      "id": "clerk_onebowl_greet", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 25, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_onebowl_greet_01", "text": "Balance is everything. So is the hot sauce."},
+        {"id": "clerk_onebowl_greet_02", "text": "Inner peace, outer firepower."},
+        {"id": "clerk_onebowl_greet_03", "text": "Welcome to 1Bowl. Breathe. Then eat."},
+        {"id": "clerk_onebowl_greet_04", "text": "Hello! Build your bowl. Build your loadout."},
+        {"id": "clerk_onebowl_greet_05", "text": "Welcome in. You seem stressed. We can fix that."},
+        {"id": "clerk_onebowl_greet_06", "text": "Welcome to Meredith's finest. One bowl at a time."},
+        {"id": "clerk_onebowl_greet_07", "text": "Base, protein, sauce, revenge."},
+        {"id": "clerk_onebowl_greet_08", "text": "Welcome! Find your center. It's near the rice cooker."},
+        {"id": "clerk_onebowl_greet_09", "text": "Come in. Leave your status effects at the door."},
+        {"id": "clerk_onebowl_greet_10", "text": "Welcome to 1Bowl. Be balanced. Be dangerous."}
+      ]
+    },
+    {
+      "id": "clerk_onebowl_idle", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 25, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_onebowl_idle_01", "text": "One bowl, zero status effects."},
+        {"id": "clerk_onebowl_idle_02", "text": "Cleanse your soul, cleanse your burns."},
+        {"id": "clerk_onebowl_idle_03", "text": "Reroll your mods? Reroll your rice."},
+        {"id": "clerk_onebowl_idle_04", "text": "Build your bowl, build your loadout."},
+        {"id": "clerk_onebowl_idle_05", "text": "Nothing's stunning you on my watch."},
+        {"id": "clerk_onebowl_idle_06", "text": "The rice cooker has seen things. Terrible things. It still makes perfect rice."},
+        {"id": "clerk_onebowl_idle_07", "text": "Spice level five is technically a status effect. We cleanse it for free."},
+        {"id": "clerk_onebowl_idle_08", "text": "Our hot sauce is rated 'Groundskeeper.' It blows you away."},
+        {"id": "clerk_onebowl_idle_09", "text": "The robots don't understand balance. That's why they're losing."},
+        {"id": "clerk_onebowl_idle_10", "text": "Mindfulness is great. Mindfulness with a rifle is better."}
+      ]
+    },
+    {
+      "id": "clerk_onebowl_buy", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 2, "pool_cooldown_sec": 4, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_onebowl_buy_01", "text": "Balanced Bowl! Nothing can slow you down."},
+        {"id": "clerk_onebowl_buy_02", "text": "Mod reroll. The universe decides. And so do I."},
+        {"id": "clerk_onebowl_buy_03", "text": "Here you go. Eat mindfully. Shoot mindfully."},
+        {"id": "clerk_onebowl_buy_04", "text": "Bowl built. Loadout built."},
+        {"id": "clerk_onebowl_buy_05", "text": "Enjoy. Find your balance out there."},
+        {"id": "clerk_onebowl_buy_06", "text": "Cleansed! You're good to go."},
+        {"id": "clerk_onebowl_buy_07", "text": "Bought. Rerolled. Whatever you got, you were meant to get."}
+      ]
+    },
+    {
+      "id": "clerk_onebowl_broke", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 3, "pool_cooldown_sec": 6, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_onebowl_broke_01", "text": "Your wallet is unbalanced."},
+        {"id": "clerk_onebowl_broke_02", "text": "Not enough Bucks. Breathe through it."},
+        {"id": "clerk_onebowl_broke_03", "text": "Sorry. Inner peace is free. The bowl is not."},
+        {"id": "clerk_onebowl_broke_04", "text": "You're short. Accept it. Then go earn more."},
+        {"id": "clerk_onebowl_broke_05", "text": "Can't do it. Balance includes your budget."},
+        {"id": "clerk_onebowl_broke_06", "text": "Card declined. Let it go. Let it go."},
+        {"id": "clerk_onebowl_broke_07", "text": "Insufficient funds. The rice cooker is disappointed."}
+      ]
+    },
+    {
+      "id": "clerk_onebowl_raid", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 15, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_onebowl_raid_01", "text": "Raid incoming! Stay balanced!"},
+        {"id": "clerk_onebowl_raid_02", "text": "They're coming! Inner peace, outer firepower!"},
+        {"id": "clerk_onebowl_raid_03", "text": "Robots inbound! Defend the bowls!"},
+        {"id": "clerk_onebowl_raid_04", "text": "Raid! Nobody touches the hot sauce!"},
+        {"id": "clerk_onebowl_raid_05", "text": "Here they come! Breathe, aim, fire!"},
+        {"id": "clerk_onebowl_raid_06", "text": "Defend 1Bowl! Defend Meredith!"},
+        {"id": "clerk_onebowl_raid_07", "text": "Raid! Time to unbalance some robots!"}
+      ]
+    },
+    {
+      "id": "clerk_onebowl_captured", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 10, "max_distance": 30,
+      "lines": [
+        {"id": "clerk_onebowl_captured_01", "text": "1Bowl is open. Balance restored."},
+        {"id": "clerk_onebowl_captured_02", "text": "We're back. Build your bowl."},
+        {"id": "clerk_onebowl_captured_03", "text": "Captured. Breathe it in. That's peace."},
+        {"id": "clerk_onebowl_captured_04", "text": "Thank you. The rice cooker sings again."},
+        {"id": "clerk_onebowl_captured_05", "text": "Reclaimed! Base, protein, sauce, victory."},
+        {"id": "clerk_onebowl_captured_06", "text": "Open for business. Zero status effects guaranteed."},
+        {"id": "clerk_onebowl_captured_07", "text": "We're yours. Find your center."}
+      ]
+    }
+  ]
+}

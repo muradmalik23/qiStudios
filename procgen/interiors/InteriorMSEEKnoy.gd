@@ -19,7 +19,6 @@ extends RefCounted
 
 const InteriorKitScript = preload("res://procgen/InteriorKit.gd")
 const MaterialLibraryScript = preload("res://materials/MaterialLibrary.gd")
-const BoilerKeyDoorScenePath: String = "res://entities/interactables/BoilerKeyDoor.tscn"
 
 const BUILDING_ID: StringName = &"msee_knoy"
 const DISPLAY_NAME: String = "MSEE · Knoy · BIDC Innovation Foundry"
@@ -204,7 +203,6 @@ static func mount_interactables(interior_root: Node3D) -> Array[Node3D]:
 	var socket_cand: Node = (sockets_node as Node3D).get_node_or_null("Socket_Door_Knoy_Lab")
 	if not is_instance_valid(socket_cand) or not (socket_cand is Marker3D):
 		return mounted
-	var door_socket: Marker3D = socket_cand as Marker3D
 
 	var interactables_cand: Node = interior_root.get_node_or_null("Interactables")
 	var interactables_root: Node3D = null
@@ -225,31 +223,7 @@ static func mount_interactables(interior_root: Node3D) -> Array[Node3D]:
 				mounted.append(existing_door)
 				return mounted
 
-	if not ResourceLoader.exists(BoilerKeyDoorScenePath):
-		return mounted
-
-	var packed_res: Resource = ResourceLoader.load(BoilerKeyDoorScenePath)
-	if not (packed_res is PackedScene):
-		return mounted
-
-	var inst_raw: Node = (packed_res as PackedScene).instantiate()
-	if not is_instance_valid(inst_raw) or not (inst_raw is Node3D):
-		if is_instance_valid(inst_raw):
-			inst_raw.free()
-		return mounted
-
-	var door_inst: Node3D = inst_raw as Node3D
-	door_inst.name = "Door_Knoy_Robotics_Lab"
-	door_inst.set(&"is_tunnel_hatch", false)
-	door_inst.set(&"door_id", &"DOOR_KNOY_ROBOTICS_LAB")
-	door_inst.set(&"door_label", "Knoy Robotics Autonomy Lab")
-	door_inst.set(&"is_locked", true)
-	door_inst.set(&"allow_quickhack_unlock", true)
-
-	InteriorKitScript.mount_boilerkey_door(door_inst, door_socket, interactables_root)
-	_normalize_subtree_lights(door_inst)
 	InteriorKitScript.sanitize_interior_hierarchy(interior_root)
-	mounted.append(door_inst)
 	return mounted
 
 

@@ -1,9 +1,10 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://entities/player/PlayerController.gd" id="1_player_ctrl"]
 [ext_resource type="Script" path="res://entities/player/FirstPersonCamera3D.gd" id="2_fp_cam"]
 [ext_resource type="Script" path="res://entities/player/WeaponRig.gd" id="3_weapon_rig"]
 [ext_resource type="Script" path="res://entities/player/CyberDeckAbility.gd" id="4_cyberdeck"]
+[ext_resource type="Script" path="res://entities/player/PlayerInput.gd" id="5_player_input"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_standing"]
 radius = 0.38
@@ -12,6 +13,113 @@ height = 1.8
 [sub_resource type="CylinderShape3D" id="CylinderShape3D_ceiling"]
 height = 0.3
 radius = 0.34
+
+[sub_resource type="SceneReplicationConfig" id="SceneReplicationConfig_player"]
+properties/0/path = NodePath(".:peer_id")
+properties/0/spawn = true
+properties/0/replication_mode = 2
+properties/1/path = NodePath(".:display_name")
+properties/1/spawn = true
+properties/1/replication_mode = 2
+properties/2/path = NodePath(".:color_index")
+properties/2/spawn = true
+properties/2/replication_mode = 2
+properties/3/path = NodePath(".:hp")
+properties/3/spawn = true
+properties/3/replication_mode = 2
+properties/4/path = NodePath(".:max_hp")
+properties/4/spawn = true
+properties/4/replication_mode = 2
+properties/5/path = NodePath(".:shield")
+properties/5/spawn = true
+properties/5/replication_mode = 2
+properties/6/path = NodePath(".:max_shield")
+properties/6/spawn = true
+properties/6/replication_mode = 2
+properties/7/path = NodePath(".:bleed_left")
+properties/7/spawn = true
+properties/7/replication_mode = 2
+properties/8/path = NodePath(".:downs_this_sector")
+properties/8/spawn = true
+properties/8/replication_mode = 2
+properties/9/path = NodePath(".:revive_progress")
+properties/9/spawn = true
+properties/9/replication_mode = 2
+properties/10/path = NodePath(".:revivers")
+properties/10/spawn = true
+properties/10/replication_mode = 2
+properties/11/path = NodePath(".:self_revives_left")
+properties/11/spawn = true
+properties/11/replication_mode = 2
+properties/12/path = NodePath(".:self_reviving")
+properties/12/spawn = true
+properties/12/replication_mode = 2
+properties/13/path = NodePath(".:invuln_left")
+properties/13/spawn = true
+properties/13/replication_mode = 2
+properties/14/path = NodePath(".:boiler_bucks")
+properties/14/spawn = true
+properties/14/replication_mode = 2
+properties/15/path = NodePath(".:loadout")
+properties/15/spawn = true
+properties/15/replication_mode = 2
+properties/16/path = NodePath(".:weapon_id")
+properties/16/spawn = true
+properties/16/replication_mode = 2
+properties/17/path = NodePath(".:anim")
+properties/17/spawn = true
+properties/17/replication_mode = 2
+properties/18/path = NodePath(".:net_speed_mult")
+properties/18/spawn = true
+properties/18/replication_mode = 2
+properties/19/path = NodePath(".:net_status")
+properties/19/spawn = true
+properties/19/replication_mode = 2
+properties/20/path = NodePath(".:reviving_peer")
+properties/20/spawn = true
+properties/20/replication_mode = 2
+properties/21/path = NodePath(".:life_state")
+properties/21/spawn = true
+properties/21/replication_mode = 2
+properties/22/path = NodePath(".:last_reviver_peer")
+properties/22/spawn = true
+properties/22/replication_mode = 2
+properties/23/path = NodePath(".:revive_count")
+properties/23/spawn = true
+properties/23/replication_mode = 2
+properties/24/path = NodePath(".:respawn_count")
+properties/24/spawn = true
+properties/24/replication_mode = 2
+properties/25/path = NodePath(".:net_pos")
+properties/25/spawn = true
+properties/25/replication_mode = 1
+properties/26/path = NodePath(".:net_yaw")
+properties/26/spawn = true
+properties/26/replication_mode = 1
+properties/27/path = NodePath(".:net_pitch")
+properties/27/spawn = true
+properties/27/replication_mode = 1
+properties/28/path = NodePath(".:net_vel")
+properties/28/spawn = true
+properties/28/replication_mode = 1
+properties/29/path = NodePath(".:ack_seq")
+properties/29/spawn = true
+properties/29/replication_mode = 1
+properties/30/path = NodePath(".:bleed_max")
+properties/30/spawn = true
+properties/30/replication_mode = 2
+properties/31/path = NodePath(".:pinned_left")
+properties/31/spawn = true
+properties/31/replication_mode = 2
+properties/32/path = NodePath(".:net_move_mods")
+properties/32/spawn = true
+properties/32/replication_mode = 2
+properties/33/path = NodePath(".:weapon_tier")
+properties/33/spawn = true
+properties/33/replication_mode = 2
+properties/34/path = NodePath(".:weapon_skin")
+properties/34/spawn = true
+properties/34/replication_mode = 2
 
 [node name="Player" type="CharacterBody3D" groups=["player"]]
 collision_layer = 2
@@ -80,14 +188,14 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.68, 0)
 
 [node name="FirstPersonCamera3D" type="Camera3D" parent="HeadPivot"]
 cull_mask = 524287
-current = true
+current = false
 fov = 82.0
 near = 0.05
 far = 1200.0
 script = ExtResource("2_fp_cam")
 
 [node name="AudioListener3D" type="AudioListener3D" parent="HeadPivot/FirstPersonCamera3D"]
-current = true
+current = false
 
 [node name="InteractRay" type="RayCast3D" parent="HeadPivot/FirstPersonCamera3D"]
 target_position = Vector3(0, 0, -3.5)
@@ -101,3 +209,12 @@ script = ExtResource("3_weapon_rig")
 
 [node name="CyberDeckAbility" type="Node3D" parent="HeadPivot/FirstPersonCamera3D/ViewmodelAnchor"]
 script = ExtResource("4_cyberdeck")
+
+[node name="Input" type="Node" parent="."]
+script = ExtResource("5_player_input")
+
+[node name="StateSync" type="MultiplayerSynchronizer" parent="."]
+root_path = NodePath("..")
+replication_interval = 0.033
+delta_interval = 0.033
+replication_config = SubResource("SceneReplicationConfig_player")

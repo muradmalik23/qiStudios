@@ -1,0 +1,62 @@
+{
+  "id": "bluelight_emp",
+  "name": "Blue-Light EMP Charge",
+  "nickname": "The Callbox",
+  "slot": "gadget",
+  "kind": "throwable",
+  "fire_mode": "throw",
+  "damage_type": "emp",
+  "damage": 95,
+  "pellets": 1,
+  "rpm": 60,
+  "mag": 2,
+  "reserve": 0,
+  "infinite_reserve": false,
+  "reload_sec": 0,
+  "ammo_per_shot": 1,
+  "range_m": 30,
+  "spread_deg": 0,
+  "ads_spread_mult": 1.0,
+  "crit_mult": 1.0,
+  "shield_mult": 1.0,
+  "frozen_mult": 1.0,
+  "muzzle_speed": 18,
+  "charge_sec": 0,
+  "recoil": { "kick": 0.0, "pitch": 0.0, "yaw": 0.0, "trauma": 0.0 },
+  "price": 500,
+  "starter": true,
+  "pack_size": 2,
+  "flavor": "Campus Safety recommends calling for help. We recommend throwing it.",
+  "feel": "A blue strobe ring.",
+  "color": "#2F7BFF",
+  "color2": "#BFD8FF",
+  "sfx": {
+    "fire": "wpn_gadget_throw",
+    "fire_alt": "",
+    "charge": "",
+    "reload": "",
+    "dry": "wpn_gadget_denied",
+    "equip": "wpn_equip_generic",
+    "impact": "wpn_emp_burst",
+    "strobe": "wpn_emp_strobe",
+    "beep": "wpn_emp_beep"
+  },
+  "params": { "radius": 12, "stun_sec": 8, "carry": 2, "fuse": 1.0, "opens_hatches": true, "drops_drones": true },
+  "perks": {
+    "senior": {
+      "id": "safe_walk",
+      "name": "SafeWalk",
+      "desc": "Allies inside the blast radius gain 25 shield. Campus Safety escorts you home, violently.",
+      "params": { "ally_shield": 25 },
+      "overrides": {}
+    },
+    "grad": {
+      "id": "emergency_broadcast",
+      "name": "Emergency Broadcast",
+      "desc": "Stunned robots take +20% damage from everyone for the full 8 s stun (bosses: +10% for 4 s). This is not a drill. Okay, it is a drill. A very large drill.",
+      "params": { "stunned_dmg_mult": 1.2, "slow": 0.0, "boss_mult": 1.10, "boss_sec": 4 },
+      "overrides": {}
+    }
+  },
+  "notes": "Throwable (F-gadgets): mag = carry (2), reserve 0, ammo_per_shot 1. Shop 500 BB per pack of 2. fuse 1.0 s is an A-data choice (GDD omits). Opens Hot-Box hatches during the stun window and drops drones (enemy apply_emp handles both)."
+}

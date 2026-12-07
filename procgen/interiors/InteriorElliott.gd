@@ -11,8 +11,6 @@ const InteriorKitScript = preload("res://procgen/InteriorKit.gd")
 const MaterialLibraryScript = preload("res://materials/MaterialLibrary.gd")
 const ArchPrimitivesScript = preload("res://procgen/ArchPrimitives.gd")
 
-const BOILERKEY_DOOR_SCENE_PATH: String = "res://entities/interactables/BoilerKeyDoor.tscn"
-const AUDIO_LOG_SCENE_PATH: String = "res://entities/interactables/BrightspaceAudioLog.tscn"
 const HACKABLE_TERMINAL_SCENE_PATH: String = "res://entities/interactables/HackableTerminal.tscn"
 
 const BUILDING_ID: StringName = &"elliott"
@@ -241,48 +239,6 @@ static func mount_interactables(interior_root: Node3D) -> Array[Node3D]:
 		interior_root.add_child(sockets_root)
 		_populate_canonical_sockets(sockets_root)
 
-	# 1. Backstage Dimmer Vault BoilerKeyDoor
-	var sock_door_node: Node = sockets_root.get_node_or_null("Socket_Door_Elliott_Backstage")
-	var sock_door: Marker3D = sock_door_node as Marker3D if (is_instance_valid(sock_door_node) and sock_door_node is Marker3D) else null
-	if sock_door != null:
-		var existing_door: Node = interactables_root.get_node_or_null("BoilerKeyDoor_ElliottBackstage")
-		var door_inst: Node3D = null
-		if is_instance_valid(existing_door) and existing_door is Node3D:
-			door_inst = existing_door as Node3D
-		else:
-			var door_scene: PackedScene = _load_cached_scene(BOILERKEY_DOOR_SCENE_PATH)
-			if door_scene != null:
-				var raw_door: Node = door_scene.instantiate()
-				if is_instance_valid(raw_door) and raw_door is Node3D:
-					door_inst = raw_door as Node3D
-					door_inst.name = "BoilerKeyDoor_ElliottBackstage"
-					door_inst.set(&"door_id", &"DOOR_ELLIOTT_BACKSTAGE")
-					door_inst.set(&"door_label", "Elliott Stagehouse Dimmer Vault")
-					door_inst.set(&"is_locked", true)
-		if is_instance_valid(door_inst) and door_inst is Node3D:
-			InteriorKitScript.mount_boilerkey_door(door_inst, sock_door, interactables_root)
-			mounted.append(door_inst)
-
-	# 2. Orchestra Pit Collectible Audio Log (LOG_BS_09)
-	var sock_log_node: Node = sockets_root.get_node_or_null("Socket_Log_BS09")
-	var sock_log: Marker3D = sock_log_node as Marker3D if (is_instance_valid(sock_log_node) and sock_log_node is Marker3D) else null
-	if sock_log != null:
-		var existing_log: Node = interactables_root.get_node_or_null("AudioLog_BS09")
-		var log_inst: Node3D = null
-		if is_instance_valid(existing_log) and existing_log is Node3D:
-			log_inst = existing_log as Node3D
-		else:
-			var log_scene: PackedScene = _load_cached_scene(AUDIO_LOG_SCENE_PATH)
-			if log_scene != null:
-				var raw_log: Node = log_scene.instantiate()
-				if is_instance_valid(raw_log) and raw_log is Node3D:
-					log_inst = raw_log as Node3D
-					log_inst.name = "AudioLog_BS09"
-					log_inst.set(&"log_id", &"LOG_BS_09")
-					interactables_root.add_child(log_inst)
-		if is_instance_valid(log_inst) and log_inst is Node3D:
-			_align_node_to_socket(log_inst, sock_log, interactables_root, interior_root)
-			mounted.append(log_inst)
 
 	# 3. Overhead Fly-Loft Acoustic Console (HackableTerminal)
 	var sock_term_node: Node = sockets_root.get_node_or_null("Socket_ElliottFlyLoftConsole")

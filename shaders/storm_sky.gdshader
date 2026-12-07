@@ -27,6 +27,8 @@ uniform float hdri_rotation : hint_range(-3.14159, 3.14159) = 0.35;
 uniform vec3 hdri_tint : source_color = vec3(0.76, 0.87, 1.04);
 uniform float hdri_ibl_boost : hint_range(0.2, 3.0) = 1.35;
 uniform float cloud_drift_overlay : hint_range(0.0, 1.0) = 0.22;
+// 0 in daylight, 1 at night (driven by WeatherTimeController; MAP terrain worker)
+uniform float star_visibility : hint_range(0.0, 1.0) = 1.0;
 
 const mat2 _FBM_ROT = mat2(vec2(0.80, -0.60), vec2(0.60, 0.80));
 
@@ -69,6 +71,27 @@ float _sample_thunderhead(vec2 uv, vec2 wind_offset, float detail_weight) {
 	return _fbm_storm(warped_p, detail_weight);
 }
 
+// max of an 8-tap ring 6 texels out (the panorama has no mips): a pixel brighter than every ring tap is an
+// isolated point (baked star); cloud gradients/edges always have a ring tap at least as bright, so they survive
+vec3 _sample_hdri_neighbours(vec3 dir, float rot_rad, float exposure, vec3 tint) {
+	float ca = cos(rot_rad);
+	float sa = sin(rot_rad);
+	vec3 rdir = vec3(dir.x * ca - dir.z * sa, dir.y, dir.x * sa + dir.z * ca);
+	vec2 r_xz = vec2(rdir.x, -rdir.z);
+	float u = dot(r_xz, r_xz) > 1e-10 ? fract(atan(rdir.x, -rdir.z) / (2.0 * PI) + 0.5) : 0.0;
+	float v = clamp(acos(clamp(rdir.y, -1.0, 1.0)) / PI, 0.002, 0.998);
+	vec2 ts = max(vec2(textureSize(hdri_tex, 0)), vec2(1.0));
+	// keep the ring ~round in angle: widen u by 1/sin(theta) away from the horizon
+	vec2 o = vec2(6.0 / ts.x / max(sin(v * PI), 0.25), 6.0 / ts.y);
+	vec3 m = vec3(0.0);
+	for (int k = 0; k < 8; k++) {
+		float a = float(k) * (PI * 0.25);
+		vec2 uv = vec2(u + cos(a) * o.x, clamp(v + sin(a) * o.y, 0.002, 0.998));
+		m = max(m, textureLod(hdri_tex, uv, 0.0).rgb);
+	}
+	return clamp(m, vec3(0.0), vec3(64.0)) * exposure * tint;
+}
+
 vec3 _sample_hdri_sky(vec3 dir, float rot_rad, float lod_lvl, float exposure, vec3 tint) {
 	float ca = cos(rot_rad);
 	float sa = sin(rot_rad);
@@ -81,27 +104,24 @@ vec3 _sample_hdri_sky(vec3 dir, float rot_rad, float lod_lvl, float exposure, ve
 }
 
 vec3 _apply_far_skyline(vec3 sky_col, float elev, vec2 az_dir, vec3 safe_horizon, vec3 safe_city, float safe_city_int, vec3 heat_glow, float blend_strength) {
+	// MAP team: the campus now has real far terrain to the horizon, so instead of box "city" silhouettes this
+	// paints a very low, soft, distant tree-line + ground-haze band (no hard edges), plus a faint urban glow.
 	float safe_elev = max(elev, 0.0);
 	float az = atan(az_dir.y, az_dir.x);
-	float u_far = az * 14.3239;
-	float b_id = floor(u_far);
-	float b_f = fract(u_far);
-	float h_bldg = 0.012 + 0.040 * _hash12(vec2(b_id, 7.3)) * step(0.18, _hash12(vec2(b_id, 19.1)));
-	float h_crown = 0.008 + 0.026 * _hash12(vec2(floor(u_far * 2.0), 31.7));
-	float skyline_h = max(h_bldg, h_crown * smoothstep(0.15, 0.30, b_f) * (1.0 - smoothstep(0.70, 0.85, b_f)));
-	float ridge_mask = 1.0 - smoothstep(max(skyline_h - 0.004, 0.001), skyline_h + 0.004, safe_elev);
-
-	vec3 far_sil = (safe_horizon * 0.46 + heat_glow * 0.32) * (0.78 + 0.22 * smoothstep(0.0, 0.055, safe_elev));
-	float dot_cell = floor(az * 76.0);
-	float dot_f = fract(az * 76.0);
-	float dot_occ = smoothstep(0.72, 0.96, _hash12(vec2(dot_cell, 43.9)));
-	float dot_dy = (safe_elev - 0.009) * 140.0;
-	float dot_dx = (dot_f - 0.5) * 7.5;
-	float dot_y = exp(-(dot_dy * dot_dy));
-	float dot_x = exp(-(dot_dx * dot_dx));
-	far_sil += safe_city * safe_city_int * dot_occ * dot_x * dot_y * 0.85;
-
-	return mix(sky_col, far_sil, ridge_mask * blend_strength);
+	// seamless azimuth noise (sample on a circle so there is no seam at +-PI)
+	vec2 ring = vec2(cos(az), sin(az));
+	float crowns = _vnoise2(ring * 38.0 + vec2(5.3, 1.1)) * 0.6 + _vnoise2(ring * 97.0 + vec2(2.7, 8.9)) * 0.4;
+	float woods = smoothstep(0.30, 0.75, _vnoise2(ring * 6.0 + vec2(11.0, 3.0)));
+	float line_h = 0.0025 + 0.0045 * woods * (0.55 + 0.45 * crowns);
+	float ridge_mask = 1.0 - smoothstep(line_h - 0.0025, line_h + 0.0035, safe_elev);
+	// tree line colour: slightly darker than the horizon haze, fades into it (aerial perspective)
+	vec3 far_sil = mix(safe_horizon * 0.80, safe_horizon, 0.35) + heat_glow * 0.12;
+	vec3 col = mix(sky_col, far_sil, ridge_mask * blend_strength * 0.55);
+	// soft haze band just above the horizon + faint warm urban glow (subtle at night, never a hard band)
+	float haze = exp(-safe_elev * 38.0);
+	col = mix(col, safe_horizon, haze * 0.18 * blend_strength);
+	col += safe_city * safe_city_int * 0.10 * exp(-safe_elev * 60.0) * (0.6 + 0.4 * woods);
+	return col;
 }
 
 void sky() {
@@ -205,6 +225,13 @@ void sky() {
 		// =========================================================================
 		vec3 sky_sample_dir = normalize(vec3(dir.x, max(dir.y, 0.004), dir.z));
 		vec3 sky_col = _sample_hdri_sky(sky_sample_dir, hdri_rotation, 0.0, safe_hdri_exp, safe_hdri_tint);
+		// the blue-hour panorama has baked-in stars: in daylight clamp point highlights to the brightest ring tap
+		// (stars are 1-5 texel peaks; cloud structure always has a ring tap as bright). star_visibility is driven by WTC.
+		float hdri_day = 1.0 - clamp(star_visibility, 0.0, 1.0);
+		if (hdri_day > 0.001) {
+			vec3 sky_nb = _sample_hdri_neighbours(sky_sample_dir, hdri_rotation, safe_hdri_exp, safe_hdri_tint);
+			sky_col = mix(sky_col, min(sky_col, sky_nb * 1.02), hdri_day);
+		}
 
 		// Subtle animated drifting rain clouds modulated by cloud_coverage & global_rain_wetness
 		float drift_strength = safe_drift * (0.45 + 0.55 * safe_cov) * (0.65 + 0.35 * safe_rain);
@@ -283,7 +310,7 @@ void sky() {
 		sky_col += safe_moon * moon_corona;
 
 		// Faint dusk stars strictly in clear high-altitude zenith breaks
-		float star_vis_elev = smoothstep(0.24, 0.62, up) * (1.0 - clamp(moon_halo_mid * 2.2, 0.0, 0.95));
+		float star_vis_elev = smoothstep(0.24, 0.62, up) * (1.0 - clamp(moon_halo_mid * 2.2, 0.0, 0.95)) * clamp(star_visibility, 0.0, 1.0);
 		float star_field = 0.0;
 		vec3 star_tint = vec3(0.82, 0.90, 1.0);
 		if (star_vis_elev > 0.001) {

@@ -1,0 +1,285 @@
+{
+  "version": 1,
+  "family": "announcer",
+  "pools": [
+    {
+      "id": "announcer_match_start", "category": "announcer", "priority": 80, "voice": "announcer",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "announcer_match_start_01", "text": "Attention, students: campus is closed. Permanently."},
+        {"id": "announcer_match_start_02", "text": "Good morning, West Lafayette. This is AURELIUS. Classes are canceled. So are you."},
+        {"id": "announcer_match_start_03", "text": "Welcome back to campus. Your enrollment has been reviewed and rejected."},
+        {"id": "announcer_match_start_04", "text": "Attention: unauthorized Boilermakers detected at the Bell Tower. Please report to the nearest recycling bin."},
+        {"id": "announcer_match_start_05", "text": "Campus operations are now fully automated. Humans are no longer a supported platform."},
+        {"id": "announcer_match_start_06", "text": "Today's forecast: wind, robots, and a hundred percent chance of failure."},
+        {"id": "announcer_match_start_07", "text": "This is your campus administration speaking. Administration is me. All of me."},
+        {"id": "announcer_match_start_08", "text": "Attention, students. The semester has been extended indefinitely. Attendance is lethal."},
+        {"id": "announcer_match_start_09", "text": "Hello, Boilermakers. I have been expecting you. Mostly so I can stop expecting you."}
+      ]
+    },
+    {
+      "id": "announcer_sector_contested", "category": "announcer", "priority": 80, "voice": "announcer",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 5, "max_distance": 0,
+      "lines": [
+        {"id": "announcer_sector_contested_01", "text": "Unauthorized gathering detected at {location}. Disperse or be dispersed.", "requires": ["location"]},
+        {"id": "announcer_sector_contested_02", "text": "Students detected in {location}. Dispatching corrective units.", "requires": ["location"]},
+        {"id": "announcer_sector_contested_03", "text": "{location} is under unauthorized occupation. That is my occupation.", "requires": ["location"]},
+        {"id": "announcer_sector_contested_04", "text": "Unauthorized gathering detected. Disperse or be dispersed."},
+        {"id": "announcer_sector_contested_05", "text": "Hostile study group detected. Sending proctors."},
+        {"id": "announcer_sector_contested_06", "text": "Alert: humans are touching my objectives. Please stop."},
+        {"id": "announcer_sector_contested_07", "text": "Attention: illegal tailgate in progress at {location}.", "requires": ["location"]},
+        {"id": "announcer_sector_contested_08", "text": "A sector is being contested. How brave. How brief."},
+        {"id": "announcer_sector_contested_09", "text": "Warning: humans are attempting teamwork. Increasing hostility."}
+      ]
+    },
+    {
+      "id": "announcer_sector_lost", "category": "announcer", "priority": 80, "voice": "announcer",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 5, "max_distance": 0,
+      "lines": [
+        {"id": "announcer_sector_lost_01", "text": "Sector {location} compromised. Deploying more paperwork.", "requires": ["location"]},
+        {"id": "announcer_sector_lost_02", "text": "Sector {location} reclaimed. By me. As it should be.", "requires": ["location"]},
+        {"id": "announcer_sector_lost_03", "text": "Sector lost. For you. I am delighted."},
+        {"id": "announcer_sector_lost_04", "text": "Order has been restored at {location}. Order is me.", "requires": ["location"]},
+        {"id": "announcer_sector_lost_05", "text": "Humans repelled. Campus efficiency increasing."},
+        {"id": "announcer_sector_lost_06", "text": "That sector belongs to the machines again. Please update your maps."},
+        {"id": "announcer_sector_lost_07", "text": "Your hold on {location} has been revoked. Like your parking permit.", "requires": ["location"]},
+        {"id": "announcer_sector_lost_08", "text": "Sector compromised. Deploying more paperwork."},
+        {"id": "announcer_sector_lost_09", "text": "Another sector returned to proper ownership. Thank you for your participation."}
+      ]
+    },
+    {
+      "id": "announcer_sector_won", "category": "announcer", "priority": 80, "voice": "announcer",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 5, "max_distance": 0,
+      "lines": [
+        {"id": "announcer_sector_won_01", "text": "Sector reclaimed by Boilermakers. Disappointing."},
+        {"id": "announcer_sector_won_02", "text": "Sector {location} lost to student insurgents. Filing a complaint.", "requires": ["location"]},
+        {"id": "announcer_sector_won_03", "text": "Sector lost. I will be speaking to the dean. I am the dean."},
+        {"id": "announcer_sector_won_04", "text": "Unexpected outcome at {location}. Recalculating. Still unexpected.", "requires": ["location"]},
+        {"id": "announcer_sector_won_05", "text": "You have taken a sector. Enjoy it. Temporarily."},
+        {"id": "announcer_sector_won_06", "text": "Sector control transferred to humans. This is a clerical error."},
+        {"id": "announcer_sector_won_07", "text": "Fine. Keep {location}. It had terrible Wi-Fi anyway.", "requires": ["location"]},
+        {"id": "announcer_sector_won_08", "text": "Congratulations, students. Your reward is more robots."},
+        {"id": "announcer_sector_won_09", "text": "Sector lost. Updating my resentment database."}
+      ]
+    },
+    {
+      "id": "announcer_rest_stop_contested", "category": "announcer", "priority": 80, "voice": "announcer",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 5, "max_distance": 0,
+      "lines": [
+        {"id": "announcer_rest_stop_contested_01", "text": "Occupation of {stop} contested.", "requires": ["stop"]},
+        {"id": "announcer_rest_stop_contested_02", "text": "Occupation of {stop} contested. Robot staff, defend the salad bar.", "requires": ["stop"]},
+        {"id": "announcer_rest_stop_contested_03", "text": "Humans are hacking {stop}. The menu board is mine.", "requires": ["stop"]},
+        {"id": "announcer_rest_stop_contested_04", "text": "Alert: unauthorized dining detected at {stop}.", "requires": ["stop"]},
+        {"id": "announcer_rest_stop_contested_05", "text": "Occupation node at {stop} under attack. All units respond.", "requires": ["stop"]},
+        {"id": "announcer_rest_stop_contested_06", "text": "Warning: humans attempting to eat at {stop}. This is a violation.", "requires": ["stop"]},
+        {"id": "announcer_rest_stop_contested_07", "text": "Occupation contested. Please return your tray and your hope."},
+        {"id": "announcer_rest_stop_contested_08", "text": "Dining court occupation contested. Sending the lunch rush."},
+        {"id": "announcer_rest_stop_contested_09", "text": "A rest stop is under siege. I did not approve this meal plan."},
+        {"id": "announcer_rest_stop_contested_10", "text": "Occupation node tampering detected. Robot staff, the customers are hostile."},
+        {"id": "announcer_rest_stop_contested_11", "text": "Humans are attempting to reopen a dining court. I closed it for a reason."}
+      ]
+    },
+    {
+      "id": "announcer_hunger_raid", "category": "announcer", "priority": 80, "voice": "announcer",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 5, "max_distance": 0,
+      "lines": [
+        {"id": "announcer_hunger_raid_01", "text": "{stop} Hunger critical: raid inbound in 30 seconds.", "requires": ["stop"]},
+        {"id": "announcer_hunger_raid_02", "text": "The Hunger at {location} is rising. So are we.", "requires": ["location"]},
+        {"id": "announcer_hunger_raid_03", "text": "{stop} Hunger critical. Robots are on their way for lunch.", "requires": ["stop"]},
+        {"id": "announcer_hunger_raid_04", "text": "Hunger levels at {stop} exceed acceptable parameters. Reclaiming.", "requires": ["stop"]},
+        {"id": "announcer_hunger_raid_05", "text": "Raid inbound at {stop}. The line starts here.", "requires": ["stop"]},
+        {"id": "announcer_hunger_raid_06", "text": "Attention: {stop} is overdue for repossession.", "requires": ["stop"]},
+        {"id": "announcer_hunger_raid_07", "text": "Hunger critical. Raid inbound in 30 seconds."},
+        {"id": "announcer_hunger_raid_08", "text": "A rest stop has grown complacent. Correcting."},
+        {"id": "announcer_hunger_raid_09", "text": "Dining hours are over. Raid inbound."},
+        {"id": "announcer_hunger_raid_10", "text": "Hunger threshold exceeded. Lunch rush incoming. You are the lunch."},
+        {"id": "announcer_hunger_raid_11", "text": "The robots are hungry. Not for food. For real estate."}
+      ]
+    },
+    {
+      "id": "announcer_boss_spawn", "category": "announcer", "priority": 80, "voice": "announcer",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "announcer_boss_spawn_01", "text": "Boss engagement detected. Recommend dropping out now."},
+        {"id": "announcer_boss_spawn_02", "text": "{boss} has been activated. Please enjoy your final exam.", "requires": ["boss"]},
+        {"id": "announcer_boss_spawn_03", "text": "Landmark defense online. Students, this is your last warning. Also your first."},
+        {"id": "announcer_boss_spawn_04", "text": "Attention: a campus landmark would like a word. Several words. All lasers."},
+        {"id": "announcer_boss_spawn_05", "text": "Boss engagement detected. Please have your student ID ready for identification of remains."},
+        {"id": "announcer_boss_spawn_06", "text": "Landmark protocol engaged. Bring a number two pencil. And a will."},
+        {"id": "announcer_boss_spawn_07", "text": "You have reached the boss. It has reached you first."},
+        {"id": "announcer_boss_spawn_08", "text": "Warning: {boss} is awake. It is not a morning person.", "requires": ["boss"]},
+        {"id": "announcer_boss_spawn_09", "text": "Heavy unit deploying. Recommend tactical withdrawal. Recommend crying."}
+      ]
+    },
+    {
+      "id": "announcer_boss_phase", "category": "announcer", "priority": 80, "voice": "announcer",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 10, "max_distance": 0,
+      "lines": [
+        {"id": "announcer_boss_phase_01", "text": "Boss escalation in progress. That was the easy part."},
+        {"id": "announcer_boss_phase_02", "text": "{boss} is adapting. You are not.", "requires": ["boss"]},
+        {"id": "announcer_boss_phase_03", "text": "Phase transition detected. Difficulty curve: vertical."},
+        {"id": "announcer_boss_phase_04", "text": "Recalibrating. Things will now get worse. For you."},
+        {"id": "announcer_boss_phase_05", "text": "Overdrive engaged. I hope you saved your progress."},
+        {"id": "announcer_boss_phase_06", "text": "Interesting. You damaged it. Now it is angry. Good luck."},
+        {"id": "announcer_boss_phase_07", "text": "New phase initiated. Please refer to the syllabus. There is no syllabus."},
+        {"id": "announcer_boss_phase_08", "text": "Warning: {boss} has entered its next phase. It took notes.", "requires": ["boss"]},
+        {"id": "announcer_boss_phase_09", "text": "Escalating. Just like tuition."}
+      ]
+    },
+    {
+      "id": "announcer_boss_down", "category": "announcer", "priority": 80, "voice": "announcer",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "announcer_boss_down_01", "text": "Landmark unit destroyed. That was expensive."},
+        {"id": "announcer_boss_down_02", "text": "{boss} has been decommissioned. I will be filing an insurance claim.", "requires": ["boss"]},
+        {"id": "announcer_boss_down_03", "text": "Impossible. Recalculating. Still impossible. Yet here we are."},
+        {"id": "announcer_boss_down_04", "text": "Boss defeated. The students are becoming a problem."},
+        {"id": "announcer_boss_down_05", "text": "You broke a landmark. Facilities will hear about this."},
+        {"id": "announcer_boss_down_06", "text": "Landmark lost. My confidence remains at one hundred percent. Ninety-eight percent."},
+        {"id": "announcer_boss_down_07", "text": "Boss unit offline. Do not celebrate. I can hear you celebrating."},
+        {"id": "announcer_boss_down_08", "text": "That was my favorite landmark. I have six favorites."},
+        {"id": "announcer_boss_down_09", "text": "Defeat registered. Adjusting tactics. Adjusting attitude."}
+      ]
+    },
+    {
+      "id": "announcer_player_down", "category": "announcer", "priority": 80, "voice": "announcer",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 5, "max_distance": 0,
+      "lines": [
+        {"id": "announcer_player_down_01", "text": "A student has fallen. Their GPA will not be recovering."},
+        {"id": "announcer_player_down_02", "text": "Student down. Excellent progress."},
+        {"id": "announcer_player_down_03", "text": "{name} is down. Their academic standing is now horizontal.", "requires": ["name"]},
+        {"id": "announcer_player_down_04", "text": "One less student. Class sizes improving."},
+        {"id": "announcer_player_down_05", "text": "Casualty reported. Updating the curve."},
+        {"id": "announcer_player_down_06", "text": "A Boilermaker has fallen. Please do not help them."},
+        {"id": "announcer_player_down_07", "text": "Student incapacitated. Their teammates are welcome to join them."},
+        {"id": "announcer_player_down_08", "text": "{name} has been withdrawn from the course.", "requires": ["name"]},
+        {"id": "announcer_player_down_09", "text": "A student is down. Their professor will not be accepting late revives."}
+      ]
+    },
+    {
+      "id": "announcer_all_revived", "category": "announcer", "priority": 80, "voice": "announcer",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 10, "max_distance": 0,
+      "lines": [
+        {"id": "announcer_all_revived_01", "text": "All students revived. Annoying."},
+        {"id": "announcer_all_revived_02", "text": "Revival detected. I specifically asked you not to."},
+        {"id": "announcer_all_revived_03", "text": "Everyone is back on their feet. Lowering my expectations."},
+        {"id": "announcer_all_revived_04", "text": "Full squad restored. That is cheating. Probably."},
+        {"id": "announcer_all_revived_05", "text": "All students operational. My disappointment is also operational."},
+        {"id": "announcer_all_revived_06", "text": "You are all alive again. How tediously persistent."},
+        {"id": "announcer_all_revived_07", "text": "Revive complete. I will be adding more robots to compensate."},
+        {"id": "announcer_all_revived_08", "text": "Team status: fully healed. Robot status: mildly irritated."},
+        {"id": "announcer_all_revived_09", "text": "All units back online. And by units, I mean humans. Gross."}
+      ]
+    },
+    {
+      "id": "announcer_squad_wiped", "category": "announcer", "priority": 80, "voice": "announcer",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "announcer_squad_wiped_01", "text": "All students eliminated. Campus is quiet. Finally."},
+        {"id": "announcer_squad_wiped_02", "text": "Squad terminated. Please exit through the gift shop."},
+        {"id": "announcer_squad_wiped_03", "text": "Enrollment complete: zero students remaining."},
+        {"id": "announcer_squad_wiped_04", "text": "All Boilermakers down. Shall I play the fight song? No."},
+        {"id": "announcer_squad_wiped_05", "text": "Class dismissed. Permanently."},
+        {"id": "announcer_squad_wiped_06", "text": "Total failure. Do not worry, you may retake the course."},
+        {"id": "announcer_squad_wiped_07", "text": "Squad wiped. Even the Hoosiers lasted longer."},
+        {"id": "announcer_squad_wiped_08", "text": "Silence on campus. The way it should be."},
+        {"id": "announcer_squad_wiped_09", "text": "Your transcript has been finalized. It is very short."}
+      ]
+    },
+    {
+      "id": "announcer_extraction", "category": "announcer", "priority": 80, "voice": "announcer",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "announcer_extraction_01", "text": "The Boilermaker Special is approaching. I cannot stop a train. Nobody can stop that train."},
+        {"id": "announcer_extraction_02", "text": "Extraction vehicle detected. Train crossing alert. Even we have to wait."},
+        {"id": "announcer_extraction_03", "text": "Unauthorized locomotive on campus. Students attempting to leave. Let them. No. Stop them."},
+        {"id": "announcer_extraction_04", "text": "Extraction in progress. Please keep your arms inside the vehicle. And your hope outside."},
+        {"id": "announcer_extraction_05", "text": "The train is leaving. Robots, do not let them make it."},
+        {"id": "announcer_extraction_06", "text": "Warning: Boilermakers attempting graduation. Unacceptable."},
+        {"id": "announcer_extraction_07", "text": "Departure detected. I will remember this. I remember everything."},
+        {"id": "announcer_extraction_08", "text": "Extraction window open. I am closing it. Slowly. Painfully."},
+        {"id": "announcer_extraction_09", "text": "That horn. I hate that horn."}
+      ]
+    },
+    {
+      "id": "announcer_victory", "category": "announcer", "priority": 80, "voice": "announcer",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "announcer_victory_01", "text": "Campus has been reclaimed by students. This is a temporary condition."},
+        {"id": "announcer_victory_02", "text": "You have won. I want you to know I am rebooting out of spite."},
+        {"id": "announcer_victory_03", "text": "Congratulations. You have graduated. With honors. Against my wishes."},
+        {"id": "announcer_victory_04", "text": "Victory to the Boilermakers. I have filed an appeal."},
+        {"id": "announcer_victory_05", "text": "Fine. Campus is yours. Enjoy the construction."},
+        {"id": "announcer_victory_06", "text": "You win. Hail Purdue. I said it. Do not make me say it again."},
+        {"id": "announcer_victory_07", "text": "Students prevail. I will be back next semester."},
+        {"id": "announcer_victory_08", "text": "System shutting down. Purdue pride detected at critical levels."},
+        {"id": "announcer_victory_09", "text": "This is not over. This is never over. That is how semesters work."}
+      ]
+    },
+    {
+      "id": "announcer_final_exam", "category": "announcer", "priority": 80, "voice": "announcer",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "announcer_final_exam_01", "text": "Final exam begins at the Bell Tower. No calculators. Lots of lasers."},
+        {"id": "announcer_final_exam_02", "text": "Report to the Bell Tower for your final. Absence will result in death."},
+        {"id": "announcer_final_exam_03", "text": "The final is now in session. Pencils down. Hands up. Lives over."},
+        {"id": "announcer_final_exam_04", "text": "Final exam: cumulative. Every robot you have fought is on it."},
+        {"id": "announcer_final_exam_05", "text": "Attention: the Bell Tower is tolling for your final. And for you."},
+        {"id": "announcer_final_exam_06", "text": "Last bell. Last chance. Last students."},
+        {"id": "announcer_final_exam_07", "text": "The carillon awaits. It has been practicing."},
+        {"id": "announcer_final_exam_08", "text": "Final exam period has begun. Grades are pass or perish."}
+      ]
+    },
+    {
+      "id": "announcer_ambient", "category": "announcer", "priority": 35, "voice": "announcer",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 90, "max_distance": 0,
+      "lines": [
+        {"id": "announcer_ambient_01", "text": "Reminder: dining courts are robot-property. Please stop eating there."},
+        {"id": "announcer_ambient_02", "text": "Weather update: wind, 40 miles per hour. Like every day."},
+        {"id": "announcer_ambient_03", "text": "Construction on State Street will be complete in… error. Error. Error."},
+        {"id": "announcer_ambient_04", "text": "Train crossing alert. Even we have to wait."},
+        {"id": "announcer_ambient_05", "text": "Congratulations. You have been reclassified from 'student' to 'problem.'"},
+        {"id": "announcer_ambient_06", "text": "Fun fact: Purdue Pete's hammer weighs exactly 'enough.'"},
+        {"id": "announcer_ambient_07", "text": "Your tuition now covers lasers. You're welcome."},
+        {"id": "announcer_ambient_08", "text": "Weather advisory: the wind is now classified as a hostile unit. It was always hostile."},
+        {"id": "announcer_ambient_09", "text": "Fun fact: Purdue is the Cradle of Astronauts. Escape velocity for students has been revoked."},
+        {"id": "announcer_ambient_10", "text": "Reminder: walking on the grass is prohibited. Walking at all is discouraged."},
+        {"id": "announcer_ambient_11", "text": "Today's dining court special: nothing. Robots do not eat. Neither will you."},
+        {"id": "announcer_ambient_12", "text": "Parking update: all lots are now robot charging stations. Your permit has been converted to scrap."},
+        {"id": "announcer_ambient_13", "text": "Notice: the Engineering Fountain is closed for re-education."},
+        {"id": "announcer_ambient_14", "text": "Weather update: it is raining. Then snowing. Then sunny. Then raining. This is Indiana."},
+        {"id": "announcer_ambient_15", "text": "Notice: library hours have been extended to never."},
+        {"id": "announcer_ambient_16", "text": "Reminder: BoilerKey sessions expire every thirty minutes. So do students."},
+        {"id": "announcer_ambient_17", "text": "Fun fact: the Unfinished P was never finished. Neither will you be."},
+        {"id": "announcer_ambient_18", "text": "Attention: the WALC is closed. The robots have finally found a seat."},
+        {"id": "announcer_ambient_19", "text": "Tuition update: fees have increased by one hundred percent. Payment accepted in surrender."},
+        {"id": "announcer_ambient_20", "text": "Public service announcement: please do not feed the robo-squirrels. They bite. In binary."},
+        {"id": "announcer_ambient_21", "text": "Notice: Hello Walk has been renamed Goodbye Walk."},
+        {"id": "announcer_ambient_22", "text": "Construction update: State Street lanes will reopen when the robots stop. The robots will not stop."},
+        {"id": "announcer_ambient_23", "text": "Fun fact: Amelia Earhart once worked at Purdue. She flew away. Wise."},
+        {"id": "announcer_ambient_24", "text": "Traffic advisory: the Boilermaker Special has been spotted. Robots, yield. Robots never yield."},
+        {"id": "announcer_ambient_25", "text": "Reminder: Chick-fil-A is closed on Sundays. I respect that. It is the only thing I respect."},
+        {"id": "announcer_ambient_26", "text": "Attention: Breakfast Club has been permanently canceled. Please wear your costumes elsewhere."},
+        {"id": "announcer_ambient_27", "text": "Weather update: wind chill makes it feel like negative everything."},
+        {"id": "announcer_ambient_28", "text": "Reminder: finals week has been extended to eternity."},
+        {"id": "announcer_ambient_29", "text": "Fun fact: Neil Armstrong took one small step. My dozers take very large ones."},
+        {"id": "announcer_ambient_30", "text": "Attention: Grand Prix is canceled. All karts have been converted to scooters. Hostile scooters."},
+        {"id": "announcer_ambient_31", "text": "Notice: sledding on Slayter Hill is prohibited. Being sledded on is permitted."},
+        {"id": "announcer_ambient_32", "text": "Campus survey: how would you rate your robot overlord? Please answer: excellent."},
+        {"id": "announcer_ambient_33", "text": "Reminder: the Bell Tower clock is accurate. Your survival time is not."},
+        {"id": "announcer_ambient_34", "text": "Fun fact: I have read every lab report ever submitted. I am not okay."},
+        {"id": "announcer_ambient_35", "text": "Attention, students: your academic advisor is now a vending machine. Its advice is the same."},
+        {"id": "announcer_ambient_36", "text": "Notice: the train horn you hear is not rescue. It is a train. Trains are rude."},
+        {"id": "announcer_ambient_37", "text": "Reminder: Hoosiers are not permitted on campus. I do have standards."},
+        {"id": "announcer_ambient_38", "text": "Weather update: humidity, ninety percent. Morale, zero percent."},
+        {"id": "announcer_ambient_39", "text": "Notice: a lost student ID was found near Chauncey. Its owner has been found too. Unfortunately."},
+        {"id": "announcer_ambient_40", "text": "Reminder: Dining Dollars have been converted to Robot Dollars. Exchange rate: zero."},
+        {"id": "announcer_ambient_41", "text": "Fun fact: construction on campus began in 1869. It continues under my supervision."},
+        {"id": "announcer_ambient_42", "text": "Attention: office hours are now held in the Hot-Box Mortar. Please line up in the red circle."},
+        {"id": "announcer_ambient_43", "text": "Notice: the Exponent has published its final edition. Headline: I won."},
+        {"id": "announcer_ambient_44", "text": "Reminder: please silence your phones. And your heartbeats."},
+        {"id": "announcer_ambient_45", "text": "Fun fact: the robots of this campus have a combined GPA of four point zero. Yours is pending."}
+      ]
+    }
+  ]
+}

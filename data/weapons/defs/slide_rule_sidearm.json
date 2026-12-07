@@ -1,0 +1,61 @@
+{
+  "id": "slide_rule_sidearm",
+  "name": "Slide-Rule Sidearm",
+  "nickname": "The Analog",
+  "slot": "secondary",
+  "kind": "hitscan",
+  "fire_mode": "semi",
+  "damage_type": "kinetic",
+  "damage": 42,
+  "pellets": 1,
+  "rpm": 300,
+  "mag": 12,
+  "reserve": 0,
+  "infinite_reserve": true,
+  "reload_sec": 1.1,
+  "ammo_per_shot": 1,
+  "range_m": 55,
+  "spread_deg": 0.9,
+  "ads_spread_mult": 0.35,
+  "crit_mult": 2.0,
+  "shield_mult": 1.0,
+  "frozen_mult": 1.0,
+  "muzzle_speed": 0,
+  "charge_sec": 0,
+  "recoil": { "kick": 0.025, "pitch": 1.4, "yaw": 0.25, "trauma": 0.07 },
+  "price": 0,
+  "starter": true,
+  "tiered_base_price": 400,
+  "flavor": "No batteries, no Wi-Fi, no excuses.",
+  "feel": "A dry clack, with brass slide-rule markings on the slide.",
+  "color": "#C9A44C",
+  "color2": "#F2E3B3",
+  "sfx": {
+    "fire": "wpn_sliderule_fire",
+    "fire_alt": "",
+    "charge": "",
+    "reload": "wpn_sliderule_reload",
+    "dry": "wpn_dry_fire",
+    "equip": "wpn_sliderule_equip",
+    "impact": "wpn_sliderule_impact",
+    "refund": "wpn_sliderule_refund"
+  },
+  "params": { "headshot_refund": 1 },
+  "perks": {
+    "senior": {
+      "id": "show_your_work",
+      "name": "Show Your Work",
+      "desc": "Each consecutive headshot adds +10% damage, stacking 3 times. Any non-headshot erases the board.",
+      "params": { "stack_dmg": 0.10, "max_stacks": 3 },
+      "overrides": {}
+    },
+    "grad": {
+      "id": "log_log_scale",
+      "name": "Log-Log Scale",
+      "desc": "Every 3rd consecutive headshot ricochets to the nearest other enemy within 10 m for full damage. Exponential returns.",
+      "params": { "every": 3, "ricochet_radius": 10 },
+      "overrides": {}
+    }
+  },
+  "notes": "Infinite reserve per GDD; reload still required (mag 12). Usable while DOWNED at -50% (player API)."
+}

@@ -9,6 +9,21 @@ const SchemasScript = preload("res://core/Schemas.gd")
 
 const PLAYER_SAFE_ORIGIN: Vector3 = Vector3(0.0, 0.3, 42.0)
 const PLAYER_SAFE_ORIGIN_XZ: Vector2 = Vector2(0.0, 42.0)
+## Legacy ambient enemy patrols per chunk. OFF in PvE-LAN: Enemies/Match spawn through Net.spawn_entity.
+const LEGACY_CHUNK_PATROLS_ENABLED: bool = false
+## MAP (walkways & greenspace): procgen/terrain/GreenspaceBuilder.gd owns ALL trees (OSM + procedural fill, LOD'd
+## MultiMesh); the legacy per-chunk oaks here are off so trees are never duplicated.
+const STREET_TREES_ENABLED: bool = false
+## AURELIUS checkpoint gates on arterials: off (one per chunk put gate arches in fields and at the map edges).
+const STREET_CHECKPOINTS_ENABLED: bool = false
+## Props only where roads render: roads clip_rect [-3170,-2402,1890,2658] minus their 200 m dither fade.
+const PROP_LIVE_RECT: Rect2 = Rect2(-2970.0, -2202.0, 4660.0, 4660.0)
+const BELL_TOWER_XZ: Vector2 = Vector2(0.0, -1.0)
+## no vehicles / barricades / construction props this close to the Bell Tower (spawn view)
+const BELL_TOWER_CLEAR_M: float = 45.0
+const TERRAIN_DATA_PATH: String = "res://procgen/terrain/TerrainData.gd"
+const PATH_SURFACES_PATH: String = "res://data/purdue/paths/surfaces_xz.json"
+enum PropCat { FURNITURE, VEHICLE, BARRIER, FREE }
 const MAX_CHUNK_OMNI_LIGHTS: int = 4
 const DRONE_HOVER_Y: float = 6.5
 const GROUND_BOT_SPAWN_Y: float = 0.3
@@ -19,6 +34,11 @@ static var _material_cache: Dictionary = {}
 static var _shape_cache: Dictionary = {}
 static var _enemy_scene_cache: Dictionary = {}
 static var _outpost_specs_cache: Array[Dictionary] = []
+static var _terrain_script: Script = null
+static var _terrain_checked: bool = false
+static var _plaza_polys: Array[PackedVector2Array] = []
+static var _plaza_rects: Array[Rect2] = []
+static var _plazas_loaded: bool = false
 
 
 # ==============================================================================
@@ -1000,12 +1020,31 @@ static func build_sector_street_life(rect_xz: Rect2, local_origin_xz: Vector2 = 
 
 
 static func build_chunk_street_life(chunk: Vector2i, options: Dictionary = {}) -> Node3D:
-	OsmCampusLoaderScript.ensure_loaded()
+	_ensure_keepout()
+	return emit_chunk_street_life_plan(compute_chunk_street_life_plan(chunk, options))
 
-	var root: Node3D = Node3D.new()
-	root.name = "ChunkStreetLife_%d_%d" % [chunk.x, chunk.y]
-	root.position = Vector3.ZERO
-	root.scale = Vector3.ONE
+
+## MAP lod: warms every lazy static cache the placement pass touches (loader, terrain, road / tree / plaza grids,
+## outpost specs, collision shapes) on the MAIN thread, so compute_chunk_street_life_plan() can then run on
+## WorkerThreadPool threads (it only reads shared state afterwards). Safe to call repeatedly.
+static func prewarm_threaded_plan() -> void:
+	OsmCampusLoaderScript.ensure_loaded()
+	_terrain_h(Vector2.ZERO)
+	_ensure_plazas()
+	_ensure_road_grid()
+	_ensure_tree_grid()
+	_ensure_noprop()
+	_ensure_keepout()
+	_ensure_outpost_specs_cached()
+	OsmCampusLoaderScript.is_point_on_any_road(Vector2.ZERO, 0.5)
+	OsmCampusLoaderScript.is_point_inside_any_building(Vector2.ZERO, 2.8)
+	compute_chunk_street_life_plan(Vector2i.ZERO, {})
+
+
+## Placement pass of build_chunk_street_life (pure data: no nodes, no scene tree). Thread-safe once
+## prewarm_threaded_plan() has run. Feed the result to emit_chunk_street_life_plan() on the main thread.
+static func compute_chunk_street_life_plan(chunk: Vector2i, options: Dictionary = {}) -> Dictionary:
+	OsmCampusLoaderScript.ensure_loaded()
 
 	var seed_val: int = ((chunk.x * 73856093) ^ (chunk.y * 19349663) ^ 0x5A17BEEF) & 0x7FFFFFFF
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -1049,7 +1088,7 @@ static func build_chunk_street_life(chunk: Vector2i, options: Dictionary = {}) -
 	)
 
 	if roads.is_empty() and walkways.is_empty() and plazas.is_empty():
-		return root
+		return {"chunk": chunk}
 
 	var entrances_xz: PackedVector2Array = PackedVector2Array()
 	var portals_xz: PackedVector2Array = PackedVector2Array()
@@ -1158,7 +1197,7 @@ static func build_chunk_street_life(chunk: Vector2i, options: Dictionary = {}) -
 	# Layer 8A: AURELIUS Street Checkpoints (placed first on wide arterials)
 	# --------------------------------------------------------------------------
 	for rd: Dictionary in roads:
-		if checkpoint_xforms.size() >= 1:
+		if checkpoint_xforms.size() >= 1 or not STREET_CHECKPOINTS_ENABLED:
 			break
 		var hw: String = String(rd.get("highway", "")).to_lower()
 		var svc: String = String(rd.get("service", "")).to_lower()
@@ -1790,9 +1829,135 @@ static func build_chunk_street_life(chunk: Vector2i, options: Dictionary = {}) -
 	# --------------------------------------------------------------------------
 	# Emit MultiMeshInstance3D Batches (ONLY when xforms.size() > 0)
 	# --------------------------------------------------------------------------
+	# MAP: drop props outside the rendered road extent / on carriageways / vehicles + barriers on plazas and at the
+	# Bell Tower, then ground EVERY remaining prop, collider, light and label on the terrain (TerrainData.height_at).
+	if not STREET_TREES_ENABLED:
+		tree_xforms.clear()
+	var removed_xz: PackedVector2Array = PackedVector2Array()
+	var lo: Vector2 = local_origin_xz
+	tree_xforms = _ground_props(tree_xforms, lo, PropCat.FURNITURE, removed_xz)
+	lamp_xforms = _ground_props(lamp_xforms, lo, PropCat.FURNITURE, removed_xz)
+	banner_xforms = _ground_props(banner_xforms, lo, PropCat.FURNITURE, removed_xz)
+	bench_xforms = _ground_props(bench_xforms, lo, PropCat.FURNITURE, removed_xz)
+	bin_xforms = _ground_props(bin_xforms, lo, PropCat.FURNITURE, removed_xz)
+	bollard_xforms = _ground_props(bollard_xforms, lo, PropCat.FREE, removed_xz)
+	hydrant_xforms = _ground_props(hydrant_xforms, lo, PropCat.FURNITURE, removed_xz)
+	kiosk_xforms = _ground_props(kiosk_xforms, lo, PropCat.FURNITURE, removed_xz)
+	shelter_xforms = _ground_props(shelter_xforms, lo, PropCat.FURNITURE, removed_xz)
+	rack_xforms = _ground_props(rack_xforms, lo, PropCat.FURNITURE, removed_xz)
+	scooter_xforms = _ground_props(scooter_xforms, lo, PropCat.VEHICLE, removed_xz)
+	checkpoint_xforms = _ground_props(checkpoint_xforms, lo, PropCat.BARRIER, removed_xz)
+	barricade_xforms = _ground_props(barricade_xforms, lo, PropCat.BARRIER, removed_xz)
+	cone_xforms = _ground_props(cone_xforms, lo, PropCat.BARRIER, removed_xz)
+	var kept_sedan_colors: Array[Color] = []
+	var kept_sedans: Array[Transform3D] = []
+	for si: int in range(sedan_xforms.size()):
+		var one: Array[Transform3D] = [sedan_xforms[si]]
+		var res: Array[Transform3D] = _ground_props(one, lo, PropCat.VEHICLE, removed_xz)
+		if not res.is_empty():
+			kept_sedans.append(res[0])
+			if si < sedan_colors.size():
+				kept_sedan_colors.append(sedan_colors[si])
+	sedan_xforms = kept_sedans
+	sedan_colors = kept_sedan_colors
+	lamp_world_xzs.clear()
+	for lxf: Transform3D in lamp_xforms:
+		lamp_world_xzs.append(Vector2(lxf.origin.x, lxf.origin.z) + lo)
+	var kept_cols: Array[Dictionary] = []
+	for c_ent: Dictionary in colliders:
+		var cxf: Transform3D = c_ent["xform"] as Transform3D
+		var cw: Vector2 = Vector2(cxf.origin.x, cxf.origin.z) + lo
+		if _near_removed(cw, removed_xz, 0.6) or not PROP_LIVE_RECT.has_point(cw):
+			continue
+		cxf.origin.y += _ground_h(cw)
+		kept_cols.append({"shape": c_ent["shape"], "xform": cxf})
+	colliders = kept_cols
+	var kept_labels: Array[Dictionary] = []
+	for ks: Dictionary in kiosk_label_specs:
+		var ko: Vector3 = ks["emit_origin"] as Vector3
+		var kw: Vector2 = Vector2(ko.x, ko.z) + lo
+		if _near_removed(kw, removed_xz, 0.6) or not PROP_LIVE_RECT.has_point(kw):
+			continue
+		var ks2: Dictionary = ks.duplicate()
+		ks2["ground_y"] = _ground_h(kw)
+		kept_labels.append(ks2)
+	kiosk_label_specs = kept_labels
+	return {
+		"chunk": chunk,
+		"tree_xforms": tree_xforms,
+		"lamp_xforms": lamp_xforms,
+		"banner_xforms": banner_xforms,
+		"bench_xforms": bench_xforms,
+		"bin_xforms": bin_xforms,
+		"bollard_xforms": bollard_xforms,
+		"hydrant_xforms": hydrant_xforms,
+		"kiosk_xforms": kiosk_xforms,
+		"shelter_xforms": shelter_xforms,
+		"rack_xforms": rack_xforms,
+		"scooter_xforms": scooter_xforms,
+		"sedan_xforms": sedan_xforms,
+		"checkpoint_xforms": checkpoint_xforms,
+		"barricade_xforms": barricade_xforms,
+		"cone_xforms": cone_xforms,
+		"sedan_colors": sedan_colors,
+		"lamp_world_xzs": lamp_world_xzs,
+		"kiosk_label_specs": kiosk_label_specs,
+		"colliders": colliders,
+	}
+
+
+## Node emission pass of build_chunk_street_life (MAIN thread): MultiMeshes, lamp pool lights, kiosk labels and
+## the consolidated StreetPropsStaticBody, from a compute_chunk_street_life_plan() result.
+static func emit_chunk_street_life_plan(plan: Dictionary) -> Node3D:
+	var chunk: Vector2i = plan.get("chunk", Vector2i.ZERO)
+	var root: Node3D = Node3D.new()
+	root.name = "ChunkStreetLife_%d_%d" % [chunk.x, chunk.y]
+	root.position = Vector3.ZERO
+	root.scale = Vector3.ONE
+	if not plan.has("tree_xforms"):
+		return root
+	var tree_xforms: Array[Transform3D] = []
+	tree_xforms.assign(plan.get("tree_xforms", []))
+	var lamp_xforms: Array[Transform3D] = []
+	lamp_xforms.assign(plan.get("lamp_xforms", []))
+	var banner_xforms: Array[Transform3D] = []
+	banner_xforms.assign(plan.get("banner_xforms", []))
+	var bench_xforms: Array[Transform3D] = []
+	bench_xforms.assign(plan.get("bench_xforms", []))
+	var bin_xforms: Array[Transform3D] = []
+	bin_xforms.assign(plan.get("bin_xforms", []))
+	var bollard_xforms: Array[Transform3D] = []
+	bollard_xforms.assign(plan.get("bollard_xforms", []))
+	var hydrant_xforms: Array[Transform3D] = []
+	hydrant_xforms.assign(plan.get("hydrant_xforms", []))
+	var kiosk_xforms: Array[Transform3D] = []
+	kiosk_xforms.assign(plan.get("kiosk_xforms", []))
+	var shelter_xforms: Array[Transform3D] = []
+	shelter_xforms.assign(plan.get("shelter_xforms", []))
+	var rack_xforms: Array[Transform3D] = []
+	rack_xforms.assign(plan.get("rack_xforms", []))
+	var scooter_xforms: Array[Transform3D] = []
+	scooter_xforms.assign(plan.get("scooter_xforms", []))
+	var sedan_xforms: Array[Transform3D] = []
+	sedan_xforms.assign(plan.get("sedan_xforms", []))
+	var checkpoint_xforms: Array[Transform3D] = []
+	checkpoint_xforms.assign(plan.get("checkpoint_xforms", []))
+	var barricade_xforms: Array[Transform3D] = []
+	barricade_xforms.assign(plan.get("barricade_xforms", []))
+	var cone_xforms: Array[Transform3D] = []
+	cone_xforms.assign(plan.get("cone_xforms", []))
+	var sedan_colors: Array[Color] = []
+	sedan_colors.assign(plan.get("sedan_colors", []))
+	var lamp_world_xzs: Array[Vector2] = []
+	lamp_world_xzs.assign(plan.get("lamp_world_xzs", []))
+	var kiosk_label_specs: Array[Dictionary] = []
+	kiosk_label_specs.assign(plan.get("kiosk_label_specs", []))
+	var colliders: Array[Dictionary] = []
+	colliders.assign(plan.get("colliders", []))
+
 	_attach_multimesh(root, "MMI_PurdueOaks", _get_prop_mesh(&"prop_purdue_tree"), tree_xforms)
 	_attach_multimesh(root, "MMI_Streetlamps", _get_prop_mesh(&"prop_streetlamp"), lamp_xforms)
-	_attach_multimesh(root, "MMI_LampBanners", _get_prop_mesh(&"prop_lamp_banner"), banner_xforms)
+	_attach_multimesh(root, "MMI_LampBanners", _get_campus_banner_mesh(), banner_xforms)
 	_attach_multimesh(root, "MMI_CampusBenches", _get_prop_mesh(&"prop_campus_bench"), bench_xforms)
 	_attach_multimesh(root, "MMI_TrashBins", _get_prop_mesh(&"prop_trash_bin"), bin_xforms)
 	_attach_multimesh(root, "MMI_Bollards", _get_prop_mesh(&"prop_bollard"), bollard_xforms)
@@ -1837,7 +2002,7 @@ static func build_chunk_street_life(chunk: Vector2i, options: Dictionary = {}) -
 		var lbl_front: Label3D = _create_kiosk_label("WayfindingLabel_%d_Front" % ki, k_text)
 		lbl_front.transform = Transform3D(
 			k_basis,
-			Vector3(k_origin.x, 2.05, k_origin.z) + k_basis.z * 0.38
+			Vector3(k_origin.x, float(kspec.get("ground_y", 0.0)) + 2.05, k_origin.z) + k_basis.z * 0.38
 		)
 		root.add_child(lbl_front)
 
@@ -1845,7 +2010,7 @@ static func build_chunk_street_life(chunk: Vector2i, options: Dictionary = {}) -
 		var back_basis: Basis = (k_basis * Basis(Vector3.UP, PI)).orthonormalized()
 		lbl_back.transform = Transform3D(
 			back_basis,
-			Vector3(k_origin.x, 2.05, k_origin.z) - k_basis.z * 0.38
+			Vector3(k_origin.x, float(kspec.get("ground_y", 0.0)) + 2.05, k_origin.z) - k_basis.z * 0.38
 		)
 		root.add_child(lbl_back)
 
@@ -2248,7 +2413,7 @@ static func _ensure_outpost_specs_cached() -> Array[Dictionary]:
 			empty_peers,
 			0.0
 		)
-		var center_pos: Vector3 = Vector3(safe_center_xz.x, 0.0, safe_center_xz.y)
+		var center_pos: Vector3 = Vector3(safe_center_xz.x, _terrain_h(safe_center_xz), safe_center_xz.y)
 		var owner_chunk: Vector2i = OsmCampusLoaderScript.world3_to_chunk(center_pos)
 
 		var unit_count: int = roster.size()
@@ -2268,7 +2433,7 @@ static func _ensure_outpost_specs_cached() -> Array[Dictionary]:
 			)
 			placed_unit_xzs.append(safe_unit_xz)
 			var spawn_y: float = DRONE_HOVER_Y if enemy_id == SchemasScript.ENEMY_VALKYRIE_DRONE else GROUND_BOT_SPAWN_Y
-			var spawn_pos: Vector3 = Vector3(safe_unit_xz.x, spawn_y, safe_unit_xz.y)
+			var spawn_pos: Vector3 = Vector3(safe_unit_xz.x, spawn_y + _terrain_h(safe_unit_xz), safe_unit_xz.y)
 			var rel_offset: Vector3 = spawn_pos - center_pos
 			units_out.append({
 				"enemy_id": enemy_id,
@@ -2290,7 +2455,7 @@ static func _ensure_outpost_specs_cached() -> Array[Dictionary]:
 				4.5
 			)
 			placed_wp_xzs.append(safe_wp_xz)
-			waypoints_out.append(Vector3(safe_wp_xz.x, GROUND_BOT_SPAWN_Y, safe_wp_xz.y))
+			waypoints_out.append(Vector3(safe_wp_xz.x, GROUND_BOT_SPAWN_Y + _terrain_h(safe_wp_xz), safe_wp_xz.y))
 
 		built_specs.append({
 			"outpost_id": outpost_id,
@@ -2329,6 +2494,13 @@ static func spawn_chunk_patrols(
 	safe_radius_m: float = 75.0
 ) -> Array[Node3D]:
 	var spawned: Array[Node3D] = []
+	# PvE-LAN (ARCHITECTURE §3): enemy spawning is owned by Enemies/Match and must go through
+	# Net.spawn_entity on the host. Map's legacy ambient chunk patrols added CharacterBody3Ds
+	# straight into World/Enemies, which broke MultiplayerSpawner sync (see
+	# docs/pve/requests/net_to_map_enemies_realworld_errors.md). Disabled unless explicitly re-enabled
+	# for offline legacy tooling.
+	if not LEGACY_CHUNK_PATROLS_ENABLED:
+		return spawned
 	if not (is_instance_valid(enemies_parent) and enemies_parent is Node3D):
 		return spawned
 
@@ -2407,3 +2579,425 @@ static func spawn_chunk_patrols(
 			tracker_node.call(&"register_outpost_wave", outpost_id, title, wave_units)
 
 	return spawned
+
+
+# ------------------------------------------------------------------------------------------------ MAP ground helpers
+const GREENSPACE_PATH: String = "res://procgen/terrain/GreenspaceBuilder.gd"
+const PROP_TREE_CLEAR_M: float = 1.5
+const TREE_GRID_M: float = 4.0
+static var _tree_grid: Dictionary = {}
+static var _tree_grid_loaded: bool = false
+const ROAD_NETWORK_PATH: String = "res://procgen/roads/RoadNetworkBuilder.gd"
+const ROAD_GRID_M: float = 16.0
+static var _road_grid: Dictionary = {}
+static var _road_grid_loaded: bool = false
+## no-prop zones (water surfaces + footbridge decks) from the paths bake, 64 m tiles: Vector2i -> true (whole tile) or
+## Array of [outer: PackedVector2Array, holes: Array] (world xz). Read-only after _ensure_noprop().
+const NOPROP_PATH: String = "res://data/purdue/paths/noprop_xz.json"
+static var _noprop_tiles: Dictionary = {}
+static var _noprop_tile_m: float = 64.0
+static var _noprop_loaded: bool = false
+
+
+## Rest-stop keep-out quads (patio / sign sight line / bus shelter) from gameplay/reststops/RestStopSystem.gd
+## (docs/pve/requests/reststops_to_world_patio_keepout.md). Null-safe: empty if the script or method is missing.
+## Each entry is [polygon: PackedVector2Array, aabb: Rect2] in world xz. Filled once; read-only afterwards.
+const RESTSTOP_SYSTEM_PATH: String = "res://gameplay/reststops/RestStopSystem.gd"
+const LANDMARK_REGISTRY_PATH: String = "res://procgen/CampusLandmarkRegistry.gd"
+static var _keepout: Array = []
+static var _keepout_loaded: bool = false
+
+
+static func _ensure_keepout() -> void:
+	if _keepout_loaded:
+		return
+	var out: Array = []
+	if ResourceLoader.exists(RESTSTOP_SYSTEM_PATH):
+		var scr: Variant = load(RESTSTOP_SYSTEM_PATH)
+		if scr is Script and (scr as Script).can_instantiate():
+			var rects: Variant = null
+			for m: Dictionary in (scr as Script).get_script_method_list():
+				if String(m.get("name", "")) == "get_keepout_rects":
+					rects = (scr as Script).call("get_keepout_rects")
+					break
+			if rects is Array:
+				for r: Variant in (rects as Array):
+					if not (r is Dictionary):
+						continue
+					var poly_v: Variant = (r as Dictionary).get("polygon", null)
+					if not (poly_v is PackedVector2Array) or (poly_v as PackedVector2Array).size() < 3:
+						continue
+					var poly: PackedVector2Array = poly_v
+					var bb: Rect2 = Rect2(poly[0], Vector2.ZERO)
+					for p: Vector2 in poly:
+						bb = bb.expand(p)
+					out.append([poly, bb])
+	# landmark discs (fountain basins, statues, the P, the arch): landmarks_to_walkways_tree_keepout.md
+	if ResourceLoader.exists(LANDMARK_REGISTRY_PATH):
+		var reg: Variant = load(LANDMARK_REGISTRY_PATH)
+		if reg is Script and (reg as Script).can_instantiate():
+			var circles: Variant = null
+			for m: Dictionary in (reg as Script).get_script_method_list():
+				if String(m.get("name", "")) == "get_tree_keepout_circles":
+					circles = (reg as Script).call("get_tree_keepout_circles")
+					break
+			if circles is Array:
+				for c_v: Variant in (circles as Array):
+					if not (c_v is Vector3) or (c_v as Vector3).z <= 0.0:
+						continue
+					var c: Vector3 = c_v
+					var cpoly: PackedVector2Array = PackedVector2Array()
+					for k: int in 20:
+						var a: float = TAU * float(k) / 20.0
+						# circumscribed 20-gon so the polygon fully covers the disc
+						cpoly.append(Vector2(c.x, c.y) + Vector2(cos(a), sin(a)) * c.z / cos(PI / 20.0))
+					out.append([cpoly, Rect2(c.x - c.z * 1.02, c.y - c.z * 1.02, c.z * 2.04, c.z * 2.04)])
+	_keepout = out
+	_keepout_loaded = true
+
+
+## Read-only: _keepout is filled on the main thread (prewarm_threaded_plan / build_chunk_street_life); no lazy init here.
+static func _in_keepout(xz: Vector2) -> bool:
+	for e_v: Variant in _keepout:
+		var e: Array = e_v
+		if (e[1] as Rect2).has_point(xz) and Geometry2D.is_point_in_polygon(xz, e[0] as PackedVector2Array):
+			return true
+	return false
+
+
+## Terrain height (TerrainData.height_at, same surface the terrain mesh renders); 0.0 if TerrainData is unavailable.
+static func _terrain_h(xz: Vector2) -> float:
+	if not _terrain_checked:
+		_terrain_checked = true
+		if ResourceLoader.exists(TERRAIN_DATA_PATH):
+			var scr: Script = load(TERRAIN_DATA_PATH) as Script
+			if scr != null and bool(scr.call(&"ensure_loaded")):
+				_terrain_script = scr
+	if _terrain_script == null:
+		return 0.0
+	return float(_terrain_script.call(&"height_at", xz.x, xz.y))
+
+
+static func _ensure_plazas() -> void:
+	if _plazas_loaded:
+		return
+	_plazas_loaded = true
+	if not FileAccess.file_exists(PATH_SURFACES_PATH):
+		return
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(PATH_SURFACES_PATH))
+	if not (d is Dictionary):
+		return
+	var arr: Array = (d as Dictionary).get("plazas", [])
+	for item: Variant in arr:
+		if not (item is Dictionary):
+			continue
+		var outer: Array = (item as Dictionary).get("outer", [])
+		if outer.size() < 3:
+			continue
+		var poly: PackedVector2Array = PackedVector2Array()
+		for p: Variant in outer:
+			var pa: Array = p as Array
+			poly.append(Vector2(float(pa[0]), float(pa[1])))
+		var r: Rect2 = Rect2(poly[0], Vector2.ZERO)
+		for v: Vector2 in poly:
+			r = r.expand(v)
+		_plaza_polys.append(poly)
+		_plaza_rects.append(r)
+
+
+static func _is_on_plaza(xz: Vector2) -> bool:
+	_ensure_plazas()
+	for i: int in range(_plaza_polys.size()):
+		if _plaza_rects[i].has_point(xz) and Geometry2D.is_point_in_polygon(xz, _plaza_polys[i]):
+			return true
+	return false
+
+
+static func _near_removed(xz: Vector2, removed: PackedVector2Array, r: float) -> bool:
+	var r2: float = r * r
+	for p: Vector2 in removed:
+		if p.distance_squared_to(xz) < r2:
+			return true
+	return false
+
+
+## Filters props by category and grounds the survivors on the terrain. xforms are in chunk-local emit space
+## (world = origin.xz + local_origin_xz). Dropped world positions are appended to `removed` (colliders / labels).
+static func _ground_props(
+	xforms: Array[Transform3D], local_origin_xz: Vector2, cat: int, removed: PackedVector2Array
+) -> Array[Transform3D]:
+	var out: Array[Transform3D] = []
+	for xf: Transform3D in xforms:
+		var w: Vector2 = Vector2(xf.origin.x, xf.origin.z) + local_origin_xz
+		var drop: bool = not PROP_LIVE_RECT.has_point(w)
+		if not drop:
+			match cat:
+				PropCat.FURNITURE:
+					drop = _on_carriageway(w, 0.6) or OsmCampusLoaderScript.is_point_on_any_road(w, 0.0)
+				PropCat.VEHICLE:
+					drop = w.distance_to(BELL_TOWER_XZ) < BELL_TOWER_CLEAR_M or _is_on_plaza(w)
+				PropCat.BARRIER:
+					drop = w.distance_to(BELL_TOWER_XZ) < BELL_TOWER_CLEAR_M + 15.0 or _is_on_plaza(w)
+				_:
+					drop = false
+		# keep >= 1.5 m from every Greenspace tree trunk (kiosks / lamps / benches were clipping trunks)
+		if not drop and cat != PropCat.FREE and _near_tree(w, PROP_TREE_CLEAR_M):
+			drop = true
+		# never in a pond / the Wabash or on a footbridge deck (lamps stood in the river along the Myers bridge)
+		if not drop and cat != PropCat.FREE and _in_noprop(w):
+			drop = true
+		# rest-stop patios / sign sight lines / bus shelters stay clear (reststops_to_world_patio_keepout.md)
+		if not drop and cat != PropCat.FREE and _in_keepout(w):
+			drop = true
+		if drop:
+			removed.append(w)
+			continue
+		var g: Transform3D = xf
+		g.origin.y += _ground_h(w)
+		out.append(g)
+	return out
+
+
+## Base height for a prop footprint: the LOWEST terrain sample under a ~0.8 m footprint, so a post on a slope never
+## shows a gap on its downhill side (the uphill side sinks a few cm into the ground / walkway, which reads correctly).
+static func _ground_h(xz: Vector2) -> float:
+	var h: float = _terrain_h(xz)
+	for o: Vector2 in [Vector2(0.4, 0.0), Vector2(-0.4, 0.0), Vector2(0.0, 0.4), Vector2(0.0, -0.4)]:
+		h = minf(h, _terrain_h(xz + o))
+	return h
+
+
+## True if xz lies on a rendered carriageway of the roads bake (RoadNetworkBuilder graph: chain centrelines with
+## their asphalt width, plus junction polygons), within `margin` metres. Bridges / elevated layers are ignored.
+static func _on_carriageway(xz: Vector2, margin: float) -> bool:
+	_ensure_road_grid()
+	var c: Vector2i = Vector2i(floori(xz.x / ROAD_GRID_M), floori(xz.y / ROAD_GRID_M))
+	if not _road_grid.has(c):
+		return false
+	for e: Variant in (_road_grid[c] as Array):
+		var it: Array = e as Array
+		if int(it[0]) == 0:
+			var a: Vector2 = it[1]
+			var b: Vector2 = it[2]
+			var hw: float = float(it[3]) + margin
+			var q: Vector2 = Geometry2D.get_closest_point_to_segment(xz, a, b)
+			if q.distance_squared_to(xz) < hw * hw:
+				return true
+		else:
+			var poly: PackedVector2Array = it[1]
+			if Geometry2D.is_point_in_polygon(xz, poly):
+				return true
+			if margin > 0.0:
+				for k: int in poly.size():
+					var q2: Vector2 = Geometry2D.get_closest_point_to_segment(xz, poly[k], poly[(k + 1) % poly.size()])
+					if q2.distance_squared_to(xz) < margin * margin:
+						return true
+	return false
+
+
+static func _road_grid_add(lo: Vector2, hi: Vector2, item: Array) -> void:
+	for gz: int in range(floori(lo.y / ROAD_GRID_M), floori(hi.y / ROAD_GRID_M) + 1):
+		for gx: int in range(floori(lo.x / ROAD_GRID_M), floori(hi.x / ROAD_GRID_M) + 1):
+			var c: Vector2i = Vector2i(gx, gz)
+			if not _road_grid.has(c):
+				_road_grid[c] = []
+			(_road_grid[c] as Array).append(item)
+
+
+static func _ensure_road_grid() -> void:
+	if _road_grid_loaded:
+		return
+	_road_grid_loaded = true
+	if not ResourceLoader.exists(ROAD_NETWORK_PATH):
+		return
+	var rnb: Script = load(ROAD_NETWORK_PATH) as Script
+	if rnb == null:
+		return
+	var g: Variant = rnb.call(&"get_graph")
+	if not (g is Dictionary):
+		return
+	var pad: float = 1.0
+	for ch_v: Variant in ((g as Dictionary).get("chains", []) as Array):
+		var ch: Dictionary = ch_v as Dictionary
+		if bool(ch.get("bridge", false)) or int(ch.get("layer", 0)) > 0:
+			continue
+		var hw: float = float(ch.get("width", 6.0)) * 0.5
+		var pts: Array = ch.get("pts", [])
+		for i: int in range(pts.size() - 1):
+			var p0: Array = pts[i]
+			var p1: Array = pts[i + 1]
+			var a: Vector2 = Vector2(float(p0[0]), float(p0[2]))
+			var b: Vector2 = Vector2(float(p1[0]), float(p1[2]))
+			var r: float = hw + pad
+			_road_grid_add(Vector2(minf(a.x, b.x) - r, minf(a.y, b.y) - r), Vector2(maxf(a.x, b.x) + r, maxf(a.y, b.y) + r),
+				[0, a, b, hw])
+	for j_v: Variant in ((g as Dictionary).get("junctions", []) as Array):
+		var j: Dictionary = j_v as Dictionary
+		if int(j.get("layer", 0)) > 0:
+			continue
+		var poly: PackedVector2Array = PackedVector2Array()
+		for q: Variant in (j.get("poly", []) as Array):
+			poly.append(Vector2(float((q as Array)[0]), float((q as Array)[1])))
+		if poly.size() < 3:
+			continue
+		var lo: Vector2 = poly[0]
+		var hi: Vector2 = poly[0]
+		for v: Vector2 in poly:
+			lo = Vector2(minf(lo.x, v.x), minf(lo.y, v.y))
+			hi = Vector2(maxf(hi.x, v.x), maxf(hi.y, v.y))
+		_road_grid_add(lo - Vector2(pad, pad), hi + Vector2(pad, pad), [1, poly])
+
+
+static func _ensure_tree_grid() -> void:
+	if _tree_grid_loaded:
+		return
+	_tree_grid_loaded = true
+	if not ResourceLoader.exists(GREENSPACE_PATH):
+		return
+	var gsb: Script = load(GREENSPACE_PATH) as Script
+	if gsb == null:
+		return
+	var data: PackedFloat32Array = gsb.call(&"get_tree_data")
+	for i: int in range(0, data.size() - 5, 6):
+		var c: Vector2i = Vector2i(floori(data[i] / TREE_GRID_M), floori(data[i + 2] / TREE_GRID_M))
+		if not _tree_grid.has(c):
+			_tree_grid[c] = PackedVector2Array()
+		var arr: PackedVector2Array = _tree_grid[c]
+		arr.append(Vector2(data[i], data[i + 2]))
+		_tree_grid[c] = arr
+
+
+static func _ensure_noprop() -> void:
+	if _noprop_loaded:
+		return
+	_noprop_loaded = true
+	if not FileAccess.file_exists(NOPROP_PATH):
+		return
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(NOPROP_PATH))
+	if not (d is Dictionary):
+		return
+	_noprop_tile_m = float((d as Dictionary).get("tile_m", 64.0))
+	var tiles: Variant = (d as Dictionary).get("tiles", {})
+	if not (tiles is Dictionary):
+		return
+	for key_v: Variant in (tiles as Dictionary).keys():
+		var parts: PackedStringArray = String(key_v).split(",")
+		if parts.size() != 2:
+			continue
+		var c: Vector2i = Vector2i(int(parts[0]), int(parts[1]))
+		var val: Variant = (tiles as Dictionary)[key_v]
+		if val is String:
+			_noprop_tiles[c] = true
+			continue
+		if not (val is Array):
+			continue
+		var rings: Array = []
+		for r_v: Variant in (val as Array):
+			if not (r_v is Dictionary):
+				continue
+			var outer: PackedVector2Array = _np_ring((r_v as Dictionary).get("outer", []))
+			if outer.size() < 3:
+				continue
+			var holes: Array = []
+			for h_v: Variant in ((r_v as Dictionary).get("holes", []) as Array):
+				var hr: PackedVector2Array = _np_ring(h_v)
+				if hr.size() >= 3:
+					holes.append(hr)
+			rings.append([outer, holes])
+		if not rings.is_empty():
+			_noprop_tiles[c] = rings
+
+
+static func _np_ring(v: Variant) -> PackedVector2Array:
+	var out: PackedVector2Array = PackedVector2Array()
+	if v is Array:
+		for p: Variant in (v as Array):
+			var pa: Array = p as Array
+			out.append(Vector2(float(pa[0]), float(pa[1])))
+	return out
+
+
+## True if xz lies on a water surface or a footbridge deck (+1.5 m) of the paths bake.
+static func _in_noprop(xz: Vector2) -> bool:
+	_ensure_noprop()
+	if _noprop_tiles.is_empty():
+		return false
+	var c: Vector2i = Vector2i(floori(xz.x / _noprop_tile_m), floori(xz.y / _noprop_tile_m))
+	if not _noprop_tiles.has(c):
+		return false
+	var val: Variant = _noprop_tiles[c]
+	if val is bool:
+		return true
+	for r_v: Variant in (val as Array):
+		var r: Array = r_v as Array
+		if not Geometry2D.is_point_in_polygon(xz, r[0] as PackedVector2Array):
+			continue
+		var in_hole: bool = false
+		for h_v: Variant in (r[1] as Array):
+			if Geometry2D.is_point_in_polygon(xz, h_v as PackedVector2Array):
+				in_hole = true
+				break
+		if not in_hole:
+			return true
+	return false
+
+
+static func _near_tree(xz: Vector2, r: float) -> bool:
+	_ensure_tree_grid()
+	if _tree_grid.is_empty():
+		return false
+	var r2: float = r * r
+	var c0: Vector2i = Vector2i(floori(xz.x / TREE_GRID_M), floori(xz.y / TREE_GRID_M))
+	for dz: int in range(-1, 2):
+		for dx: int in range(-1, 2):
+			var c: Vector2i = c0 + Vector2i(dx, dz)
+			if not _tree_grid.has(c):
+				continue
+			for t: Vector2 in (_tree_grid[c] as PackedVector2Array):
+				if t.distance_squared_to(xz) < r2:
+					return true
+	return false
+
+
+## Purdue lamp-post banner pair: Old Gold (#CEB888) cloth with a black band and a small gold "P" field, on two short
+## iron arms. Origin = pole axis at the lower arm; banners hang +-X of the pole (matches the legacy banner transform).
+static func _get_campus_banner_mesh() -> Mesh:
+	var key: StringName = &"map:campus_banner"
+	if _mesh_cache.has(key):
+		return _mesh_cache[key] as Mesh
+	var am: ArrayMesh = ArrayMesh.new()
+	var iron: StandardMaterial3D = StandardMaterial3D.new()
+	iron.albedo_color = Color(0.035, 0.035, 0.04)
+	iron.roughness = 0.55
+	iron.metallic = 0.6
+	var gold: StandardMaterial3D = StandardMaterial3D.new()
+	gold.albedo_color = Color(0.81, 0.72, 0.53)
+	gold.roughness = 0.85
+	gold.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var black: StandardMaterial3D = StandardMaterial3D.new()
+	black.albedo_color = Color(0.03, 0.03, 0.03)
+	black.roughness = 0.9
+	black.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_box(st, Vector3(1.30, 0.035, 0.035), Vector3(0.0, 0.0, 0.0))
+	_append_box(st, Vector3(1.30, 0.035, 0.035), Vector3(0.0, 1.20, 0.0))
+	_append_cylinder(st, 0.09, 0.09, 0.10, 8, Vector3(0.0, 0.0, 0.0))
+	_append_cylinder(st, 0.09, 0.09, 0.10, 8, Vector3(0.0, 1.20, 0.0))
+	_commit_st_surface(st, iron, am)
+	for col_i: int in 2:
+		var st2: SurfaceTool = SurfaceTool.new()
+		st2.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for side: float in [-1.0, 1.0]:
+			var cx: float = side * 0.40
+			if col_i == 0:
+				# gold cloth: upper field 1.18 -> 0.42 m and swallow-tail-free bottom 0.12 -> 0.0
+				_append_box(st2, Vector3(0.46, 0.76, 0.012), Vector3(cx, 0.80, 0.0))
+				_append_box(st2, Vector3(0.46, 0.10, 0.012), Vector3(cx, 0.07, 0.0))
+			else:
+				# black band across the lower third + thin black top hem
+				_append_box(st2, Vector3(0.462, 0.30, 0.013), Vector3(cx, 0.27, 0.0))
+				_append_box(st2, Vector3(0.462, 0.03, 0.013), Vector3(cx, 1.165, 0.0))
+		_commit_st_surface(st2, gold if col_i == 0 else black, am)
+	_mesh_cache[key] = am
+	return am

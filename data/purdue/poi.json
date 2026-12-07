@@ -1,0 +1,6997 @@
+{
+ "version": 1,
+ "generator": "tools/map/bake_poi.py",
+ "attribution": "Geometry (c) OpenStreetMap contributors (ODbL 1.0); dining from Purdue HFS + OSM; terrain USGS 3DEP 1 m LiDAR",
+ "transform": {
+  "origin": "Purdue Bell Tower",
+  "origin_lat": 40.4272802,
+  "origin_lon": -86.9140682,
+  "m_per_deg_lon": 84740.0827,
+  "m_per_deg_lat": 111132.0,
+  "x": "x = (lon - origin_lon) * m_per_deg_lon   (+X east)",
+  "z": "z = -(lat - origin_lat) * m_per_deg_lat  (+Z south, -Z north)",
+  "y": "y = elevation_NAVD88_m - datum_navd88_m (terrain at the Bell Tower plaza = ~0)",
+  "datum_navd88_m": 189.8946478184181,
+  "y_source": "terrain_h2m.bin (TerrainData near grid, 2 m) == TerrainData.height_at == OsmCampusLoader.get_ground_height",
+  "units": "metres; Godot forward is -Z, so yaw_deg 0 faces north"
+ },
+ "bounds_m": {
+  "min_x": -1420,
+  "max_x": 800,
+  "min_z": -1000,
+  "max_z": 750,
+  "note": "union of sector polygons (playable gameplay area); the baked world is larger"
+ },
+ "spawn": {
+  "pos": [
+   0.0,
+   0.0,
+   10.0
+  ],
+  "yaw_deg": 0.0,
+  "name": "Bell Tower plaza"
+ },
+ "spawn_plaza": {
+  "pos": [
+   0.0,
+   0.0,
+   10.0
+  ],
+  "yaw": 0.0,
+  "yaw_deg": 0.0,
+  "name": "Bell Tower plaza"
+ },
+ "sectors": [
+  {
+   "id": "S1",
+   "name": "Engineering Mall",
+   "polygon": [
+    [
+     -225.0,
+     -470.0
+    ],
+    [
+     330.0,
+     -470.0
+    ],
+    [
+     330.0,
+     20.0
+    ],
+    [
+     120.0,
+     20.0
+    ],
+    [
+     120.0,
+     -60.0
+    ],
+    [
+     85.0,
+     -60.0
+    ],
+    [
+     85.0,
+     -130.0
+    ],
+    [
+     -225.0,
+     -130.0
+    ]
+   ],
+   "polygon_xz": [
+    [
+     -225.0,
+     -470.0
+    ],
+    [
+     330.0,
+     -470.0
+    ],
+    [
+     330.0,
+     20.0
+    ],
+    [
+     120.0,
+     20.0
+    ],
+    [
+     120.0,
+     -60.0
+    ],
+    [
+     85.0,
+     -60.0
+    ],
+    [
+     85.0,
+     -130.0
+    ],
+    [
+     -225.0,
+     -130.0
+    ]
+   ],
+   "center": [
+    30.0,
+    -0.65,
+    -260.0
+   ],
+   "radius": 410.37,
+   "area_m2": 222650,
+   "residence_groups": [],
+   "dining_ids": [
+    "starbucks_msee"
+   ],
+   "landmark_ids": [
+    "engineering_fountain",
+    "purdue_mall",
+    "armstrong_hall",
+    "armstrong_statue"
+   ],
+   "building_count": 54
+  },
+  {
+   "id": "S2",
+   "name": "Academic Core",
+   "polygon": [
+    [
+     -300.0,
+     -95.0
+    ],
+    [
+     -225.0,
+     -95.0
+    ],
+    [
+     -225.0,
+     -130.0
+    ],
+    [
+     85.0,
+     -130.0
+    ],
+    [
+     85.0,
+     -60.0
+    ],
+    [
+     120.0,
+     -60.0
+    ],
+    [
+     120.0,
+     20.0
+    ],
+    [
+     170.0,
+     20.0
+    ],
+    [
+     170.0,
+     560.0
+    ],
+    [
+     -300.0,
+     560.0
+    ]
+   ],
+   "polygon_xz": [
+    [
+     -300.0,
+     -95.0
+    ],
+    [
+     -225.0,
+     -95.0
+    ],
+    [
+     -225.0,
+     -130.0
+    ],
+    [
+     85.0,
+     -130.0
+    ],
+    [
+     85.0,
+     -60.0
+    ],
+    [
+     120.0,
+     -60.0
+    ],
+    [
+     120.0,
+     20.0
+    ],
+    [
+     170.0,
+     20.0
+    ],
+    [
+     170.0,
+     560.0
+    ],
+    [
+     -300.0,
+     560.0
+    ]
+   ],
+   "center": [
+    0.0,
+    0.0,
+    10.0
+   ],
+   "radius": 626.5,
+   "area_m2": 311725,
+   "residence_groups": [
+    "Cooperatives"
+   ],
+   "dining_ids": [
+    "lawson_on_the_go",
+    "au_bon_pain"
+   ],
+   "landmark_ids": [
+    "bell_tower",
+    "loeb_fountain",
+    "john_purdue_statue",
+    "unfinished_p",
+    "memorial_mall",
+    "hovde_hall",
+    "elliott_hall",
+    "lawson_hall",
+    "wetherill_lab",
+    "stewart_center",
+    "hicks_library",
+    "walc",
+    "university_hall"
+   ],
+   "building_count": 42
+  },
+  {
+   "id": "S3",
+   "name": "The Union & State St",
+   "polygon": [
+    [
+     170.0,
+     20.0
+    ],
+    [
+     330.0,
+     20.0
+    ],
+    [
+     330.0,
+     -150.0
+    ],
+    [
+     800.0,
+     -150.0
+    ],
+    [
+     800.0,
+     750.0
+    ],
+    [
+     170.0,
+     750.0
+    ]
+   ],
+   "polygon_xz": [
+    [
+     170.0,
+     20.0
+    ],
+    [
+     330.0,
+     20.0
+    ],
+    [
+     330.0,
+     -150.0
+    ],
+    [
+     800.0,
+     -150.0
+    ],
+    [
+     800.0,
+     750.0
+    ],
+    [
+     170.0,
+     750.0
+    ]
+   ],
+   "center": [
+    420.0,
+    -3.92,
+    380.0
+   ],
+   "radius": 652.15,
+   "area_m2": 539800,
+   "residence_groups": [
+    "Cooperatives",
+    "Hawkins Hall"
+   ],
+   "dining_ids": [
+    "starbucks_pmu",
+    "walk_ons_sports_bistreaux",
+    "pizza_and_parm",
+    "bbq_district",
+    "boilermaker_market",
+    "latin_inspired",
+    "sol_torro",
+    "main_street_poke",
+    "fresh_fare",
+    "sushi_boss",
+    "aatish",
+    "chef_bill_kim",
+    "leaps_coffee_shop",
+    "811_modern_bistro"
+   ],
+   "landmark_ids": [
+    "de_bedout_plaza",
+    "pmu",
+    "krannert"
+   ],
+   "building_count": 259
+  },
+  {
+   "id": "S4",
+   "name": "North Res Halls",
+   "polygon": [
+    [
+     -225.0,
+     -650.0
+    ],
+    [
+     -225.0,
+     -95.0
+    ],
+    [
+     -800.0,
+     -95.0
+    ],
+    [
+     -800.0,
+     -430.0
+    ],
+    [
+     -660.0,
+     -430.0
+    ],
+    [
+     -660.0,
+     -650.0
+    ]
+   ],
+   "polygon_xz": [
+    [
+     -225.0,
+     -650.0
+    ],
+    [
+     -225.0,
+     -95.0
+    ],
+    [
+     -800.0,
+     -95.0
+    ],
+    [
+     -800.0,
+     -430.0
+    ],
+    [
+     -660.0,
+     -430.0
+    ],
+    [
+     -660.0,
+     -650.0
+    ]
+   ],
+   "center": [
+    -470.0,
+    0.45,
+    -380.0
+   ],
+   "radius": 436.03,
+   "area_m2": 288325,
+   "residence_groups": [
+    "Cary Quadrangle",
+    "Frieda / Winifred Parker Halls",
+    "Owen Hall",
+    "Tarkington Hall",
+    "Wiley Hall"
+   ],
+   "dining_ids": [
+    "ford",
+    "ford_on_the_go",
+    "petes_za_at_tarkington_hall",
+    "wiley",
+    "chick_fil_a",
+    "the_burrow",
+    "famous_franks_cary_knight_spot"
+   ],
+   "landmark_ids": [
+    "corec"
+   ],
+   "building_count": 40
+  },
+  {
+   "id": "S5",
+   "name": "Southwest Res Halls",
+   "polygon": [
+    [
+     -1420.0,
+     -95.0
+    ],
+    [
+     -700.0,
+     -95.0
+    ],
+    [
+     -700.0,
+     460.0
+    ],
+    [
+     -1420.0,
+     460.0
+    ]
+   ],
+   "polygon_xz": [
+    [
+     -1420.0,
+     -95.0
+    ],
+    [
+     -700.0,
+     -95.0
+    ],
+    [
+     -700.0,
+     460.0
+    ],
+    [
+     -1420.0,
+     460.0
+    ]
+   ],
+   "center": [
+    -960.0,
+    0.07,
+    140.0
+   ],
+   "radius": 560.36,
+   "area_m2": 399600,
+   "residence_groups": [
+    "3rd and West",
+    "Aspire at Discovery Park",
+    "Earhart Hall",
+    "First Street Towers",
+    "Harrison Hall",
+    "Hillenbrand Hall",
+    "McCutcheon Hall",
+    "Meredith Hall",
+    "Shreve Hall",
+    "South Hall"
+   ],
+   "dining_ids": [
+    "1bowl_at_meredith_hall",
+    "earhart",
+    "earhart_on_the_go",
+    "hillenbrand",
+    "sushi_boss_at_south_hall",
+    "shen_ye_harrison_grill",
+    "panera_bread_mrds",
+    "unnamed_convenience",
+    "qdoba"
+   ],
+   "landmark_ids": [],
+   "building_count": 35
+  },
+  {
+   "id": "S6",
+   "name": "Athletics District",
+   "polygon": [
+    [
+     150.0,
+     -470.0
+    ],
+    [
+     -225.0,
+     -470.0
+    ],
+    [
+     -225.0,
+     -650.0
+    ],
+    [
+     -660.0,
+     -650.0
+    ],
+    [
+     -660.0,
+     -430.0
+    ],
+    [
+     -820.0,
+     -430.0
+    ],
+    [
+     -820.0,
+     -1000.0
+    ],
+    [
+     150.0,
+     -1000.0
+    ]
+   ],
+   "polygon_xz": [
+    [
+     150.0,
+     -470.0
+    ],
+    [
+     -225.0,
+     -470.0
+    ],
+    [
+     -225.0,
+     -650.0
+    ],
+    [
+     -660.0,
+     -650.0
+    ],
+    [
+     -660.0,
+     -430.0
+    ],
+    [
+     -820.0,
+     -430.0
+    ],
+    [
+     -820.0,
+     -1000.0
+    ],
+    [
+     150.0,
+     -1000.0
+    ]
+   ],
+   "center": [
+    -300.0,
+    8.51,
+    -780.0
+   ],
+   "radius": 626.82,
+   "area_m2": 442200,
+   "residence_groups": [
+    "Hilltop Apartments"
+   ],
+   "dining_ids": [],
+   "landmark_ids": [
+    "ross_ade",
+    "mackey_arena",
+    "lambert_fieldhouse",
+    "football_performance_complex"
+   ],
+   "building_count": 170
+  },
+  {
+   "id": "S7",
+   "name": "West Quad",
+   "polygon": [
+    [
+     -700.0,
+     -95.0
+    ],
+    [
+     -300.0,
+     -95.0
+    ],
+    [
+     -300.0,
+     360.0
+    ],
+    [
+     -700.0,
+     360.0
+    ]
+   ],
+   "polygon_xz": [
+    [
+     -700.0,
+     -95.0
+    ],
+    [
+     -300.0,
+     -95.0
+    ],
+    [
+     -300.0,
+     360.0
+    ],
+    [
+     -700.0,
+     360.0
+    ]
+   ],
+   "center": [
+    -500.0,
+    0.14,
+    100.0
+   ],
+   "radius": 328.02,
+   "area_m2": 182000,
+   "residence_groups": [
+    "Fowler Memorial House",
+    "Frieda / Winifred Parker Halls",
+    "Honors College and Residences",
+    "Windsor Halls"
+   ],
+   "dining_ids": [
+    "windsor",
+    "windsor_on_the_go",
+    "scoops_sweets"
+   ],
+   "landmark_ids": [],
+   "building_count": 33
+  }
+ ],
+ "landmarks": [
+  {
+   "id": "bell_tower",
+   "name": "Purdue Bell Tower",
+   "kind": "monument",
+   "pos": [
+    0.02,
+    0.08,
+    -0.76
+   ],
+   "building_id": "way/301837711",
+   "building_name": "Purdue Bell Tower",
+   "footprint_center": [
+    0.0,
+    0.08,
+    -0.0
+   ],
+   "base_y": 0.08,
+   "height": 48.8,
+   "sector": "S2"
+  },
+  {
+   "id": "engineering_fountain",
+   "name": "Engineering Fountain",
+   "kind": "fountain",
+   "pos": [
+    23.41,
+    -0.15,
+    -151.45
+   ],
+   "footprint_center": [
+    23.41,
+    -0.15,
+    -151.45
+   ],
+   "height": 11.6,
+   "sector": "S1"
+  },
+  {
+   "id": "loeb_fountain",
+   "name": "Loeb Fountain",
+   "kind": "fountain",
+   "pos": [
+    -150.14,
+    0.56,
+    252.4
+   ],
+   "footprint_center": [
+    -150.14,
+    0.56,
+    252.4
+   ],
+   "height": 1.0,
+   "sector": "S2"
+  },
+  {
+   "id": "john_purdue_statue",
+   "name": "John Purdue Memorial Fountain & Statue",
+   "kind": "statue",
+   "pos": [
+    -49.39,
+    -0.25,
+    239.07
+   ],
+   "footprint_center": [
+    -49.39,
+    -0.25,
+    239.07
+   ],
+   "height": 3.0,
+   "sector": "S2"
+  },
+  {
+   "id": "de_bedout_plaza",
+   "name": "De Bedout Fountain / Plaza",
+   "kind": "fountain",
+   "pos": [
+    264.32,
+    -2.06,
+    85.82
+   ],
+   "footprint_center": [
+    264.32,
+    -2.06,
+    85.82
+   ],
+   "height": 2.0,
+   "sector": "S3"
+  },
+  {
+   "id": "unfinished_p",
+   "name": "Unfinished Block P",
+   "kind": "statue",
+   "pos": [
+    79.59,
+    -1.44,
+    176.5
+   ],
+   "footprint_center": [
+    79.59,
+    -1.44,
+    176.5
+   ],
+   "height": 2.5,
+   "sector": "S2"
+  },
+  {
+   "id": "purdue_mall",
+   "name": "Purdue Mall",
+   "kind": "open_space",
+   "pos": [
+    34.0,
+    -0.15,
+    -160.34
+   ],
+   "footprint_center": [
+    34.0,
+    -0.15,
+    -160.34
+   ],
+   "height": 0.0,
+   "sector": "S1"
+  },
+  {
+   "id": "memorial_mall",
+   "name": "Memorial Mall",
+   "kind": "open_space",
+   "pos": [
+    -21.93,
+    -0.58,
+    246.29
+   ],
+   "footprint_center": [
+    -21.93,
+    -0.58,
+    246.29
+   ],
+   "height": 0.0,
+   "sector": "S2"
+  },
+  {
+   "id": "hovde_hall",
+   "name": "Hovde Hall of Administration",
+   "kind": "building",
+   "pos": [
+    -30.15,
+    -0.09,
+    -106.89
+   ],
+   "building_id": "way/75498146",
+   "building_name": "Hovde Hall of Administration (HOVD)",
+   "footprint_center": [
+    -31.36,
+    0.1,
+    -106.74
+   ],
+   "base_y": 0.1,
+   "height": 18.6,
+   "sector": "S2"
+  },
+  {
+   "id": "pmu",
+   "name": "Purdue Memorial Union",
+   "kind": "building",
+   "pos": [
+    243.39,
+    -1.38,
+    267.85
+   ],
+   "building_id": "way/117146490",
+   "building_name": "Purdue Memorial Union (PMU)",
+   "footprint_center": [
+    237.16,
+    -2.49,
+    256.74
+   ],
+   "base_y": -2.49,
+   "height": 18.5,
+   "entrance": [
+    199.2,
+    -1.09,
+    239.4
+   ],
+   "approach": [
+    196.37,
+    -1.24,
+    239.4
+   ],
+   "entrance_facing": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "sector": "S3"
+  },
+  {
+   "id": "ross_ade",
+   "name": "Ross-Ade Stadium",
+   "kind": "stadium",
+   "pos": [
+    -371.65,
+    4.86,
+    -819.24
+   ],
+   "building_id": "way/1122575972",
+   "building_name": "",
+   "footprint_center": [
+    -350.2,
+    5.31,
+    -716.36
+   ],
+   "base_y": 5.31,
+   "height": 13.2,
+   "sector": "S6"
+  },
+  {
+   "id": "mackey_arena",
+   "name": "Mackey Arena",
+   "kind": "arena",
+   "pos": [
+    -174.8,
+    3.51,
+    -672.77
+   ],
+   "building_id": "way/74144839",
+   "building_name": "Mackey Arena",
+   "footprint_center": [
+    -178.13,
+    3.76,
+    -671.64
+   ],
+   "base_y": 3.76,
+   "height": 28.5,
+   "sector": "S6"
+  },
+  {
+   "id": "lambert_fieldhouse",
+   "name": "Lambert Fieldhouse",
+   "kind": "building",
+   "pos": [
+    -155.82,
+    2.37,
+    -543.52
+   ],
+   "building_id": "way/128488701",
+   "building_name": "Lambert (Ward L.) Fieldhouse and Gymnasium",
+   "footprint_center": [
+    -158.39,
+    2.08,
+    -551.78
+   ],
+   "base_y": 2.08,
+   "height": 16.5,
+   "sector": "S6"
+  },
+  {
+   "id": "football_performance_complex",
+   "name": "Football Performance Complex",
+   "kind": "building",
+   "pos": [
+    -223.61,
+    6.69,
+    -912.7
+   ],
+   "building_id": "way/128488700",
+   "building_name": "Purdue Football Performance Complex",
+   "footprint_center": [
+    -225.57,
+    6.98,
+    -948.3
+   ],
+   "base_y": 6.98,
+   "height": 18.0,
+   "sector": "S6"
+  },
+  {
+   "id": "elliott_hall",
+   "name": "Elliott Hall of Music",
+   "kind": "building",
+   "pos": [
+    -78.03,
+    -0.13,
+    -65.43
+   ],
+   "building_id": "way/74151922",
+   "building_name": "Elliott Hall of Music (ELLT)",
+   "footprint_center": [
+    -80.86,
+    0.07,
+    -65.66
+   ],
+   "base_y": 0.07,
+   "height": 22.4,
+   "sector": "S2"
+  },
+  {
+   "id": "armstrong_hall",
+   "name": "Neil Armstrong Hall of Engineering",
+   "kind": "building",
+   "pos": [
+    -99.55,
+    1.72,
+    -404.16
+   ],
+   "building_id": "way/117146481",
+   "building_name": "Neil Armstrong Hall of Engineering (ARMS)",
+   "footprint_center": [
+    -81.9,
+    1.94,
+    -411.04
+   ],
+   "base_y": 1.94,
+   "height": 16.5,
+   "entrance": [
+    -30.6,
+    2.15,
+    -430.2
+   ],
+   "entrance_facing": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "sector": "S1"
+  },
+  {
+   "id": "armstrong_statue",
+   "name": "Neil Armstrong statue",
+   "kind": "statue",
+   "pos": [
+    -25.5,
+    2.09,
+    -433.0
+   ],
+   "footprint_center": [
+    -25.5,
+    2.09,
+    -433.0
+   ],
+   "height": 3.0,
+   "sector": "S1"
+  },
+  {
+   "id": "lawson_hall",
+   "name": "Lawson Computer Science Building",
+   "kind": "building",
+   "pos": [
+    -244.29,
+    -0.68,
+    -43.99
+   ],
+   "building_id": "way/159752222",
+   "building_name": "Lawson Hall (LWSN)",
+   "footprint_center": [
+    -247.95,
+    -0.47,
+    -56.15
+   ],
+   "base_y": -0.47,
+   "height": 15.0,
+   "sector": "S2"
+  },
+  {
+   "id": "wetherill_lab",
+   "name": "Wetherill Laboratory of Chemistry",
+   "kind": "building",
+   "pos": [
+    82.64,
+    -0.49,
+    92.15
+   ],
+   "building_id": "way/117146489",
+   "building_name": "R. B. Wetherill Laboratory of Chemistry (WTHR)",
+   "footprint_center": [
+    82.01,
+    -1.33,
+    89.98
+   ],
+   "base_y": -1.33,
+   "height": 17.5,
+   "sector": "S2"
+  },
+  {
+   "id": "stewart_center",
+   "name": "Stewart Center",
+   "kind": "building",
+   "pos": [
+    115.77,
+    -0.57,
+    243.18
+   ],
+   "building_id": "way/117146484",
+   "building_name": "Stewart Center (STEW)",
+   "footprint_center": [
+    111.09,
+    -2.99,
+    248.11
+   ],
+   "base_y": -2.99,
+   "height": 17.4,
+   "sector": "S2"
+  },
+  {
+   "id": "krannert",
+   "name": "Krannert Building (Daniels School of Business)",
+   "kind": "building",
+   "pos": [
+    270.0,
+    -2.36,
+    401.1
+   ],
+   "building_id": "way/117396623",
+   "building_name": "Krannert School of Management",
+   "footprint_center": [
+    263.28,
+    -2.71,
+    398.96
+   ],
+   "base_y": -2.71,
+   "height": 28.5,
+   "sector": "S3"
+  },
+  {
+   "id": "hicks_library",
+   "name": "Hicks Undergraduate Library",
+   "kind": "building",
+   "pos": [
+    118.99,
+    -0.35,
+    305.41
+   ],
+   "building_id": "way/158307900",
+   "building_name": "Hicks Undergraduate Library (HIKS)",
+   "footprint_center": [
+    119.62,
+    -0.16,
+    305.74
+   ],
+   "base_y": -0.16,
+   "height": 5.2,
+   "sector": "S2"
+  },
+  {
+   "id": "walc",
+   "name": "Wilmeth Active Learning Center",
+   "kind": "building",
+   "pos": [
+    69.16,
+    -0.04,
+    -4.87
+   ],
+   "building_id": "way/508846031",
+   "building_name": "Wilmeth Active Learning Center (WALC)",
+   "footprint_center": [
+    71.05,
+    0.0,
+    -13.89
+   ],
+   "base_y": 0.0,
+   "height": 18.2,
+   "sector": "S2"
+  },
+  {
+   "id": "university_hall",
+   "name": "University Hall",
+   "kind": "building",
+   "pos": [
+    -95.65,
+    -0.09,
+    222.51
+   ],
+   "building_id": "way/158307901",
+   "building_name": "University Hall (UNIV)",
+   "footprint_center": [
+    -95.32,
+    -0.38,
+    223.37
+   ],
+   "base_y": -0.38,
+   "height": 18.5,
+   "sector": "S2"
+  },
+  {
+   "id": "corec",
+   "name": "France A. Cordova Recreational Sports Center (CoRec)",
+   "kind": "building",
+   "pos": [
+    -713.58,
+    -0.57,
+    -132.89
+   ],
+   "building_id": "way/128488703",
+   "building_name": "France A. Córdova Recreational Sports Center",
+   "footprint_center": [
+    -708.45,
+    -1.42,
+    -132.21
+   ],
+   "base_y": -1.42,
+   "height": 16.8,
+   "sector": "S4"
+  },
+  {
+   "id": "dlr",
+   "name": "Hall for Discovery and Learning Research",
+   "kind": "building",
+   "pos": [
+    -707.73,
+    -2.02,
+    670.48
+   ],
+   "building_id": "way/283274992",
+   "building_name": "Hall for Discovery and Learning Research (DLR)",
+   "footprint_center": [
+    -710.04,
+    -1.97,
+    671.94
+   ],
+   "base_y": -1.97,
+   "height": 12.6,
+   "sector": null
+  },
+  {
+   "id": "wade_utility_plant",
+   "name": "Walter W. Wade Utility Plant",
+   "kind": "building",
+   "pos": [
+    136.36,
+    -12.24,
+    1130.12
+   ],
+   "building_id": "way/301832477",
+   "building_name": "Walter W. Wade Utility Plant",
+   "footprint_center": [
+    139.31,
+    -12.05,
+    1112.87
+   ],
+   "base_y": -12.05,
+   "height": 9.0,
+   "sector": null
+  },
+  {
+   "id": "airport_terminal",
+   "name": "Purdue Airport (KLAF) terminal",
+   "kind": "building",
+   "pos": [
+    -1432.6,
+    -4.33,
+    1224.81
+   ],
+   "building_id": "way/301915050",
+   "building_name": "Main Terminal Building (TERM)",
+   "footprint_center": [
+    -1432.58,
+    -4.19,
+    1226.37
+   ],
+   "base_y": -4.19,
+   "height": 12.6,
+   "sector": null
+  }
+ ],
+ "dining": [
+  {
+   "id": "1bowl_at_meredith_hall",
+   "name": "1bowl at Meredith Hall",
+   "type": "retail",
+   "source_type": "retail_quick_bite",
+   "operator": "Purdue Housing & Food Services (HFS)",
+   "building": "Meredith Hall",
+   "pos": [
+    -772.47,
+    0.03,
+    92.71
+   ],
+   "stations": [],
+   "building_id": "way/128488696",
+   "building_osm_name": "Meredith Hall",
+   "door_pos": [
+    -772.64,
+    0.78,
+    84.23
+   ],
+   "door_source": "osm_entrance:node/8681513367",
+   "rest_stop_id": "onebowl",
+   "sector": "S5"
+  },
+  {
+   "id": "earhart",
+   "name": "Earhart",
+   "type": "court",
+   "source_type": "dining_court",
+   "operator": "Purdue Housing & Food Services (HFS)",
+   "building": "Earhart Hall",
+   "pos": [
+    -921.62,
+    -0.65,
+    164.83
+   ],
+   "stations": [
+    "Granite Grill",
+    "The Pastry Shop",
+    "Oatmeal Bar",
+    "Heartland Classics",
+    "Aviator Snacks",
+    "The Gallery",
+    "Totally Italian",
+    "Salad Stop",
+    "Souper Deli"
+   ],
+   "building_id": "way/128488694",
+   "building_osm_name": "Earhart Hall",
+   "door_pos": [
+    -901.74,
+    0.23,
+    186.34
+   ],
+   "door_source": "osm_entrance:node/8681673407",
+   "rest_stop_id": "earhart",
+   "sector": "S5"
+  },
+  {
+   "id": "earhart_on_the_go",
+   "name": "Earhart On-the-GO!",
+   "type": "retail",
+   "source_type": "retail_on_the_go",
+   "operator": "Purdue Housing & Food Services (HFS)",
+   "building": "Earhart Hall",
+   "pos": [
+    -921.62,
+    -0.65,
+    164.83
+   ],
+   "stations": [],
+   "building_id": "way/128488694",
+   "building_osm_name": "Earhart Hall",
+   "door_pos": [
+    -901.74,
+    0.23,
+    186.34
+   ],
+   "door_source": "osm_entrance:node/8681673407",
+   "sector": "S5"
+  },
+  {
+   "id": "ford",
+   "name": "Ford",
+   "type": "court",
+   "source_type": "dining_court",
+   "operator": "Purdue Housing & Food Services (HFS)",
+   "building": "Ford Dining Court",
+   "pos": [
+    -472.49,
+    1.23,
+    -533.63
+   ],
+   "stations": [
+    "BoilerQ",
+    "Salami and Swiss",
+    "Sugar Hill",
+    "Potāto, Potäto",
+    "International Market",
+    "Parmesan Tomato",
+    "Simple Servings",
+    "Salads"
+   ],
+   "building_id": "way/283275005",
+   "building_osm_name": "Ford Dining Court",
+   "door_pos": [
+    -460.44,
+    1.12,
+    -493.48
+   ],
+   "door_source": "osm_entrance:node/3059897854",
+   "rest_stop_id": "ford",
+   "sector": "S4"
+  },
+  {
+   "id": "ford_on_the_go",
+   "name": "Ford On-the-GO!",
+   "type": "retail",
+   "source_type": "retail_on_the_go",
+   "operator": "Purdue Housing & Food Services (HFS)",
+   "building": "Ford Dining Court",
+   "pos": [
+    -472.49,
+    1.23,
+    -533.63
+   ],
+   "stations": [],
+   "building_id": "way/283275005",
+   "building_osm_name": "Ford Dining Court",
+   "door_pos": [
+    -460.44,
+    1.12,
+    -493.48
+   ],
+   "door_source": "osm_entrance:node/3059897854",
+   "sector": "S4"
+  },
+  {
+   "id": "hillenbrand",
+   "name": "Hillenbrand",
+   "type": "court",
+   "source_type": "dining_court",
+   "operator": "Purdue Housing & Food Services (HFS)",
+   "building": "Hillenbrand Hall",
+   "pos": [
+    -1078.22,
+    -0.7,
+    70.37
+   ],
+   "stations": [
+    "SafeBytes - Top 9 Free",
+    "Clickbait",
+    "Power Up",
+    "Cookie Cache",
+    "Bit by Bit",
+    "Big Bytes",
+    "Data Crunch",
+    "Firewall"
+   ],
+   "building_id": "way/128487952",
+   "building_osm_name": "Hillenbrand Hall",
+   "door_pos": [
+    -1091.14,
+    -0.53,
+    54.32
+   ],
+   "door_source": "osm_entrance:node/4747904187",
+   "rest_stop_id": "hillenbrand",
+   "sector": "S5"
+  },
+  {
+   "id": "lawson_on_the_go",
+   "name": "Lawson On-the-GO!",
+   "type": "retail",
+   "source_type": "retail_on_the_go",
+   "operator": "Purdue Housing & Food Services (HFS)",
+   "building": "Lawson Hall (LWSN)",
+   "pos": [
+    -247.42,
+    -0.47,
+    -16.87
+   ],
+   "stations": [],
+   "building_id": "way/159752222",
+   "building_osm_name": "Lawson Hall (LWSN)",
+   "door_pos": [
+    -234.4,
+    -0.87,
+    -16.37
+   ],
+   "door_source": "osm_entrance:node/8645410647",
+   "rest_stop_id": "on_the_go",
+   "sector": "S2"
+  },
+  {
+   "id": "petes_za_at_tarkington_hall",
+   "name": "Pete's Za at Tarkington Hall",
+   "type": "retail",
+   "source_type": "retail_quick_bite",
+   "operator": "Purdue Housing & Food Services (HFS)",
+   "building": "Tarkington (Newton Booth) Residence Hall (TARK)",
+   "pos": [
+    -561.98,
+    0.5,
+    -371.16
+   ],
+   "stations": [],
+   "building_id": "relation/12647702",
+   "building_osm_name": "Tarkington (Newton Booth) Residence Hall (TARK)",
+   "door_pos": [
+    -538.03,
+    0.09,
+    -391.3
+   ],
+   "door_source": "osm_entrance:node/3061050255",
+   "rest_stop_id": "petes_za",
+   "sector": "S4"
+  },
+  {
+   "id": "sushi_boss_at_south_hall",
+   "name": "Sushi Boss at South Hall",
+   "type": "retail",
+   "source_type": "retail_quick_bite",
+   "operator": "Purdue Housing & Food Services (HFS)",
+   "building": null,
+   "pos": [
+    -1089.15,
+    -0.72,
+    172.5
+   ],
+   "stations": [],
+   "building_id": "way/1558636642",
+   "building_osm_name": "South Hall",
+   "door_pos": [
+    -1113.12,
+    -1.17,
+    164.92
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S5"
+  },
+  {
+   "id": "wiley",
+   "name": "Wiley",
+   "type": "court",
+   "source_type": "dining_court",
+   "operator": "Purdue Housing & Food Services (HFS)",
+   "building": "Wiley Dining Court (WDCT)",
+   "pos": [
+    -576.13,
+    -0.2,
+    -158.34
+   ],
+   "stations": [
+    "Romeo & Parmesan",
+    "Classic Flavors",
+    "Fresh Tastes",
+    "Delectables",
+    "La Fonda",
+    "Mozzarella Fresca",
+    "Gluten Friendly",
+    "Vegetarian"
+   ],
+   "building_id": "way/184280688",
+   "building_osm_name": "Wiley Dining Court (WDCT)",
+   "door_pos": [
+    -555.37,
+    0.13,
+    -157.71
+   ],
+   "door_source": "osm_entrance:node/1947397339",
+   "rest_stop_id": "wiley",
+   "sector": "S4"
+  },
+  {
+   "id": "windsor",
+   "name": "Windsor",
+   "type": "court",
+   "source_type": "dining_court",
+   "operator": "Purdue Housing & Food Services (HFS)",
+   "building": "Windsor Halls",
+   "pos": [
+    -565.71,
+    -0.85,
+    20.03
+   ],
+   "stations": [
+    "SoHo International Market",
+    "Halal",
+    "Regent Grill",
+    "Portobello Road - Vegetarian",
+    "Pasta Bar",
+    "Chelsea Garden",
+    "Grain Central Station",
+    "Abby Road Deli",
+    "Devonshire Way"
+   ],
+   "building_id": "way/128488698",
+   "building_osm_name": "Windsor Halls",
+   "door_pos": [
+    -564.09,
+    -0.08,
+    26.82
+   ],
+   "door_source": "osm_entrance:node/8680003861",
+   "rest_stop_id": "windsor",
+   "sector": "S7"
+  },
+  {
+   "id": "windsor_on_the_go",
+   "name": "Windsor On-the-GO!",
+   "type": "retail",
+   "source_type": "retail_on_the_go",
+   "operator": "Purdue Housing & Food Services (HFS)",
+   "building": "Windsor Halls",
+   "pos": [
+    -565.71,
+    -0.85,
+    20.03
+   ],
+   "stations": [],
+   "building_id": "way/128488698",
+   "building_osm_name": "Windsor Halls",
+   "door_pos": [
+    -564.09,
+    -0.08,
+    26.82
+   ],
+   "door_source": "osm_entrance:node/8680003861",
+   "sector": "S7"
+  },
+  {
+   "id": "mad_mushroom_pizza",
+   "name": "Mad Mushroom Pizza",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed retail way/116427224)",
+   "pos": [
+    427.37,
+    -3.6,
+    354.87
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/116427224",
+   "building_osm_name": "",
+   "door_pos": [
+    426.89,
+    -3.82,
+    358.0
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "potbelly",
+   "name": "Potbelly",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed yes way/107141384)",
+   "pos": [
+    499.72,
+    -4.5,
+    303.83
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/107141384",
+   "building_osm_name": "",
+   "door_pos": [
+    507.16,
+    -5.17,
+    304.01
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "silver_dipper",
+   "name": "Silver Dipper",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "River Market Apartments",
+   "pos": [
+    850.03,
+    -27.35,
+    641.89
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/116427242",
+   "building_osm_name": "River Market Apartments",
+   "door_pos": [
+    840.38,
+    -27.06,
+    636.58
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "starbucks",
+   "name": "Starbucks",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed yes way/116427262)",
+   "pos": [
+    972.89,
+    -25.8,
+    630.37
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/116427262",
+   "building_osm_name": "",
+   "door_pos": [
+    966.85,
+    -25.89,
+    635.67
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "panera_bread",
+   "name": "Panera Bread",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "Wabash Landing Mall",
+   "pos": [
+    1123.2,
+    -27.36,
+    688.9
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "relation/13928949",
+   "building_osm_name": "Wabash Landing Mall",
+   "door_pos": [
+    1111.69,
+    -26.88,
+    699.12
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "chick_master_chi_hotpot",
+   "name": "Chick Master | Chi Hotpot",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "River Market Apartments",
+   "pos": [
+    830.74,
+    -27.35,
+    675.76
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/116427242",
+   "building_osm_name": "River Market Apartments",
+   "door_pos": [
+    823.85,
+    -27.02,
+    672.91
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "harrys_chocolate_shop",
+   "name": "Harry's Chocolate Shop",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "Von's",
+   "pos": [
+    423.76,
+    -3.81,
+    385.47
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/116427236",
+   "building_osm_name": "Von's",
+   "door_pos": [
+    419.48,
+    -3.98,
+    385.44
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "brothers",
+   "name": "Brother's",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed retail way/116427249)",
+   "pos": [
+    482.72,
+    -4.35,
+    356.41
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/116427249",
+   "building_osm_name": "",
+   "door_pos": [
+    483.16,
+    -4.93,
+    359.51
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "dairy_queen",
+   "name": "Dairy Queen",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed commercial way/283526730)",
+   "pos": [
+    -1322.16,
+    -1.73,
+    283.15
+   ],
+   "stations": [],
+   "zone": "west_campus_edge",
+   "building_id": "way/283526730",
+   "building_osm_name": "",
+   "door_pos": [
+    -1325.51,
+    -1.42,
+    297.32
+   ],
+   "door_source": "osm_entrance:node/7508551397",
+   "sector": "S5"
+  },
+  {
+   "id": "subway",
+   "name": "Subway",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed commercial way/283526731)",
+   "pos": [
+    -1297.91,
+    -1.59,
+    127.94
+   ],
+   "stations": [],
+   "zone": "west_campus_edge",
+   "building_id": "way/283526731",
+   "building_osm_name": "",
+   "door_pos": [
+    -1317.94,
+    -1.79,
+    127.99
+   ],
+   "door_source": "osm_entrance:node/4747906327",
+   "sector": "S5"
+  },
+  {
+   "id": "fiesta_mexican_grill",
+   "name": "Fiesta Mexican Grill",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed apartments way/302408404)",
+   "pos": [
+    618.52,
+    -7.41,
+    320.94
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/302408404",
+   "building_osm_name": "",
+   "door_pos": [
+    612.57,
+    -7.6,
+    321.14
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "papa_johns",
+   "name": "Papa John's",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "Provenance Apartments",
+   "pos": [
+    -1423.4,
+    -1.8,
+    358.52
+   ],
+   "stations": [],
+   "zone": "west_campus_edge",
+   "building_id": "way/1101856210",
+   "building_osm_name": "Provenance Apartments",
+   "door_pos": [
+    -1422.08,
+    -1.95,
+    353.38
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "vienna_coffee_house_and_bakery",
+   "name": "Vienna Coffee House & Bakery",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed yes way/116427239)",
+   "pos": [
+    551.29,
+    -6.91,
+    356.43
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/116427239",
+   "building_osm_name": "",
+   "door_pos": [
+    549.94,
+    -6.62,
+    362.44
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "subway_fuse",
+   "name": "Subway",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "FUSE",
+   "pos": [
+    -20.95,
+    2.48,
+    -580.18
+   ],
+   "stations": [],
+   "zone": "campus_edge_northwestern_ave",
+   "building_id": "way/256639574",
+   "building_osm_name": "FUSE",
+   "door_pos": [
+    -20.98,
+    1.87,
+    -574.26
+   ],
+   "door_source": "osm_entrance:node/6267229994",
+   "sector": "S6"
+  },
+  {
+   "id": "jimmy_johns",
+   "name": "Jimmy John's",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "FUSE",
+   "pos": [
+    -10.86,
+    2.48,
+    -580.35
+   ],
+   "stations": [],
+   "zone": "campus_edge_northwestern_ave",
+   "building_id": "way/256639574",
+   "building_osm_name": "FUSE",
+   "door_pos": [
+    -20.98,
+    1.87,
+    -574.26
+   ],
+   "door_source": "osm_entrance:node/6267229994",
+   "sector": "S6"
+  },
+  {
+   "id": "yori",
+   "name": "Yori",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed commercial way/256639576)",
+   "pos": [
+    -1302.59,
+    -1.68,
+    201.57
+   ],
+   "stations": [],
+   "zone": "west_campus_edge",
+   "building_id": "way/256639576",
+   "building_osm_name": "",
+   "door_pos": [
+    -1294.43,
+    -1.75,
+    190.5
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S5"
+  },
+  {
+   "id": "starbucks_pmu",
+   "name": "Starbucks",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "Purdue Student Union",
+   "pos": [
+    214.08,
+    -2.49,
+    252.88
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/117146490",
+   "building_osm_name": "Purdue Memorial Union (PMU)",
+   "door_pos": [
+    196.37,
+    -1.24,
+    239.4
+   ],
+   "entrance": [
+    199.2,
+    -1.09,
+    239.4
+   ],
+   "door_source": "landmarks-b PmuBuilder entrance_world_pos",
+   "rest_stop_id": "starbucks_pmu",
+   "sector": "S3"
+  },
+  {
+   "id": "starbucks_msee",
+   "name": "Starbucks",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "Materials Science and Electrical Engineering (MSEE)",
+   "pos": [
+    143.58,
+    1.47,
+    -214.36
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/158307858",
+   "building_osm_name": "Materials Science and Electrical Engineering (MSEE)",
+   "door_pos": [
+    148.47,
+    1.21,
+    -202.94
+   ],
+   "door_source": "osm_entrance:node/3468853514",
+   "rest_stop_id": "starbucks_walc",
+   "sector": "S1"
+  },
+  {
+   "id": "dusk_till_dawn_fried_chicken_and_seafood",
+   "name": "Dusk Till Dawn Fried Chicken & Seafood",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "Wabash Landing Mall",
+   "pos": [
+    1058.41,
+    -27.36,
+    654.9
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "relation/13928949",
+   "building_osm_name": "Wabash Landing Mall",
+   "door_pos": [
+    1055.79,
+    -26.54,
+    660.32
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "noodles_and_company",
+   "name": "Noodles & Company",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed apartments way/302408404)",
+   "pos": [
+    617.81,
+    -7.41,
+    357.32
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/302408404",
+   "building_osm_name": "",
+   "door_pos": [
+    613.0,
+    -8.03,
+    358.63
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "red_mango",
+   "name": "Red Mango",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed apartments way/302408404)",
+   "pos": [
+    617.59,
+    -7.41,
+    336.74
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/302408404",
+   "building_osm_name": "",
+   "door_pos": [
+    613.04,
+    -7.87,
+    337.94
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "maru_sushi",
+   "name": "Maru Sushi",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed apartments way/302408404)",
+   "pos": [
+    618.26,
+    -7.41,
+    305.36
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/302408404",
+   "building_osm_name": "",
+   "door_pos": [
+    613.47,
+    -7.21,
+    303.99
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "noodles_and_i",
+   "name": "Noodles & I",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed yes way/116427239)",
+   "pos": [
+    592.11,
+    -6.91,
+    327.56
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/116427239",
+   "building_osm_name": "",
+   "door_pos": [
+    595.12,
+    -7.21,
+    326.7
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "ampm",
+   "name": "ampm",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed yes way/116427239)",
+   "pos": [
+    577.64,
+    -6.91,
+    357.9
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/116427239",
+   "building_osm_name": "",
+   "door_pos": [
+    578.21,
+    -7.15,
+    363.45
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "dakshin",
+   "name": "DAKSHIN",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "River Market Apartments",
+   "pos": [
+    823.66,
+    -27.35,
+    689.29
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/116427242",
+   "building_osm_name": "River Market Apartments",
+   "door_pos": [
+    820.04,
+    -27.18,
+    680.86
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "happy_china",
+   "name": "Happy China",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "River Market Apartments",
+   "pos": [
+    880.53,
+    -27.35,
+    649.47
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/116427242",
+   "building_osm_name": "River Market Apartments",
+   "door_pos": [
+    882.89,
+    -27.23,
+    644.2
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "o_ishi",
+   "name": "O-ishi",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "River Market Apartments",
+   "pos": [
+    876.42,
+    -27.35,
+    647.23
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/116427242",
+   "building_osm_name": "River Market Apartments",
+   "door_pos": [
+    878.55,
+    -27.23,
+    642.09
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "chick_fil_a",
+   "name": "Chick-fil-A",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "Frieda Parker Hall",
+   "pos": [
+    -447.22,
+    0.22,
+    -134.49
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/886353320",
+   "building_osm_name": "Frieda Parker Hall",
+   "door_pos": [
+    -455.12,
+    0.22,
+    -161.94
+   ],
+   "door_source": "osm_entrance:node/9998555892",
+   "rest_stop_id": "chickfila",
+   "sector": "S4"
+  },
+  {
+   "id": "walk_ons_sports_bistreaux",
+   "name": "Walk On's Sports Bistreaux",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "Purdue Student Union",
+   "pos": [
+    250.85,
+    -2.49,
+    289.63
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/117146490",
+   "building_osm_name": "Purdue Memorial Union (PMU)",
+   "door_pos": [
+    196.37,
+    -1.24,
+    239.4
+   ],
+   "entrance": [
+    199.2,
+    -1.09,
+    239.4
+   ],
+   "door_source": "landmarks-b PmuBuilder entrance_world_pos",
+   "sector": "S3"
+  },
+  {
+   "id": "pizza_and_parm",
+   "name": "Pizza and Parm",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "Purdue Student Union",
+   "pos": [
+    228.26,
+    -2.49,
+    231.64
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/117146490",
+   "building_osm_name": "Purdue Memorial Union (PMU)",
+   "door_pos": [
+    196.37,
+    -1.24,
+    239.4
+   ],
+   "entrance": [
+    199.2,
+    -1.09,
+    239.4
+   ],
+   "door_source": "landmarks-b PmuBuilder entrance_world_pos",
+   "sector": "S3"
+  },
+  {
+   "id": "bbq_district",
+   "name": "BBQ District",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "Purdue Student Union",
+   "pos": [
+    228.44,
+    -2.49,
+    210.84
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/117146490",
+   "building_osm_name": "Purdue Memorial Union (PMU)",
+   "door_pos": [
+    196.37,
+    -1.24,
+    239.4
+   ],
+   "entrance": [
+    199.2,
+    -1.09,
+    239.4
+   ],
+   "door_source": "landmarks-b PmuBuilder entrance_world_pos",
+   "sector": "S3"
+  },
+  {
+   "id": "boilermaker_market",
+   "name": "Boilermaker Market",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "Purdue Student Union",
+   "pos": [
+    292.48,
+    -2.49,
+    274.56
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/117146490",
+   "building_osm_name": "Purdue Memorial Union (PMU)",
+   "door_pos": [
+    196.37,
+    -1.24,
+    239.4
+   ],
+   "entrance": [
+    199.2,
+    -1.09,
+    239.4
+   ],
+   "door_source": "landmarks-b PmuBuilder entrance_world_pos",
+   "sector": "S3"
+  },
+  {
+   "id": "latin_inspired",
+   "name": "Latin Inspired",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "Purdue Student Union",
+   "pos": [
+    227.72,
+    -2.49,
+    223.0
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/117146490",
+   "building_osm_name": "Purdue Memorial Union (PMU)",
+   "door_pos": [
+    196.37,
+    -1.24,
+    239.4
+   ],
+   "entrance": [
+    199.2,
+    -1.09,
+    239.4
+   ],
+   "door_source": "landmarks-b PmuBuilder entrance_world_pos",
+   "sector": "S3"
+  },
+  {
+   "id": "sol_torro",
+   "name": "Sol Torro",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "Purdue Student Union",
+   "pos": [
+    219.68,
+    -2.49,
+    221.65
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/117146490",
+   "building_osm_name": "Purdue Memorial Union (PMU)",
+   "door_pos": [
+    196.37,
+    -1.24,
+    239.4
+   ],
+   "entrance": [
+    199.2,
+    -1.09,
+    239.4
+   ],
+   "door_source": "landmarks-b PmuBuilder entrance_world_pos",
+   "sector": "S3"
+  },
+  {
+   "id": "main_street_poke",
+   "name": "Main Street Poke",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "Purdue Student Union",
+   "pos": [
+    246.6,
+    -2.49,
+    236.13
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/117146490",
+   "building_osm_name": "Purdue Memorial Union (PMU)",
+   "door_pos": [
+    196.37,
+    -1.24,
+    239.4
+   ],
+   "entrance": [
+    199.2,
+    -1.09,
+    239.4
+   ],
+   "door_source": "landmarks-b PmuBuilder entrance_world_pos",
+   "sector": "S3"
+  },
+  {
+   "id": "fresh_fare",
+   "name": "Fresh Fare",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "Purdue Student Union",
+   "pos": [
+    245.14,
+    -2.49,
+    210.47
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/117146490",
+   "building_osm_name": "Purdue Memorial Union (PMU)",
+   "door_pos": [
+    196.37,
+    -1.24,
+    239.4
+   ],
+   "entrance": [
+    199.2,
+    -1.09,
+    239.4
+   ],
+   "door_source": "landmarks-b PmuBuilder entrance_world_pos",
+   "sector": "S3"
+  },
+  {
+   "id": "sushi_boss",
+   "name": "Sushi Boss",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "Purdue Student Union",
+   "pos": [
+    226.87,
+    -2.49,
+    258.38
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/117146490",
+   "building_osm_name": "Purdue Memorial Union (PMU)",
+   "door_pos": [
+    196.37,
+    -1.24,
+    239.4
+   ],
+   "entrance": [
+    199.2,
+    -1.09,
+    239.4
+   ],
+   "door_source": "landmarks-b PmuBuilder entrance_world_pos",
+   "sector": "S3"
+  },
+  {
+   "id": "aatish",
+   "name": "Aatish",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "Purdue Student Union",
+   "pos": [
+    226.99,
+    -2.49,
+    266.17
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/117146490",
+   "building_osm_name": "Purdue Memorial Union (PMU)",
+   "door_pos": [
+    196.37,
+    -1.24,
+    239.4
+   ],
+   "entrance": [
+    199.2,
+    -1.09,
+    239.4
+   ],
+   "door_source": "landmarks-b PmuBuilder entrance_world_pos",
+   "sector": "S3"
+  },
+  {
+   "id": "chef_bill_kim",
+   "name": "Chef Bill Kim",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "Purdue Student Union",
+   "pos": [
+    220.88,
+    -2.49,
+    261.15
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/117146490",
+   "building_osm_name": "Purdue Memorial Union (PMU)",
+   "door_pos": [
+    196.37,
+    -1.24,
+    239.4
+   ],
+   "entrance": [
+    199.2,
+    -1.09,
+    239.4
+   ],
+   "door_source": "landmarks-b PmuBuilder entrance_world_pos",
+   "sector": "S3"
+  },
+  {
+   "id": "ohana_eats",
+   "name": "Ohana Eats",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed yes way/301606214)",
+   "pos": [
+    32.35,
+    1.26,
+    -469.24
+   ],
+   "stations": [],
+   "zone": "campus_edge_northwestern_ave",
+   "building_id": "way/301606214",
+   "building_osm_name": "Ohana Eats",
+   "door_pos": [
+    31.87,
+    1.68,
+    -465.13
+   ],
+   "door_source": "osm_entrance:node/3106173112",
+   "sector": "S1"
+  },
+  {
+   "id": "discount_den",
+   "name": "Discount Den",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed yes way/301606214)",
+   "pos": [
+    49.94,
+    1.26,
+    -469.87
+   ],
+   "stations": [],
+   "zone": "campus_edge_northwestern_ave",
+   "building_id": "way/301606214",
+   "building_osm_name": "Ohana Eats",
+   "door_pos": [
+    50.24,
+    1.46,
+    -464.76
+   ],
+   "door_source": "osm_entrance:node/7507549961",
+   "sector": "S1"
+  },
+  {
+   "id": "dominos",
+   "name": "Domino's",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed yes way/301606214)",
+   "pos": [
+    66.2,
+    1.26,
+    -468.68
+   ],
+   "stations": [],
+   "zone": "campus_edge_northwestern_ave",
+   "building_id": "way/301606214",
+   "building_osm_name": "Ohana Eats",
+   "door_pos": [
+    66.48,
+    1.35,
+    -464.44
+   ],
+   "door_source": "osm_entrance:node/7507549955",
+   "sector": "S1"
+  },
+  {
+   "id": "insomnia_cookies",
+   "name": "Insomnia Cookies",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed retail way/305920203)",
+   "pos": [
+    89.34,
+    1.29,
+    -476.18
+   ],
+   "stations": [],
+   "zone": "campus_edge_northwestern_ave",
+   "building_id": "way/305920203",
+   "building_osm_name": "Insomnia Cookies",
+   "door_pos": [
+    89.04,
+    1.11,
+    -468.89
+   ],
+   "door_source": "osm_entrance:node/3106173108",
+   "sector": "S6"
+  },
+  {
+   "id": "greyhouse_coffee",
+   "name": "Greyhouse Coffee",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed yes way/71497514)",
+   "pos": [
+    525.52,
+    -5.79,
+    345.21
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/71497514",
+   "building_osm_name": "",
+   "door_pos": [
+    522.06,
+    -6.07,
+    361.01
+   ],
+   "door_source": "osm_entrance:node/850436876",
+   "sector": "S3"
+  },
+  {
+   "id": "einstein_bros_bagels",
+   "name": "Einstein Bros. Bagels",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed yes way/71497505)",
+   "pos": [
+    495.32,
+    -3.92,
+    243.89
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/71497505",
+   "building_osm_name": "",
+   "door_pos": [
+    504.65,
+    -4.21,
+    244.1
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "mango_mango_dessert",
+   "name": "Mango Mango Dessert",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed yes way/71497489)",
+   "pos": [
+    499.44,
+    -4.33,
+    275.7
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/71497489",
+   "building_osm_name": "",
+   "door_pos": [
+    506.6,
+    -4.66,
+    275.85
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "hotbox_pizza",
+   "name": "HotBox Pizza",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "Hi Vine",
+   "pos": [
+    520.82,
+    -5.52,
+    146.45
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/860826644",
+   "building_osm_name": "Hi Vine",
+   "door_pos": [
+    512.44,
+    -3.89,
+    147.82
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "raising_canes",
+   "name": "Raising Cane's",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "Rise on Chauncey",
+   "pos": [
+    625.0,
+    -20.0,
+    478.77
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/604071163",
+   "building_osm_name": "Rise on Chauncey",
+   "door_pos": [
+    628.09,
+    -14.53,
+    475.24
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "dos_amigos_mexican_restaurant",
+   "name": "Dos Amigos Mexican Restaurant",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed commercial way/283273599)",
+   "pos": [
+    1242.05,
+    -26.99,
+    440.63
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/283273599",
+   "building_osm_name": "",
+   "door_pos": [
+    1242.66,
+    -26.43,
+    450.54
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "latea",
+   "name": "Latea",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "Wabash Landing Mall",
+   "pos": [
+    1123.2,
+    -27.36,
+    700.94
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "relation/13928949",
+   "building_osm_name": "Wabash Landing Mall",
+   "door_pos": [
+    1119.89,
+    -25.85,
+    704.66
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "ajs",
+   "name": "AJ's",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "Hi Vine",
+   "pos": [
+    518.58,
+    -5.52,
+    135.81
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/860826644",
+   "building_osm_name": "Hi Vine",
+   "door_pos": [
+    512.14,
+    -3.74,
+    136.88
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "town_and_gown",
+   "name": "Town & Gown",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed commercial way/955677959)",
+   "pos": [
+    834.94,
+    -26.3,
+    489.38
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/955677959",
+   "building_osm_name": "",
+   "door_pos": [
+    830.84,
+    -26.48,
+    487.83
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "the_burrow",
+   "name": "The Burrow",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "Cary Quadrangle Northeast (CQNE)",
+   "pos": [
+    -300.1,
+    2.74,
+    -604.2
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/75498142",
+   "building_osm_name": "Cary Quadrangle Northeast (CQNE)",
+   "door_pos": [
+    -305.18,
+    2.3,
+    -596.0
+   ],
+   "door_source": "osm_entrance:node/8680951977",
+   "sector": "S4"
+  },
+  {
+   "id": "strings",
+   "name": "Strings",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed yes way/116427239)",
+   "pos": [
+    589.93,
+    -6.91,
+    358.67
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/116427239",
+   "building_osm_name": "",
+   "door_pos": [
+    594.82,
+    -7.53,
+    359.16
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "tsaocaa",
+   "name": "Tsaocaa",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed retail way/116427224)",
+   "pos": [
+    439.48,
+    -3.6,
+    354.8
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/116427224",
+   "building_osm_name": "",
+   "door_pos": [
+    439.6,
+    -4.03,
+    358.06
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "ygf_malatang",
+   "name": "YGF Malatang",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "Rise on Chauncey",
+   "pos": [
+    618.11,
+    -20.0,
+    477.92
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/604071163",
+   "building_osm_name": "Rise on Chauncey",
+   "door_pos": [
+    623.19,
+    -16.76,
+    473.5
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "scoops_sweets",
+   "name": "Scoops + Sweets",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "Honors College and Residences North",
+   "pos": [
+    -465.73,
+    0.6,
+    22.59
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/470285119",
+   "building_osm_name": "Honors College and Residences North",
+   "door_pos": [
+    -461.41,
+    0.39,
+    11.08
+   ],
+   "door_source": "osm_entrance:node/8677757887",
+   "sector": "S7"
+  },
+  {
+   "id": "neon_cactus",
+   "name": "Neon Cactus",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed yes way/230052563)",
+   "pos": [
+    1151.74,
+    -26.87,
+    440.94
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/230052563",
+   "building_osm_name": "",
+   "door_pos": [
+    1151.56,
+    -26.6,
+    449.82
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "taste_of_india",
+   "name": "Taste of India",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "State Street Towers",
+   "pos": [
+    782.86,
+    -26.18,
+    610.41
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/116427251",
+   "building_osm_name": "State Street Towers",
+   "door_pos": [
+    786.46,
+    -25.29,
+    610.95
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "bao_dumpling",
+   "name": "Bao Dumpling",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "State Street Towers",
+   "pos": [
+    777.07,
+    -26.18,
+    622.81
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/116427251",
+   "building_osm_name": "State Street Towers",
+   "door_pos": [
+    781.51,
+    -25.47,
+    626.91
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "the_tap",
+   "name": "The Tap",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "Rise on Chauncey",
+   "pos": [
+    610.76,
+    -20.0,
+    476.77
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/604071163",
+   "building_osm_name": "Rise on Chauncey",
+   "door_pos": [
+    606.36,
+    -16.97,
+    475.12
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "ktv_bubble_tea",
+   "name": "KTV Bubble Tea",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed yes way/230052563)",
+   "pos": [
+    1168.35,
+    -26.87,
+    440.08
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/230052563",
+   "building_osm_name": "",
+   "door_pos": [
+    1169.08,
+    -26.54,
+    449.55
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "shen_ye_harrison_grill",
+   "name": "Shen Ye @ Harrison Grill",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "Harrison Hall",
+   "pos": [
+    -1075.89,
+    -0.58,
+    257.93
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "relation/12652929",
+   "building_osm_name": "Harrison Hall",
+   "door_pos": [
+    -1052.91,
+    0.14,
+    272.16
+   ],
+   "door_source": "osm_entrance:node/3061330013",
+   "sector": "S5"
+  },
+  {
+   "id": "taste",
+   "name": "Taste",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed commercial way/283273599)",
+   "pos": [
+    1237.44,
+    -26.99,
+    440.81
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/283273599",
+   "building_osm_name": "",
+   "door_pos": [
+    1237.87,
+    -26.45,
+    450.56
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "peppercorns_kitchen",
+   "name": "Peppercorns Kitchen",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "Wabash Landing Mall",
+   "pos": [
+    1117.5,
+    -27.36,
+    693.31
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "relation/13928949",
+   "building_osm_name": "Wabash Landing Mall",
+   "door_pos": [
+    1111.1,
+    -26.91,
+    698.99
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "panera_bread_mrds",
+   "name": "Panera Bread",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "Meredith Hall South",
+   "pos": [
+    -717.03,
+    1.02,
+    197.5
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/859157050",
+   "building_osm_name": "Meredith Hall South",
+   "door_pos": [
+    -715.64,
+    1.18,
+    201.48
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S5"
+  },
+  {
+   "id": "unnamed_convenience",
+   "name": "(unnamed convenience)",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "Meredith Hall South",
+   "pos": [
+    -740.58,
+    1.02,
+    196.59
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/859157050",
+   "building_osm_name": "Meredith Hall South",
+   "door_pos": [
+    -741.56,
+    1.32,
+    201.74
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S5"
+  },
+  {
+   "id": "qdoba",
+   "name": "Qdoba",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "Meredith Hall South",
+   "pos": [
+    -725.66,
+    1.02,
+    196.33
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/859157050",
+   "building_osm_name": "Meredith Hall South",
+   "door_pos": [
+    -724.31,
+    1.22,
+    201.54
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S5"
+  },
+  {
+   "id": "leaps_coffee_shop",
+   "name": "Leaps Coffee Shop",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "Purdue Student Union",
+   "pos": [
+    288.57,
+    -2.49,
+    278.44
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/117146490",
+   "building_osm_name": "Purdue Memorial Union (PMU)",
+   "door_pos": [
+    196.37,
+    -1.24,
+    239.4
+   ],
+   "entrance": [
+    199.2,
+    -1.09,
+    239.4
+   ],
+   "door_source": "landmarks-b PmuBuilder entrance_world_pos",
+   "sector": "S3"
+  },
+  {
+   "id": "811_modern_bistro",
+   "name": "811 Modern Bistro",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "Purdue Student Union",
+   "pos": [
+    289.13,
+    -2.49,
+    287.63
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/117146490",
+   "building_osm_name": "Purdue Memorial Union (PMU)",
+   "door_pos": [
+    196.37,
+    -1.24,
+    239.4
+   ],
+   "entrance": [
+    199.2,
+    -1.09,
+    239.4
+   ],
+   "door_source": "landmarks-b PmuBuilder entrance_world_pos",
+   "sector": "S3"
+  },
+  {
+   "id": "au_bon_pain",
+   "name": "Au Bon Pain",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "Wilmeth Active Learning Center (WALC)",
+   "pos": [
+    80.57,
+    0.0,
+    12.64
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/508846031",
+   "building_osm_name": "Wilmeth Active Learning Center (WALC)",
+   "door_pos": [
+    102.4,
+    -0.07,
+    20.87
+   ],
+   "door_source": "osm_entrance:node/10689199036",
+   "sector": "S2"
+  },
+  {
+   "id": "sakanaya_purdue",
+   "name": "Sakanaya Purdue",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": "Sakanaya PU LLC",
+   "building": "Verve",
+   "pos": [
+    591.42,
+    -13.37,
+    540.71
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/1424680532",
+   "building_osm_name": "Verve",
+   "door_pos": [
+    586.92,
+    -10.26,
+    538.37
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "pizza_uncommon",
+   "name": "Pizza Uncommon",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "near hub",
+   "pos": [
+    689.11,
+    -17.81,
+    522.96
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "door_pos": [
+    689.11,
+    -17.81,
+    522.96
+   ],
+   "door_source": "point_not_in_building",
+   "sector": "S3"
+  },
+  {
+   "id": "bibibop",
+   "name": "Bibibop",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "near hub",
+   "pos": [
+    676.53,
+    -17.9,
+    516.43
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "door_pos": [
+    676.53,
+    -17.9,
+    516.43
+   ],
+   "door_source": "point_not_in_building",
+   "sector": "S3"
+  },
+  {
+   "id": "famous_franks_cary_knight_spot",
+   "name": "Famous Frank's @ Cary Knight Spot",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "Cary Quadrangle South (CQS)",
+   "pos": [
+    -248.54,
+    1.3,
+    -499.09
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/75498144",
+   "building_osm_name": "Cary Quadrangle South (CQS)",
+   "door_pos": [
+    -244.68,
+    1.53,
+    -499.6
+   ],
+   "door_source": "osm_entrance:node/8680951914",
+   "sector": "S4"
+  },
+  {
+   "id": "clubhouse_bar_and_grill",
+   "name": "Clubhouse Bar & Grill",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "The Pete Dye Clubhouse",
+   "pos": [
+    -1007.76,
+    19.78,
+    -1268.15
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/1319175917",
+   "building_osm_name": "The Pete Dye Clubhouse",
+   "door_pos": [
+    -1007.7,
+    19.94,
+    -1261.33
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "grab_and_go",
+   "name": "Grab & Go",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "The Pete Dye Clubhouse",
+   "pos": [
+    -998.16,
+    19.78,
+    -1260.8
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/1319175917",
+   "building_osm_name": "The Pete Dye Clubhouse",
+   "door_pos": [
+    -997.07,
+    20.08,
+    -1255.55
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "boilerhouse_prime",
+   "name": "Boilerhouse Prime",
+   "type": "retail",
+   "source_type": "retail",
+   "operator": "Purdue Food Co. (Aramark) - inferred",
+   "building": "The Pete Dye Clubhouse",
+   "pos": [
+    -1020.42,
+    19.78,
+    -1280.35
+   ],
+   "stations": [],
+   "zone": "campus",
+   "building_id": "way/1319175917",
+   "building_osm_name": "The Pete Dye Clubhouse",
+   "door_pos": [
+    -1014.26,
+    20.35,
+    -1288.1
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "hyderabad_house",
+   "name": "Hyderabad House",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed yes way/107141384)",
+   "pos": [
+    480.14,
+    -4.5,
+    302.25
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/107141384",
+   "building_osm_name": "",
+   "door_pos": [
+    478.56,
+    -4.33,
+    308.63
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "indian_and_international_grocery",
+   "name": "Indian & International Grocery",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed yes way/71497496)",
+   "pos": [
+    527.61,
+    -5.42,
+    311.14
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/71497496",
+   "building_osm_name": "",
+   "door_pos": [
+    523.24,
+    -5.54,
+    311.06
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "everbowl",
+   "name": "Everbowl",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "Hi Vine",
+   "pos": [
+    518.5,
+    -5.52,
+    115.18
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/860826644",
+   "building_osm_name": "Hi Vine",
+   "door_pos": [
+    511.76,
+    -3.66,
+    114.82
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "java_house",
+   "name": "Java House",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "Hi Vine",
+   "pos": [
+    525.89,
+    -5.52,
+    153.57
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/860826644",
+   "building_osm_name": "Hi Vine",
+   "door_pos": [
+    525.51,
+    -4.05,
+    159.07
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "taco_express",
+   "name": "Taco Express",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed yes way/116427239)",
+   "pos": [
+    592.27,
+    -6.91,
+    341.04
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/116427239",
+   "building_osm_name": "",
+   "door_pos": [
+    595.19,
+    -7.29,
+    340.75
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "where_else",
+   "name": "Where Else",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed retail way/116427249)",
+   "pos": [
+    470.77,
+    -4.35,
+    356.71
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/116427249",
+   "building_osm_name": "",
+   "door_pos": [
+    470.39,
+    -4.67,
+    359.28
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "nine_irish_brothers_west_lafayette",
+   "name": "Nine Irish Brothers West Lafayette",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "near La Hacienda",
+   "pos": [
+    918.5,
+    -26.8,
+    465.15
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "door_pos": [
+    918.5,
+    -26.8,
+    465.15
+   ],
+   "door_source": "point_not_in_building",
+   "sector": null
+  },
+  {
+   "id": "lucky_dog",
+   "name": "Lucky Dog",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed commercial way/283273599)",
+   "pos": [
+    1179.56,
+    -26.99,
+    441.01
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/283273599",
+   "building_osm_name": "",
+   "door_pos": [
+    1178.26,
+    -26.54,
+    449.18
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "rolling_bowl",
+   "name": "Rolling Bowl",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "Rolling Bowl",
+   "pos": [
+    534.37,
+    -5.27,
+    301.87
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/71497486",
+   "building_osm_name": "Rolling Bowl",
+   "door_pos": [
+    523.31,
+    -5.42,
+    301.52
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "panda_express",
+   "name": "Panda Express",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "Panda Express",
+   "pos": [
+    533.6,
+    -5.04,
+    287.12
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/71497488",
+   "building_osm_name": "Panda Express",
+   "door_pos": [
+    534.17,
+    -5.21,
+    277.16
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "chipotle",
+   "name": "Chipotle",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "Chipotle",
+   "pos": [
+    584.24,
+    -8.61,
+    406.0
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/71497490",
+   "building_osm_name": "Chipotle",
+   "door_pos": [
+    579.45,
+    -9.1,
+    414.02
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "jimmy_johns_jimmy_johns",
+   "name": "Jimmy John's",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "Jimmy John's",
+   "pos": [
+    479.78,
+    -4.93,
+    388.65
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/116427223",
+   "building_osm_name": "Jimmy John's",
+   "door_pos": [
+    472.47,
+    -4.58,
+    388.16
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "mcdonalds",
+   "name": "McDonald's",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "McDonald's",
+   "pos": [
+    786.07,
+    -23.73,
+    521.02
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/116427228",
+   "building_osm_name": "McDonald's",
+   "door_pos": [
+    784.12,
+    -23.79,
+    528.81
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "triple_xxx_family_restaurant",
+   "name": "Triple XXX Family Restaurant",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "Triple XXX Family Restaurant",
+   "pos": [
+    732.34,
+    -19.36,
+    507.58
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/116427250",
+   "building_osm_name": "Triple XXX Family Restaurant",
+   "door_pos": [
+    737.67,
+    -19.89,
+    509.54
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S3"
+  },
+  {
+   "id": "wendys",
+   "name": "Wendy's",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "Wendy's",
+   "pos": [
+    1000.43,
+    -26.36,
+    631.49
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/116427259",
+   "building_osm_name": "Wendy's",
+   "door_pos": [
+    993.85,
+    -26.59,
+    629.39
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "mcdonalds_mcdonalds",
+   "name": "McDonald's",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "McDonald's",
+   "pos": [
+    76.37,
+    1.42,
+    -418.71
+   ],
+   "stations": [],
+   "zone": "campus_edge_northwestern_ave",
+   "building_id": "way/256640455",
+   "building_osm_name": "McDonald's",
+   "door_pos": [
+    68.54,
+    1.22,
+    -412.15
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": "S1"
+  },
+  {
+   "id": "unnamed_restaurant",
+   "name": "(unnamed restaurant)",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed yes way/283273593)",
+   "pos": [
+    1012.52,
+    -27.01,
+    555.46
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/283273593",
+   "building_osm_name": "",
+   "door_pos": [
+    1011.98,
+    -27.36,
+    566.54
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "la_hacienda",
+   "name": "La Hacienda",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "La Hacienda",
+   "pos": [
+    971.71,
+    -27.31,
+    437.98
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/283273595",
+   "building_osm_name": "La Hacienda",
+   "door_pos": [
+    971.94,
+    -27.58,
+    427.61
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "better_world_market",
+   "name": "Better World Market",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "Better World Market",
+   "pos": [
+    1326.71,
+    -26.69,
+    551.15
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/283273618",
+   "building_osm_name": "Better World Market",
+   "door_pos": [
+    1308.71,
+    -26.95,
+    550.98
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "family_express",
+   "name": "Family Express",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": "Family Express",
+   "building": "Family Express",
+   "pos": [
+    -533.56,
+    29.17,
+    -2021.29
+   ],
+   "stations": [],
+   "zone": "campus_edge_northwestern_ave",
+   "building_id": "way/374563309",
+   "building_osm_name": "Family Express",
+   "door_pos": [
+    -525.32,
+    28.95,
+    -2026.17
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "unnamed_convenience_poi",
+   "name": "(unnamed convenience)",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "(unnamed yes way/450618590)",
+   "pos": [
+    -619.53,
+    28.9,
+    -2126.64
+   ],
+   "stations": [],
+   "zone": "campus_edge_northwestern_ave",
+   "building_id": "way/450618590",
+   "building_osm_name": "",
+   "door_pos": [
+    -628.71,
+    28.79,
+    -2124.84
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  },
+  {
+   "id": "speedway",
+   "name": "Speedway",
+   "type": "offcampus",
+   "source_type": "offcampus_retail",
+   "operator": null,
+   "building": "Speedway",
+   "pos": [
+    1029.85,
+    -25.9,
+    719.72
+   ],
+   "stations": [],
+   "zone": "levee_village_state_st",
+   "building_id": "way/860777066",
+   "building_osm_name": "Speedway",
+   "door_pos": [
+    1023.58,
+    -25.98,
+    716.51
+   ],
+   "door_source": "footprint_edge_nearest_path",
+   "sector": null
+  }
+ ],
+ "residence_halls": [
+  {
+   "id": "cqne",
+   "name": "Cary Quadrangle Northeast (CQNE)",
+   "group": "Cary Quadrangle",
+   "kind": "university_hall",
+   "building_id": "way/75498142",
+   "center": [
+    -294.38,
+    2.74,
+    -603.89
+   ],
+   "pos": [
+    -294.38,
+    2.74,
+    -603.89
+   ],
+   "entrance": [
+    -294.29,
+    2.28,
+    -612.06
+   ],
+   "entrance_source": "osm_entrance:node/8680951929",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "collegiate_gothic",
+   "area_m2": 840.1,
+   "sector": "S4"
+  },
+  {
+   "id": "cqs",
+   "name": "Cary Quadrangle South (CQS)",
+   "group": "Cary Quadrangle",
+   "kind": "university_hall",
+   "building_id": "way/75498144",
+   "center": [
+    -329.34,
+    1.3,
+    -514.56
+   ],
+   "pos": [
+    -329.34,
+    1.3,
+    -514.56
+   ],
+   "entrance": [
+    -286.84,
+    2.43,
+    -492.02
+   ],
+   "entrance_source": "osm_entrance:node/8680918989",
+   "levels": 6,
+   "height_m": 21.9,
+   "style": "collegiate_gothic",
+   "area_m2": 3144.1,
+   "sector": "S4"
+  },
+  {
+   "id": "cqe",
+   "name": "Cary Quadrangle East (CQE)",
+   "group": "Cary Quadrangle",
+   "kind": "university_hall",
+   "building_id": "way/75498145",
+   "center": [
+    -246.56,
+    2.47,
+    -566.52
+   ],
+   "pos": [
+    -246.56,
+    2.47,
+    -566.52
+   ],
+   "entrance": [
+    -238.42,
+    2.18,
+    -566.33
+   ],
+   "entrance_source": "osm_entrance:node/8680951941",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "collegiate_gothic",
+   "area_m2": 1091.5,
+   "sector": "S4"
+  },
+  {
+   "id": "cqw",
+   "name": "Cary Quadrangle West (CQW)",
+   "group": "Cary Quadrangle",
+   "kind": "university_hall",
+   "building_id": "way/75498147",
+   "center": [
+    -415.41,
+    1.67,
+    -570.47
+   ],
+   "pos": [
+    -415.41,
+    1.67,
+    -570.47
+   ],
+   "entrance": [
+    -423.69,
+    1.7,
+    -570.25
+   ],
+   "entrance_source": "osm_entrance:node/8680951943",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "collegiate_gothic",
+   "area_m2": 1139.1,
+   "sector": "S4"
+  },
+  {
+   "id": "cqnw",
+   "name": "Cary Quadrangle Northwest (CQNW)",
+   "group": "Cary Quadrangle",
+   "kind": "university_hall",
+   "building_id": "way/75498148",
+   "center": [
+    -368.25,
+    2.66,
+    -605.81
+   ],
+   "pos": [
+    -368.25,
+    2.66,
+    -605.81
+   ],
+   "entrance": [
+    -368.11,
+    2.22,
+    -614.07
+   ],
+   "entrance_source": "osm_entrance:node/8680951927",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "collegiate_gothic",
+   "area_m2": 881.4,
+   "sector": "S4"
+  },
+  {
+   "id": "hawk",
+   "name": "Hawkins Hall",
+   "group": "Hawkins Hall",
+   "kind": "university_hall",
+   "building_id": "way/117396585",
+   "center": [
+    206.87,
+    -6.83,
+    493.93
+   ],
+   "pos": [
+    206.87,
+    -6.83,
+    493.93
+   ],
+   "entrance": [
+    206.14,
+    -2.52,
+    473.98
+   ],
+   "entrance_source": "osm_entrance:node/5463387843",
+   "levels": 14,
+   "height_m": 42.67,
+   "style": "dorm_tower",
+   "area_m2": 2249.7,
+   "sector": "S3"
+  },
+  {
+   "id": "hill",
+   "name": "Hillenbrand Hall",
+   "group": "Hillenbrand Hall",
+   "kind": "university_hall",
+   "building_id": "way/128487952",
+   "center": [
+    -1074.13,
+    -0.7,
+    68.98
+   ],
+   "pos": [
+    -1074.13,
+    -0.7,
+    68.98
+   ],
+   "entrance": [
+    -1091.14,
+    -0.53,
+    54.32
+   ],
+   "entrance_source": "osm_entrance:node/4747904187",
+   "levels": 8,
+   "height_m": 27.6,
+   "style": "dorm_tower",
+   "area_m2": 6337.8,
+   "sector": "S5"
+  },
+  {
+   "id": "erht",
+   "name": "Earhart Hall",
+   "group": "Earhart Hall",
+   "kind": "university_hall",
+   "building_id": "way/128488694",
+   "center": [
+    -923.3,
+    -0.65,
+    161.16
+   ],
+   "pos": [
+    -923.3,
+    -0.65,
+    161.16
+   ],
+   "entrance": [
+    -901.74,
+    0.23,
+    186.34
+   ],
+   "entrance_source": "osm_entrance:node/8681673407",
+   "levels": 9,
+   "height_m": 31.5,
+   "style": "dorm_tower",
+   "area_m2": 4817.1,
+   "sector": "S5"
+  },
+  {
+   "id": "shly",
+   "name": "Shealy (Frances M.) Residence Hall",
+   "group": "Windsor Halls",
+   "kind": "university_hall",
+   "building_id": "way/128488695",
+   "center": [
+    -563.74,
+    1.29,
+    137.63
+   ],
+   "pos": [
+    -563.74,
+    1.29,
+    137.63
+   ],
+   "entrance": [
+    -563.55,
+    1.26,
+    135.68
+   ],
+   "entrance_source": "osm_entrance:node/1419863275",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "collegiate_gothic",
+   "area_m2": 1056.1,
+   "sector": "S7"
+  },
+  {
+   "id": "mrdh",
+   "name": "Meredith Hall",
+   "group": "Meredith Hall",
+   "kind": "university_hall",
+   "building_id": "way/128488696",
+   "center": [
+    -783.66,
+    0.03,
+    108.0
+   ],
+   "pos": [
+    -783.66,
+    0.03,
+    108.0
+   ],
+   "entrance": [
+    -772.64,
+    0.78,
+    84.23
+   ],
+   "entrance_source": "osm_entrance:node/8681513367",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 4011.2,
+   "sector": "S5"
+  },
+  {
+   "id": "wnds",
+   "name": "Windsor Halls",
+   "group": "Windsor Halls",
+   "kind": "university_hall",
+   "building_id": "way/128488698",
+   "center": [
+    -588.54,
+    -0.85,
+    70.91
+   ],
+   "pos": [
+    -588.54,
+    -0.85,
+    70.91
+   ],
+   "entrance": [
+    -595.06,
+    0.42,
+    76.39
+   ],
+   "entrance_source": "osm_entrance:node/3060866466",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "collegiate_gothic",
+   "area_m2": 5098.3,
+   "sector": "S7"
+  },
+  {
+   "id": "shrv",
+   "name": "Shreve Hall",
+   "group": "Shreve Hall",
+   "kind": "university_hall",
+   "building_id": "way/128488704",
+   "center": [
+    -923.32,
+    -0.65,
+    53.33
+   ],
+   "pos": [
+    -923.32,
+    -0.65,
+    53.33
+   ],
+   "entrance": [
+    -909.4,
+    -0.32,
+    26.42
+   ],
+   "entrance_source": "osm_entrance:node/8681711861",
+   "levels": 9,
+   "height_m": 31.5,
+   "style": "dorm_tower",
+   "area_m2": 4760.4,
+   "sector": "S5"
+  },
+  {
+   "id": "fairway_cooperative_220568267",
+   "name": "Fairway Cooperative",
+   "group": "Cooperatives",
+   "kind": "university_hall",
+   "building_id": "way/220568267",
+   "center": [
+    -1100.83,
+    5.9,
+    -524.83
+   ],
+   "pos": [
+    -1100.83,
+    5.9,
+    -524.83
+   ],
+   "entrance": [
+    -1111.65,
+    7.18,
+    -528.18
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 3,
+   "height_m": 11.4,
+   "style": "house",
+   "area_m2": 633.7,
+   "sector": null
+  },
+  {
+   "id": "fstw",
+   "name": "First Street Towers, West (FSTW)",
+   "group": "First Street Towers",
+   "kind": "university_hall",
+   "building_id": "way/283274997",
+   "center": [
+    -954.79,
+    1.15,
+    267.1
+   ],
+   "pos": [
+    -954.79,
+    1.15,
+    267.1
+   ],
+   "entrance": [
+    -949.7,
+    1.07,
+    263.89
+   ],
+   "entrance_source": "osm_entrance:node/8684650819",
+   "levels": 4,
+   "height_m": 15.2,
+   "style": "dorm_lowrise",
+   "area_m2": 1315.9,
+   "sector": "S5"
+  },
+  {
+   "id": "fstc",
+   "name": "First Street Towers, Central (FSTC)",
+   "group": "First Street Towers",
+   "kind": "university_hall",
+   "building_id": "way/283274998",
+   "center": [
+    -889.27,
+    1.61,
+    260.31
+   ],
+   "pos": [
+    -889.27,
+    1.61,
+    260.31
+   ],
+   "entrance": [
+    -889.38,
+    1.23,
+    250.35
+   ],
+   "entrance_source": "osm_entrance:node/4747906537",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 1720.3,
+   "sector": "S5"
+  },
+  {
+   "id": "fste",
+   "name": "First Street Towers, East (FSTE)",
+   "group": "First Street Towers",
+   "kind": "university_hall",
+   "building_id": "way/283274999",
+   "center": [
+    -823.95,
+    0.98,
+    267.12
+   ],
+   "pos": [
+    -823.95,
+    0.98,
+    267.12
+   ],
+   "entrance": [
+    -829.08,
+    1.32,
+    263.78
+   ],
+   "entrance_source": "osm_entrance:node/8684599308",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 1296.5,
+   "sector": "S5"
+  },
+  {
+   "id": "fwlr",
+   "name": "Fowler Memorial House",
+   "group": "Fowler Memorial House",
+   "kind": "university_hall",
+   "building_id": "way/283275001",
+   "center": [
+    -694.76,
+    1.6,
+    269.53
+   ],
+   "pos": [
+    -694.76,
+    1.6,
+    269.53
+   ],
+   "entrance": [
+    -712.57,
+    1.94,
+    267.35
+   ],
+   "entrance_source": "osm_entrance:node/3066611519",
+   "levels": 4,
+   "height_m": 16.8,
+   "style": "collegiate_gothic",
+   "area_m2": 1878.7,
+   "sector": "S7"
+  },
+  {
+   "id": "hilltop_apartments_301841838",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301841838",
+   "center": [
+    -700.95,
+    17.4,
+    -786.9
+   ],
+   "pos": [
+    -700.95,
+    17.4,
+    -786.9
+   ],
+   "entrance": [
+    -709.79,
+    19.64,
+    -790.7
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 1,
+   "height_m": 4.0,
+   "style": "dorm_lowrise",
+   "area_m2": 669.7,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301841839",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301841839",
+   "center": [
+    -673.91,
+    18.14,
+    -838.38
+   ],
+   "pos": [
+    -673.91,
+    18.14,
+    -838.38
+   ],
+   "entrance": [
+    -682.42,
+    20.5,
+    -842.11
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 14.8,
+   "style": "dorm_lowrise",
+   "area_m2": 663.7,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301841840",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301841840",
+   "center": [
+    -725.33,
+    16.17,
+    -730.86
+   ],
+   "pos": [
+    -725.33,
+    16.17,
+    -730.86
+   ],
+   "entrance": [
+    -725.86,
+    17.82,
+    -741.02
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 14.8,
+   "style": "dorm_lowrise",
+   "area_m2": 700.4,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301841841",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301841841",
+   "center": [
+    -666.06,
+    15.5,
+    -770.01
+   ],
+   "pos": [
+    -666.06,
+    15.5,
+    -770.01
+   ],
+   "entrance": [
+    -669.98,
+    17.77,
+    -763.51
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 2,
+   "height_m": 8.0,
+   "style": "dorm_lowrise",
+   "area_m2": 196.2,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301841842",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301841842",
+   "center": [
+    -636.46,
+    14.69,
+    -761.66
+   ],
+   "pos": [
+    -636.46,
+    14.69,
+    -761.66
+   ],
+   "entrance": [
+    -638.17,
+    16.94,
+    -754.39
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 236.6,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301841843",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301841843",
+   "center": [
+    -667.93,
+    14.45,
+    -713.31
+   ],
+   "pos": [
+    -667.93,
+    14.45,
+    -713.31
+   ],
+   "entrance": [
+    -660.77,
+    16.69,
+    -718.25
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 2,
+   "height_m": 6.6,
+   "style": "dorm_lowrise",
+   "area_m2": 234.5,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301841844",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301841844",
+   "center": [
+    -634.54,
+    13.77,
+    -706.69
+   ],
+   "pos": [
+    -634.54,
+    13.77,
+    -706.69
+   ],
+   "entrance": [
+    -641.53,
+    16.68,
+    -714.37
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 2,
+   "height_m": 6.6,
+   "style": "dorm_lowrise",
+   "area_m2": 285.2,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301841845",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301841845",
+   "center": [
+    -615.86,
+    14.63,
+    -734.41
+   ],
+   "pos": [
+    -615.86,
+    14.63,
+    -734.41
+   ],
+   "entrance": [
+    -624.48,
+    16.94,
+    -736.04
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 2,
+   "height_m": 8.0,
+   "style": "dorm_lowrise",
+   "area_m2": 262.1,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301841846",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301841846",
+   "center": [
+    -601.22,
+    11.74,
+    -765.33
+   ],
+   "pos": [
+    -601.22,
+    11.74,
+    -765.33
+   ],
+   "entrance": [
+    -601.92,
+    11.75,
+    -775.55
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 257.7,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301842049",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301842049",
+   "center": [
+    -603.67,
+    18.75,
+    -879.9
+   ],
+   "pos": [
+    -603.67,
+    18.75,
+    -879.9
+   ],
+   "entrance": [
+    -597.98,
+    18.26,
+    -875.56
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 330.7,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301842050",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301842050",
+   "center": [
+    -596.16,
+    14.74,
+    -839.63
+   ],
+   "pos": [
+    -596.16,
+    14.74,
+    -839.63
+   ],
+   "entrance": [
+    -591.83,
+    14.22,
+    -833.61
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 311.9,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301842051",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301842051",
+   "center": [
+    -555.09,
+    16.23,
+    -865.57
+   ],
+   "pos": [
+    -555.09,
+    16.23,
+    -865.57
+   ],
+   "entrance": [
+    -553.54,
+    15.72,
+    -853.56
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 326.8,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301842052",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301842052",
+   "center": [
+    -594.28,
+    12.23,
+    -807.12
+   ],
+   "pos": [
+    -594.28,
+    12.23,
+    -807.12
+   ],
+   "entrance": [
+    -598.7,
+    11.64,
+    -796.46
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 355.3,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301842053",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301842053",
+   "center": [
+    -558.77,
+    20.39,
+    -910.72
+   ],
+   "pos": [
+    -558.77,
+    20.39,
+    -910.72
+   ],
+   "entrance": [
+    -563.56,
+    20.97,
+    -916.38
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 317.3,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301842055",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301842055",
+   "center": [
+    -565.88,
+    22.37,
+    -946.22
+   ],
+   "pos": [
+    -565.88,
+    22.37,
+    -946.22
+   ],
+   "entrance": [
+    -571.5,
+    22.18,
+    -937.17
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 289.9,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301842056",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301842056",
+   "center": [
+    -568.43,
+    23.71,
+    -979.59
+   ],
+   "pos": [
+    -568.43,
+    23.71,
+    -979.59
+   ],
+   "entrance": [
+    -560.12,
+    24.14,
+    -971.37
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 288.1,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301842057",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301842057",
+   "center": [
+    -524.12,
+    20.41,
+    -915.56
+   ],
+   "pos": [
+    -524.12,
+    20.41,
+    -915.56
+   ],
+   "entrance": [
+    -521.12,
+    19.84,
+    -922.34
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 334.1,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301842058",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301842058",
+   "center": [
+    -515.74,
+    19.9,
+    -950.75
+   ],
+   "pos": [
+    -515.74,
+    19.9,
+    -950.75
+   ],
+   "entrance": [
+    -515.98,
+    20.52,
+    -943.62
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 384.1,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301842059",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301842059",
+   "center": [
+    -539.61,
+    22.1,
+    -997.39
+   ],
+   "pos": [
+    -539.61,
+    22.1,
+    -997.39
+   ],
+   "entrance": [
+    -542.96,
+    23.39,
+    -990.01
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 255.5,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301842060",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301842060",
+   "center": [
+    -546.96,
+    13.97,
+    -821.59
+   ],
+   "pos": [
+    -546.96,
+    13.97,
+    -821.59
+   ],
+   "entrance": [
+    -556.42,
+    13.44,
+    -825.0
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 315.7,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301842061",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301842061",
+   "center": [
+    -509.8,
+    21.1,
+    -879.22
+   ],
+   "pos": [
+    -509.8,
+    21.1,
+    -879.22
+   ],
+   "entrance": [
+    -503.96,
+    21.06,
+    -870.93
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 314.0,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301842858",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301842858",
+   "center": [
+    -510.65,
+    17.81,
+    -840.56
+   ],
+   "pos": [
+    -510.65,
+    17.81,
+    -840.56
+   ],
+   "entrance": [
+    -506.37,
+    18.35,
+    -832.85
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 296.7,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301842859",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301842859",
+   "center": [
+    -511.18,
+    13.32,
+    -803.28
+   ],
+   "pos": [
+    -511.18,
+    13.32,
+    -803.28
+   ],
+   "entrance": [
+    -502.14,
+    14.87,
+    -803.33
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 310.2,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301842860",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301842860",
+   "center": [
+    -574.62,
+    9.55,
+    -737.16
+   ],
+   "pos": [
+    -574.62,
+    9.55,
+    -737.16
+   ],
+   "entrance": [
+    -570.12,
+    9.06,
+    -744.92
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 292.5,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301842861",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301842861",
+   "center": [
+    -552.49,
+    7.33,
+    -703.43
+   ],
+   "pos": [
+    -552.49,
+    7.33,
+    -703.43
+   ],
+   "entrance": [
+    -548.13,
+    6.78,
+    -710.23
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 2,
+   "height_m": 6.6,
+   "style": "dorm_lowrise",
+   "area_m2": 281.4,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301842862",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301842862",
+   "center": [
+    -547.97,
+    9.19,
+    -775.98
+   ],
+   "pos": [
+    -547.97,
+    9.19,
+    -775.98
+   ],
+   "entrance": [
+    -555.02,
+    10.38,
+    -773.05
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 452.6,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301842863",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301842863",
+   "center": [
+    -518.67,
+    7.82,
+    -760.2
+   ],
+   "pos": [
+    -518.67,
+    7.82,
+    -760.2
+   ],
+   "entrance": [
+    -512.91,
+    9.16,
+    -756.44
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 415.0,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301842864",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301842864",
+   "center": [
+    -494.14,
+    7.58,
+    -733.86
+   ],
+   "pos": [
+    -494.14,
+    7.58,
+    -733.86
+   ],
+   "entrance": [
+    -501.19,
+    8.4,
+    -742.79
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 457.4,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301842865",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301842865",
+   "center": [
+    -526.21,
+    3.55,
+    -664.66
+   ],
+   "pos": [
+    -526.21,
+    3.55,
+    -664.66
+   ],
+   "entrance": [
+    -517.42,
+    3.71,
+    -667.47
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 2,
+   "height_m": 6.6,
+   "style": "dorm_lowrise",
+   "area_m2": 485.7,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301842866",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301842866",
+   "center": [
+    -493.32,
+    4.3,
+    -686.78
+   ],
+   "pos": [
+    -493.32,
+    4.3,
+    -686.78
+   ],
+   "entrance": [
+    -498.12,
+    4.05,
+    -677.03
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 2,
+   "height_m": 6.6,
+   "style": "dorm_lowrise",
+   "area_m2": 417.4,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301842867",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301842867",
+   "center": [
+    -724.61,
+    10.44,
+    -684.79
+   ],
+   "pos": [
+    -724.61,
+    10.44,
+    -684.79
+   ],
+   "entrance": [
+    -724.8,
+    9.83,
+    -675.06
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 13.2,
+   "style": "dorm_lowrise",
+   "area_m2": 680.3,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_301842868",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/301842868",
+   "center": [
+    -664.3,
+    7.86,
+    -672.25
+   ],
+   "pos": [
+    -664.3,
+    7.86,
+    -672.25
+   ],
+   "entrance": [
+    -664.38,
+    7.43,
+    -662.69
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 13.2,
+   "style": "dorm_lowrise",
+   "area_m2": 677.2,
+   "sector": "S6"
+  },
+  {
+   "id": "twin_pines_cooperative_301934836",
+   "name": "Twin Pines Cooperative",
+   "group": "Cooperatives",
+   "kind": "university_hall",
+   "building_id": "way/301934836",
+   "center": [
+    -296.93,
+    0.51,
+    -84.96
+   ],
+   "pos": [
+    -296.93,
+    0.51,
+    -84.96
+   ],
+   "entrance": [
+    -297.14,
+    0.22,
+    -77.44
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 2,
+   "height_m": 6.6,
+   "style": "house",
+   "area_m2": 290.9,
+   "sector": "S2"
+  },
+  {
+   "id": "wpkr",
+   "name": "Winifred Parker Hall",
+   "group": "Frieda / Winifred Parker Halls",
+   "kind": "university_hall",
+   "building_id": "way/327303065",
+   "center": [
+    -523.39,
+    0.04,
+    -57.32
+   ],
+   "pos": [
+    -523.39,
+    0.04,
+    -57.32
+   ],
+   "entrance": [
+    -520.51,
+    -0.04,
+    -53.44
+   ],
+   "entrance_source": "osm_entrance:node/8680339820",
+   "levels": 5,
+   "height_m": 17.5,
+   "style": "dorm_lowrise",
+   "area_m2": 2030.1,
+   "sector": "S7"
+  },
+  {
+   "id": "hcrn",
+   "name": "Honors College and Residences North",
+   "group": "Honors College and Residences",
+   "kind": "university_hall",
+   "building_id": "way/470285119",
+   "center": [
+    -473.56,
+    0.6,
+    55.04
+   ],
+   "pos": [
+    -473.56,
+    0.6,
+    55.04
+   ],
+   "entrance": [
+    -474.55,
+    0.47,
+    54.62
+   ],
+   "entrance_source": "osm_entrance:node/9562645829",
+   "levels": 5,
+   "height_m": 17.5,
+   "style": "dorm_lowrise",
+   "area_m2": 3025.6,
+   "sector": "S7"
+  },
+  {
+   "id": "hcrs",
+   "name": "Honors College And Residences South",
+   "group": "Honors College and Residences",
+   "kind": "university_hall",
+   "building_id": "way/518434567",
+   "center": [
+    -458.23,
+    0.54,
+    168.35
+   ],
+   "pos": [
+    -458.23,
+    0.54,
+    168.35
+   ],
+   "entrance": [
+    -449.32,
+    0.39,
+    156.0
+   ],
+   "entrance_source": "osm_entrance:node/8677757905",
+   "levels": 5,
+   "height_m": 17.5,
+   "style": "dorm_lowrise",
+   "area_m2": 1930.0,
+   "sector": "S7"
+  },
+  {
+   "id": "mrds",
+   "name": "Meredith Hall South",
+   "group": "Meredith Hall",
+   "kind": "university_hall",
+   "building_id": "way/859157050",
+   "center": [
+    -773.8,
+    1.02,
+    187.83
+   ],
+   "pos": [
+    -773.8,
+    1.02,
+    187.83
+   ],
+   "entrance": [
+    -770.14,
+    1.02,
+    195.28
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 5,
+   "height_m": 17.5,
+   "style": "dorm_lowrise",
+   "area_m2": 2793.9,
+   "sector": "S5"
+  },
+  {
+   "id": "shoemaker_cooperative_860826642",
+   "name": "Shoemaker Cooperative",
+   "group": "Cooperatives",
+   "kind": "university_hall",
+   "building_id": "way/860826642",
+   "center": [
+    377.31,
+    -1.84,
+    33.99
+   ],
+   "pos": [
+    377.31,
+    -1.84,
+    33.99
+   ],
+   "entrance": [
+    384.06,
+    -1.48,
+    28.1
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 2,
+   "height_m": 6.6,
+   "style": "apartment",
+   "area_m2": 303.5,
+   "sector": "S3"
+  },
+  {
+   "id": "fpkr",
+   "name": "Frieda Parker Hall",
+   "group": "Frieda / Winifred Parker Halls",
+   "kind": "university_hall",
+   "building_id": "way/886353320",
+   "center": [
+    -463.49,
+    0.22,
+    -115.86
+   ],
+   "pos": [
+    -463.49,
+    0.22,
+    -115.86
+   ],
+   "entrance": [
+    -464.47,
+    -0.0,
+    -83.19
+   ],
+   "entrance_source": "osm_entrance:node/9978508330",
+   "levels": 6,
+   "height_m": 21.0,
+   "style": "dorm_lowrise",
+   "area_m2": 2392.1,
+   "sector": "S4"
+  },
+  {
+   "id": "duhm",
+   "name": "Duhme (Ophelia) Residence Hall",
+   "group": "Windsor Halls",
+   "kind": "university_hall",
+   "building_id": "way/936763597",
+   "center": [
+    -563.32,
+    1.29,
+    189.14
+   ],
+   "pos": [
+    -563.32,
+    1.29,
+    189.14
+   ],
+   "entrance": [
+    -563.18,
+    1.22,
+    190.92
+   ],
+   "entrance_source": "osm_entrance:node/1419863333",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "collegiate_gothic",
+   "area_m2": 1034.3,
+   "sector": "S7"
+  },
+  {
+   "id": "hilltop_apartments_1095763307",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/1095763307",
+   "center": [
+    -468.69,
+    14.59,
+    -854.41
+   ],
+   "pos": [
+    -468.69,
+    14.59,
+    -854.41
+   ],
+   "entrance": [
+    -460.83,
+    14.5,
+    -852.73
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 466.5,
+   "sector": "S6"
+  },
+  {
+   "id": "hilltop_apartments_1095763308",
+   "name": "Hilltop Apartments",
+   "group": "Hilltop Apartments",
+   "kind": "university_apartments",
+   "building_id": "way/1095763308",
+   "center": [
+    -450.48,
+    14.62,
+    -896.4
+   ],
+   "pos": [
+    -450.48,
+    14.62,
+    -896.4
+   ],
+   "entrance": [
+    -442.15,
+    14.46,
+    -890.34
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 774.7,
+   "sector": "S6"
+  },
+  {
+   "id": "3rdw",
+   "name": "3rd and West",
+   "group": "3rd and West",
+   "kind": "university_hall",
+   "building_id": "way/1324500897",
+   "center": [
+    -1332.28,
+    -1.46,
+    46.96
+   ],
+   "pos": [
+    -1332.28,
+    -1.46,
+    46.96
+   ],
+   "entrance": [
+    -1331.83,
+    -1.66,
+    92.46
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 5,
+   "height_m": 17.2,
+   "style": "dorm_lowrise",
+   "area_m2": 5552.9,
+   "sector": "S5"
+  },
+  {
+   "id": "south",
+   "name": "South Hall",
+   "group": "South Hall",
+   "kind": "university_hall",
+   "building_id": "way/1558636642",
+   "center": [
+    -1063.98,
+    -0.72,
+    148.32
+   ],
+   "pos": [
+    -1063.98,
+    -0.72,
+    148.32
+   ],
+   "entrance": [
+    -1083.57,
+    -0.71,
+    130.64
+   ],
+   "entrance_source": "footprint_edge_nearest_path",
+   "levels": 8,
+   "height_m": 27.6,
+   "style": "dorm_tower",
+   "area_m2": 2056.3,
+   "sector": "S5"
+  },
+  {
+   "id": "aspn",
+   "name": "Aspire at Discovery Park",
+   "group": "Aspire at Discovery Park",
+   "kind": "university_hall",
+   "building_id": "relation/12037636",
+   "center": [
+    -947.04,
+    0.08,
+    386.61
+   ],
+   "pos": [
+    -947.04,
+    0.08,
+    386.61
+   ],
+   "entrance": [
+    -950.44,
+    0.89,
+    358.0
+   ],
+   "entrance_source": "osm_entrance:node/8720314833",
+   "levels": 3,
+   "height_m": 11.1,
+   "style": "dorm_lowrise",
+   "area_m2": 2569.5,
+   "sector": "S5"
+  },
+  {
+   "id": "aspire_at_discovery_park_12037689",
+   "name": "Aspire at Discovery Park",
+   "group": "Aspire at Discovery Park",
+   "kind": "university_hall",
+   "building_id": "relation/12037689",
+   "center": [
+    -864.07,
+    -0.48,
+    404.07
+   ],
+   "pos": [
+    -864.07,
+    -0.48,
+    404.07
+   ],
+   "entrance": [
+    -865.39,
+    1.09,
+    431.78
+   ],
+   "entrance_source": "osm_entrance:node/8720314819",
+   "levels": 3,
+   "height_m": 9.9,
+   "style": "dorm_lowrise",
+   "area_m2": 6995.9,
+   "sector": "S5"
+  },
+  {
+   "id": "wily",
+   "name": "Wiley (Harvey W.) Residence Hall (WILY)",
+   "group": "Wiley Hall",
+   "kind": "university_hall",
+   "building_id": "relation/12647701",
+   "center": [
+    -564.87,
+    0.2,
+    -243.29
+   ],
+   "pos": [
+    -564.87,
+    0.2,
+    -243.29
+   ],
+   "entrance": [
+    -538.72,
+    0.06,
+    -221.93
+   ],
+   "entrance_source": "osm_entrance:node/3061055339",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 5009.2,
+   "sector": "S4"
+  },
+  {
+   "id": "tark",
+   "name": "Tarkington (Newton Booth) Residence Hall (TARK)",
+   "group": "Tarkington Hall",
+   "kind": "university_hall",
+   "building_id": "relation/12647702",
+   "center": [
+    -563.93,
+    0.5,
+    -369.75
+   ],
+   "pos": [
+    -563.93,
+    0.5,
+    -369.75
+   ],
+   "entrance": [
+    -587.44,
+    0.17,
+    -391.53
+   ],
+   "entrance_source": "osm_entrance:node/3061050253",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 4919.4,
+   "sector": "S4"
+  },
+  {
+   "id": "owen",
+   "name": "Owen (Richard) Residence Hall (OWEN)",
+   "group": "Owen Hall",
+   "kind": "university_hall",
+   "building_id": "relation/12647862",
+   "center": [
+    -562.05,
+    0.81,
+    -552.72
+   ],
+   "pos": [
+    -562.05,
+    0.81,
+    -552.72
+   ],
+   "entrance": [
+    -587.2,
+    1.33,
+    -533.41
+   ],
+   "entrance_source": "osm_entrance:node/3061050242",
+   "levels": 4,
+   "height_m": 14.0,
+   "style": "dorm_lowrise",
+   "area_m2": 4803.5,
+   "sector": "S4"
+  },
+  {
+   "id": "harr",
+   "name": "Harrison Hall",
+   "group": "Harrison Hall",
+   "kind": "university_hall",
+   "building_id": "relation/12652929",
+   "center": [
+    -1076.07,
+    -0.58,
+    247.47
+   ],
+   "pos": [
+    -1076.07,
+    -0.58,
+    247.47
+   ],
+   "entrance": [
+    -1052.91,
+    0.14,
+    272.16
+   ],
+   "entrance_source": "osm_entrance:node/3061330013",
+   "levels": 8,
+   "height_m": 27.6,
+   "style": "dorm_tower",
+   "area_m2": 4213.5,
+   "sector": "S5"
+  },
+  {
+   "id": "mcut",
+   "name": "McCutcheon Hall",
+   "group": "McCutcheon Hall",
+   "kind": "university_hall",
+   "building_id": "relation/12652930",
+   "center": [
+    -1186.82,
+    -0.62,
+    248.38
+   ],
+   "pos": [
+    -1186.82,
+    -0.62,
+    248.38
+   ],
+   "entrance": [
+    -1209.22,
+    0.08,
+    273.04
+   ],
+   "entrance_source": "osm_entrance:node/3061337339",
+   "levels": 8,
+   "height_m": 27.6,
+   "style": "dorm_tower",
+   "area_m2": 4089.0,
+   "sector": "S5"
+  }
+ ],
+ "residence_groups": [
+  {
+   "group": "3rd and West",
+   "count": 1,
+   "center": [
+    -1332.28,
+    -1.61,
+    46.96
+   ],
+   "hall_ids": [
+    "3rdw"
+   ],
+   "sectors": [
+    "S5"
+   ]
+  },
+  {
+   "group": "Aspire at Discovery Park",
+   "count": 2,
+   "center": [
+    -886.36,
+    0.25,
+    399.38
+   ],
+   "hall_ids": [
+    "aspn",
+    "aspire_at_discovery_park_12037689"
+   ],
+   "sectors": [
+    "S5"
+   ]
+  },
+  {
+   "group": "Cary Quadrangle",
+   "count": 5,
+   "center": [
+    -331.12,
+    2.13,
+    -553.44
+   ],
+   "hall_ids": [
+    "cqne",
+    "cqs",
+    "cqe",
+    "cqw",
+    "cqnw"
+   ],
+   "sectors": [
+    "S4"
+   ]
+  },
+  {
+   "group": "Cooperatives",
+   "count": 3,
+   "center": [
+    -545.12,
+    0.21,
+    -282.54
+   ],
+   "hall_ids": [
+    "fairway_cooperative_220568267",
+    "twin_pines_cooperative_301934836",
+    "shoemaker_cooperative_860826642"
+   ],
+   "sectors": [
+    "-",
+    "S2",
+    "S3"
+   ]
+  },
+  {
+   "group": "Earhart Hall",
+   "count": 1,
+   "center": [
+    -923.3,
+    -0.49,
+    161.16
+   ],
+   "hall_ids": [
+    "erht"
+   ],
+   "sectors": [
+    "S5"
+   ]
+  },
+  {
+   "group": "First Street Towers",
+   "count": 3,
+   "center": [
+    -889.62,
+    1.35,
+    264.41
+   ],
+   "hall_ids": [
+    "fstw",
+    "fstc",
+    "fste"
+   ],
+   "sectors": [
+    "S5"
+   ]
+  },
+  {
+   "group": "Fowler Memorial House",
+   "count": 1,
+   "center": [
+    -694.76,
+    1.94,
+    269.53
+   ],
+   "hall_ids": [
+    "fwlr"
+   ],
+   "sectors": [
+    "S7"
+   ]
+  },
+  {
+   "group": "Frieda / Winifred Parker Halls",
+   "count": 2,
+   "center": [
+    -490.99,
+    -0.18,
+    -88.99
+   ],
+   "hall_ids": [
+    "wpkr",
+    "fpkr"
+   ],
+   "sectors": [
+    "S4",
+    "S7"
+   ]
+  },
+  {
+   "group": "Harrison Hall",
+   "count": 1,
+   "center": [
+    -1076.07,
+    -0.8,
+    247.47
+   ],
+   "hall_ids": [
+    "harr"
+   ],
+   "sectors": [
+    "S5"
+   ]
+  },
+  {
+   "group": "Hawkins Hall",
+   "count": 1,
+   "center": [
+    206.87,
+    -3.2,
+    493.93
+   ],
+   "hall_ids": [
+    "hawk"
+   ],
+   "sectors": [
+    "S3"
+   ]
+  },
+  {
+   "group": "Hillenbrand Hall",
+   "count": 1,
+   "center": [
+    -1074.13,
+    -0.47,
+    68.98
+   ],
+   "hall_ids": [
+    "hill"
+   ],
+   "sectors": [
+    "S5"
+   ]
+  },
+  {
+   "group": "Hilltop Apartments",
+   "count": 34,
+   "center": [
+    -583.47,
+    11.24,
+    -798.72
+   ],
+   "hall_ids": [
+    "hilltop_apartments_301841838",
+    "hilltop_apartments_301841839",
+    "hilltop_apartments_301841840",
+    "hilltop_apartments_301841841",
+    "hilltop_apartments_301841842",
+    "hilltop_apartments_301841843",
+    "hilltop_apartments_301841844",
+    "hilltop_apartments_301841845",
+    "hilltop_apartments_301841846",
+    "hilltop_apartments_301842049",
+    "hilltop_apartments_301842050",
+    "hilltop_apartments_301842051",
+    "hilltop_apartments_301842052",
+    "hilltop_apartments_301842053",
+    "hilltop_apartments_301842055",
+    "hilltop_apartments_301842056",
+    "hilltop_apartments_301842057",
+    "hilltop_apartments_301842058",
+    "hilltop_apartments_301842059",
+    "hilltop_apartments_301842060",
+    "hilltop_apartments_301842061",
+    "hilltop_apartments_301842858",
+    "hilltop_apartments_301842859",
+    "hilltop_apartments_301842860",
+    "hilltop_apartments_301842861",
+    "hilltop_apartments_301842862",
+    "hilltop_apartments_301842863",
+    "hilltop_apartments_301842864",
+    "hilltop_apartments_301842865",
+    "hilltop_apartments_301842866",
+    "hilltop_apartments_301842867",
+    "hilltop_apartments_301842868",
+    "hilltop_apartments_1095763307",
+    "hilltop_apartments_1095763308"
+   ],
+   "sectors": [
+    "S6"
+   ]
+  },
+  {
+   "group": "Honors College and Residences",
+   "count": 2,
+   "center": [
+    -467.59,
+    0.42,
+    99.17
+   ],
+   "hall_ids": [
+    "hcrn",
+    "hcrs"
+   ],
+   "sectors": [
+    "S7"
+   ]
+  },
+  {
+   "group": "McCutcheon Hall",
+   "count": 1,
+   "center": [
+    -1186.82,
+    -1.19,
+    248.38
+   ],
+   "hall_ids": [
+    "mcut"
+   ],
+   "sectors": [
+    "S5"
+   ]
+  },
+  {
+   "group": "Meredith Hall",
+   "count": 2,
+   "center": [
+    -779.61,
+    1.75,
+    140.77
+   ],
+   "hall_ids": [
+    "mrdh",
+    "mrds"
+   ],
+   "sectors": [
+    "S5"
+   ]
+  },
+  {
+   "group": "Owen Hall",
+   "count": 1,
+   "center": [
+    -562.05,
+    0.67,
+    -552.72
+   ],
+   "hall_ids": [
+    "owen"
+   ],
+   "sectors": [
+    "S4"
+   ]
+  },
+  {
+   "group": "Shreve Hall",
+   "count": 1,
+   "center": [
+    -923.32,
+    -0.5,
+    53.33
+   ],
+   "hall_ids": [
+    "shrv"
+   ],
+   "sectors": [
+    "S5"
+   ]
+  },
+  {
+   "group": "South Hall",
+   "count": 1,
+   "center": [
+    -1063.98,
+    -0.71,
+    148.32
+   ],
+   "hall_ids": [
+    "south"
+   ],
+   "sectors": [
+    "S5"
+   ]
+  },
+  {
+   "group": "Tarkington Hall",
+   "count": 1,
+   "center": [
+    -563.93,
+    0.03,
+    -369.75
+   ],
+   "hall_ids": [
+    "tark"
+   ],
+   "sectors": [
+    "S4"
+   ]
+  },
+  {
+   "group": "Wiley Hall",
+   "count": 1,
+   "center": [
+    -564.87,
+    0.07,
+    -243.29
+   ],
+   "hall_ids": [
+    "wily"
+   ],
+   "sectors": [
+    "S4"
+   ]
+  },
+  {
+   "group": "Windsor Halls",
+   "count": 3,
+   "center": [
+    -581.27,
+    0.5,
+    97.72
+   ],
+   "hall_ids": [
+    "shly",
+    "wnds",
+    "duhm"
+   ],
+   "sectors": [
+    "S7"
+   ]
+  }
+ ],
+ "pois": [
+  {
+   "id": "spawn",
+   "kind": "spawn",
+   "x": 0.0,
+   "y": 0.0,
+   "z": 10.0
+  },
+  {
+   "id": "bell_tower",
+   "kind": "landmark",
+   "x": 0.02,
+   "y": 0.08,
+   "z": -0.76,
+   "name": "Purdue Bell Tower"
+  },
+  {
+   "id": "engineering_fountain",
+   "kind": "landmark",
+   "x": 23.41,
+   "y": -0.15,
+   "z": -151.45,
+   "name": "Engineering Fountain"
+  },
+  {
+   "id": "loeb_fountain",
+   "kind": "landmark",
+   "x": -150.14,
+   "y": 0.56,
+   "z": 252.4,
+   "name": "Loeb Fountain"
+  },
+  {
+   "id": "john_purdue_statue",
+   "kind": "landmark",
+   "x": -49.39,
+   "y": -0.25,
+   "z": 239.07,
+   "name": "John Purdue Memorial Fountain & Statue"
+  },
+  {
+   "id": "de_bedout_plaza",
+   "kind": "landmark",
+   "x": 264.32,
+   "y": -2.06,
+   "z": 85.82,
+   "name": "De Bedout Fountain / Plaza"
+  },
+  {
+   "id": "unfinished_p",
+   "kind": "landmark",
+   "x": 79.59,
+   "y": -1.44,
+   "z": 176.5,
+   "name": "Unfinished Block P"
+  },
+  {
+   "id": "purdue_mall",
+   "kind": "landmark",
+   "x": 34.0,
+   "y": -0.15,
+   "z": -160.34,
+   "name": "Purdue Mall"
+  },
+  {
+   "id": "memorial_mall",
+   "kind": "landmark",
+   "x": -21.93,
+   "y": -0.58,
+   "z": 246.29,
+   "name": "Memorial Mall"
+  },
+  {
+   "id": "hovde_hall",
+   "kind": "landmark",
+   "x": -30.15,
+   "y": -0.09,
+   "z": -106.89,
+   "name": "Hovde Hall of Administration"
+  },
+  {
+   "id": "pmu",
+   "kind": "landmark",
+   "x": 243.39,
+   "y": -1.38,
+   "z": 267.85,
+   "name": "Purdue Memorial Union"
+  },
+  {
+   "id": "ross_ade",
+   "kind": "landmark",
+   "x": -371.65,
+   "y": 4.86,
+   "z": -819.24,
+   "name": "Ross-Ade Stadium"
+  },
+  {
+   "id": "mackey_arena",
+   "kind": "landmark",
+   "x": -174.8,
+   "y": 3.51,
+   "z": -672.77,
+   "name": "Mackey Arena"
+  },
+  {
+   "id": "lambert_fieldhouse",
+   "kind": "landmark",
+   "x": -155.82,
+   "y": 2.37,
+   "z": -543.52,
+   "name": "Lambert Fieldhouse"
+  },
+  {
+   "id": "football_performance_complex",
+   "kind": "landmark",
+   "x": -223.61,
+   "y": 6.69,
+   "z": -912.7,
+   "name": "Football Performance Complex"
+  },
+  {
+   "id": "elliott_hall",
+   "kind": "landmark",
+   "x": -78.03,
+   "y": -0.13,
+   "z": -65.43,
+   "name": "Elliott Hall of Music"
+  },
+  {
+   "id": "armstrong_hall",
+   "kind": "landmark",
+   "x": -99.55,
+   "y": 1.72,
+   "z": -404.16,
+   "name": "Neil Armstrong Hall of Engineering"
+  },
+  {
+   "id": "armstrong_statue",
+   "kind": "landmark",
+   "x": -25.5,
+   "y": 2.09,
+   "z": -433.0,
+   "name": "Neil Armstrong statue"
+  },
+  {
+   "id": "lawson_hall",
+   "kind": "landmark",
+   "x": -244.29,
+   "y": -0.68,
+   "z": -43.99,
+   "name": "Lawson Computer Science Building"
+  },
+  {
+   "id": "wetherill_lab",
+   "kind": "landmark",
+   "x": 82.64,
+   "y": -0.49,
+   "z": 92.15,
+   "name": "Wetherill Laboratory of Chemistry"
+  },
+  {
+   "id": "stewart_center",
+   "kind": "landmark",
+   "x": 115.77,
+   "y": -0.57,
+   "z": 243.18,
+   "name": "Stewart Center"
+  },
+  {
+   "id": "krannert",
+   "kind": "landmark",
+   "x": 270.0,
+   "y": -2.36,
+   "z": 401.1,
+   "name": "Krannert Building (Daniels School of Business)"
+  },
+  {
+   "id": "hicks_library",
+   "kind": "landmark",
+   "x": 118.99,
+   "y": -0.35,
+   "z": 305.41,
+   "name": "Hicks Undergraduate Library"
+  },
+  {
+   "id": "walc",
+   "kind": "landmark",
+   "x": 69.16,
+   "y": -0.04,
+   "z": -4.87,
+   "name": "Wilmeth Active Learning Center"
+  },
+  {
+   "id": "university_hall",
+   "kind": "landmark",
+   "x": -95.65,
+   "y": -0.09,
+   "z": 222.51,
+   "name": "University Hall"
+  },
+  {
+   "id": "corec",
+   "kind": "landmark",
+   "x": -713.58,
+   "y": -0.57,
+   "z": -132.89,
+   "name": "France A. Cordova Recreational Sports Center (CoRec)"
+  },
+  {
+   "id": "dlr",
+   "kind": "landmark",
+   "x": -707.73,
+   "y": -2.02,
+   "z": 670.48,
+   "name": "Hall for Discovery and Learning Research"
+  },
+  {
+   "id": "wade_utility_plant",
+   "kind": "landmark",
+   "x": 136.36,
+   "y": -12.24,
+   "z": 1130.12,
+   "name": "Walter W. Wade Utility Plant"
+  },
+  {
+   "id": "airport_terminal",
+   "kind": "landmark",
+   "x": -1432.6,
+   "y": -4.33,
+   "z": 1224.81,
+   "name": "Purdue Airport (KLAF) terminal"
+  },
+  {
+   "id": "1bowl_at_meredith_hall",
+   "kind": "dining_retail",
+   "x": -772.64,
+   "y": 0.78,
+   "z": 84.23,
+   "name": "1bowl at Meredith Hall"
+  },
+  {
+   "id": "earhart",
+   "kind": "dining_court",
+   "x": -901.74,
+   "y": 0.23,
+   "z": 186.34,
+   "name": "Earhart"
+  },
+  {
+   "id": "earhart_on_the_go",
+   "kind": "dining_retail",
+   "x": -901.74,
+   "y": 0.23,
+   "z": 186.34,
+   "name": "Earhart On-the-GO!"
+  },
+  {
+   "id": "ford",
+   "kind": "dining_court",
+   "x": -460.44,
+   "y": 1.12,
+   "z": -493.48,
+   "name": "Ford"
+  },
+  {
+   "id": "ford_on_the_go",
+   "kind": "dining_retail",
+   "x": -460.44,
+   "y": 1.12,
+   "z": -493.48,
+   "name": "Ford On-the-GO!"
+  },
+  {
+   "id": "hillenbrand",
+   "kind": "dining_court",
+   "x": -1091.14,
+   "y": -0.53,
+   "z": 54.32,
+   "name": "Hillenbrand"
+  },
+  {
+   "id": "lawson_on_the_go",
+   "kind": "dining_retail",
+   "x": -234.4,
+   "y": -0.87,
+   "z": -16.37,
+   "name": "Lawson On-the-GO!"
+  },
+  {
+   "id": "petes_za_at_tarkington_hall",
+   "kind": "dining_retail",
+   "x": -538.03,
+   "y": 0.09,
+   "z": -391.3,
+   "name": "Pete's Za at Tarkington Hall"
+  },
+  {
+   "id": "sushi_boss_at_south_hall",
+   "kind": "dining_retail",
+   "x": -1113.12,
+   "y": -1.17,
+   "z": 164.92,
+   "name": "Sushi Boss at South Hall"
+  },
+  {
+   "id": "wiley",
+   "kind": "dining_court",
+   "x": -555.37,
+   "y": 0.13,
+   "z": -157.71,
+   "name": "Wiley"
+  },
+  {
+   "id": "windsor",
+   "kind": "dining_court",
+   "x": -564.09,
+   "y": -0.08,
+   "z": 26.82,
+   "name": "Windsor"
+  },
+  {
+   "id": "windsor_on_the_go",
+   "kind": "dining_retail",
+   "x": -564.09,
+   "y": -0.08,
+   "z": 26.82,
+   "name": "Windsor On-the-GO!"
+  },
+  {
+   "id": "starbucks_pmu",
+   "kind": "dining_retail",
+   "x": 196.37,
+   "y": -1.24,
+   "z": 239.4,
+   "name": "Starbucks"
+  },
+  {
+   "id": "starbucks_msee",
+   "kind": "dining_retail",
+   "x": 148.47,
+   "y": 1.21,
+   "z": -202.94,
+   "name": "Starbucks"
+  },
+  {
+   "id": "chick_fil_a",
+   "kind": "dining_retail",
+   "x": -455.12,
+   "y": 0.22,
+   "z": -161.94,
+   "name": "Chick-fil-A"
+  },
+  {
+   "id": "walk_ons_sports_bistreaux",
+   "kind": "dining_retail",
+   "x": 196.37,
+   "y": -1.24,
+   "z": 239.4,
+   "name": "Walk On's Sports Bistreaux"
+  },
+  {
+   "id": "pizza_and_parm",
+   "kind": "dining_retail",
+   "x": 196.37,
+   "y": -1.24,
+   "z": 239.4,
+   "name": "Pizza and Parm"
+  },
+  {
+   "id": "bbq_district",
+   "kind": "dining_retail",
+   "x": 196.37,
+   "y": -1.24,
+   "z": 239.4,
+   "name": "BBQ District"
+  },
+  {
+   "id": "boilermaker_market",
+   "kind": "dining_retail",
+   "x": 196.37,
+   "y": -1.24,
+   "z": 239.4,
+   "name": "Boilermaker Market"
+  },
+  {
+   "id": "latin_inspired",
+   "kind": "dining_retail",
+   "x": 196.37,
+   "y": -1.24,
+   "z": 239.4,
+   "name": "Latin Inspired"
+  },
+  {
+   "id": "sol_torro",
+   "kind": "dining_retail",
+   "x": 196.37,
+   "y": -1.24,
+   "z": 239.4,
+   "name": "Sol Torro"
+  },
+  {
+   "id": "main_street_poke",
+   "kind": "dining_retail",
+   "x": 196.37,
+   "y": -1.24,
+   "z": 239.4,
+   "name": "Main Street Poke"
+  },
+  {
+   "id": "fresh_fare",
+   "kind": "dining_retail",
+   "x": 196.37,
+   "y": -1.24,
+   "z": 239.4,
+   "name": "Fresh Fare"
+  },
+  {
+   "id": "sushi_boss",
+   "kind": "dining_retail",
+   "x": 196.37,
+   "y": -1.24,
+   "z": 239.4,
+   "name": "Sushi Boss"
+  },
+  {
+   "id": "aatish",
+   "kind": "dining_retail",
+   "x": 196.37,
+   "y": -1.24,
+   "z": 239.4,
+   "name": "Aatish"
+  },
+  {
+   "id": "chef_bill_kim",
+   "kind": "dining_retail",
+   "x": 196.37,
+   "y": -1.24,
+   "z": 239.4,
+   "name": "Chef Bill Kim"
+  },
+  {
+   "id": "the_burrow",
+   "kind": "dining_retail",
+   "x": -305.18,
+   "y": 2.3,
+   "z": -596.0,
+   "name": "The Burrow"
+  },
+  {
+   "id": "scoops_sweets",
+   "kind": "dining_retail",
+   "x": -461.41,
+   "y": 0.39,
+   "z": 11.08,
+   "name": "Scoops + Sweets"
+  },
+  {
+   "id": "shen_ye_harrison_grill",
+   "kind": "dining_retail",
+   "x": -1052.91,
+   "y": 0.14,
+   "z": 272.16,
+   "name": "Shen Ye @ Harrison Grill"
+  },
+  {
+   "id": "panera_bread_mrds",
+   "kind": "dining_retail",
+   "x": -715.64,
+   "y": 1.18,
+   "z": 201.48,
+   "name": "Panera Bread"
+  },
+  {
+   "id": "unnamed_convenience",
+   "kind": "dining_retail",
+   "x": -741.56,
+   "y": 1.32,
+   "z": 201.74,
+   "name": "(unnamed convenience)"
+  },
+  {
+   "id": "qdoba",
+   "kind": "dining_retail",
+   "x": -724.31,
+   "y": 1.22,
+   "z": 201.54,
+   "name": "Qdoba"
+  },
+  {
+   "id": "leaps_coffee_shop",
+   "kind": "dining_retail",
+   "x": 196.37,
+   "y": -1.24,
+   "z": 239.4,
+   "name": "Leaps Coffee Shop"
+  },
+  {
+   "id": "811_modern_bistro",
+   "kind": "dining_retail",
+   "x": 196.37,
+   "y": -1.24,
+   "z": 239.4,
+   "name": "811 Modern Bistro"
+  },
+  {
+   "id": "au_bon_pain",
+   "kind": "dining_retail",
+   "x": 102.4,
+   "y": -0.07,
+   "z": 20.87,
+   "name": "Au Bon Pain"
+  },
+  {
+   "id": "famous_franks_cary_knight_spot",
+   "kind": "dining_retail",
+   "x": -244.68,
+   "y": 1.53,
+   "z": -499.6,
+   "name": "Famous Frank's @ Cary Knight Spot"
+  },
+  {
+   "id": "clubhouse_bar_and_grill",
+   "kind": "dining_retail",
+   "x": -1007.7,
+   "y": 19.94,
+   "z": -1261.33,
+   "name": "Clubhouse Bar & Grill"
+  },
+  {
+   "id": "grab_and_go",
+   "kind": "dining_retail",
+   "x": -997.07,
+   "y": 20.08,
+   "z": -1255.55,
+   "name": "Grab & Go"
+  },
+  {
+   "id": "boilerhouse_prime",
+   "kind": "dining_retail",
+   "x": -1014.26,
+   "y": 20.35,
+   "z": -1288.1,
+   "name": "Boilerhouse Prime"
+  },
+  {
+   "id": "res_3rd_and_west",
+   "kind": "residence_hall",
+   "x": -1332.28,
+   "y": -1.61,
+   "z": 46.96,
+   "name": "3rd and West"
+  },
+  {
+   "id": "res_aspire_at_discovery_park",
+   "kind": "residence_hall",
+   "x": -886.36,
+   "y": 0.25,
+   "z": 399.38,
+   "name": "Aspire at Discovery Park"
+  },
+  {
+   "id": "res_cary_quadrangle",
+   "kind": "residence_hall",
+   "x": -331.12,
+   "y": 2.13,
+   "z": -553.44,
+   "name": "Cary Quadrangle"
+  },
+  {
+   "id": "res_cooperatives",
+   "kind": "residence_hall",
+   "x": -545.12,
+   "y": 0.21,
+   "z": -282.54,
+   "name": "Cooperatives"
+  },
+  {
+   "id": "res_earhart_hall",
+   "kind": "residence_hall",
+   "x": -923.3,
+   "y": -0.49,
+   "z": 161.16,
+   "name": "Earhart Hall"
+  },
+  {
+   "id": "res_first_street_towers",
+   "kind": "residence_hall",
+   "x": -889.62,
+   "y": 1.35,
+   "z": 264.41,
+   "name": "First Street Towers"
+  },
+  {
+   "id": "res_fowler_memorial_house",
+   "kind": "residence_hall",
+   "x": -694.76,
+   "y": 1.94,
+   "z": 269.53,
+   "name": "Fowler Memorial House"
+  },
+  {
+   "id": "res_frieda_winifred_parker_halls",
+   "kind": "residence_hall",
+   "x": -490.99,
+   "y": -0.18,
+   "z": -88.99,
+   "name": "Frieda / Winifred Parker Halls"
+  },
+  {
+   "id": "res_harrison_hall",
+   "kind": "residence_hall",
+   "x": -1076.07,
+   "y": -0.8,
+   "z": 247.47,
+   "name": "Harrison Hall"
+  },
+  {
+   "id": "res_hawkins_hall",
+   "kind": "residence_hall",
+   "x": 206.87,
+   "y": -3.2,
+   "z": 493.93,
+   "name": "Hawkins Hall"
+  },
+  {
+   "id": "res_hillenbrand_hall",
+   "kind": "residence_hall",
+   "x": -1074.13,
+   "y": -0.47,
+   "z": 68.98,
+   "name": "Hillenbrand Hall"
+  },
+  {
+   "id": "res_hilltop_apartments",
+   "kind": "residence_hall",
+   "x": -583.47,
+   "y": 11.24,
+   "z": -798.72,
+   "name": "Hilltop Apartments"
+  },
+  {
+   "id": "res_honors_college_and_residences",
+   "kind": "residence_hall",
+   "x": -467.59,
+   "y": 0.42,
+   "z": 99.17,
+   "name": "Honors College and Residences"
+  },
+  {
+   "id": "res_mccutcheon_hall",
+   "kind": "residence_hall",
+   "x": -1186.82,
+   "y": -1.19,
+   "z": 248.38,
+   "name": "McCutcheon Hall"
+  },
+  {
+   "id": "res_meredith_hall",
+   "kind": "residence_hall",
+   "x": -779.61,
+   "y": 1.75,
+   "z": 140.77,
+   "name": "Meredith Hall"
+  },
+  {
+   "id": "res_owen_hall",
+   "kind": "residence_hall",
+   "x": -562.05,
+   "y": 0.67,
+   "z": -552.72,
+   "name": "Owen Hall"
+  },
+  {
+   "id": "res_shreve_hall",
+   "kind": "residence_hall",
+   "x": -923.32,
+   "y": -0.5,
+   "z": 53.33,
+   "name": "Shreve Hall"
+  },
+  {
+   "id": "res_south_hall",
+   "kind": "residence_hall",
+   "x": -1063.98,
+   "y": -0.71,
+   "z": 148.32,
+   "name": "South Hall"
+  },
+  {
+   "id": "res_tarkington_hall",
+   "kind": "residence_hall",
+   "x": -563.93,
+   "y": 0.03,
+   "z": -369.75,
+   "name": "Tarkington Hall"
+  },
+  {
+   "id": "res_wiley_hall",
+   "kind": "residence_hall",
+   "x": -564.87,
+   "y": 0.07,
+   "z": -243.29,
+   "name": "Wiley Hall"
+  },
+  {
+   "id": "res_windsor_halls",
+   "kind": "residence_hall",
+   "x": -581.27,
+   "y": 0.5,
+   "z": 97.72,
+   "name": "Windsor Halls"
+  }
+ ]
+}

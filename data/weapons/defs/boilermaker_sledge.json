@@ -1,0 +1,61 @@
+{
+  "id": "boilermaker_sledge",
+  "name": "Boilermaker Sledge",
+  "nickname": "The Anvil",
+  "slot": "melee",
+  "kind": "melee",
+  "fire_mode": "melee_charge",
+  "damage_type": "kinetic",
+  "damage": 95,
+  "pellets": 1,
+  "rpm": 75,
+  "mag": 0,
+  "reserve": 0,
+  "infinite_reserve": true,
+  "reload_sec": 0,
+  "ammo_per_shot": 0,
+  "range_m": 2.6,
+  "spread_deg": 0,
+  "ads_spread_mult": 1.0,
+  "crit_mult": 1.5,
+  "shield_mult": 1.0,
+  "frozen_mult": 1.0,
+  "muzzle_speed": 0,
+  "charge_sec": 0.7,
+  "recoil": { "kick": 0.08, "pitch": 3.0, "yaw": 2.0, "trauma": 0.25 },
+  "price": 0,
+  "starter": true,
+  "tiered_base_price": 450,
+  "flavor": "Boilermaker: noun. Someone who hits hot metal until it listens.",
+  "feel": "A forge-glow head, a sound like an anvil strike, and a dust ring on the slam.",
+  "color": "#FF5A1F",
+  "color2": "#FFB347",
+  "sfx": {
+    "fire": "wpn_sledge_swing",
+    "fire_alt": "wpn_sledge_slam",
+    "charge": "wpn_sledge_charge",
+    "reload": "",
+    "dry": "",
+    "equip": "wpn_sledge_equip",
+    "impact": "wpn_sledge_anvil",
+    "rivet": "wpn_sledge_rivet"
+  },
+  "params": { "swing_sec": 0.8, "slam_hold_sec": 0.7, "slam_damage": 220, "slam_radius": 6, "slam_stagger": 1.2, "brittle_mult": 3.0, "rivet_bb": 10, "reach_m": 2.6 },
+  "perks": {
+    "senior": {
+      "id": "strike_while_hot",
+      "name": "Strike While Hot",
+      "desc": "The charged slam is ready after 0.45 s instead of 0.7 s. Hot metal waits for no one.",
+      "params": { "slam_hold_sec": 0.45 },
+      "overrides": { "slam_hold_sec": 0.45, "charge_sec": 0.45 }
+    },
+    "grad": {
+      "id": "earn_your_rivets",
+      "name": "Earn Your Rivets",
+      "desc": "The frozen-hit rivet bonus pays 25 BB instead of 10, and every enemy killed by a slam heals you 10 HP.",
+      "params": { "rivet_bb": 25, "slam_kill_heal": 10 },
+      "overrides": { "rivet_bb": 25 }
+    }
+  },
+  "notes": "Swing 0.8 s = rpm 75. charge_sec mirrors slam_hold_sec for the rig's charge ring. brittle_mult 3.0 = GDD 'shatters BRITTLE x3' (EnemyBase already applies brittle x3 on hit; behavior must not double-apply; field kept for reference/FX)."
+}

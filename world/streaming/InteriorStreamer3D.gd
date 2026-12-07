@@ -171,9 +171,11 @@ func set_building_tier(building_id: StringName, tier: int) -> Node3D:
 	new_node.name = "StreamedInterior_%s_T%d" % [String(norm_id), target_tier]
 	add_child(new_node)
 
-	if safe_mode == &"open_world" and is_inside_tree() and not global_transform.is_equal_approx(Transform3D.IDENTITY):
+	if safe_mode == &"open_world" and is_inside_tree():
+		# Builder emits world-placed nodes at canonical Y=0; lift onto the terrain base_y and
+		# compensate any non-identity streamer parent transform.
 		var meta: Dictionary = PurdueInteriorBuilderScript.get_building_metadata(norm_id)
-		new_node.global_transform = _get_building_world_transform(meta)
+		new_node.global_transform = _get_open_world_transform(meta, norm_id)
 
 	if target_tier == TIER_2_DEEP:
 		PurdueInteriorBuilderScript.mount_interactables(norm_id, new_node)
@@ -266,7 +268,7 @@ func update_streaming_for_position(observer_world_pos: Vector3) -> void:
 		if meta.is_empty():
 			continue
 
-		var containment: Vector2i = _check_building_containment(meta, observer_world_pos)
+		var containment: Vector2i = _check_building_containment(meta, observer_world_pos, bid)
 		var inside_bounds: bool = (containment.x != 0)
 		var inside_indoors: bool = (containment.y != 0)
 
@@ -296,7 +298,7 @@ func compute_building_distance(building_id: StringName, observer_world_pos: Vect
 	var meta: Dictionary = PurdueInteriorBuilderScript.get_building_metadata(norm_id)
 	if meta.is_empty():
 		return INF
-	var containment: Vector2i = _check_building_containment(meta, observer_world_pos)
+	var containment: Vector2i = _check_building_containment(meta, observer_world_pos, norm_id)
 	if containment.x != 0:
 		return 0.0
 	return _compute_distance_internal(norm_id, meta, observer_world_pos)
@@ -339,13 +341,76 @@ static func _evaluate_next_tier(old_tier: int, d: float, inside_bounds: bool) ->
 	return TIER_2_DEEP
 
 
-func _get_building_world_transform(meta: Dictionary) -> Transform3D:
+## Interior id -> OSM short_code (matches PurdueOneToOneWorld._PORTAL_ALIGNMENT_DEFS).
+## Used to lift interiors onto the terrain: the building's `base_y` from campus_osm.json.
+const _INTERIOR_OSM_CODES: Dictionary = {
+	&"bhee": "BHEE",
+	&"msee_knoy": "KNOY",
+	&"walc": "WALC",
+	&"lawson": "LWSN",
+	&"hovde": "HOVD",
+	&"elliott": "ELLT",
+	&"pmu": "PMU",
+	&"bell_tower_anvil": "BELL",
+}
+const _OSM_LOADER_PATH: String = "res://world/osm/OsmCampusLoader.gd"
+
+var _base_y_cache: Dictionary = {}
+
+
+## Terrain base height (world Y) of the exterior building that hosts this interior.
+## Uses OsmCampusLoader.get_building_base_y(code); falls back to the ground height at the
+## canonical XZ, then 0.0 (flat legacy world).
+func _resolve_base_y(norm_id: StringName, meta: Dictionary) -> float:
+	if _base_y_cache.has(norm_id):
+		return float(_base_y_cache[norm_id])
+	var y: float = 0.0
+	var loader: Script = load(_OSM_LOADER_PATH) as Script
+	if loader != null:
+		var code: String = String(_INTERIOR_OSM_CODES.get(norm_id, ""))
+		var got: bool = false
+		if code != "" and loader.has_method(&"get_building_base_y"):
+			var by_var: Variant = loader.call(&"get_building_base_y", code)
+			if (by_var is float or by_var is int) and is_finite(float(by_var)):
+				y = float(by_var)
+				got = true
+		if not got and loader.has_method(&"get_ground_height"):
+			var wpos: Vector3 = meta.get("canonical_world_pos", Vector3.ZERO) as Vector3
+			var gy_var: Variant = loader.call(&"get_ground_height", Vector2(wpos.x, wpos.z))
+			if (gy_var is float or gy_var is int) and is_finite(float(gy_var)):
+				y = float(gy_var)
+	_base_y_cache[norm_id] = y
+	return y
+
+
+func _meta_norm_id(meta: Dictionary) -> StringName:
+	for key: String in ["building_id", "id"]:
+		if meta.has(key):
+			return PurdueInteriorBuilderScript.normalize_building_id(StringName(String(meta[key])))
+	return &""
+
+
+func _get_building_world_transform(meta: Dictionary, norm_id: StringName = &"") -> Transform3D:
+	if norm_id == &"":
+		norm_id = _meta_norm_id(meta)
+	# A mounted interior (open-world placed or portal-aligned by the host world) is the
+	# ground truth for where the building's local frame actually sits.
+	if norm_id != &"":
+		var mounted: Node3D = get_mounted_interior(norm_id)
+		if mounted != null and mounted.is_inside_tree():
+			return mounted.global_transform
 	var safe_mode: StringName = streaming_mode if streaming_mode != &"" else &"open_world"
 	if safe_mode == &"open_world":
-		var wpos: Vector3 = meta.get("canonical_world_pos", Vector3.ZERO) as Vector3
-		var yaw_deg: float = float(meta.get("canonical_yaw_deg", 0.0))
-		return Transform3D(Basis.from_euler(Vector3(0.0, deg_to_rad(yaw_deg), 0.0)), wpos)
+		return _get_open_world_transform(meta, norm_id)
 	return Transform3D.IDENTITY
+
+
+func _get_open_world_transform(meta: Dictionary, norm_id: StringName) -> Transform3D:
+	var wpos: Vector3 = meta.get("canonical_world_pos", Vector3.ZERO) as Vector3
+	if norm_id != &"":
+		wpos.y += _resolve_base_y(norm_id, meta)
+	var yaw_deg: float = float(meta.get("canonical_yaw_deg", 0.0))
+	return Transform3D(Basis.from_euler(Vector3(0.0, deg_to_rad(yaw_deg), 0.0)), wpos)
 
 
 func _get_indoor_volumes_local(meta: Dictionary) -> Array[AABB]:
@@ -359,8 +424,8 @@ func _get_indoor_volumes_local(meta: Dictionary) -> Array[AABB]:
 	return result
 
 
-func _check_building_containment(meta: Dictionary, observer_world_pos: Vector3) -> Vector2i:
-	var xform: Transform3D = _get_building_world_transform(meta)
+func _check_building_containment(meta: Dictionary, observer_world_pos: Vector3, norm_id: StringName = &"") -> Vector2i:
+	var xform: Transform3D = _get_building_world_transform(meta, norm_id)
 	var local_pt: Vector3 = xform.affine_inverse() * observer_world_pos
 	var volumes: Array[AABB] = _get_indoor_volumes_local(meta)
 
@@ -392,21 +457,31 @@ func _compute_distance_internal(
 	var use_world: bool = (safe_mode == &"open_world")
 	var min_dist: float = INF
 
-	# (a) Minimum 3D Euclidean distance to every portal position
-	var portals: Array[Dictionary] = PurdueInteriorBuilderScript.get_portal_specs(norm_id, use_world)
+	# (a) Minimum 3D Euclidean distance to every portal position.
+	# Portal specs are taken in the building's local frame and transformed by the actual
+	# building transform (mounted node, else canonical XZ + terrain base_y in open_world).
+	var xform: Transform3D = _get_building_world_transform(meta, norm_id)
+	var portals: Array[Dictionary] = PurdueInteriorBuilderScript.get_portal_specs(norm_id, false)
+	var portals_are_world: bool = false
+	if portals.is_empty() and use_world:
+		portals = PurdueInteriorBuilderScript.get_portal_specs(norm_id, true)
+		portals_are_world = true
 	for p_spec: Dictionary in portals:
 		var p_pos_var: Variant = p_spec.get("position", null)
 		if p_pos_var is Vector3:
 			var p_pos: Vector3 = p_pos_var as Vector3
+			if portals_are_world:
+				p_pos.y += _resolve_base_y(norm_id, meta)
+			else:
+				p_pos = xform * p_pos
 			min_dist = minf(min_dist, observer_world_pos.distance_to(p_pos))
 
 	if min_dist < INF:
 		return min_dist
 
 	# (b) Fallback when no portals are defined: clamped nearest point on surface/indoor bounds
-	var xform: Transform3D = _get_building_world_transform(meta)
 	var local_pt: Vector3 = xform.affine_inverse() * observer_world_pos
-	var on_surface: bool = (observer_world_pos.y >= -2.0)
+	var on_surface: bool = (local_pt.y >= -2.0)
 
 	if on_surface and meta.has("surface_bounds_local") and meta["surface_bounds_local"] is AABB:
 		var s_box: AABB = (meta["surface_bounds_local"] as AABB).abs()

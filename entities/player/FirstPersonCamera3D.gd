@@ -16,9 +16,15 @@ const PITCH_MAX_RAD: float = deg_to_rad(85.0)
 const BASE_FOV: float = 82.0
 const SPRINT_FOV_BONUS: float = 7.0
 const SLIDE_FOV_BONUS: float = 12.0
-const FOV_MIN: float = 55.0
-const FOV_MAX: float = 108.0
+const FOV_MIN: float = 30.0
+const FOV_MAX: float = 140.0
+const SETTINGS_FOV_MIN: float = 60.0
+const SETTINGS_FOV_MAX: float = 120.0
 const VIEWMODEL_BASE_FOV: float = 68.0
+
+const LAND_DIP_PER_AIR_SEC: float = 0.11
+const LAND_DIP_MAX_M: float = 0.085
+const LAND_DIP_MIN_AIR_SEC: float = 0.18
 
 const HEAD_HEIGHT_DEFAULT: float = 1.68
 const LEAN_MAX_OFFSET_M: float = 0.32
@@ -81,6 +87,18 @@ var _recoil_yaw: float = 0.0
 var _recoil_target_pitch: float = 0.0
 var _recoil_target_yaw: float = 0.0
 
+# ---- Settings consumers (owning client; guarded so the camera works without /root/Settings) ----
+var _base_fov: float = BASE_FOV
+var _invert_y: bool = false
+var _shake_scale: float = 1.0
+var _settings_connected: bool = false
+
+# ---- Landing dip ----
+var _air_time: float = 0.0
+var _was_grounded: bool = true
+var _land_dip: float = 0.0
+var _land_dip_vel: float = 0.0
+
 
 func _ready() -> void:
 	_is_headless = (DisplayServer.get_name() == "headless")
@@ -121,7 +139,8 @@ func _ready() -> void:
 				) as Camera3D
 
 	cull_mask = WORLD_CULL_MASK
-	fov = BASE_FOV
+	_refresh_settings_cache()
+	fov = _base_fov
 	near = 0.05
 	far = 1200.0
 
@@ -134,8 +153,9 @@ func _ready() -> void:
 		var preset_cb := Callable(self, &"_on_graphics_preset_changed")
 		if not bus.is_connected(&"graphics_preset_changed", preset_cb):
 			bus.connect(&"graphics_preset_changed", preset_cb)
+	_connect_settings_signals()
 
-	if auto_capture_mouse:
+	if auto_capture_mouse and not _is_modal_ui_open():
 		set_mouse_captured(true)
 
 	_apply_head_transform()
@@ -148,6 +168,115 @@ func _exit_tree() -> void:
 		var preset_cb := Callable(self, &"_on_graphics_preset_changed")
 		if bus.is_connected(&"graphics_preset_changed", preset_cb):
 			bus.disconnect(&"graphics_preset_changed", preset_cb)
+	_disconnect_settings_signals()
+
+
+# ---------------------------------------------------------------------------
+# Settings consumers
+# ---------------------------------------------------------------------------
+
+func _settings_node() -> Node:
+	if not is_inside_tree():
+		return null
+	return get_node_or_null(^"/root/Settings")
+
+
+func _settings_value(section: String, key: String, fallback: Variant) -> Variant:
+	var s: Node = _settings_node()
+	if s == null or not s.has_method(&"get_value"):
+		return fallback
+	var v: Variant = s.call(&"get_value", section, key, fallback)
+	return fallback if v == null else v
+
+
+func _connect_settings_signals() -> void:
+	var cb := Callable(self, &"_on_settings_changed")
+	var s: Node = _settings_node()
+	if s != null and s.has_signal(&"changed"):
+		if not s.is_connected(&"changed", cb):
+			s.connect(&"changed", cb)
+		_settings_connected = true
+		return
+	# Fallback: EventBus relays the same payload (only used if Settings lacks the signal).
+	var bus: Node = get_node_or_null(^"/root/EventBus")
+	if bus != null and bus.has_signal(&"settings_changed") and not bus.is_connected(&"settings_changed", cb):
+		bus.connect(&"settings_changed", cb)
+		_settings_connected = true
+
+
+func _disconnect_settings_signals() -> void:
+	if not _settings_connected:
+		return
+	_settings_connected = false
+	var cb := Callable(self, &"_on_settings_changed")
+	var s: Node = get_node_or_null(^"/root/Settings")
+	if s != null and s.has_signal(&"changed") and s.is_connected(&"changed", cb):
+		s.disconnect(&"changed", cb)
+	var bus: Node = get_node_or_null(^"/root/EventBus")
+	if bus != null and bus.has_signal(&"settings_changed") and bus.is_connected(&"settings_changed", cb):
+		bus.disconnect(&"settings_changed", cb)
+
+
+func _on_settings_changed(_section: Variant = null, _key: Variant = null, _value: Variant = null) -> void:
+	var old_base: float = _base_fov
+	_refresh_settings_cache()
+	if absf(_base_fov - old_base) > 1e-3:
+		# Shift immediately so the change is visible even when locomotion feedback isn't ticking.
+		fov = clampf(fov + (_base_fov - old_base), FOV_MIN, FOV_MAX)
+
+
+func _refresh_settings_cache() -> void:
+	var f: float = float(_settings_value("video", "fov", BASE_FOV))
+	_base_fov = clampf(f, SETTINGS_FOV_MIN, SETTINGS_FOV_MAX) if is_finite(f) else BASE_FOV
+	_invert_y = bool(_settings_value("controls", "invert_y", false))
+	var s: Node = _settings_node()
+	if s != null and s.has_method(&"get_camera_shake_scale"):
+		var sc: float = float(s.call(&"get_camera_shake_scale"))
+		_shake_scale = clampf(sc, 0.0, 1.0) if is_finite(sc) else 1.0
+	else:
+		_shake_scale = 1.0
+
+
+## Sensitivity multiplier from Settings (1.0 without Settings). ADS uses the ADS multiplier.
+func _settings_sens_mult() -> float:
+	var s: Node = _settings_node()
+	if s == null or not s.has_method(&"get_mouse_sensitivity"):
+		return 1.0
+	var m: float = float(s.call(&"get_mouse_sensitivity", _is_ads_active()))
+	return m if (is_finite(m) and m > 0.0) else 1.0
+
+
+func _is_ads_active() -> bool:
+	if _weapon_rig == null and _viewmodel_anchor != null:
+		_weapon_rig = _viewmodel_anchor.get_node_or_null("WeaponRig") as Node3D
+	if _weapon_rig != null and is_instance_valid(_weapon_rig) and _weapon_rig.has_method(&"is_aiming"):
+		return bool(_weapon_rig.call(&"is_aiming"))
+	return false
+
+
+func _is_modal_ui_open() -> bool:
+	if not is_inside_tree():
+		return false
+	var s: Node = _settings_node()
+	if s != null and s.has_method(&"is_menu_open") and bool(s.call(&"is_menu_open")):
+		return true
+	for n: Node in get_tree().get_nodes_in_group(&"modal_ui"):
+		if not is_instance_valid(n) or not n.is_inside_tree():
+			continue
+		if n is CanvasItem:
+			if (n as CanvasItem).is_visible_in_tree():
+				return true
+		else:
+			return true
+	return false
+
+
+func get_base_fov() -> float:
+	return _base_fov
+
+
+func get_shake_scale() -> float:
+	return _shake_scale
 
 
 func _configure_viewmodel_pipeline() -> void:
@@ -288,15 +417,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventMouseMotion:
-		if not _is_mouse_look_active():
+		if not _is_mouse_look_active() or _is_modal_ui_open():
 			return
 		var motion: InputEventMouseMotion = event as InputEventMouseMotion
-		var dyaw: float = -motion.relative.x * mouse_sensitivity
-		var dpitch: float = -motion.relative.y * mouse_sensitivity
+		var sens: float = mouse_sensitivity * _settings_sens_mult()
+		var dyaw: float = -motion.relative.x * sens
+		var dpitch: float = -motion.relative.y * sens
+		if _invert_y:
+			dpitch = -dpitch
 		apply_look_delta(dyaw, dpitch)
 	elif event is InputEventMouseButton and auto_capture_mouse and not _is_headless:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
-		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and not _is_modal_ui_open():
 			if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
 				set_mouse_captured(true)
 				_mouse_recapture_guard_until_msec = Time.get_ticks_msec() + RECAPTURE_FIRE_GUARD_MSEC
@@ -317,6 +449,8 @@ func set_mouse_captured(captured: bool) -> void:
 		_mouse_recapture_guard_until_msec = 0
 	if _is_headless:
 		return
+	if captured and _is_modal_ui_open():
+		return  # Never steal the cursor from an open menu; Settings restores the mode on close.
 	Input.set_mouse_mode(
 		Input.MOUSE_MODE_CAPTURED if captured else Input.MOUSE_MODE_VISIBLE
 	)
@@ -387,6 +521,9 @@ func snap_head_height(target_y: float) -> void:
 	_lean_roll = 0.0
 	_slide_roll = 0.0
 	_bob_offset = Vector2.ZERO
+	_land_dip = 0.0
+	_land_dip_vel = 0.0
+	_air_time = 0.0
 	if _head_pivot != null:
 		_head_pivot.position = Vector3(0.0, _current_head_y, 0.0)
 	_apply_head_transform()
@@ -475,8 +612,24 @@ func update_locomotion_feedback(
 		speed_fov_bonus = SLIDE_FOV_BONUS * clampf(safe_speed / 14.5, 0.35, 1.15)
 	elif is_sprinting and safe_speed > 5.0:
 		speed_fov_bonus = SPRINT_FOV_BONUS
-	var target_fov: float = clampf(BASE_FOV + _extra_fov_deg + speed_fov_bonus, FOV_MIN, FOV_MAX)
+	var target_fov: float = clampf(
+		_base_fov + (_extra_fov_deg + speed_fov_bonus) * (_base_fov / BASE_FOV), FOV_MIN, FOV_MAX
+	)
 	fov = lerpf(fov, target_fov, 1.0 - exp(-10.0 * delta))
+
+	# 6. Landing dip (spring), scaled by airtime and the reduce-camera-shake setting.
+	if is_grounded:
+		if not _was_grounded and _air_time >= LAND_DIP_MIN_AIR_SEC:
+			_land_dip_vel -= minf(_air_time * LAND_DIP_PER_AIR_SEC, LAND_DIP_MAX_M) * 14.0 * _shake_scale
+		_air_time = 0.0
+	else:
+		_air_time = minf(_air_time + delta, 5.0)
+	_was_grounded = is_grounded
+	_land_dip_vel += (-_land_dip * 220.0 - _land_dip_vel * 24.0) * delta
+	_land_dip = clampf(_land_dip + _land_dip_vel * delta, -LAND_DIP_MAX_M, LAND_DIP_MAX_M * 0.5)
+	if absf(_land_dip) < 1e-5 and absf(_land_dip_vel) < 1e-4:
+		_land_dip = 0.0
+		_land_dip_vel = 0.0
 
 	_apply_head_transform()
 
@@ -653,7 +806,7 @@ func _process(delta: float) -> void:
 	if _trauma > 0.0:
 		_trauma = maxf(0.0, _trauma - TRAUMA_DECAY_PER_SEC * delta)
 		_shake_clock = fmod(_shake_clock + delta, 1024.0)
-		var shake_mag: float = _trauma * _trauma
+		var shake_mag: float = _trauma * _trauma * _shake_scale
 		var t: float = _shake_clock
 		_shake_rot = Vector3(
 			(sin(t * 37.0) * 0.65 + cos(t * 71.0) * 0.35) * SHAKE_MAX_PITCH_RAD * shake_mag,
@@ -747,7 +900,7 @@ func _apply_head_transform(adopt_external_pitch: bool = true) -> void:
 		)
 		_head_pivot.rotation = Vector3(clamped_pitch, _recoil_yaw, _lean_roll)
 		_last_applied_head_pitch = clamped_pitch
-	position = Vector3(_bob_offset.x + _shake_offset.x, _bob_offset.y + _shake_offset.y, 0.0)
+	position = Vector3(_bob_offset.x + _shake_offset.x, _bob_offset.y + _shake_offset.y + _land_dip, 0.0)
 	rotation = Vector3(_shake_rot.x, _shake_rot.y, _shake_rot.z + _slide_roll)
 	_last_applied_cam_rot = rotation
 
@@ -770,5 +923,5 @@ func _sync_viewmodel_viewport() -> void:
 	if show_vm and _viewmodel_camera != null and is_instance_valid(_viewmodel_camera) and is_inside_tree():
 		_viewmodel_camera.global_transform = global_transform
 		_viewmodel_camera.fov = clampf(
-			VIEWMODEL_BASE_FOV + (fov - BASE_FOV) * 0.25, 56.0, 78.0
+			VIEWMODEL_BASE_FOV + (fov - _base_fov) * 0.25, 56.0, 78.0
 		)

@@ -22,7 +22,18 @@ const SURF_WINDOW_WARM: int = 4
 const SURF_WINDOW_COOL: int = 5
 const SURF_LOBBY_GLASS: int = 6
 const SURF_CLOCK_GLOW: int = 7
-const SURF_COUNT: int = 8
+# Styled kit slots (procedural BuildingMaterials shaders; code byte in COLOR.a)
+const SURF_S_BRICK: int = 8
+const SURF_S_STONE: int = 9
+const SURF_S_ROOF: int = 10
+const SURF_S_METAL: int = 11
+const SURF_S_WINDOW: int = 12
+const SURF_S_CURTAIN: int = 13
+const SURF_S_SIDING: int = 14
+const SURF_COUNT: int = 15
+const BuildingMaterialsScript = preload("res://materials/BuildingMaterials.gd")
+const CampusLandmarkRegistryScript = preload("res://procgen/CampusLandmarkRegistry.gd")
+const _TERRAIN_DATA_PATH: String = "res://procgen/terrain/TerrainData.gd"
 
 # Vertex color sub-IDs (strictly <= 0.45 and B == 0.0 across all vertices)
 const _SUB_BRICK: float = 0.05
@@ -33,7 +44,9 @@ const _SUB_WINDOW: float = 0.35
 const _SUB_LOBBY_GLASS: float = 0.40
 const _SUB_CLOCK_GLOW: float = 0.42
 
-const _FOUNDATION_Y: float = -0.30
+# Foundation skirt bottom in building-local Y (legacy path); per-building override set by
+# _build_one_building so the skirt reaches ground_min_y - 0.4 on slopes.
+static var _FOUNDATION_Y: float = -0.40
 const _WINDOW_RECESS_M: float = 0.14
 const _PORTAL_DEFAULT_H: float = 3.20
 const _PORTAL_DEFAULT_DEPTH: float = 0.45
@@ -48,6 +61,17 @@ const _PMU_SPIRE_GLB_PATH: String = "res://assets/models/hero_pmu_spire_roost.gl
 static var _material_cache: Dictionary = {}
 static var _shader_cache: Dictionary = {}
 static var _mesh_cache: Dictionary = {}
+static var _terrain_script: Script = null
+static var _terrain_checked: bool = false
+static var _threaded_ready: bool = false
+## _build_one_building result codes (index into the per-call counts array).
+const BUILD_SKIPPED: int = 0
+const BUILD_STYLED: int = 1
+const BUILD_LEGACY: int = 2
+const BUILD_LANDMARK: int = 3
+const BUILD_DEFERRED: int = 4
+## Stats of the most recent build_buildings_list call: ms, buildings, styled, legacy, landmarks, extras, verts, tris.
+static var last_build_stats: Dictionary = {}
 
 
 # ==============================================================================
@@ -55,9 +79,17 @@ static var _mesh_cache: Dictionary = {}
 # ==============================================================================
 
 static func clear_cache() -> void:
+	# Registry first: it waits for in-flight background landmark builds before anything is freed.
+	CampusLandmarkRegistryScript.clear_cache()
+	clear_legacy_templates()
 	_material_cache.clear()
 	_shader_cache.clear()
 	_mesh_cache.clear()
+	_hvac_meshes.clear()
+	_terrain_checked = false
+	_terrain_script = null
+	_threaded_ready = false
+	BuildingMaterialsScript.clear_cache()
 
 
 static func build_chunk_buildings(chunk: Vector2i, options: Dictionary = {}) -> Node3D:
@@ -67,7 +99,22 @@ static func build_chunk_buildings(chunk: Vector2i, options: Dictionary = {}) -> 
 	if options.has("local_origin_xz"):
 		local_origin_xz = _to_vec2(options.get("local_origin_xz", Vector2.ZERO), Vector2.ZERO)
 	var root_name: String = "ChunkBuildings_%d_%d" % [chunk.x, chunk.y]
-	return build_buildings_list(buildings, root_name, local_origin_xz, options)
+	var root: Node3D = build_buildings_list(buildings, root_name, local_origin_xz, options)
+	# Free-standing landmark extras (fountains, statues) owned by this 160 m cell.
+	if _to_bool(options.get("include_extras", true), true):
+		var n_extras: int = 0
+		for e: Variant in CampusLandmarkRegistryScript.get_extras_in_chunk(chunk):
+			if not (e is Dictionary):
+				continue
+			var ed: Dictionary = e as Dictionary
+			var p: Vector3 = ed.get("pos", Vector3.ZERO) as Vector3
+			var node: Node3D = CampusLandmarkRegistryScript.try_build_extra(ed, _terrain_height(p.x, p.z, 0.0))
+			if node != null:
+				node.position = Vector3(-local_origin_xz.x, 0.0, -local_origin_xz.y)
+				root.add_child(node)
+				n_extras += 1
+		last_build_stats["extras"] = n_extras
+	return root
 
 
 static func build_landmark_cluster(
@@ -143,13 +190,15 @@ static func build_buildings_list(
 	var col_faces: PackedVector3Array = PackedVector3Array()
 	var occ_verts: PackedVector3Array = PackedVector3Array()
 	var occ_indices: PackedInt32Array = PackedInt32Array()
-	var hvac_xforms: Array[Transform3D] = []
+	var hvac_lists: Array = [[], [], []]
+	var t0_us: int = Time.get_ticks_usec()
+	var counts: PackedInt32Array = PackedInt32Array([0, 0, 0, 0, 0])
 
 	for b_idx: int in range(buildings.size()):
 		var raw_bldg: Dictionary = buildings[b_idx]
 		if raw_bldg.is_empty():
 			continue
-		_extrude_single_building(
+		var code: int = _build_one_building(
 			raw_bldg,
 			b_idx,
 			local_origin_xz,
@@ -157,92 +206,504 @@ static func build_buildings_list(
 			col_faces,
 			occ_verts,
 			occ_indices,
-			hvac_xforms,
+			hvac_lists,
 			root,
 			include_colliders,
 			include_occluders,
 			include_hvac
 		)
+		counts[code] += 1
 
-	# 1. Commit merged ArrayMesh ("BuildingsMesh", <= 8 surfaces, skipping empty slots)
+	var surfaces: Array = _bufs_to_surface_arrays(bufs)
+	var vt: Vector2i = _finalize_chunk_nodes(root, surfaces, col_faces, occ_verts, occ_indices, hvac_lists, include_colliders, include_occluders, include_hvac)
+	var ms: float = float(Time.get_ticks_usec() - t0_us) / 1000.0
+	last_build_stats = {
+		"ms": ms, "buildings": buildings.size(), "styled": counts[BUILD_STYLED], "legacy": counts[BUILD_LEGACY],
+		"landmarks": counts[BUILD_LANDMARK], "extras": 0, "verts": vt.x, "tris": vt.y,
+	}
+	return root
+
+
+## Converts the per-slot surface buffers into ready-to-upload mesh arrays: [[slot, arrays, n_verts, n_tris], ...].
+## Pure CPU (SurfaceTool tangents for the legacy slots); safe on a worker thread.
+static func _bufs_to_surface_arrays(bufs: Array[_SurfBuf]) -> Array:
+	var out: Array = []
+	for slot_idx: int in range(bufs.size()):
+		var buf: _SurfBuf = bufs[slot_idx]
+		if buf.v.is_empty() or buf.i.is_empty():
+			continue
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = buf.v
+		arrays[Mesh.ARRAY_NORMAL] = buf.n
+		arrays[Mesh.ARRAY_TEX_UV] = buf.uv
+		arrays[Mesh.ARRAY_COLOR] = buf.c
+		arrays[Mesh.ARRAY_INDEX] = buf.i
+		if slot_idx >= SURF_S_BRICK:
+			if not buf.uv2.is_empty():
+				if buf.uv2.size() < buf.v.size():
+					buf.uv2.resize(buf.v.size())
+				arrays[Mesh.ARRAY_TEX_UV2] = buf.uv2
+		else:
+			var st: SurfaceTool = SurfaceTool.new()
+			st.create_from_arrays(arrays, Mesh.PRIMITIVE_TRIANGLES)
+			st.generate_tangents()
+			arrays = st.commit_to_arrays()
+		out.append([slot_idx, arrays, buf.v.size(), buf.i.size() / 3])
+	return out
+
+
+## MAIN THREAD: uploads the merged mesh (one MeshInstance, one surface per material) and attaches the chunk
+## collider, occluder and HVAC MultiMeshes under `root`. Returns (verts, tris).
+static func _finalize_chunk_nodes(
+	root: Node3D,
+	surfaces: Array,
+	col_faces: PackedVector3Array,
+	occ_verts: PackedVector3Array,
+	occ_indices: PackedInt32Array,
+	hvac_lists: Array,
+	include_colliders: bool,
+	include_occluders: bool,
+	include_hvac: bool
+) -> Vector2i:
+	# 1. Merged ArrayMesh ("BuildingsMesh")
 	var batch_mesh: ArrayMesh = ArrayMesh.new()
-	for slot_idx: int in range(SURF_COUNT):
-		var sbuf: _SurfBuf = bufs[slot_idx]
-		if not sbuf.v.is_empty() and not sbuf.i.is_empty():
-			var mat: Material = _get_surface_material(slot_idx)
-			batch_mesh = _commit_surf_buf(sbuf, mat, batch_mesh)
-
+	var n_verts: int = 0
+	var n_tris: int = 0
+	for s_var: Variant in surfaces:
+		var s: Array = s_var as Array
+		var slot_idx: int = int(s[0])
+		batch_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, s[1] as Array)
+		var mat: Material = _get_surface_material(slot_idx)
+		if mat != null:
+			batch_mesh.surface_set_material(batch_mesh.get_surface_count() - 1, mat)
+		n_verts += int(s[2])
+		n_tris += int(s[3])
 	if batch_mesh.get_surface_count() > 0:
 		var mi: MeshInstance3D = MeshInstance3D.new()
 		mi.name = "BuildingsMesh"
 		mi.mesh = batch_mesh
-		mi.transform = Transform3D.IDENTITY
-		mi.position = Vector3.ZERO
-		mi.scale = Vector3.ONE
 		mi.visibility_range_end = 0.0
 		mi.visibility_range_end_margin = 0.0
 		root.add_child(mi)
 
-	# 2. Attach consolidated Jolt StaticBody3D ("BuildingsStaticBody", WORLD_STATIC = 0x01 / 0x00)
+	# 2. Consolidated Jolt StaticBody3D ("BuildingsStaticBody", WORLD_STATIC = 0x01 / 0x00)
 	if include_colliders and col_faces.size() >= 3:
 		var sb: StaticBody3D = StaticBody3D.new()
 		sb.name = "BuildingsStaticBody"
-		sb.transform = Transform3D.IDENTITY
-		sb.position = Vector3.ZERO
-		sb.scale = Vector3.ONE
 		PhysicsLayersScript.configure_static(sb)
 		sb.collision_layer = 0x01
 		sb.collision_mask = 0x00
-
 		var concave: ConcavePolygonShape3D = ConcavePolygonShape3D.new()
 		concave.backface_collision = false
 		concave.set_faces(col_faces)
-
 		var col_node: CollisionShape3D = CollisionShape3D.new()
 		col_node.name = "BuildingsCollisionShape"
 		col_node.shape = concave
-		col_node.transform = Transform3D.IDENTITY
-		col_node.scale = Vector3.ONE
 		sb.add_child(col_node)
 		root.add_child(sb)
 
-	# 3. Attach chunk OccluderInstance3D ("BuildingsOccluder" + ArrayOccluder3D)
+	# 3. Chunk OccluderInstance3D ("BuildingsOccluder" + ArrayOccluder3D)
 	if include_occluders and occ_verts.size() >= 3 and occ_indices.size() >= 3:
 		var arr_occ: ArrayOccluder3D = ArrayOccluder3D.new()
 		arr_occ.set_arrays(occ_verts, occ_indices)
 		var occ_inst: OccluderInstance3D = OccluderInstance3D.new()
 		occ_inst.name = "BuildingsOccluder"
 		occ_inst.occluder = arr_occ
-		occ_inst.transform = Transform3D.IDENTITY
-		occ_inst.position = Vector3.ZERO
-		occ_inst.scale = Vector3.ONE
 		root.add_child(occ_inst)
 
-	# 4. Attach RooftopHvacMultiMesh ("RooftopHvacMultiMesh")
-	if include_hvac and not hvac_xforms.is_empty():
-		var hvac_mesh: ArrayMesh = _get_or_build_hvac_mesh()
-		if hvac_mesh != null and hvac_mesh.get_surface_count() > 0:
+	# 4. Rooftop HVAC: one MultiMesh per unit type (RTU / exhaust / chiller), faded instead of popping.
+	if include_hvac:
+		var hv_meshes: Array = _get_hvac_meshes()
+		var hv_names: PackedStringArray = PackedStringArray(["RooftopHvacMultiMesh", "RooftopExhaustMultiMesh", "RooftopChillerMultiMesh"])
+		for k: int in range(mini(hvac_lists.size(), hv_meshes.size())):
+			var lst: Array = hvac_lists[k]
+			if lst.is_empty():
+				continue
 			var mm: MultiMesh = MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = hvac_mesh
-			mm.instance_count = hvac_xforms.size()
-			for hi: int in range(hvac_xforms.size()):
-				mm.set_instance_transform(hi, hvac_xforms[hi])
-
+			mm.mesh = hv_meshes[k] as Mesh
+			mm.instance_count = lst.size()
+			for hi: int in range(lst.size()):
+				mm.set_instance_transform(hi, lst[hi] as Transform3D)
 			var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
-			mmi.name = "RooftopHvacMultiMesh"
+			mmi.name = hv_names[k]
 			mmi.multimesh = mm
-			mmi.transform = Transform3D.IDENTITY
-			mmi.position = Vector3.ZERO
-			mmi.scale = Vector3.ONE
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-			mmi.visibility_range_end = 260.0
-			mmi.visibility_range_end_margin = 20.0
-			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+			mmi.visibility_range_end = 700.0
+			mmi.visibility_range_end_margin = 80.0
+			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			root.add_child(mmi)
+	return Vector2i(n_verts, n_tris)
 
+
+# ==============================================================================
+# 1b. Threaded chunk build (ChunkStreamer3D + WorkerThreadPool)
+# ==============================================================================
+# 1) MAIN thread, once:      prepare_threaded_build()   (loads OSM/terrain, fills every material/HVAC cache)
+# 2) ANY thread:             var payload := generate_chunk_payload(chunk, options)
+#                            pure data (mesh arrays, collider faces, occluder, HVAC xforms); never touches nodes,
+#                            the scene tree, or writes a shared cache. Landmark / legacy flagship buildings and
+#                            EXTRAS are listed in payload["deferred"] / payload["extras"] instead.
+# 3) MAIN thread:            var root := instantiate_chunk_payload(payload)    (mesh upload + collider + occluder)
+# 4) MAIN thread, sliced:    while build_next_deferred(payload, root): ...      (one landmark / flagship / extra per call)
+# build_chunk_buildings() stays the synchronous all-in-one path.
+
+static func prepare_threaded_build() -> void:
+	if _threaded_ready:
+		return
+	OsmCampusLoaderScript.ensure_loaded()
+	_terrain()
+	for s_i: int in range(SURF_COUNT):
+		_get_surface_material(s_i)
+	_get_hvac_meshes()
+	_threaded_ready = true
+
+
+static func generate_chunk_payload(chunk: Vector2i, options: Dictionary = {}) -> Dictionary:
+	var t0_us: int = Time.get_ticks_usec()
+	var chunk_data: Dictionary = OsmCampusLoaderScript.get_chunk_data(chunk)
+	var buildings: Array[Dictionary] = _extract_dict_array(chunk_data.get("buildings", []))
+	var local_origin_xz: Vector2 = Vector2.ZERO
+	if options.has("local_origin_xz"):
+		local_origin_xz = _to_vec2(options.get("local_origin_xz", Vector2.ZERO), Vector2.ZERO)
+	var include_colliders: bool = _to_bool(options.get("include_colliders", true), true)
+	var include_occluders: bool = _to_bool(options.get("include_occluders", true), true)
+	var include_hvac: bool = _to_bool(options.get("include_hvac", true), true)
+	var bufs: Array[_SurfBuf] = []
+	bufs.resize(SURF_COUNT)
+	for s_i: int in range(SURF_COUNT):
+		bufs[s_i] = _SurfBuf.new()
+	var col_faces: PackedVector3Array = PackedVector3Array()
+	var occ_verts: PackedVector3Array = PackedVector3Array()
+	var occ_indices: PackedInt32Array = PackedInt32Array()
+	var hvac_lists: Array = [[], [], []]
+	var deferred: Array = []
+	var counts: PackedInt32Array = PackedInt32Array([0, 0, 0, 0, 0])
+	for b_idx: int in range(buildings.size()):
+		var raw_bldg: Dictionary = buildings[b_idx]
+		if raw_bldg.is_empty():
+			continue
+		var code: int = _build_one_building(
+			raw_bldg, b_idx, local_origin_xz, bufs, col_faces, occ_verts, occ_indices, hvac_lists,
+			null, include_colliders, include_occluders, include_hvac, true, deferred
+		)
+		counts[code] += 1
+	var extras: Array = []
+	if _to_bool(options.get("include_extras", true), true):
+		for e: Variant in CampusLandmarkRegistryScript.get_extras_in_chunk(chunk):
+			if e is Dictionary:
+				extras.append(e)
+	var surfaces: Array = _bufs_to_surface_arrays(bufs)
+	var n_tris: int = 0
+	for s_var: Variant in surfaces:
+		n_tris += int((s_var as Array)[3])
+	return {
+		"chunk": chunk,
+		"root_name": "ChunkBuildings_%d_%d" % [chunk.x, chunk.y],
+		"local_origin_xz": local_origin_xz,
+		"options": options,
+		"surfaces": surfaces,
+		"col_faces": col_faces,
+		"occ_verts": occ_verts,
+		"occ_indices": occ_indices,
+		"hvac_lists": hvac_lists,
+		"deferred": deferred,
+		"extras": extras,
+		"next_deferred": 0,
+		"stats": {
+			"gen_ms": float(Time.get_ticks_usec() - t0_us) / 1000.0,
+			"buildings": buildings.size(), "styled": counts[BUILD_STYLED],
+			"deferred": deferred.size(), "extras": extras.size(), "tris": n_tris,
+		},
+	}
+
+
+static func instantiate_chunk_payload(payload: Dictionary) -> Node3D:
+	var root: Node3D = Node3D.new()
+	root.name = str(payload.get("root_name", "ChunkBuildings"))
+	var opts: Dictionary = payload.get("options", {}) as Dictionary
+	_finalize_chunk_nodes(
+		root,
+		payload.get("surfaces", []) as Array,
+		payload.get("col_faces", PackedVector3Array()) as PackedVector3Array,
+		payload.get("occ_verts", PackedVector3Array()) as PackedVector3Array,
+		payload.get("occ_indices", PackedInt32Array()) as PackedInt32Array,
+		payload.get("hvac_lists", []) as Array,
+		_to_bool(opts.get("include_colliders", true), true),
+		_to_bool(opts.get("include_occluders", true), true),
+		_to_bool(opts.get("include_hvac", true), true)
+	)
 	return root
+
+
+static func deferred_remaining(payload: Dictionary) -> int:
+	if payload.has("dq"):
+		return (payload["dq"] as Array).size()
+	var total: int = (payload.get("deferred", []) as Array).size() + (payload.get("extras", []) as Array).size()
+	return maxi(0, total - int(payload.get("next_deferred", 0)))
+
+
+## Per-item main-thread timing of build_next_deferred (key -> {"ms": worst, "last": ms, "n": calls, "kind": str}).
+static var _deferred_stats: Dictionary = {}
+static var _deferred_worst_ms: float = 0.0
+static var _deferred_worst_key: String = ""
+const DEFERRED_SLOW_MS := 4.0
+## A not-ready item is built anyway (blocking) after waiting this long, so nothing can go missing.
+const DEFERRED_MAX_WAIT_MS := 20000
+
+
+static func get_deferred_stats() -> Dictionary:
+	return {"items": _deferred_stats.duplicate(true), "worst_ms": _deferred_worst_ms, "worst_key": _deferred_worst_key}
+
+
+static func reset_deferred_stats() -> void:
+	_deferred_stats.clear()
+	_deferred_worst_ms = 0.0
+	_deferred_worst_key = ""
+
+
+## Landmark build() dict: the raw OSM building plus terrain ground fields (same as the synchronous path).
+static func landmark_build_dict(raw: Dictionary) -> Dictionary:
+	var g: Vector3 = _resolve_ground(raw)
+	var d: Dictionary = raw.duplicate(false)
+	d["ground_min_y"] = g.x
+	d["ground_max_y"] = g.y
+	d["base_y"] = g.z
+	return d
+
+
+static func terrain_height_at(x: float, z: float) -> float:
+	return _terrain_height(x, z, 0.0)
+
+
+static func _deferred_key(payload: Dictionary, idx: int) -> String:
+	var deferred: Array = payload.get("deferred", []) as Array
+	if idx < deferred.size():
+		var raw: Dictionary = deferred[idx] as Dictionary
+		return _to_str(raw.get("id", ""), "deferred_%d" % idx)
+	var extras: Array = payload.get("extras", []) as Array
+	return str((extras[idx - deferred.size()] as Dictionary).get("id", "extra_%d" % idx))
+
+
+# ---- Legacy flagship templates -------------------------------------------------------------------
+# Legacy walkable flagships (MSEE, BHEE, ...) are monolithic main-thread builds (10-17 ms each). They are
+# prebuilt ONE PER FRAME at world load (prewarm_legacy_templates, hooked on SceneTree.process_frame) at origin
+# zero and kept as detached templates; build_next_deferred then mounts tpl.duplicate() (~1 ms) shifted by
+# -local_origin. A flagship whose template is still queued is requeued instead of built.
+const SELF_SCRIPT_PATH := "res://procgen/OsmBuildingExtruder.gd"
+static var _legacy_tpl: Dictionary = {}          # key -> Node3D (detached, origin zero)
+static var _legacy_warm_queue: Array = []        # [key, raw, options]
+static var _legacy_warm_hooked: bool = false
+
+
+static func _legacy_key(raw: Dictionary, opts: Dictionary) -> String:
+	return "%s|%d%d%d" % [_to_str(raw.get("id", ""), ""), int(_to_bool(opts.get("include_colliders", true), true)),
+		int(_to_bool(opts.get("include_occluders", true), true)), int(_to_bool(opts.get("include_hvac", true), true))]
+
+
+static func _is_legacy_raw(raw: Dictionary) -> bool:
+	var osm_id: String = _to_str(raw.get("id", ""), "")
+	if osm_id.is_empty() or CampusLandmarkRegistryScript.is_registered(osm_id) or CampusLandmarkRegistryScript.is_suppressed(osm_id):
+		return false
+	var spec: Dictionary = _normalize_building_spec(raw, Vector2.ZERO)
+	if spec.is_empty():
+		return false
+	var roof_shape: String = spec["roof_shape"] as String
+	return bool(spec["is_flagship_walkable"]) or roof_shape == "spired_tower" or spec["short_code"] == "BELL" or roof_shape == "dome"
+
+
+## MAIN THREAD, non-blocking. Queues every legacy flagship for template prebuild, one per process frame.
+## Returns the number queued. Safe to call repeatedly.
+static func prewarm_legacy_templates(options: Dictionary = {}) -> int:
+	OsmCampusLoaderScript.ensure_loaded()
+	prepare_threaded_build()
+	var n: int = 0
+	for b: Dictionary in OsmCampusLoaderScript.get_flagship_walkable_buildings():
+		if not _is_legacy_raw(b):
+			continue
+		var key: String = _legacy_key(b, options)
+		var queued: bool = false
+		for q: Variant in _legacy_warm_queue:
+			if str((q as Array)[0]) == key:
+				queued = true
+				break
+		if queued or _legacy_tpl.has(key):
+			continue
+		_legacy_warm_queue.append([key, b, options])
+		n += 1
+	_hook_legacy_warm()
+	return n
+
+
+static func _hook_legacy_warm() -> void:
+	# Engine.get_main_loop() can be null this early (e.g. during a SceneTree script's _init); retried from
+	# _legacy_ready() every pump until it succeeds.
+	if _legacy_warm_queue.is_empty() or _legacy_warm_hooked:
+		return
+	var tree: SceneTree = Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return
+	var cb: Callable = Callable(load(SELF_SCRIPT_PATH), "_legacy_warm_step")
+	if not tree.process_frame.is_connected(cb):
+		tree.process_frame.connect(cb)
+	_legacy_warm_hooked = true
+
+
+static func is_legacy_prewarm_done() -> bool:
+	_hook_legacy_warm()
+	return _legacy_warm_queue.is_empty()
+
+
+static func _legacy_warm_step() -> void:
+	if not _legacy_warm_queue.is_empty():
+		var job: Array = _legacy_warm_queue.pop_front()
+		var key: String = job[0]
+		if not _legacy_tpl.has(key):
+			var one: Array[Dictionary] = [job[1] as Dictionary]
+			_legacy_tpl[key] = build_buildings_list(one, "LegacyTpl", Vector2.ZERO, job[2] as Dictionary)
+	if _legacy_warm_queue.is_empty():
+		_unhook_legacy_warm()
+
+
+static func _unhook_legacy_warm() -> void:
+	if not _legacy_warm_hooked:
+		return
+	_legacy_warm_hooked = false
+	var tree: SceneTree = Engine.get_main_loop() as SceneTree
+	var cb: Callable = Callable(load(SELF_SCRIPT_PATH), "_legacy_warm_step")
+	if tree != null and tree.process_frame.is_connected(cb):
+		tree.process_frame.disconnect(cb)
+
+
+static func clear_legacy_templates() -> void:
+	_legacy_warm_queue.clear()
+	_unhook_legacy_warm()
+	for n: Variant in _legacy_tpl.values():
+		if n is Node and is_instance_valid(n):
+			(n as Node).free()
+	_legacy_tpl.clear()
+
+
+static func _legacy_ready(raw: Dictionary, opts: Dictionary) -> bool:
+	var key: String = _legacy_key(raw, opts)
+	if _legacy_tpl.has(key):
+		return true
+	_hook_legacy_warm()
+	for q: Variant in _legacy_warm_queue:
+		if str((q as Array)[0]) == key:
+			return false
+	return true
+
+
+## MAIN THREAD. Legacy flagship node for a chunk root at local_origin_xz: template duplicate when available,
+## otherwise built now (at origin zero) and kept as the template for later reloads.
+static func _build_legacy_instance(raw: Dictionary, node_name: String, origin: Vector2, opts: Dictionary) -> Node3D:
+	var key: String = _legacy_key(raw, opts)
+	var tpl: Node3D = _legacy_tpl.get(key, null) as Node3D
+	if tpl == null or not is_instance_valid(tpl):
+		var one: Array[Dictionary] = [raw]
+		tpl = build_buildings_list(one, "LegacyTpl", Vector2.ZERO, opts)
+		_legacy_tpl[key] = tpl
+	var inst: Node3D = tpl.duplicate() as Node3D
+	inst.name = node_name
+	inst.position = Vector3(-origin.x, 0.0, -origin.y)
+	return inst
+
+
+static func _deferred_item_ready(payload: Dictionary, idx: int) -> bool:
+	var deferred: Array = payload.get("deferred", []) as Array
+	if idx < deferred.size():
+		var raw: Dictionary = deferred[idx] as Dictionary
+		var osm_id: String = _to_str(raw.get("id", ""), "")
+		if osm_id.is_empty() or not CampusLandmarkRegistryScript.is_registered(osm_id):
+			return _legacy_ready(raw, payload.get("options", {}) as Dictionary)
+		return CampusLandmarkRegistryScript.is_landmark_ready(landmark_build_dict(raw))
+	var ed: Dictionary = (payload.get("extras", []) as Array)[idx - deferred.size()] as Dictionary
+	var p: Vector3 = ed.get("pos", Vector3.ZERO) as Vector3
+	return CampusLandmarkRegistryScript.is_extra_ready(ed, _terrain_height(p.x, p.z, 0.0))
+
+
+## MAIN THREAD. Builds the next READY queued landmark / legacy flagship / extra under `root`.
+## Items whose builder is still prewarming in the background are rotated to the back of the queue instead of
+## blocking (a call may then build nothing). A second call on the same payload in the same frame (a synchronous
+## drain loop) builds the head item regardless. Returns true while items remain.
+static func build_next_deferred(payload: Dictionary, root: Node3D) -> bool:
+	var deferred: Array = payload.get("deferred", []) as Array
+	var extras: Array = payload.get("extras", []) as Array
+	var total: int = deferred.size() + extras.size()
+	if not payload.has("dq"):
+		var q: Array = []
+		for i: int in range(int(payload.get("next_deferred", 0)), total):
+			q.append(i)
+		payload["dq"] = q
+		payload["dq_wait"] = {}
+	var dq: Array = payload["dq"] as Array
+	if dq.is_empty():
+		return false
+	if root == null or not is_instance_valid(root):
+		dq.pop_front()
+		payload["next_deferred"] = total - dq.size()
+		return not dq.is_empty()
+	var frame: int = Engine.get_process_frames()
+	var drain: bool = int(payload.get("dq_nr_frame", -1)) == frame
+	var waits: Dictionary = payload["dq_wait"] as Dictionary
+	var now_ms: int = Time.get_ticks_msec()
+	var k: int = -1
+	for _n: int in range(dq.size()):
+		var cand: int = int(dq.pop_front())
+		if _deferred_item_ready(payload, cand):
+			k = cand
+			break
+		if not waits.has(cand):
+			waits[cand] = now_ms
+		if drain or now_ms - int(waits[cand]) > DEFERRED_MAX_WAIT_MS:
+			k = cand
+			break
+		dq.push_back(cand)
+	if k < 0:
+		payload["dq_nr_frame"] = frame
+		return true
+	payload["dq_nr_frame"] = -1
+	payload["next_deferred"] = total - dq.size()
+	var t0: int = Time.get_ticks_usec()
+	var origin: Vector2 = payload.get("local_origin_xz", Vector2.ZERO) as Vector2
+	var opts: Dictionary = payload.get("options", {}) as Dictionary
+	var kind: String = "extra"
+	if k < deferred.size():
+		var raw: Dictionary = deferred[k] as Dictionary
+		var osm_id: String = _to_str(raw.get("id", ""), "")
+		kind = "landmark" if (not osm_id.is_empty() and CampusLandmarkRegistryScript.is_registered(osm_id)) else "legacy"
+		var sub: Node3D = null
+		if kind == "legacy":
+			sub = _build_legacy_instance(raw, "Deferred_%d" % k, origin, opts)
+		else:
+			var one: Array[Dictionary] = [raw]
+			sub = build_buildings_list(one, "Deferred_%d" % k, origin, opts)
+		root.add_child(sub)
+	else:
+		var ed: Dictionary = extras[k - deferred.size()] as Dictionary
+		var p: Vector3 = ed.get("pos", Vector3.ZERO) as Vector3
+		var node: Node3D = CampusLandmarkRegistryScript.try_build_extra(ed, _terrain_height(p.x, p.z, 0.0))
+		if node != null:
+			node.position = Vector3(-origin.x, 0.0, -origin.y)
+			root.add_child(node)
+	var ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
+	var key: String = _deferred_key(payload, k)
+	var st: Dictionary = _deferred_stats.get(key, {"ms": 0.0, "n": 0, "kind": kind}) as Dictionary
+	st["ms"] = maxf(float(st["ms"]), ms)
+	st["last"] = ms
+	st["n"] = int(st["n"]) + 1
+	st["forced"] = drain
+	st["waited"] = waits.has(k)
+	_deferred_stats[key] = st
+	if ms > _deferred_worst_ms:
+		_deferred_worst_ms = ms
+		_deferred_worst_key = key
+	if ms >= DEFERRED_SLOW_MS:
+		print_verbose("[OsmBuildingExtruder] slow deferred %s %s: %.2f ms" % [kind, key, ms])
+	return not dq.is_empty()
 
 
 # ==============================================================================
@@ -255,6 +716,7 @@ class _SurfBuf extends RefCounted:
 	var uv: PackedVector2Array = PackedVector2Array()
 	var c: PackedColorArray = PackedColorArray()
 	var i: PackedInt32Array = PackedInt32Array()
+	var uv2: PackedVector2Array = PackedVector2Array()
 
 
 static func _vc(ao: float, weather: float, sub_id: float) -> Color:
@@ -292,10 +754,13 @@ static func _commit_surf_buf(buf: _SurfBuf, material: Material, target_mesh: Arr
 
 static func _get_surface_material(slot_idx: int) -> Material:
 	match slot_idx:
+		# Legacy flagship walkables share the styled kit's brick / limestone shaders so they match their
+		# neighbours (legacy vertex colours: COLOR.r = AO, COLOR.b = 0 -> palette 0 = campus red brick /
+		# Indiana limestone ashlar, COLOR.a < 0.5 -> running bond; legacy UVs are metric like the styled kit).
 		SURF_BRICK:
-			return MaterialLibraryScript.get_purdue_brick(&"default")
+			return BuildingMaterialsScript.get_material(BuildingMaterialsScript.KIND_BRICK)
 		SURF_LIMESTONE:
-			return MaterialLibraryScript.get_indiana_limestone(&"default")
+			return BuildingMaterialsScript.get_material(BuildingMaterialsScript.KIND_STONE)
 		SURF_SLATE_METAL:
 			return _get_or_build_slate_metal_material()
 		SURF_GOLD_COPPER:
@@ -308,6 +773,20 @@ static func _get_surface_material(slot_idx: int) -> Material:
 			return MaterialLibraryScript.get_glass_atrium(true)
 		SURF_CLOCK_GLOW:
 			return MaterialLibraryScript.get_clock_face_glow()
+		SURF_S_BRICK:
+			return BuildingMaterialsScript.get_material(BuildingMaterialsScript.KIND_BRICK)
+		SURF_S_STONE:
+			return BuildingMaterialsScript.get_material(BuildingMaterialsScript.KIND_STONE)
+		SURF_S_ROOF:
+			return BuildingMaterialsScript.get_material(BuildingMaterialsScript.KIND_ROOF)
+		SURF_S_METAL:
+			return BuildingMaterialsScript.get_material(BuildingMaterialsScript.KIND_METAL)
+		SURF_S_WINDOW:
+			return BuildingMaterialsScript.get_material(BuildingMaterialsScript.KIND_WINDOW)
+		SURF_S_CURTAIN:
+			return BuildingMaterialsScript.get_material(BuildingMaterialsScript.KIND_CURTAIN)
+		SURF_S_SIDING:
+			return BuildingMaterialsScript.get_material(BuildingMaterialsScript.KIND_SIDING)
 		_:
 			return MaterialLibraryScript.get_purdue_brick(&"default")
 
@@ -328,9 +807,10 @@ static func _get_or_build_slate_metal_material() -> StandardMaterial3D:
 	mat.resource_name = "Mat_osm_slate_metal"
 	mat.albedo_texture = null
 	mat.roughness_texture = null
-	mat.albedo_color = Color(0.22, 0.25, 0.29, 1.0)
-	mat.metallic = 0.42
-	mat.roughness = 0.62
+	# neutral weathered roofing so legacy flagship roofs sit with the styled kit's membrane / slate roofs
+	mat.albedo_color = Color(0.37, 0.37, 0.38, 1.0)
+	mat.metallic = 0.18
+	mat.roughness = 0.78
 	mat.clearcoat_enabled = false
 	mat.vertex_color_use_as_albedo = false
 	_material_cache[key] = mat
@@ -407,6 +887,10 @@ static func _get_or_build_osm_window_material(warm_gold: bool) -> Material:
 		smat.set_shader_parameter(&"sub_mullion_strength", 0.88)
 		smat.set_shader_parameter(&"sub_mullion_grid", Vector2(2.0, 2.0))
 		smat.set_shader_parameter(&"room_offset_m", Vector2(0.45, 0.18))
+		# day/night: lit rooms only read at night (driven by WeatherTimeController -> BuildingMaterials)
+		var em_v: Variant = smat.get_shader_parameter(&"emission_scale")
+		var em_night: float = float(em_v) if (em_v is float or em_v is int) else (0.94 if warm_gold else 0.80)
+		BuildingMaterialsScript.register_night_param(smat, &"emission_scale", em_night * 0.04, em_night)
 		_material_cache[key] = smat
 		return smat
 
@@ -1896,7 +2380,8 @@ static func _emit_facade_body_on_span(
 	is_storefront: bool,
 	is_metal_ind: bool,
 	b_idx: int,
-	edge_idx: int
+	edge_idx: int,
+	punch_wf: float = 0.0
 ) -> void:
 	var span_len: float = span_s1 - span_s0
 	var total_h: float = y_top - y_bot
@@ -1960,6 +2445,11 @@ static func _emit_facade_body_on_span(
 	if pane_w > 3.35:
 		mullion_w = bay_step - 3.35
 		pane_w = 3.35
+	# punched masonry windows (ID_OVERRIDES academic_brick on legacy flagships): narrow panes, wide brick piers
+	var punched: bool = punch_wf > 0.0 and not is_curtain
+	if punched:
+		pane_w = clampf(bay_step * punch_wf, 0.75, 2.2)
+		mullion_w = bay_step - pane_w
 	if pane_w < 0.75:
 		_emit_wall_quad(
 			bufs[primary_slot],
@@ -2043,6 +2533,9 @@ static func _emit_facade_body_on_span(
 			var excess: float = (wy1 - wy0) - 3.30
 			wy0 += 0.5 * excess
 			wy1 -= 0.5 * excess
+		if punched:
+			wy0 = fy0 + clampf(story_h * 0.26, 0.8, 1.1)
+			wy1 = minf(fy1 - 0.45, wy0 + story_h * 0.52)
 
 		var spandrel_slot: int = SURF_SLATE_METAL if is_curtain else primary_slot
 		var spandrel_sub: float = _SUB_SLATE_METAL if is_curtain else primary_sub
@@ -2132,6 +2625,12 @@ static func _emit_facade_body_on_span(
 				rev_hi,
 				false
 			)
+			if punched:
+				var wc: Vector2 = edge_a + dir_2d * (0.5 * (ws0 + ws1))
+				var c_ls_lo: Color = _vc(0.76, 0.20, _SUB_LIMESTONE)
+				var c_ls_hi: Color = _vc(0.92, 0.12, _SUB_LIMESTONE)
+				_emit_oriented_box(bufs[SURF_LIMESTONE], Vector3(wc.x, wy1 + 0.12, wc.y) + n_out * 0.03, d3, Vector3.UP, n_out, pane_w + 0.22, 0.24, 0.06, c_ls_lo, c_ls_hi, 61)
+				_emit_oriented_box(bufs[SURF_LIMESTONE], Vector3(wc.x, wy0 - 0.05, wc.y) + n_out * 0.045, d3, Vector3.UP, n_out, pane_w + 0.14, 0.10, 0.09, c_ls_lo, c_ls_hi, 61)
 
 
 static func _is_bay_window_warm(b_idx: int, edge_idx: int, lv_idx: int, bay_idx: int, force_warm: bool) -> bool:
@@ -2350,6 +2849,15 @@ static func _extrude_flagship_hollow_walls_and_shell(
 
 	var is_curtain: bool = (material_hint == "brick_glass_curtain")
 	var is_limestone_dom: bool = (material_hint == "limestone_brick" or material_hint == "precast_concrete_brick")
+	# ID_OVERRIDES masonry styles (academic_brick / collegiate_gothic / explicit win_wf) -> punched brick windows
+	var punch_wf: float = 0.0
+	var fl_ov: Variant = ID_OVERRIDES.get(_to_str(spec.get("id", ""), ""))
+	if fl_ov is Dictionary:
+		var fl_d: Dictionary = fl_ov as Dictionary
+		var fl_st: String = _to_str(fl_d.get("style", ""), "")
+		if (fl_d.has("win_wf") or fl_st == "academic_brick" or fl_st == "collegiate_gothic") and float(fl_d.get("curtain_frac", 0.0)) < 0.5:
+			punch_wf = float(fl_d.get("win_wf", 0.45))
+			is_curtain = false
 	var primary_slot: int = SURF_LIMESTONE if is_limestone_dom else SURF_BRICK
 	var primary_sub: float = _SUB_LIMESTONE if is_limestone_dom else _SUB_BRICK
 
@@ -2525,7 +3033,8 @@ static func _extrude_flagship_hollow_walls_and_shell(
 				false,
 				false,
 				b_idx,
-				e_i
+				e_i,
+				punch_wf
 			)
 
 		# Top cornice band (cornice_bot_y .. eave_y)
@@ -2578,7 +3087,7 @@ static func _extrude_flagship_hollow_walls_and_shell(
 			var hnout: Vector3 = Vector3(hn2.x, 0.0, hn2.y)
 			var hd3: Vector3 = Vector3(hdir.x, 0.0, hdir.y)
 			_emit_wall_quad(bufs[SURF_LIMESTONE], ha, hb, _FOUNDATION_Y, 1.05, hnout, _vc(0.58, 0.38, _SUB_LIMESTONE), _vc(0.84, 0.20, _SUB_LIMESTONE))
-			_emit_facade_body_on_span(bufs, ha, hdir, hn2, hnout, hd3, 0.0, hlen, 1.05, eave_y, levels, primary_slot, primary_sub, is_curtain, false, false, b_idx, hi + 100)
+			_emit_facade_body_on_span(bufs, ha, hdir, hn2, hnout, hd3, 0.0, hlen, 1.05, eave_y, levels, primary_slot, primary_sub, is_curtain, false, false, b_idx, hi + 100, punch_wf)
 			var hin_a: Vector2 = ha - hn2 * wall_t
 			var hin_b: Vector2 = hb - hn2 * wall_t
 			_emit_wall_quad(bufs[SURF_LIMESTONE], hin_b, hin_a, _FLAGSHIP_FLOOR_Y, ceil_y, -hnout, _vc(0.70, 0.16, _SUB_LIMESTONE), _vc(0.84, 0.10, _SUB_LIMESTONE))
@@ -3074,7 +3583,8 @@ static func _build_multi_wing_gabled_roof(
 	bufs: Array[_SurfBuf],
 	col_faces: PackedVector3Array,
 	root: Node3D,
-	include_colliders: bool
+	include_colliders: bool,
+	max_half_w: float = 0.0
 ) -> void:
 	# 1. Projecting limestone/slate eaves cornice around outer_ring and hole_rings at eave_y
 	var eave_slot: int = SURF_LIMESTONE if is_collegiate_slate else SURF_SLATE_METAL
@@ -3115,6 +3625,9 @@ static func _build_multi_wing_gabled_roof(
 	var min_span: float = maxf(2.0, minf(aabb_xz.size.x, aabb_xz.size.y))
 	var hydraulic_hw: float = 1.45 * maxf(10.0, area_m2) / maxf(4.0, total_perim)
 	var wing_half_w: float = clampf(minf(hydraulic_hw, 0.46 * min_span), 2.0, 11.5)
+	if max_half_w > 0.0:
+		# profile override (narrow ranges in a big multi-wing footprint, e.g. Cary CQS): keeps the medial ridge alive
+		wing_half_w = clampf(minf(wing_half_w, max_half_w), 2.0, 11.5)
 	var pitch_h: float = clampf(wing_half_w * 0.42, 2.2, 4.6)
 	var ridge_y: float = maxf(height_m + 0.6, eave_y + pitch_h)
 
@@ -4721,3 +5234,2430 @@ static func _to_str(val: Variant, fallback: String) -> String:
 	if t == TYPE_STRING_NAME:
 		return String(val as StringName)
 	return str(val)
+
+
+# ==============================================================================
+# 9. Styled Building Kit (MAP buildings worker)
+#    Terrain snapping (foundation skirt from ground_min_y - 0.4, floor at base_y), per-style procedural
+#    facades & roofs (academic brick, collegiate gothic, mid-century, modern glass, dorm towers, houses,
+#    apartments, open-deck garages, athletic, industrial, hangar, greenhouse, church, commercial, utility, shed),
+#    deterministic per-building variation (seed = OSM id), procedural rooftop HVAC and the landmark registry hook.
+#    All styled geometry lands in surface slots 8..14 (materials/BuildingMaterials.gd, shaders/building_*).
+# ==============================================================================
+
+const _GOTHIC_DORM_DETAIL: String = "dorm_quad_gothic"
+
+
+static func _sc(idx: int, tint: float) -> float:
+	var q: int = clampi(idx, 0, 7) * 32 + clampi(int(roundf(clampf(tint, 0.0, 1.0) * 31.0)), 0, 31)
+	return float(q) / 255.0
+
+
+static func _h01(seed: int, salt: int) -> float:
+	var h: int = (seed & 0x7FFFFFFF) * 73856093 + (salt & 0xFFFFFF) * 19349663 + 83492791
+	h = (h ^ (h >> 13)) & 0xFFFFFFFF
+	h = (h * 1274126177) & 0xFFFFFFFF
+	h = h ^ (h >> 16)
+	return float(h & 0xFFFFFF) / 16777215.0
+
+
+static func _pick_w(seed: int, salt: int, weights: Array) -> int:
+	var total: float = 0.0
+	for w: Variant in weights:
+		total += float(w)
+	var r: float = _h01(seed, salt) * total
+	for k: int in range(weights.size()):
+		r -= float(weights[k])
+		if r <= 0.0:
+			return k
+	return weights.size() - 1
+
+
+static func _bseed(raw: Dictionary) -> int:
+	var bid: String = _to_str(raw.get("id", ""), "")
+	if bid.is_empty():
+		var c: Vector2 = _get_building_center_xz(raw)
+		bid = "%d_%d" % [int(c.x * 10.0), int(c.y * 10.0)]
+	return bid.hash() & 0x7FFFFFFF
+
+
+static func _raw_tags(raw: Dictionary) -> Dictionary:
+	var t: Variant = raw.get("tags_min", null)
+	if typeof(t) == TYPE_DICTIONARY:
+		return t as Dictionary
+	t = raw.get("tags", null)
+	if typeof(t) == TYPE_DICTIONARY:
+		return t as Dictionary
+	return {}
+
+
+## Per-OSM-id accuracy overrides (core-campus pass vs .tools/purdue_ref + landmarks.md). "style" replaces the
+## resolved style; every other key overwrites the generated profile value (after OSM tag overrides).
+## wall_slot values are the SURF_S_* consts declared at the top of this file.
+const ID_OVERRIDES := {
+	# glass + metal (newer buildings)
+	"way/117146492": {"style": "modern_glass", "curtain_frac": 0.85, "curtain_idx": 4},                 # Hall of Data Science and AI
+	"way/860822250": {"style": "modern_glass", "curtain_frac": 0.72, "curtain_idx": 4},                 # Dudley & Lambertus
+	"way/301932787": {"style": "modern_glass", "curtain_frac": 0.8, "curtain_idx": 2},                  # Wang Hall
+	"way/693624339": {"style": "modern_glass", "curtain_frac": 0.88, "curtain_idx": 0},
+	# France A. Cordova Recreational Sports Center (CoRec; ref corec_1.jpg): light Indiana limestone piers, big clear
+	# curtain-wall bays between them, thin flat roof edge
+	"way/128488703": {"style": "modern_glass", "wall_slot": SURF_S_STONE, "wall_idx": 0, "wall_a": 0.0, "trim_idx": 0, "plinth_idx": 0, "curtain_frac": 0.55, "curtain_idx": 4, "parapet_h": 0.6, "ribbon": false},                 # Flex Lab
+	# red/brown brick + limestone trim (OSM-derived style said glass/precast)
+	"way/866802210": {"style": "academic_brick", "wall_idx": 0, "curtain_frac": 0.22, "trim_idx": 0},   # Chaney-Hale Hall of Science
+	"way/117396614": {"style": "midcentury", "wall_slot": SURF_S_BRICK, "wall_idx": 0, "trim_idx": 0},              # Lilly Hall
+	"way/159752222": {"style": "academic_brick", "wall_idx": 0, "curtain_frac": 0.0, "ribbon": false, "trim_idx": 0},    # Lawson CS
+	"way/117146480": {"style": "academic_brick", "wall_idx": 0},                                        # Brown Lab of Chemistry
+	"way/158307858": {"style": "academic_brick", "wall_idx": 0, "curtain_frac": 0.15},                  # MSEE
+	"way/117147167": {"style": "academic_brick", "wall_idx": 3},                                        # Schleman Hall
+	"way/117396593": {"style": "academic_brick", "wall_idx": 0, "curtain_frac": 0.35},                  # Rawls Hall
+	"way/158307860": {"style": "academic_brick", "wall_idx": 0, "curtain_frac": 0.3},                   # Brown Family Hall of ECE
+	"way/117396626": {"style": "academic_brick", "wall_idx": 0, "curtain_frac": 0.3},                   # Dauch Alumni Center
+	"way/117396622": {"style": "academic_brick", "wall_idx": 2, "curtain_frac": 0.3},                   # Jischke Hall of BME
+	"way/520127811": {"style": "academic_brick", "wall_idx": 0, "curtain_frac": 0.35},                  # Drug Discovery Facility
+	"way/886348186": {"style": "academic_brick", "wall_idx": 2, "curtain_frac": 0.3},                   # Lyles-Porter Hall
+	"way/117146484": {"style": "midcentury", "wall_slot": SURF_S_BRICK, "wall_idx": 0, "trim_idx": 0},              # Stewart Center
+	# University Hall (1877, oldest on campus; .tools/purdue_ref/images/university_hall_1.jpg): orange-red brick, limestone base + segmental lintels + bracketed cornice, tall Victorian storeys, slate hip roof, centred wood entrance
+	"way/158307901": {"style": "academic_brick", "wall_slot": SURF_S_BRICK, "wall_idx": 0, "wall_a": 0.0, "lintels": true, "sills": true, "belt": true, "cornice": true, "trim_idx": 0, "plinth_idx": 0, "plinth_h": 1.6, "story_h": 4.6, "gf_h": 4.8, "win_wf": 0.4, "win_pat": 1, "roof_kind": "hip", "pitch": 0.55, "overhang": 0.45, "roof_idx": 0, "roof_tint": 0.15, "door": "wood", "hvac": 0.0, "curtain_frac": 0.0, "front_tower": true, "front_n": Vector2(-1.0, 0.0)},
+	"way/117146487": {"wall_slot": SURF_S_BRICK, "wall_idx": 3},                                                   # Knoy Hall
+	"way/117147170": {"wall_slot": SURF_S_BRICK, "wall_idx": 0},                                                   # Potter
+	"way/74340895": {"wall_slot": SURF_S_BRICK, "wall_idx": 0},                                                    # Physics
+	"way/117146497": {"wall_slot": SURF_S_BRICK, "wall_idx": 0},                                                   # Forney
+	"way/117146495": {"wall_slot": SURF_S_BRICK, "wall_idx": 3},                                                   # Hampton Hall
+	"way/117146489": {"wall_slot": SURF_S_BRICK, "wall_idx": 0, "trim_idx": 0},                                    # Wetherill
+	"way/117396581": {"wall_slot": SURF_S_BRICK, "wall_idx": 3},                                                   # Young Hall
+	# Hawkins Hall (14-storey brick slab on a two-wing footprint): limestone base storey, stone belt/lintels, tighter bays
+	"way/117396585": {"trim_idx": 0, "lintels": true, "belt": true, "plinth_idx": 0, "plinth_h": 3.4, "bay_w": 2.3, "win_wf": 0.56, "win_h": 1.6, "parapet_h": 1.2, "coping_idx": 0, "penthouse": true},
+	# Cary Quadrangle: every wing has the red-brown clay tile roof (ref cary_quad_1/2.jpg), not a mix of slate and tile
+	# Windsor Halls (ref windsor_1.jpg): red brick, grey slate, stone-coped Tudor wall gables + stone window surrounds
+	"way/128488698": {"trim_idx": 0, "tudor": true, "win_surround": true},
+	"way/75498142": {"roof_idx": 1, "roof_tint": 0.55, "trim_idx": 0, "tudor": true, "win_surround": true},   # Cary Quadrangle CQNE
+	"way/75498144": {"roof_idx": 1, "roof_tint": 0.55, "trim_idx": 0, "tudor": true, "win_surround": true, "h_cap": 17.0, "lv_cap": 4, "roof_hw": 6.2, "gatehouse": {"c": Vector2(-330.2, -523.62), "ref": Vector2(-415.84, -538.67), "n": Vector2(-0.027, 1.0)}},   # Cary Quadrangle CQS (twin-tower gatehouse, cary_quad_1.jpg)
+	"way/75498145": {"roof_idx": 1, "roof_tint": 0.55, "trim_idx": 0, "tudor": true, "win_surround": true},   # Cary Quadrangle CQE
+	"way/75498147": {"roof_idx": 1, "roof_tint": 0.55, "trim_idx": 0, "tudor": true, "win_surround": true},   # Cary Quadrangle CQW
+	"way/75498148": {"roof_idx": 1, "roof_tint": 0.55, "trim_idx": 0, "tudor": true, "win_surround": true},   # Cary Quadrangle CQNW
+	# concrete / limestone-panel tower with narrow vertical strip windows
+	"way/117396623": {"style": "midcentury", "wall_slot": SURF_S_STONE, "wall_idx": 0, "ribbon": false, "win_wf": 0.16,
+		"story_h": 3.9, "gf_h": 4.4, "win_h": 3.62, "sill_h": 0.14, "lintels": false, "sills": false, "bay_w": 4.0, "win_pat": 0, "plinth_idx": 7, "plinth_h": 3.6, "trim_idx": 0, "coping_idx": 0},   # Krannert
+}
+
+
+## Resolves the architectural style (campus_osm.json `style`, else derived from category / tags / hints).
+static func _resolve_style(raw: Dictionary) -> String:
+	var ov: Variant = ID_OVERRIDES.get(_to_str(raw.get("id", ""), ""))
+	if ov is Dictionary and (ov as Dictionary).has("style"):
+		return str((ov as Dictionary)["style"])
+	var st: String = _to_str(raw.get("style", ""), "").strip_edges().to_lower()
+	var cat: String = _to_str(raw.get("category", ""), "").strip_edges().to_lower()
+	var mh: String = _to_str(raw.get("material_hint", ""), "").strip_edges().to_lower()
+	var rs: String = _to_str(raw.get("roof_shape", ""), "").strip_edges().to_lower()
+	var tags: Dictionary = _raw_tags(raw)
+	var bt: String = _to_str(raw.get("osm_building", tags.get("building", "")), "").strip_edges().to_lower()
+	var is_res: bool = _to_bool(raw.get("is_residence_hall", false), false) or cat == "residence_hall"
+	var lv: int = _to_int(raw.get("levels", 0), 0)
+	if lv <= 0:
+		lv = maxi(1, int(roundf(_to_float(raw.get("height_m", 4.0), 4.0) / 3.4)))
+	var area: float = _to_float(raw.get("area_m2", 0.0), 0.0)
+	if st.is_empty():
+		if cat == "parking_garage" or mh == "concrete_open_deck" or bt == "parking":
+			st = "garage"
+		elif is_res:
+			st = "dorm_tower" if lv >= 5 else "dorm_lowrise"
+		elif bt in ["house", "detached", "semidetached_house", "terrace", "bungalow"]:
+			st = "house"
+		elif bt in ["apartments", "dormitory"]:
+			st = "apartment"
+		elif cat == "residential" or bt == "residential":
+			st = "house" if area < 380.0 else "apartment"
+		elif cat == "religious" or bt in ["church", "chapel", "cathedral", "religious"]:
+			st = "church"
+		elif bt == "greenhouse":
+			st = "greenhouse"
+		elif bt == "hangar":
+			st = "hangar"
+		elif bt in ["industrial", "warehouse", "manufacture", "barn", "farm_auxiliary"]:
+			st = "industrial"
+		elif bt in ["shed", "garage", "garages", "roof", "hut", "kiosk", "carport"]:
+			st = "shed"
+		elif cat in ["arena", "recreation"] or bt in ["sports_hall", "stadium", "sports_centre"]:
+			st = "athletic"
+		elif cat in ["commercial", "union_hospitality"] or bt in ["retail", "commercial", "hotel", "office"]:
+			st = "commercial"
+		elif cat == "utility":
+			st = "utility"
+		elif mh == "brick_glass_curtain":
+			st = "modern_glass"
+		elif mh == "precast" or mh == "precast_concrete":
+			st = "midcentury"
+		elif rs == "gabled_slate":
+			st = "collegiate_gothic"
+		else:
+			st = "academic_brick"
+	if is_res and not (st in ["dorm_tower", "dorm_lowrise", "collegiate_gothic", "modern_glass"]):
+		st = "dorm_tower" if lv >= 5 else "dorm_lowrise"
+	return st
+
+
+static func _nearest_palette(col: Color, pal: Array) -> int:
+	var best: int = 0
+	var best_d: float = INF
+	for k: int in range(pal.size()):
+		var p: Color = pal[k]
+		var d: float = (p.r - col.r) * (p.r - col.r) + (p.g - col.g) * (p.g - col.g) + (p.b - col.b) * (p.b - col.b)
+		if d < best_d:
+			best_d = d
+			best = k
+	return best
+
+
+static func _roof_kind_from_shape(rs: String, fallback: String) -> String:
+	match rs:
+		"flat_parapet", "flat":
+			return "flat"
+		"gabled", "gabled_slate", "saltbox", "gambrel":
+			return "gable"
+		"hipped", "hip", "half-hipped", "pyramidal":
+			return "hip"
+		"mansard":
+			return "mansard"
+		"barrel", "round", "dome":
+			return "barrel"
+		"skillion":
+			return "lowgable"
+		"spired_tower":
+			return "hip"
+	return fallback
+
+
+## Deterministic per-building style profile (seed = OSM id hash). Pure function of the raw building dict.
+static func _make_profile(raw: Dictionary) -> Dictionary:
+	var seed: int = _bseed(raw)
+	var style: String = _resolve_style(raw)
+	var tags: Dictionary = _raw_tags(raw)
+	var rs: String = _to_str(raw.get("roof_shape", "flat_parapet"), "flat_parapet").strip_edges().to_lower()
+	var tag_rs: String = _to_str(tags.get("roof:shape", ""), "").strip_edges().to_lower()
+	var lv: int = _to_int(raw.get("levels", 0), 0)
+	var h_m: float = _to_float(raw.get("height_m", 0.0), 0.0)
+	if lv <= 0:
+		lv = maxi(1, int(roundf(maxf(3.0, h_m) / 3.5)))
+	var area: float = _to_float(raw.get("area_m2", 0.0), 0.0)
+	var is_res: bool = _to_bool(raw.get("is_residence_hall", false), false) or _to_str(raw.get("category", ""), "") == "residence_hall"
+	var r0: float = _h01(seed, 1)
+	var r1: float = _h01(seed, 2)
+	var r2: float = _h01(seed, 3)
+	var r3: float = _h01(seed, 4)
+	var r4: float = _h01(seed, 5)
+	var P: Dictionary = {
+		"style": style, "seed": seed, "is_dorm": is_res,
+		"wall_slot": SURF_S_BRICK, "wall_idx": 0, "wall_tint": r1, "wall_a": 0.0,
+		"trim_slot": SURF_S_STONE, "trim_idx": 0, "trim_tint": r2,
+		"plinth_idx": 0, "plinth_h": 0.9,
+		"gf_h": 4.3, "story_h": 3.9, "bay_w": 3.2, "win_wf": 0.55, "win_h": 2.2, "sill_h": 0.9,
+		"win_kind": 0, "win_pat": 1, "lit": 0.35, "ribbon": false,
+		"sills": true, "lintels": false, "belt": false, "cornice": false,
+		"roof_kind": "flat", "pitch": 0.6, "overhang": 0.25, "roof_idx": 3, "roof_tint": 0.3,
+		"parapet_h": 0.9, "coping_slot": SURF_S_STONE, "coping_idx": 0,
+		"hvac": 1.0, "curtain_frac": 0.0, "curtain_idx": 0, "curtain_lit": 0.35,
+		"porch": false, "chimney": false, "steeple": false, "penthouse": false, "storefront": false,
+		"rollup": false, "soffit_idx": 3, "door": "glass",
+	}
+	match style:
+		"academic_brick":
+			P["wall_idx"] = [0, 1, 2, 3, 5][_pick_w(seed, 10, [55, 20, 10, 10, 5])]
+			P["wall_a"] = 1.0 if r0 > 0.72 else 0.0
+			P["story_h"] = 3.8 + r2 * 0.5
+			P["gf_h"] = float(P["story_h"]) + 0.4
+			P["bay_w"] = 2.7 + r3 * 1.0
+			P["win_wf"] = 0.48 + r4 * 0.14
+			P["win_h"] = float(P["story_h"]) * (0.54 + r0 * 0.1)
+			P["win_pat"] = [1, 2, 0, 3][_pick_w(seed, 11, [45, 30, 15, 10])]
+			P["lit"] = 0.22 + r1 * 0.22
+			P["lintels"] = r2 > 0.4
+			P["belt"] = r3 > 0.3
+			P["cornice"] = true
+			P["plinth_h"] = 0.9 + r4 * 0.5
+			P["roof_kind"] = _roof_kind_from_shape(rs, "flat")
+			if P["roof_kind"] == "flat" and lv <= 3 and r0 < 0.18 and area < 3500.0:
+				P["roof_kind"] = "hip"
+			P["roof_idx"] = 0 if P["roof_kind"] != "flat" else (3 if r1 < 0.6 else 4)
+			P["roof_tint"] = r2 * 0.7
+		"collegiate_gothic":
+			P["wall_idx"] = [0, 1, 3, 2][_pick_w(seed, 12, [45, 30, 15, 10])]
+			P["wall_a"] = 1.0 if r0 > 0.3 else 0.0
+			P["story_h"] = 3.7 + r2 * 0.4
+			P["gf_h"] = float(P["story_h"]) + 0.3
+			P["bay_w"] = 2.4 + r3 * 0.6
+			P["win_wf"] = 0.46
+			P["win_h"] = float(P["story_h"]) * 0.64
+			P["win_kind"] = 5
+			P["win_pat"] = 7
+			P["lit"] = 0.3 + r1 * 0.15
+			P["lintels"] = true
+			P["belt"] = true
+			P["cornice"] = true
+			P["plinth_h"] = 1.2 + r4 * 0.5
+			P["roof_kind"] = _roof_kind_from_shape(rs, "gable")
+			if P["roof_kind"] == "flat" and area < 6000.0:
+				P["roof_kind"] = "gable"
+			P["pitch"] = 0.95 + r2 * 0.35
+			P["overhang"] = 0.15
+			P["roof_idx"] = 0 if r3 < 0.8 else 1
+			P["roof_tint"] = r4 * 0.6
+			P["door"] = "wood"
+			if is_res or _to_str(raw.get("style_detail", ""), "") == _GOTHIC_DORM_DETAIL:
+				P["win_kind"] = 2
+				P["win_pat"] = [1, 3][_pick_w(seed, 13, [60, 40])]
+				P["win_h"] = 1.6
+				P["story_h"] = 3.1
+				P["gf_h"] = 3.4
+				P["bay_w"] = 2.3
+				P["lit"] = 0.5
+		"midcentury":
+			var mc_prec: bool = r0 < 0.15
+			if mc_prec:
+				P["wall_slot"] = SURF_S_STONE
+				P["wall_idx"] = 4
+			else:
+				P["wall_idx"] = [0, 3, 1, 4, 5][_pick_w(seed, 14, [35, 25, 15, 15, 10])]
+			P["story_h"] = 3.6 + r2 * 0.4
+			P["gf_h"] = float(P["story_h"]) + 0.3
+			P["ribbon"] = true
+			P["win_h"] = 1.5 + r3 * 0.5
+			P["win_pat"] = 5
+			P["lit"] = 0.28
+			P["trim_idx"] = 4 if r1 < 0.6 else 1
+			P["plinth_idx"] = 1
+			P["plinth_h"] = 0.6
+			P["sills"] = false
+			P["parapet_h"] = 0.5
+			P["coping_idx"] = 4
+			P["roof_idx"] = 4
+			P["roof_kind"] = "flat"
+			P["hvac"] = 1.2
+		"modern_glass":
+			var wsel: int = _pick_w(seed, 15, [35, 20, 15, 15, 15])
+			if wsel <= 2:
+				P["wall_idx"] = [0, 2, 1][wsel]
+			elif wsel == 3:
+				P["wall_slot"] = SURF_S_STONE
+				P["wall_idx"] = 4
+			else:
+				P["wall_slot"] = SURF_S_STONE
+				P["wall_idx"] = 0
+			P["story_h"] = 4.1 + r2 * 0.4
+			P["gf_h"] = float(P["story_h"]) + 0.6
+			P["bay_w"] = 1.6 + r3 * 0.8
+			P["win_wf"] = 0.78
+			P["win_h"] = float(P["story_h"]) * 0.7
+			P["win_kind"] = 7
+			P["win_pat"] = 0
+			P["lit"] = 0.35
+			P["curtain_frac"] = 0.55 + r4 * 0.25
+			P["curtain_idx"] = [0, 1, 4, 3][_pick_w(seed, 16, [35, 30, 25, 10])]
+			P["trim_slot"] = SURF_S_METAL
+			P["trim_idx"] = 0 if r1 < 0.6 else 1
+			P["coping_slot"] = SURF_S_METAL
+			P["coping_idx"] = int(P["trim_idx"])
+			P["plinth_idx"] = 5 if r0 < 0.5 else 1
+			P["plinth_h"] = 0.5
+			P["sills"] = false
+			P["roof_idx"] = 3
+			P["roof_tint"] = 0.2
+			P["parapet_h"] = 1.0
+			P["hvac"] = 1.3
+			if is_res:
+				P["win_kind"] = 2
+				P["lit"] = 0.5
+				P["story_h"] = 3.1
+				P["gf_h"] = 4.2
+				P["curtain_frac"] = 0.3
+		"dorm_tower", "dorm_lowrise":
+			P["wall_idx"] = [0, 1, 3, 5, 2][_pick_w(seed, 17, [40, 20, 20, 10, 10])]
+			P["story_h"] = 2.9 + r2 * 0.15
+			P["gf_h"] = 3.6
+			P["bay_w"] = 2.0 + r3 * 0.5
+			P["win_wf"] = 0.5
+			P["win_h"] = 1.45
+			P["sill_h"] = 0.85
+			P["win_kind"] = 2
+			P["win_pat"] = [1, 4, 0][_pick_w(seed, 18, [50, 35, 15])]
+			P["lit"] = 0.45 + r1 * 0.15
+			P["trim_idx"] = 1 if r0 < 0.5 else 0
+			P["plinth_h"] = 1.0
+			P["belt"] = true
+			P["parapet_h"] = 1.0
+			P["roof_idx"] = 3
+			P["penthouse"] = style == "dorm_tower"
+			P["hvac"] = 0.6
+			if style == "dorm_lowrise":
+				P["roof_kind"] = _roof_kind_from_shape(rs, "flat")
+				# no random hip on modern halls (Winifred Parker, 3rd & West, Honors, Meredith South, ...): they are flat
+				var modern_hall: bool = _to_str(raw.get("style_detail", ""), "") == "dorm_modern"
+				if P["roof_kind"] == "flat" and r4 < 0.35 and not modern_hall:
+					P["roof_kind"] = "hip"
+				if P["roof_kind"] != "flat":
+					P["roof_idx"] = 2 if r2 < 0.6 else 0
+					P["pitch"] = 0.5
+		"house":
+			var brick_house: bool = r0 < 0.28
+			if brick_house:
+				P["wall_idx"] = [0, 1, 2, 3, 5][_pick_w(seed, 19, [30, 20, 15, 20, 15])]
+			else:
+				P["wall_slot"] = SURF_S_SIDING
+				P["wall_idx"] = [0, 1, 2, 3][_pick_w(seed, 20, [30, 45, 10, 15])]
+				P["wall_tint"] = (float(_pick_w(seed, 21, [16, 12, 9, 12, 9, 7, 7, 7, 4, 5, 6, 6])) + 0.5) / 12.0
+			P["trim_idx"] = 3
+			P["plinth_idx"] = 1
+			P["plinth_h"] = 0.45
+			P["story_h"] = 2.75
+			P["gf_h"] = 2.9
+			P["bay_w"] = 2.6 + r3 * 0.8
+			P["win_wf"] = 0.36
+			P["win_h"] = 1.45
+			P["sill_h"] = 0.8
+			P["win_kind"] = 4
+			P["win_pat"] = [3, 1, 4][_pick_w(seed, 22, [40, 40, 20])]
+			P["lit"] = 0.38
+			P["lintels"] = true
+			var tag_flat: bool = tag_rs == "flat"
+			if tag_flat:
+				P["roof_kind"] = "flat"
+				P["parapet_h"] = 0.3
+				P["roof_idx"] = 3
+			else:
+				P["roof_kind"] = _roof_kind_from_shape(tag_rs, "gable" if r1 < 0.6 else "hip")
+				if P["roof_kind"] == "flat":
+					P["roof_kind"] = "gable"
+			P["pitch"] = 0.55 + r2 * 0.3
+			P["overhang"] = 0.35
+			P["roof_idx"] = 2 if not tag_flat else 3
+			P["roof_tint"] = r4
+			P["porch"] = r3 < 0.55
+			P["chimney"] = r4 < 0.5
+			P["hvac"] = 0.0
+			P["door"] = "wood"
+			P["soffit_idx"] = 3
+		"apartment":
+			if r0 < 0.5:
+				P["wall_idx"] = [0, 3, 5, 2, 7][_pick_w(seed, 23, [30, 25, 20, 15, 10])]
+			else:
+				P["wall_slot"] = SURF_S_SIDING
+				P["wall_idx"] = [1, 0, 2][_pick_w(seed, 24, [60, 25, 15])]
+				P["wall_tint"] = (float(_pick_w(seed, 25, [14, 14, 8, 14, 10, 8, 10, 6, 3, 4, 5, 4])) + 0.5) / 12.0
+			P["trim_idx"] = 3 if r1 < 0.6 else 1
+			P["plinth_idx"] = 1
+			P["plinth_h"] = 0.5
+			P["story_h"] = 2.9
+			P["gf_h"] = 3.1
+			P["bay_w"] = 2.6 + r3 * 0.6
+			P["win_wf"] = 0.48
+			P["win_h"] = 1.5
+			P["sill_h"] = 0.8
+			P["win_kind"] = 1
+			P["win_pat"] = [1, 4, 0][_pick_w(seed, 26, [50, 30, 20])]
+			P["lit"] = 0.45
+			P["roof_kind"] = _roof_kind_from_shape(tag_rs if not tag_rs.is_empty() else rs, "flat")
+			if P["roof_kind"] == "flat" and lv <= 3 and r2 < 0.45:
+				P["roof_kind"] = "gable" if r4 < 0.5 else "hip"
+			P["roof_idx"] = 2 if P["roof_kind"] != "flat" else 3
+			P["pitch"] = 0.45
+			P["parapet_h"] = 0.6
+			P["roof_tint"] = r4
+			P["hvac"] = 0.25
+		"commercial":
+			var cs: int = _pick_w(seed, 27, [40, 25, 20, 15])
+			if cs == 0:
+				P["wall_idx"] = [0, 1, 3, 5][_pick_w(seed, 28, [40, 20, 25, 15])]
+			elif cs == 1:
+				P["wall_slot"] = SURF_S_STONE
+				P["wall_idx"] = 3
+			elif cs == 2:
+				P["wall_slot"] = SURF_S_STONE
+				P["wall_idx"] = 4
+			else:
+				P["wall_slot"] = SURF_S_STONE
+				P["wall_idx"] = 0
+			P["storefront"] = true
+			P["story_h"] = 3.5
+			P["gf_h"] = 4.4
+			P["bay_w"] = 2.8
+			P["win_wf"] = 0.5
+			P["win_h"] = 1.8
+			P["lit"] = 0.35
+			P["trim_idx"] = 3 if cs != 1 else 1
+			P["plinth_idx"] = 5 if r0 < 0.3 else 1
+			P["plinth_h"] = 0.35
+			P["parapet_h"] = 0.9
+			P["cornice"] = r2 < 0.5
+			P["roof_idx"] = 3
+			P["roof_kind"] = "flat"
+			P["hvac"] = 0.9
+		"athletic":
+			var as_sel: int = _pick_w(seed, 29, [40, 30, 30])
+			if as_sel == 0:
+				P["wall_slot"] = SURF_S_STONE
+				P["wall_idx"] = 4
+			elif as_sel == 1:
+				P["wall_idx"] = [3, 0, 7][_pick_w(seed, 30, [40, 40, 20])]
+			else:
+				P["wall_slot"] = SURF_S_METAL
+				P["wall_idx"] = 4
+				P["wall_tint"] = [0.0, 0.3, 0.45, 0.55][_pick_w(seed, 31, [40, 20, 20, 20])]
+			P["story_h"] = 6.0
+			P["gf_h"] = 4.5
+			P["ribbon"] = true
+			P["win_pat"] = 5
+			P["win_kind"] = 7
+			P["win_h"] = 1.6
+			P["sill_h"] = 3.2
+			P["lit"] = 0.5
+			P["sills"] = false
+			P["trim_idx"] = 1
+			P["trim_slot"] = SURF_S_STONE
+			P["coping_slot"] = SURF_S_METAL
+			P["coping_idx"] = 1
+			P["roof_kind"] = _roof_kind_from_shape(rs, "flat")
+			P["roof_idx"] = 5 if P["roof_kind"] == "barrel" else 3
+			P["roof_tint"] = r3 * 0.4
+			P["parapet_h"] = 0.7
+			P["hvac"] = 0.8
+		"industrial", "utility", "hangar", "shed":
+			var metal_clad: bool = (style == "hangar") or (style == "shed" and r0 < 0.5) or (style == "industrial" and r0 < 0.6)
+			if metal_clad:
+				P["wall_slot"] = SURF_S_METAL
+				P["wall_idx"] = 2 if r1 < 0.5 else 4
+				P["wall_tint"] = r2
+			elif style == "shed":
+				P["wall_slot"] = SURF_S_SIDING
+				P["wall_idx"] = [1, 2][_pick_w(seed, 32, [60, 40])]
+				P["wall_tint"] = (float(_pick_w(seed, 33, [10, 6, 4, 10, 4, 6, 8, 3, 8, 4, 6, 4])) + 0.5) / 12.0
+			elif style == "utility" and r1 < 0.4:
+				P["wall_slot"] = SURF_S_STONE
+				P["wall_idx"] = 1
+			else:
+				P["wall_idx"] = [3, 7, 0][_pick_w(seed, 34, [45, 30, 25])]
+			P["story_h"] = 4.5
+			P["gf_h"] = 4.5
+			P["bay_w"] = 5.0
+			P["win_wf"] = 0.45
+			P["win_h"] = 1.8
+			P["sill_h"] = 1.6
+			P["win_kind"] = 6
+			P["win_pat"] = 6
+			P["lit"] = 0.2
+			P["sills"] = not metal_clad
+			P["trim_idx"] = 1
+			P["plinth_idx"] = 1
+			P["plinth_h"] = 0.6 if not metal_clad else 0.9
+			P["parapet_h"] = 0.5 if not metal_clad else 0.25
+			P["coping_slot"] = SURF_S_METAL
+			P["coping_idx"] = 1
+			P["rollup"] = style != "shed"
+			P["door"] = "metal"
+			P["hvac"] = 0.6 if style != "shed" else 0.0
+			if style == "hangar":
+				P["roof_kind"] = "barrel" if (rs == "barrel" or r3 < 0.5) else "lowgable"
+				P["roof_idx"] = 5
+				P["roof_tint"] = r4
+				P["ribbon"] = true
+				P["win_pat"] = 6
+				P["sill_h"] = 5.0
+				P["hvac"] = 0.0
+			elif style == "shed":
+				P["roof_kind"] = _roof_kind_from_shape(tag_rs, "gable" if r3 < 0.7 else "lowgable")
+				P["roof_idx"] = 2 if r4 < 0.6 else 5
+				P["roof_tint"] = r2
+				P["pitch"] = 0.4
+				P["overhang"] = 0.2
+				P["bay_w"] = 9.0
+			else:
+				P["roof_kind"] = _roof_kind_from_shape(rs, "flat")
+				if P["roof_kind"] == "flat" and metal_clad and r3 < 0.6:
+					P["roof_kind"] = "lowgable"
+				P["roof_idx"] = 5 if P["roof_kind"] != "flat" else (3 if r4 < 0.6 else 4)
+				P["roof_tint"] = r4
+				P["pitch"] = 0.18
+				P["overhang"] = 0.3
+		"greenhouse":
+			P["wall_slot"] = SURF_S_CURTAIN
+			P["curtain_idx"] = 2
+			P["curtain_lit"] = 0.15
+			P["plinth_idx"] = 1
+			P["plinth_h"] = 0.75
+			P["roof_kind"] = "glassgable"
+			P["pitch"] = 0.55
+			P["overhang"] = 0.05
+			P["hvac"] = 0.0
+			P["coping_slot"] = SURF_S_METAL
+			P["coping_idx"] = 6
+		"church":
+			var stone_church: bool = r0 < 0.3
+			if stone_church:
+				P["wall_slot"] = SURF_S_STONE
+				P["wall_idx"] = 0
+			else:
+				P["wall_idx"] = [0, 1, 3, 5][_pick_w(seed, 35, [35, 25, 25, 15])]
+				P["wall_a"] = 1.0
+			P["story_h"] = 6.5
+			P["gf_h"] = 6.5
+			P["bay_w"] = 3.6
+			P["win_wf"] = 0.36
+			P["win_h"] = 4.2
+			P["sill_h"] = 1.4
+			P["win_kind"] = 5
+			P["win_pat"] = 7
+			P["lit"] = 0.4
+			P["lintels"] = true
+			P["plinth_h"] = 0.9
+			P["roof_kind"] = "gable"
+			P["pitch"] = 1.15
+			P["overhang"] = 0.2
+			P["roof_idx"] = 0
+			P["steeple"] = true
+			P["hvac"] = 0.0
+			P["door"] = "wood"
+		"garage":
+			P["wall_slot"] = SURF_S_STONE
+			P["wall_idx"] = 6
+			P["trim_idx"] = 4 if r0 < 0.6 else 6
+			P["hvac"] = 0.0
+			P["roof_kind"] = "flat"
+	# OSM building:colour / building:material overrides (nearest palette entry keeps the shaders consistent)
+	var tag_mat: String = _to_str(tags.get("building:material", ""), "").strip_edges().to_lower()
+	if not tag_mat.is_empty() and style != "garage" and style != "greenhouse":
+		if tag_mat == "brick" and int(P["wall_slot"]) != SURF_S_BRICK:
+			P["wall_slot"] = SURF_S_BRICK
+			P["wall_idx"] = 0
+		elif (tag_mat == "stone" or tag_mat == "limestone" or tag_mat == "sandstone"):
+			P["wall_slot"] = SURF_S_STONE
+			P["wall_idx"] = 0
+		elif tag_mat == "concrete":
+			P["wall_slot"] = SURF_S_STONE
+			P["wall_idx"] = 1
+		elif tag_mat in ["wood", "vinyl", "timber_framing", "plaster"] and int(P["wall_slot"]) == SURF_S_BRICK and style in ["house", "apartment", "shed"]:
+			P["wall_slot"] = SURF_S_SIDING
+			P["wall_idx"] = 1
+		elif tag_mat == "metal" and style in ["industrial", "utility", "shed", "athletic"]:
+			P["wall_slot"] = SURF_S_METAL
+			P["wall_idx"] = 4
+		elif tag_mat == "glass":
+			P["curtain_frac"] = maxf(float(P["curtain_frac"]), 0.85)
+	var tag_col: String = _to_str(tags.get("building:colour", ""), "").strip_edges().to_lower()
+	if not tag_col.is_empty():
+		var c_val: Color = Color.from_string(tag_col, Color(-1.0, -1.0, -1.0))
+		if c_val.r >= 0.0:
+			match int(P["wall_slot"]):
+				SURF_S_SIDING:
+					var ci: int = _nearest_palette(c_val, BuildingMaterialsScript.HOUSE_SRGB)
+					P["wall_tint"] = (float(ci) + 0.5) / 12.0
+				SURF_S_BRICK:
+					P["wall_idx"] = _nearest_palette(c_val, BuildingMaterialsScript.BRICK_SRGB)
+				SURF_S_METAL:
+					if int(P["wall_idx"]) == 2 or int(P["wall_idx"]) == 4:
+						P["wall_tint"] = (float(_nearest_palette(c_val, BuildingMaterialsScript.METAL_SIDING_SRGB)) + 0.5) / 8.0
+	var id_ov: Variant = ID_OVERRIDES.get(_to_str(raw.get("id", ""), ""))
+	if id_ov is Dictionary:
+		for ok: String in (id_ov as Dictionary).keys():
+			if ok != "style":
+				P[ok] = (id_ov as Dictionary)[ok]
+	P["wall_srgb"] = _profile_wall_srgb(P)
+	return P
+
+
+static func _profile_wall_srgb(P: Dictionary) -> Color:
+	var idx: int = int(P["wall_idx"])
+	var tint: float = float(P["wall_tint"])
+	match int(P["wall_slot"]):
+		SURF_S_BRICK:
+			var bc: Color = BuildingMaterialsScript.BRICK_SRGB[clampi(idx, 0, 7)]
+			var bk: float = 0.92 + 0.16 * tint
+			return Color(clampf(bc.r * bk, 0.0, 1.0), clampf(bc.g * bk, 0.0, 1.0), clampf(bc.b * bk, 0.0, 1.0), 1.0)
+		SURF_S_STONE:
+			return BuildingMaterialsScript.STONE_SRGB[clampi(idx, 0, 7)]
+		SURF_S_SIDING:
+			return BuildingMaterialsScript.HOUSE_SRGB[clampi(int(floorf(tint * 11.99)), 0, 11)]
+		SURF_S_METAL:
+			if idx == 2 or idx == 4:
+				return BuildingMaterialsScript.METAL_SIDING_SRGB[clampi(int(floorf(tint * 7.99)), 0, 7)]
+			return Color(0.6, 0.62, 0.63)
+		SURF_S_CURTAIN:
+			return BuildingMaterialsScript.CURTAIN_SRGB[clampi(int(P["curtain_idx"]), 0, 5)]
+	return Color(0.56, 0.26, 0.19)
+
+
+## Far-LOD colour hint (sRGB albedo of the dominant facade material) — used by CampusFarLodBuilder.
+static func get_building_color_hint(bldg: Dictionary) -> Color:
+	if bldg.is_empty():
+		return Color(0.56, 0.26, 0.19)
+	var P: Dictionary = _make_profile(bldg)
+	var c: Color = P["wall_srgb"] as Color
+	if float(P["curtain_frac"]) > 0.0:
+		var cc: Color = BuildingMaterialsScript.CURTAIN_SRGB[clampi(int(P["curtain_idx"]), 0, 5)]
+		c = c.lerp(cc, clampf(float(P["curtain_frac"]), 0.0, 1.0) * 0.7)
+	return c
+
+
+## Roof colour hint (sRGB) for far LOD.
+static func get_building_roof_color_hint(bldg: Dictionary) -> Color:
+	var P: Dictionary = _make_profile(bldg)
+	match int(P["roof_idx"]):
+		0:
+			return Color(0.27, 0.29, 0.31)
+		1:
+			return Color(0.55, 0.27, 0.18)
+		2:
+			return Color(0.30, 0.29, 0.28)
+		3:
+			return Color(0.60, 0.60, 0.59) if float(P["roof_tint"]) < 0.75 else Color(0.16, 0.16, 0.17)
+		4:
+			return Color(0.55, 0.53, 0.50)
+		5:
+			return Color(0.50, 0.52, 0.53)
+		6:
+			return Color(0.36, 0.56, 0.48)
+	return Color(0.55, 0.55, 0.53)
+
+
+static func get_building_style(bldg: Dictionary) -> String:
+	return _resolve_style(bldg)
+
+
+static func _terrain() -> Script:
+	if not _terrain_checked:
+		_terrain_checked = true
+		if ResourceLoader.exists(_TERRAIN_DATA_PATH):
+			var s: Variant = load(_TERRAIN_DATA_PATH)
+			if s is Script:
+				_terrain_script = s as Script
+				_terrain_script.call("ensure_loaded")
+	return _terrain_script
+
+
+## Returns Vector3(ground_min_y, ground_max_y, base_y) for a raw building dict (world space).
+static func _resolve_ground(raw: Dictionary) -> Vector3:
+	if raw.has("ground_min_y"):
+		var gmin: float = _to_float(raw.get("ground_min_y", 0.0), 0.0)
+		var gmax: float = maxf(gmin, _to_float(raw.get("ground_max_y", gmin), gmin))
+		var by: float = _to_float(raw.get("base_y", gmin + clampf(gmax - gmin, 0.0, 0.6)), gmin + clampf(gmax - gmin, 0.0, 0.6))
+		return Vector3(gmin, gmax, by)
+	var td: Script = _terrain()
+	if td != null:
+		var ring: PackedVector2Array = _to_packed_vec2(raw.get("outer_ring", raw.get("footprint_xz", [])))
+		if ring.size() >= 3:
+			var mm: Variant = td.call("min_max_under_polygon", ring)
+			if typeof(mm) == TYPE_VECTOR2:
+				var v: Vector2 = mm as Vector2
+				return Vector3(v.x, maxf(v.x, v.y), v.x + clampf(v.y - v.x, 0.0, 0.6))
+	return Vector3.ZERO
+
+
+## Steep sites (ground range > 2 m under the footprint, e.g. Hawkins Hall): base_y = low point + 0.6 buries the
+## uphill/street facades (door, plinth, ground-floor windows) by metres. Seat on the lower quartile of the
+## perimeter ground instead; the downhill side gets a taller stone foundation skirt (it already reaches ground_min - 0.4).
+## Only samples terrain once TerrainData is already loaded (read-only from worker threads); otherwise keeps base_y.
+static func _seat_on_slope(raw: Dictionary, g: Vector3) -> float:
+	var gy: float = g.z
+	if g.y - g.x <= 2.0 or _terrain_script == null:
+		return gy
+	var ring: PackedVector2Array = _to_packed_vec2(raw.get("outer_ring", raw.get("footprint_xz", [])))
+	var n: int = ring.size()
+	if n < 3:
+		return gy
+	var hs: PackedFloat32Array = PackedFloat32Array()
+	for i: int in range(n):
+		var a: Vector2 = ring[i]
+		var b: Vector2 = ring[(i + 1) % n]
+		hs.append(_terrain_height(a.x, a.y, gy))
+		if a.distance_to(b) > 6.0:
+			var m: Vector2 = (a + b) * 0.5
+			hs.append(_terrain_height(m.x, m.y, gy))
+	hs.sort()
+	var q: float = hs[int(float(hs.size()) * 0.25)]
+	return clampf(q, gy, g.y)
+
+
+## PUBLIC, thread-safe (far-LOD parity, CampusFarLodBuilder): the Y the styled extruder seats this building on.
+## Garages, registered landmarks, suppressed ids and legacy flagships keep base_y (same rules as _build_one_building).
+## Terrain is sampled only if TerrainData was warmed on the main thread (prepare_threaded_build()); else base_y.
+static func styled_seat_y(raw: Dictionary, gmin: float, gmax: float, base_y: float) -> float:
+	if gmax - gmin <= 2.0 or _terrain_script == null:
+		return base_y
+	var osm_id: String = _to_str(raw.get("id", ""), "")
+	if not osm_id.is_empty() and (CampusLandmarkRegistryScript.is_registered(osm_id) or CampusLandmarkRegistryScript.is_suppressed(osm_id)):
+		return base_y
+	if _resolve_style(raw) == "garage":
+		return base_y
+	var spec: Dictionary = _normalize_building_spec(raw, Vector2.ZERO)
+	if spec.is_empty():
+		return base_y
+	var rs: String = spec["roof_shape"] as String
+	if bool(spec["is_flagship_walkable"]) or rs == "spired_tower" or rs == "dome" or spec["short_code"] == "BELL":
+		return base_y
+	return _seat_on_slope(raw, Vector3(gmin, maxf(gmin, gmax), base_y))
+
+
+static func _terrain_height(x: float, z: float, fallback: float) -> float:
+	var td: Script = _terrain()
+	if td == null:
+		return fallback
+	var h: Variant = td.call("height_at", x, z)
+	if typeof(h) == TYPE_FLOAT or typeof(h) == TYPE_INT:
+		return float(h)
+	return fallback
+
+
+# ------------------------------------------------------------------------------
+# 9.1 Fast emitters (slots 8..14). Winding: Godot front faces are clockwise; for a wall edge a->b of a CCW ring
+#     the quad (a,y0) (b,y0) (b,y1) (a,y1) faces n_out = (d.y, 0, -d.x).
+# ------------------------------------------------------------------------------
+
+static func _s_wall(buf: _SurfBuf, a: Vector2, b: Vector2, y0: float, y1: float, n: Vector3, cb: Color, ct: Color, u0: float, gy: float) -> void:
+	if y1 - y0 < 0.004:
+		return
+	var L: float = a.distance_to(b)
+	if L < 0.004:
+		return
+	var base: int = buf.v.size()
+	buf.v.append(Vector3(a.x, y0, a.y))
+	buf.v.append(Vector3(b.x, y0, b.y))
+	buf.v.append(Vector3(b.x, y1, b.y))
+	buf.v.append(Vector3(a.x, y1, a.y))
+	buf.n.append(n)
+	buf.n.append(n)
+	buf.n.append(n)
+	buf.n.append(n)
+	buf.uv.append(Vector2(u0, y0 - gy))
+	buf.uv.append(Vector2(u0 + L, y0 - gy))
+	buf.uv.append(Vector2(u0 + L, y1 - gy))
+	buf.uv.append(Vector2(u0, y1 - gy))
+	buf.c.append(cb)
+	buf.c.append(cb)
+	buf.c.append(ct)
+	buf.c.append(ct)
+	buf.i.append(base)
+	buf.i.append(base + 1)
+	buf.i.append(base + 2)
+	buf.i.append(base)
+	buf.i.append(base + 2)
+	buf.i.append(base + 3)
+
+
+## Window decal quad (flush with the wall, `off` metres proud). UV.x runs along -d (= cross(UP, n_out)), UV2 = (w, h).
+static func _s_window(buf: _SurfBuf, a: Vector2, d: Vector2, n2: Vector2, s0: float, w: float, y0: float, h: float, off: float, col: Color) -> void:
+	if w < 0.15 or h < 0.15:
+		return
+	var p0: Vector2 = a + d * s0 + n2 * off
+	var p1: Vector2 = p0 + d * w
+	var n: Vector3 = Vector3(n2.x, 0.0, n2.y)
+	var base: int = buf.v.size()
+	if buf.uv2.size() < base:
+		buf.uv2.resize(base)
+	buf.v.append(Vector3(p0.x, y0, p0.y))
+	buf.v.append(Vector3(p1.x, y0, p1.y))
+	buf.v.append(Vector3(p1.x, y0 + h, p1.y))
+	buf.v.append(Vector3(p0.x, y0 + h, p0.y))
+	buf.n.append(n)
+	buf.n.append(n)
+	buf.n.append(n)
+	buf.n.append(n)
+	buf.uv.append(Vector2(w, 0.0))
+	buf.uv.append(Vector2(0.0, 0.0))
+	buf.uv.append(Vector2(0.0, h))
+	buf.uv.append(Vector2(w, h))
+	var sz: Vector2 = Vector2(w, h)
+	buf.uv2.append(sz)
+	buf.uv2.append(sz)
+	buf.uv2.append(sz)
+	buf.uv2.append(sz)
+	buf.c.append(col)
+	buf.c.append(col)
+	buf.c.append(col)
+	buf.c.append(col)
+	buf.i.append(base)
+	buf.i.append(base + 1)
+	buf.i.append(base + 2)
+	buf.i.append(base)
+	buf.i.append(base + 2)
+	buf.i.append(base + 3)
+
+
+## Generic auto-oriented quad (slower; for roofs / trims). UVs: metric along the face.
+static func _s_quad(buf: _SurfBuf, p00: Vector3, p10: Vector3, p11: Vector3, p01: Vector3, n_hint: Vector3, col: Color) -> void:
+	var t: Vector3 = Vector3(-n_hint.z, 0.0, n_hint.x)
+	if t.length_squared() < 0.01:
+		t = Vector3.RIGHT
+	else:
+		t = t.normalized()
+	_emit_quad_safe(
+		buf,
+		p00, Vector2(p00.dot(t), p00.y), col,
+		p10, Vector2(p10.dot(t), p10.y), col,
+		p11, Vector2(p11.dot(t), p11.y), col,
+		p01, Vector2(p01.dot(t), p01.y), col,
+		n_hint
+	)
+
+
+static func _s_tri(buf: _SurfBuf, p0: Vector3, p1: Vector3, p2: Vector3, n_hint: Vector3, col: Color) -> void:
+	var t: Vector3 = Vector3(-n_hint.z, 0.0, n_hint.x)
+	if t.length_squared() < 0.01:
+		t = Vector3.RIGHT
+	else:
+		t = t.normalized()
+	_emit_tri_safe(buf, p0, Vector2(p0.dot(t), p0.y), col, p1, Vector2(p1.dot(t), p1.y), col, p2, Vector2(p2.dot(t), p2.y), col, n_hint)
+
+
+## Projecting horizontal band (string course / sill / lintel / cornice) along the wall segment p0->p1.
+static func _s_band(buf: _SurfBuf, p0: Vector2, p1: Vector2, d: Vector2, n2: Vector2, y0: float, y1: float, proj: float, col: Color, gy: float, u0: float, ends: bool) -> void:
+	var a_in: Vector2 = p0 - d * proj
+	var b_in: Vector2 = p1 + d * proj
+	var a: Vector2 = a_in + n2 * proj
+	var b: Vector2 = b_in + n2 * proj
+	var n: Vector3 = Vector3(n2.x, 0.0, n2.y)
+	_s_wall(buf, a, b, y0, y1, n, col, col, u0, gy)
+	_s_quad(buf, Vector3(a.x, y1, a.y), Vector3(b.x, y1, b.y), Vector3(b_in.x, y1, b_in.y), Vector3(a_in.x, y1, a_in.y), Vector3.UP, col)
+	_s_quad(buf, Vector3(a_in.x, y0, a_in.y), Vector3(b_in.x, y0, b_in.y), Vector3(b.x, y0, b.y), Vector3(a.x, y0, a.y), Vector3.DOWN, col)
+	if ends:
+		var d3: Vector3 = Vector3(d.x, 0.0, d.y)
+		_s_quad(buf, Vector3(a_in.x, y0, a_in.y), Vector3(a.x, y0, a.y), Vector3(a.x, y1, a.y), Vector3(a_in.x, y1, a_in.y), -d3, col)
+		_s_quad(buf, Vector3(b.x, y0, b.y), Vector3(b_in.x, y0, b_in.y), Vector3(b_in.x, y1, b_in.y), Vector3(b.x, y1, b.y), d3, col)
+
+
+static func _s_box(buf: _SurfBuf, center: Vector3, d2: Vector2, sx: float, sy: float, sz: float, col_b: Color, col_t: Color, mask: int) -> void:
+	var right: Vector3 = Vector3(d2.x, 0.0, d2.y)
+	var fwd: Vector3 = Vector3(d2.y, 0.0, -d2.x)
+	_emit_oriented_box(buf, center, right, Vector3.UP, fwd, sx, sy, sz, col_b, col_t, mask)
+
+
+## Cheap shallow ledge (window sill / lintel): front face + top face only, emitted directly (no auto-orient).
+## Ends and soffit of a <= 5 cm projection are sub-pixel beyond a few metres, so they are skipped.
+static func _s_ledge(buf: _SurfBuf, p0: Vector2, p1: Vector2, d: Vector2, n2: Vector2, y0: float, y1: float, proj: float, col: Color, gy: float, u0: float) -> void:
+	var a_in: Vector2 = p0 - d * proj
+	var b_in: Vector2 = p1 + d * proj
+	var a: Vector2 = a_in + n2 * proj
+	var b: Vector2 = b_in + n2 * proj
+	_s_wall(buf, a, b, y0, y1, Vector3(n2.x, 0.0, n2.y), col, col, u0, gy)
+	var base: int = buf.v.size()
+	buf.v.append(Vector3(a.x, y1, a.y))
+	buf.v.append(Vector3(b.x, y1, b.y))
+	buf.v.append(Vector3(b_in.x, y1, b_in.y))
+	buf.v.append(Vector3(a_in.x, y1, a_in.y))
+	var L: float = a.distance_to(b)
+	for q: int in range(4):
+		buf.n.append(Vector3.UP)
+		buf.c.append(col)
+	buf.uv.append(Vector2(u0, 0.0))
+	buf.uv.append(Vector2(u0 + L, 0.0))
+	buf.uv.append(Vector2(u0 + L, proj))
+	buf.uv.append(Vector2(u0, proj))
+	buf.i.append(base)
+	buf.i.append(base + 1)
+	buf.i.append(base + 2)
+	buf.i.append(base)
+	buf.i.append(base + 2)
+	buf.i.append(base + 3)
+
+
+static func _s_col_box(col_faces: PackedVector3Array, center: Vector3, d2: Vector2, sx: float, sy: float, sz: float) -> void:
+	var r: Vector3 = Vector3(d2.x, 0.0, d2.y) * (0.5 * sx)
+	var f: Vector3 = Vector3(d2.y, 0.0, -d2.x) * (0.5 * sz)
+	var u: Vector3 = Vector3(0.0, 0.5 * sy, 0.0)
+	var c: Vector3 = center
+	_emit_col_quad(col_faces, c - r - u + f, c + r - u + f, c + r + u + f, c - r + u + f, f)
+	_emit_col_quad(col_faces, c + r - u - f, c - r - u - f, c - r + u - f, c + r + u - f, -f)
+	_emit_col_quad(col_faces, c + r - u + f, c + r - u - f, c + r + u - f, c + r + u + f, r)
+	_emit_col_quad(col_faces, c - r - u - f, c - r - u + f, c - r + u + f, c - r + u - f, -r)
+	_emit_col_quad(col_faces, c - r + u + f, c + r + u + f, c + r + u - f, c - r + u - f, Vector3.UP)
+
+
+static func _commit_s_buf(buf: _SurfBuf, material: Material, target_mesh: ArrayMesh) -> ArrayMesh:
+	if buf == null or buf.v.is_empty() or buf.i.is_empty():
+		return target_mesh
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = buf.v
+	arrays[Mesh.ARRAY_NORMAL] = buf.n
+	arrays[Mesh.ARRAY_TEX_UV] = buf.uv
+	arrays[Mesh.ARRAY_COLOR] = buf.c
+	if not buf.uv2.is_empty():
+		if buf.uv2.size() < buf.v.size():
+			buf.uv2.resize(buf.v.size())
+		arrays[Mesh.ARRAY_TEX_UV2] = buf.uv2
+	arrays[Mesh.ARRAY_INDEX] = buf.i
+	target_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	if material != null:
+		target_mesh.surface_set_material(target_mesh.get_surface_count() - 1, material)
+	return target_mesh
+
+
+static func _shift_new_geometry(
+	bufs: Array[_SurfBuf], pre_sizes: PackedInt32Array, col_faces: PackedVector3Array, pre_col: int,
+	occ_verts: PackedVector3Array, pre_occ: int, root: Node3D, pre_children: int, dy: float
+) -> void:
+	if absf(dy) < 1e-5:
+		return
+	var off: Vector3 = Vector3(0.0, dy, 0.0)
+	for s: int in range(bufs.size()):
+		var b: _SurfBuf = bufs[s]
+		for k: int in range(pre_sizes[s], b.v.size()):
+			b.v[k] = b.v[k] + off
+	for k2: int in range(pre_col, col_faces.size()):
+		col_faces[k2] = col_faces[k2] + off
+	for k3: int in range(pre_occ, occ_verts.size()):
+		occ_verts[k3] = occ_verts[k3] + off
+	if root != null:
+		for c_i: int in range(pre_children, root.get_child_count()):
+			var ch: Node = root.get_child(c_i)
+			if ch is Node3D:
+				(ch as Node3D).position += off
+
+
+# ------------------------------------------------------------------------------
+# 9.2 Per-building dispatch (terrain snap + registry + style)
+# ------------------------------------------------------------------------------
+
+static func _build_one_building(
+	raw: Dictionary,
+	b_idx: int,
+	local_origin_xz: Vector2,
+	bufs: Array[_SurfBuf],
+	col_faces: PackedVector3Array,
+	occ_verts: PackedVector3Array,
+	occ_indices: PackedInt32Array,
+	hvac_lists: Array,
+	root: Node3D,
+	include_colliders: bool,
+	include_occluders: bool,
+	include_hvac: bool,
+	defer: bool = false,
+	deferred: Array = []
+) -> int:
+	# Returns BUILD_* code. With defer=true (worker-thread payload generation) nothing touches nodes or
+	# shared caches: landmark builders and legacy flagship builders are queued in `deferred` for the main thread.
+	var g: Vector3 = _resolve_ground(raw)
+	var gmin: float = g.x
+	var gy: float = g.z
+	var osm_id: String = _to_str(raw.get("id", ""), "")
+	if not osm_id.is_empty() and CampusLandmarkRegistryScript.is_suppressed(osm_id):
+		return BUILD_SKIPPED
+
+	# Hand-built landmark (CampusLandmarkRegistry) — falls back to extrusion when missing / failing.
+	if not osm_id.is_empty() and CampusLandmarkRegistryScript.is_registered(osm_id):
+		if defer:
+			deferred.append(raw)
+			return BUILD_DEFERRED
+		var d: Dictionary = raw.duplicate(false)
+		d["ground_min_y"] = gmin
+		d["ground_max_y"] = g.y
+		d["base_y"] = gy
+		var lm: Node3D = CampusLandmarkRegistryScript.try_build(d)
+		if lm != null:
+			lm.position = Vector3(-local_origin_xz.x, 0.0, -local_origin_xz.y)
+			root.add_child(lm)
+			return BUILD_LANDMARK
+
+	var spec: Dictionary = _normalize_building_spec(raw, local_origin_xz)
+	if spec.is_empty():
+		return BUILD_SKIPPED
+	var roof_shape: String = spec["roof_shape"] as String
+	var short_code: String = spec["short_code"] as String
+	var legacy: bool = bool(spec["is_flagship_walkable"]) or roof_shape == "spired_tower" or short_code == "BELL" or roof_shape == "dome"
+	if legacy and defer:
+		deferred.append(raw)
+		return BUILD_DEFERRED
+	if legacy:
+		# Hollow walkable flagships / bell tower / dome keep their dedicated builders; shift them onto base_y.
+		var pre: PackedInt32Array = PackedInt32Array()
+		pre.resize(bufs.size())
+		for s: int in range(bufs.size()):
+			pre[s] = bufs[s].v.size()
+		var pre_col: int = col_faces.size()
+		var pre_occ: int = occ_verts.size()
+		var pre_ch: int = root.get_child_count()
+		var old_hvac: Array[Transform3D] = []
+		_FOUNDATION_Y = minf(-0.40, (gmin - 0.40) - gy)
+		_extrude_single_building(raw, b_idx, local_origin_xz, bufs, col_faces, occ_verts, occ_indices, old_hvac, root, include_colliders, include_occluders, include_hvac)
+		_FOUNDATION_Y = -0.40
+		_shift_new_geometry(bufs, pre, col_faces, pre_col, occ_verts, pre_occ, root, pre_ch, gy)
+		if include_hvac:
+			var lst: Array = hvac_lists[0]
+			for xf: Transform3D in old_hvac:
+				lst.append(Transform3D(xf.basis, xf.origin + Vector3(0.0, gy, 0.0)))
+		return BUILD_LEGACY
+
+	var P: Dictionary = _make_profile(raw)
+	if str(P["style"]) == "garage":
+		_s_build_garage(spec, P, gy, gmin - 0.40, bufs, col_faces, include_colliders)
+	else:
+		gy = _seat_on_slope(raw, g)
+		_s_build_styled(spec, P, gy, gmin - 0.40, bufs, col_faces, occ_verts, occ_indices, hvac_lists, include_colliders, include_occluders, include_hvac)
+	return BUILD_STYLED
+
+
+# ------------------------------------------------------------------------------
+# 9.3 Styled facade + roof builder
+# ------------------------------------------------------------------------------
+
+static func _s_build_styled(
+	spec: Dictionary, P: Dictionary, gy: float, yf: float,
+	bufs: Array[_SurfBuf], col_faces: PackedVector3Array,
+	occ_verts: PackedVector3Array, occ_indices: PackedInt32Array, hvac_lists: Array,
+	include_colliders: bool, include_occluders: bool, include_hvac: bool
+) -> void:
+	var outer: PackedVector2Array = spec["outer_ring"] as PackedVector2Array
+	var holes: Array[PackedVector2Array] = spec["hole_rings"] as Array[PackedVector2Array]
+	var H: float = float(spec["height_m"])
+	var min_h: float = float(spec["min_height_m"])
+	var levels: int = int(spec["levels"])
+	if P.has("h_cap"):
+		H = minf(H, float(P["h_cap"]))
+	if P.has("lv_cap"):
+		levels = mini(levels, int(P["lv_cap"]))
+	var area: float = float(spec["area_m2"])
+	var seed: int = int(P["seed"])
+	var style: String = str(P["style"])
+	var elevated: bool = min_h > 0.05
+
+	var axes: Dictionary = _compute_principal_axes(outer)
+	var half_L: float = float(axes["half_L"])
+	var half_W: float = float(axes["half_W"])
+	var poly_area: float = absf(OsmCampusLoaderScript.signed_area_xz(outer))
+	var rectangularity: float = poly_area / maxf(0.01, 4.0 * half_L * half_W)
+
+	# ---- roof kind & eave height ----
+	var roof_kind: String = str(P["roof_kind"])
+	if roof_kind != "flat" and half_W < 1.2:
+		roof_kind = "flat"
+	var obb_ok: bool = holes.is_empty() and rectangularity > 0.82
+	if (roof_kind == "barrel" or roof_kind == "mansard" or roof_kind == "glassgable") and not obb_ok:
+		roof_kind = "flat" if roof_kind != "glassgable" else "gable"
+	var rise: float = 0.0
+	match roof_kind:
+		"gable", "hip", "glassgable":
+			rise = clampf(half_W * float(P["pitch"]), 0.9, 9.0)
+		"lowgable":
+			rise = clampf(half_W * float(P["pitch"]), 0.4, 3.5)
+		"mansard":
+			rise = clampf(half_W * 0.3, 0.8, 2.8) * 2.2
+		"barrel":
+			rise = clampf(half_W * 0.32, 1.2, 9.0)
+	var min_wall: float = min_h + (2.4 if style in ["house", "shed", "greenhouse"] else 3.0)
+	var eave_rel: float = H
+	if roof_kind != "flat":
+		eave_rel = clampf(H - rise, minf(min_wall, H), H)
+		# Multi-storey halls (Tarkington, Wiley, Windsor, ...: levels=4, height 14 m): every tagged storey stays
+		# wall (eave >= levels x 3.2 m) with a modest roof on top (rise <= ~25% of the total height), instead of a
+		# wide-footprint rise eating the walls down to ~1 storey.
+		if levels >= 2 and style not in ["house", "shed", "greenhouse"]:
+			var need_wall: float = min_h + float(levels) * 3.2
+			if eave_rel < need_wall:
+				eave_rel = need_wall
+				if roof_kind != "mansard" and roof_kind != "barrel":
+					rise = minf(rise, maxf(1.2, need_wall * 0.33))
+	var eave_abs: float = gy + eave_rel
+	var flat: bool = roof_kind == "flat"
+	var parapet_h: float = float(P["parapet_h"]) if flat else 0.0
+	if flat and H < 5.0:
+		parapet_h = minf(parapet_h, 0.35)
+
+	# ---- storeys ----
+	var floor0: float = gy + min_h
+	var usable: float = eave_abs - floor0 - (parapet_h if flat else 0.25)
+	var max_st: int = maxi(1, int(floorf(usable / 2.4)))
+	var n_st: int = clampi(levels, 1, max_st)
+	var gf: float = usable
+	var sh: float = usable
+	if n_st > 1:
+		gf = minf(float(P["gf_h"]), usable * 0.45)
+		sh = (usable - gf) / float(n_st - 1)
+		if sh < 2.4 or sh > float(P["story_h"]) * 1.6:
+			gf = usable / float(n_st)
+			sh = gf
+	elif style in ["house", "shed", "apartment"] or levels <= 1:
+		gf = usable
+		sh = usable
+
+	var wall_slot: int = int(P["wall_slot"])
+	var wall_buf: _SurfBuf = bufs[wall_slot]
+	var trim_buf: _SurfBuf = bufs[int(P["trim_slot"])]
+	var stone_buf: _SurfBuf = bufs[SURF_S_STONE]
+	var win_buf: _SurfBuf = bufs[SURF_S_WINDOW]
+	var cur_buf: _SurfBuf = bufs[SURF_S_CURTAIN]
+	var wall_code: float = _sc(int(P["wall_idx"]), float(P["wall_tint"]))
+	if wall_slot == SURF_S_CURTAIN:
+		wall_code = _sc(int(P["curtain_idx"]), float(P["curtain_lit"]))
+	var wall_a: float = float(P["wall_a"])
+	var c_wb: Color = Color(0.80, 0.45, wall_code, wall_a)
+	var c_wt: Color = Color(1.0, 0.15, wall_code, wall_a)
+	var trim_code: float = _sc(int(P["trim_idx"]), float(P["trim_tint"]))
+	var c_trim: Color = Color(0.95, 0.25, trim_code, 0.0)
+	var c_plinth: Color = Color(0.75, 0.55, _sc(int(P["plinth_idx"]), float(P["trim_tint"])), 0.0)
+	var c_plinth_t: Color = Color(0.95, 0.30, c_plinth.b, 0.0)
+	var cur_g: float = clampf((maxf(sh, 2.8) - 2.6) / 3.0, 0.0, 1.0)
+	var cur_ms: float = 1.2 + _h01(seed, 41) * 0.6
+	var c_cur: Color = Color(1.0, cur_g, _sc(int(P["curtain_idx"]), float(P["curtain_lit"])), clampf((cur_ms - 0.9) / 1.8, 0.0, 1.0))
+	var win_code: float = _sc(int(P["win_kind"]), float(P["lit"]))
+	var win_a: float = float(P["win_pat"]) / 7.0
+	var plinth_top: float = gy + float(P["plinth_h"])
+	if elevated:
+		plinth_top = floor0
+	var tudor: bool = bool(P.get("tudor", false)) and not elevated
+	var win_sur: bool = bool(P.get("win_surround", false))
+	var g_edges: Array = []
+
+	# front (entrance) edge = longest outer edge
+	var front_ei: int = 0
+	var best_len: float = -1.0
+	for ei0: int in range(outer.size()):
+		var el0: float = outer[ei0].distance_to(outer[(ei0 + 1) % outer.size()])
+		if el0 > best_len:
+			best_len = el0
+			front_ei = ei0
+	# optional facing override (outward normal): the longest edge facing that way becomes the front
+	if P.has("front_n"):
+		var fdir: Vector2 = (P["front_n"] as Vector2).normalized()
+		var best_f: float = -1.0
+		for ei1: int in range(outer.size()):
+			var fa1: Vector2 = outer[ei1]
+			var fb1: Vector2 = outer[(ei1 + 1) % outer.size()]
+			var fl1: float = fa1.distance_to(fb1)
+			if fl1 < 0.05:
+				continue
+			var fd1: Vector2 = (fb1 - fa1) / fl1
+			if Vector2(fd1.y, -fd1.x).dot(fdir) > 0.9 and fl1 > best_f:
+				best_f = fl1
+				front_ei = ei1
+
+	var rings: Array[PackedVector2Array] = [outer]
+	for hr: PackedVector2Array in holes:
+		rings.append(hr)
+
+	var bay_w: float = float(P["bay_w"])
+	var ribbon: bool = bool(P["ribbon"])
+	var win_budget: int = 1600
+	var win_count: int = 0
+	var u_acc: float = 0.0
+	var door_done: bool = false
+	var door_pos: Vector2 = Vector2.ZERO
+	var door_n2: Vector2 = Vector2.ZERO
+	var door_d: Vector2 = Vector2.ZERO
+	var col_y0: float = yf if not elevated else floor0
+
+	if elevated:
+		_emit_polygon_cap(stone_buf, outer, holes, floor0, false, c_plinth, 0.3)
+		if include_colliders:
+			_emit_col_polygon_cap(col_faces, outer, holes, floor0, false)
+
+	for ri: int in range(rings.size()):
+		var ring: PackedVector2Array = rings[ri]
+		var nv: int = ring.size()
+		for ei: int in range(nv):
+			var a: Vector2 = ring[ei]
+			var b: Vector2 = ring[(ei + 1) % nv]
+			var L: float = a.distance_to(b)
+			if L < 0.05:
+				continue
+			var d: Vector2 = (b - a) / L
+			var n2: Vector2 = Vector2(d.y, -d.x)
+			var n: Vector3 = Vector3(n2.x, 0.0, n2.y)
+
+			# foundation skirt / plinth (projects 5 cm, ends extended so convex corners close)
+			if not elevated:
+				var pa: Vector2 = a - d * 0.05 + n2 * 0.05
+				var pb: Vector2 = b + d * 0.05 + n2 * 0.05
+				_s_wall(stone_buf, pa, pb, yf, plinth_top, n, c_plinth, c_plinth_t, u_acc - 0.05, gy)
+				_s_quad(stone_buf, Vector3(pa.x, plinth_top, pa.y), Vector3(pb.x, plinth_top, pb.y), Vector3(b.x, plinth_top, b.y), Vector3(a.x, plinth_top, a.y), Vector3.UP, c_plinth_t)
+
+			var curtain_edge: bool = wall_slot == SURF_S_CURTAIN
+			if not curtain_edge and float(P["curtain_frac"]) > 0.0 and L >= 8.0:
+				curtain_edge = _h01(seed, 300 + ri * 131 + ei) < float(P["curtain_frac"])
+			var body_y0: float = plinth_top
+			if curtain_edge:
+				var cur_top: float = eave_abs - (parapet_h if flat and wall_slot != SURF_S_CURTAIN else 0.0)
+				_s_wall(cur_buf, a, b, body_y0, cur_top, n, c_cur, c_cur, u_acc, gy)
+				if cur_top < eave_abs - 0.01:
+					_s_wall(wall_buf if wall_slot != SURF_S_CURTAIN else trim_buf, a, b, cur_top, eave_abs, n, c_wb, c_wt, u_acc, gy)
+				if wall_slot != SURF_S_CURTAIN:
+					# metal floor-edge fins every storey give the curtain wall depth
+					var fin_buf: _SurfBuf = bufs[SURF_S_METAL]
+					var c_fin: Color = Color(0.9, 0.2, _sc(int(P["trim_idx"]) if int(P["trim_slot"]) == SURF_S_METAL else 0, 0.5), 0.0)
+					var yk: float = floor0 + gf
+					var guard: int = 0
+					while yk < cur_top - 0.5 and guard < 60:
+						_s_band(fin_buf, a, b, d, n2, yk - 0.06, yk + 0.06, 0.06, c_fin, gy, u_acc, false)
+						yk += sh
+						guard += 1
+			else:
+				_s_wall(wall_buf, a, b, body_y0, eave_abs, n, c_wb, c_wt, u_acc, gy)
+			if include_colliders:
+				_emit_col_wall_quad(col_faces, a, b, col_y0, eave_abs, n)
+
+			# trims
+			if bool(P["belt"]) and n_st > 1 and not curtain_edge:
+				var by: float = floor0 + gf
+				_s_band(trim_buf, a, b, d, n2, by - 0.14, by + 0.10, 0.05, c_trim, gy, u_acc, false)
+			if bool(P["cornice"]) and flat and eave_rel > 6.0:
+				_s_band(trim_buf, a, b, d, n2, eave_abs - parapet_h - 0.38, eave_abs - parapet_h - 0.08, 0.13, c_trim, gy, u_acc, false)
+			elif not flat and wall_slot != SURF_S_CURTAIN and style != "house" and style != "shed":
+				_s_band(trim_buf, a, b, d, n2, eave_abs - 0.32, eave_abs - 0.04, 0.08, c_trim, gy, u_acc, false)
+
+			# windows
+			if not curtain_edge and L >= 1.3 and win_count < win_budget and wall_slot != SURF_S_CURTAIN:
+				var end_pier: float = maxf(0.55, bay_w * 0.35)
+				var avail: float = L - 2.0 * end_pier
+				var is_front: bool = ri == 0 and ei == front_ei
+				var storefront_edge: bool = bool(P["storefront"]) and ri == 0 and (is_front or L > 9.0)
+				for k: int in range(n_st):
+					if win_count >= win_budget:
+						break
+					var ys: float = floor0 + (0.0 if k == 0 else gf + float(k - 1) * sh)
+					var s_h: float = gf if k == 0 else sh
+					if k == 0 and storefront_edge and not elevated:
+						var sf_h: float = clampf(s_h - 1.1, 2.0, 3.6)
+						var sx: float = 0.6
+						while sx < L - 0.9:
+							var sw: float = minf(9.0, L - 0.6 - sx)
+							if sw < 1.2:
+								break
+							_s_window(win_buf, a, d, n2, sx, sw, gy + 0.35, sf_h, 0.07, Color(0.9, _h01(seed, 900 + ei * 7 + int(sx)), _sc(3, 0.75), 5.0 / 7.0))
+							win_count += 1
+							sx += sw + 0.45
+						var sign_c: Color = Color(0.9, 0.3, _sc(3, 0.5), 0.0)
+						_s_band(bufs[SURF_S_METAL], a + d * 0.3, b - d * 0.3, d, n2, gy + sf_h + 0.5, gy + sf_h + 1.0, 0.10, sign_c, gy, u_acc, true)
+						if is_front and not door_done:
+							door_done = true
+							door_pos = (a + b) * 0.5
+							door_n2 = n2
+							door_d = d
+						continue
+					var sill_off: float = minf(float(P["sill_h"]), s_h * 0.45)
+					var wy0: float = ys + sill_off
+					if k == 0 and not elevated:
+						wy0 = maxf(wy0, plinth_top + 0.12)
+					var wh: float = minf(float(P["win_h"]), ys + s_h - 0.30 - wy0)
+					if wh < 0.7:
+						continue
+					if ribbon:
+						var rx: float = end_pier
+						while rx < L - end_pier - 0.8:
+							var rw: float = minf(12.0, L - end_pier - rx)
+							if rw < 0.8:
+								break
+							_s_window(win_buf, a, d, n2, rx, rw, wy0, wh, 0.012, Color(0.9, _h01(seed, 1000 + win_count), win_code, 5.0 / 7.0 if int(P["win_pat"]) != 6 else 6.0 / 7.0))
+							win_count += 1
+							if bool(P["sills"]):
+								_s_ledge(trim_buf, a + d * rx, a + d * (rx + rw), d, n2, wy0 - 0.12, wy0, 0.04, c_trim, gy, u_acc)
+							rx += rw + 0.6
+						continue
+					var nb: int = int(floorf(avail / bay_w))
+					var ww: float = bay_w * float(P["win_wf"])
+					if nb < 1:
+						if avail + 2.0 * end_pier >= ww + 0.6:
+							nb = 1
+						else:
+							continue
+					var bay: float = maxf(avail, ww) / float(nb)
+					ww = minf(ww, bay - 0.3)
+					if ww < 0.35:
+						continue
+					var start: float = (L - bay * float(nb)) * 0.5
+					var door_j: int = nb / 2 if (k == 0 and is_front and not door_done and not elevated) else -1
+					for j: int in range(nb):
+						var sc: float = start + (float(j) + 0.5) * bay
+						if j == door_j:
+							door_done = true
+							door_pos = a + d * sc
+							door_n2 = n2
+							door_d = d
+							continue
+						var s0: float = sc - ww * 0.5
+						if win_sur:
+							_s_wall(trim_buf, a + d * (s0 - 0.15) + n2 * 0.004, a + d * (s0 + ww + 0.15) + n2 * 0.004, wy0 - 0.05, wy0 + wh + 0.13, n, c_trim, c_trim, u_acc, gy)
+						_s_window(win_buf, a, d, n2, s0, ww, wy0, wh, 0.012, Color(0.9, _h01(seed, 1000 + win_count), win_code, win_a))
+						win_count += 1
+						if bool(P["sills"]):
+							_s_ledge(trim_buf, a + d * (s0 - 0.05), a + d * (s0 + ww + 0.05), d, n2, wy0 - 0.10, wy0 - 0.01, 0.05, c_trim, gy, u_acc)
+						if bool(P["lintels"]):
+							_s_ledge(trim_buf, a + d * (s0 - 0.08), a + d * (s0 + ww + 0.08), d, n2, wy0 + wh, wy0 + wh + 0.24, 0.025, c_trim, gy, u_acc)
+			if tudor and ri == 0 and not curtain_edge and not flat and L >= 8.0:
+				g_edges.append([a, d, n2, L])
+			u_acc += L
+
+	# ---- centred front tower (University Hall): straddles the entrance bay, door moves onto its face ----
+	var front_tower: bool = bool(P.get("front_tower", false)) and not elevated and door_done
+	var tower_proj: float = 1.4
+	if front_tower:
+		door_pos = (outer[front_ei] + outer[(front_ei + 1) % outer.size()]) * 0.5
+		_s_front_tower(P, door_pos, door_d, door_n2, tower_proj, gy, col_y0, eave_abs, rise, floor0, gf, sh, n_st, bufs, col_faces, include_colliders)
+
+	# ---- twin-tower gatehouse (Cary Quad CQS courtyard face): anchor given in world xz relative to the ring's AABB min ----
+	if P.has("gatehouse") and not elevated and not flat:
+		var ghd: Dictionary = P["gatehouse"] as Dictionary
+		var mn: Vector2 = Vector2(INF, INF)
+		for vq: Vector2 in outer:
+			mn = Vector2(minf(mn.x, vq.x), minf(mn.y, vq.y))
+		var gh_c: Vector2 = mn + (ghd["c"] as Vector2) - (ghd["ref"] as Vector2)
+		var gh_n: Vector2 = (ghd["n"] as Vector2).normalized()
+		var gh_d: Vector2 = Vector2(-gh_n.y, gh_n.x)
+		var gh_half: float = 13.0
+		# keep wall gables off the gatehouse span (split the eave edge, keep pieces >= 8 m)
+		var kept: Array = []
+		for ge: Array in g_edges:
+			var ga: Vector2 = ge[0]
+			var gd: Vector2 = ge[1]
+			var gl: float = float(ge[3])
+			if absf(gd.dot(gh_d)) < 0.9 or absf((ga - gh_c).dot(gh_n)) > 3.0:
+				kept.append(ge)
+				continue
+			var t_c: float = (gh_c - ga).dot(gd)
+			var t0: float = t_c - gh_half
+			var t1: float = t_c + gh_half
+			if t1 <= 0.0 or t0 >= gl:
+				kept.append(ge)
+				continue
+			if t0 >= 8.0:
+				kept.append([ga, gd, ge[2], t0])
+			if gl - t1 >= 8.0:
+				kept.append([ga + gd * t1, gd, ge[2], gl - t1])
+		g_edges = kept
+		_s_gatehouse(P, gh_c, gh_d, gh_n, gy, yf, col_y0, eave_abs, rise, floor0, gf, sh, bufs, col_faces, include_colliders)
+
+	# ---- Tudor / Collegiate-Gothic character (Cary Quad, Windsor): wall gables, dormers, stone quoins ----
+	var door_push: float = 0.0
+	if tudor:
+		if not flat and not g_edges.is_empty():
+			door_push = _s_tudor_gables(P, g_edges, roof_kind, obb_ok, axes, rise, gy, yf, plinth_top, eave_abs, floor0, gf, sh, n_st, door_done and not front_tower, door_pos, bufs, col_faces, include_colliders)
+		if wall_slot == SURF_S_BRICK:
+			_s_quoins(trim_buf, outer, plinth_top, eave_abs - 0.36, c_trim, gy, 40)
+
+	# ---- entrance ----
+	if door_done:
+		var door_at: Vector2 = door_pos + door_n2 * (tower_proj if front_tower else door_push)
+		_s_entrance(P, gy, yf, door_at, door_d, door_n2, gf, bufs, col_faces, include_colliders)
+
+	# ---- roof ----
+	var deck_y: float = NAN
+	if flat:
+		deck_y = _s_flat_roof(outer, holes, P, gy, eave_abs, parapet_h, axes, bufs, col_faces, include_colliders, H)
+	else:
+		_s_pitched_roof(roof_kind, obb_ok, spec, P, gy, eave_abs, rise, axes, bufs, col_faces, include_colliders)
+
+	# ---- occluder (opaque masonry only) ----
+	if include_occluders and wall_slot != SURF_S_CURTAIN and float(P["curtain_frac"]) < 0.5 and H >= 4.5:
+		var pre_occ: int = occ_verts.size()
+		_emit_building_occluder(outer, holes, "", "", eave_rel, eave_rel, min_h, false, false, occ_verts, occ_indices)
+		for k_o: int in range(pre_occ, occ_verts.size()):
+			occ_verts[k_o] = occ_verts[k_o] + Vector3(0.0, gy, 0.0)
+
+	# ---- rooftop HVAC ----
+	if include_hvac and flat and is_finite(deck_y) and float(P["hvac"]) > 0.0 and area >= 120.0 and H >= 4.0:
+		_s_scatter_hvac(outer, holes, axes, P, deck_y, area, hvac_lists)
+
+
+## Limestone quoins on the convex outer corners: alternating long / short blocks (0.56 m courses) proud of both faces.
+## Corners need >= 2.2 m on both edges (skips the 1-2 m OSM jogs). ~4 tris per course.
+static func _s_quoins(buf: _SurfBuf, ring: PackedVector2Array, y0: float, y1: float, c: Color, gy: float, max_corners: int) -> void:
+	var n: int = ring.size()
+	var done: int = 0
+	if y1 - y0 < 1.0:
+		return
+	for i: int in range(n):
+		if done >= max_corners:
+			return
+		var p: Vector2 = ring[(i + n - 1) % n]
+		var cp: Vector2 = ring[i]
+		var q: Vector2 = ring[(i + 1) % n]
+		var l_in: float = p.distance_to(cp)
+		var l_out: float = cp.distance_to(q)
+		if l_in < 2.2 or l_out < 2.2:
+			continue
+		var d_in: Vector2 = (cp - p) / l_in
+		var d_out: Vector2 = (q - cp) / l_out
+		if d_in.x * d_out.y - d_in.y * d_out.x < 0.35:
+			continue
+		var n_in: Vector2 = Vector2(d_in.y, -d_in.x)
+		var n_out: Vector2 = Vector2(d_out.y, -d_out.x)
+		var n3_in: Vector3 = Vector3(n_in.x, 0.0, n_in.y)
+		var n3_out: Vector3 = Vector3(n_out.x, 0.0, n_out.y)
+		var pr: float = 0.035
+		var y: float = y0
+		var k: int = 0
+		while y + 0.3 < y1 and k < 40:
+			var yt: float = minf(y + 0.56, y1)
+			var w_in: float = 0.95 if k % 2 == 0 else 0.5
+			var w_out: float = 0.5 if k % 2 == 0 else 0.95
+			_s_wall(buf, cp - d_in * w_in + n_in * pr, cp + d_in * pr + n_in * pr, y, yt, n3_in, c, c, 0.0, gy)
+			_s_wall(buf, cp - d_out * pr + n_out * pr, cp + d_out * w_out + n_out * pr, y, yt, n3_out, c, c, 0.0, gy)
+			y = yt + 0.06
+			k += 1
+		done += 1
+
+
+## Tudor / Collegiate-Gothic residence character (profile key "tudor": Cary Quad, Windsor; refs cary_quad_1/2.jpg,
+## windsor_1.jpg): along every eave wall, projecting full-height brick bays crowned by parapeted, limestone-coped wall
+## gables (finial + kneelers, stone corner strips, paired stone-mullioned windows) alternate with flush wall dormers that
+## break the eave line. ~110 tris per bay, ~40 per dormer. Returns the outward push for the entrance when the door
+## falls inside a full bay (the door then sits on the bay face).
+static func _s_tudor_gables(P: Dictionary, edges: Array, roof_kind: String, obb_ok: bool, axes: Dictionary, rise: float, gy: float, yf: float, plinth_top: float, eave_abs: float, floor0: float, gf: float, sh: float, n_st: int, door_done: bool, door_pos: Vector2, bufs: Array[_SurfBuf], col_faces: PackedVector3Array, include_colliders: bool) -> float:
+	var push: float = 0.0
+	if rise < 1.6:
+		return push
+	var dl: Vector2 = axes["dir_long"] as Vector2
+	var W: float = float(axes["half_W"])
+	var slope_main: float = rise / maxf(1.0, W if obb_ok else clampf(W, 4.0, 7.5))
+	var gw_full: float = clampf((rise - 0.5) / 0.62, 3.4, 7.0)
+	var count: int = 0
+	for e: Array in edges:
+		var a: Vector2 = e[0]
+		var d: Vector2 = e[1]
+		var n2: Vector2 = e[2]
+		var L: float = e[3]
+		if obb_ok and roof_kind != "hip" and absf(d.dot(dl)) < 0.85:
+			continue  # gable-end wall: the main roof does not slope up from it
+		var ng: int = clampi(int(L / 13.0), 1, 5)
+		for j: int in range(ng):
+			if count >= 30:
+				return push
+			var full: bool = j % 2 == 0 and L >= 12.0
+			var gw: float = gw_full if full else 2.7
+			var t: float = L * (float(j) + 0.5) / float(ng)
+			if t - gw * 0.5 < 1.0 or t + gw * 0.5 > L - 1.0:
+				continue
+			var pos: Vector2 = a + d * t
+			var on_door: bool = door_done and pos.distance_to(door_pos) < gw * 0.5 + 0.3
+			if on_door and not full:
+				continue
+			var proj: float = 0.45 if full else maxf(0.25, float(P["overhang"]) + 0.08)
+			if on_door:
+				push = proj
+			var dd: float = clampf(minf(gw * (0.62 if full else 0.55), rise - 0.5) / slope_main + 0.6, 1.2, 7.0)
+			_s_gable_bay(P, full, on_door, pos, d, n2, gw, proj, dd, rise, gy, yf, plinth_top, eave_abs, floor0, gf, sh, n_st, bufs, col_faces, include_colliders)
+			count += 1
+	return push
+
+
+static func _s_gable_bay(P: Dictionary, full: bool, on_door: bool, pos: Vector2, d: Vector2, n2: Vector2, gw: float, proj: float, dd: float, rise: float, gy: float, yf: float, plinth_top: float, eave_abs: float, floor0: float, gf: float, sh: float, n_st: int, bufs: Array[_SurfBuf], col_faces: PackedVector3Array, include_colliders: bool) -> void:
+	var seed: int = int(P["seed"])
+	var wall_buf: _SurfBuf = bufs[int(P["wall_slot"])]
+	var stone: _SurfBuf = bufs[SURF_S_STONE]
+	var roof_buf: _SurfBuf = bufs[SURF_S_ROOF]
+	var win_buf: _SurfBuf = bufs[SURF_S_WINDOW]
+	var wall_code: float = _sc(int(P["wall_idx"]), float(P["wall_tint"]))
+	var wa: float = float(P["wall_a"])
+	var c_wb: Color = Color(0.80, 0.45, wall_code, wa)
+	var c_wt: Color = Color(1.0, 0.15, wall_code, wa)
+	var c_g: Color = Color(0.95, 0.15, wall_code, wa)
+	var c_st: Color = Color(0.95, 0.25, _sc(int(P["trim_idx"]), float(P["trim_tint"])), 0.0)
+	var c_roof: Color = Color(0.9, 0.3, _sc(int(P["roof_idx"]), float(P["roof_tint"])), 0.0)
+	var c_sof: Color = Color(0.7, 0.2, _sc(int(P["soffit_idx"]), 0.5), 0.0)
+	var win_code: float = _sc(int(P["win_kind"]), float(P["lit"]))
+	var win_a: float = float(P["win_pat"]) / 7.0
+	var n3: Vector3 = Vector3(n2.x, 0.0, n2.y)
+	var d3: Vector3 = Vector3(d.x, 0.0, d.y)
+	var up: Vector3 = Vector3.UP
+	var hw: float = gw * 0.5
+	var gh: float = minf(gw * (0.62 if full else 0.55), rise - 0.5)
+	var f: Vector2 = pos + n2 * proj
+	var fa: Vector2 = f - d * hw
+	var yb: float = eave_abs
+	var slope_g: float = gh / maxf(0.1, hw)
+	if full:
+		# projecting full-height bay: brick box (front, sides, top), stone plinth and stone corner strips
+		var bc: Vector2 = pos + n2 * (proj * 0.5)
+		_s_box(wall_buf, Vector3(bc.x, 0.5 * (yf + eave_abs), bc.y), d, gw, eave_abs - yf, proj, c_wb, c_wt, 1 | 4 | 8 | 16)
+		var pc: Vector2 = pos + n2 * ((proj + 0.08) * 0.5)
+		_s_box(stone, Vector3(pc.x, 0.5 * (yf + plinth_top), pc.y), d, gw + 0.12, plinth_top - yf, proj + 0.08, c_st, c_st, 1 | 4 | 8 | 16)
+		for sg: float in [-1.0, 1.0]:
+			var qc: Vector2 = pos + d * (sg * (hw - 0.17)) + n2 * (proj * 0.5 + 0.02)
+			_s_box(stone, Vector3(qc.x, 0.5 * (plinth_top + eave_abs), qc.y), d, 0.38, eave_abs - plinth_top, proj + 0.04, c_st, c_st, 1 | (4 if sg > 0.0 else 8))
+		# paired, stone-mullioned windows per storey on the bay face
+		var ww: float = minf(gw - 1.4, 2.5)
+		if ww > 0.9:
+			for k: int in range(n_st):
+				if k == 0 and on_door:
+					continue
+				var ys: float = floor0 + (0.0 if k == 0 else gf + float(k - 1) * sh)
+				var s_h: float = gf if k == 0 else sh
+				var wy0: float = ys + minf(float(P["sill_h"]), s_h * 0.45)
+				if k == 0:
+					wy0 = maxf(wy0, plinth_top + 0.12)
+				var wh: float = minf(float(P["win_h"]) + 0.2, ys + s_h - 0.30 - wy0)
+				if wh < 0.7:
+					continue
+				var s0: float = hw - ww * 0.5
+				var w1: float = (ww - 0.18) * 0.5
+				_s_wall(stone, fa + d * (s0 - 0.17) + n2 * 0.004, fa + d * (s0 + ww + 0.17) + n2 * 0.004, wy0 - 0.06, wy0 + wh + 0.16, n3, c_st, c_st, 0.0, gy)
+				_s_window(win_buf, fa, d, n2, s0, w1, wy0, wh, 0.012, Color(0.9, _h01(seed, 2100 + k * 3), win_code, win_a))
+				_s_window(win_buf, fa, d, n2, s0 + w1 + 0.18, w1, wy0, wh, 0.012, Color(0.9, _h01(seed, 2101 + k * 3), win_code, win_a))
+				_s_ledge(stone, fa + d * (s0 - 0.2), fa + d * (s0 + ww + 0.2), d, n2, wy0 - 0.16, wy0 - 0.04, 0.06, c_st, gy, 0.0)
+		if include_colliders:
+			_s_col_box(col_faces, Vector3(bc.x, 0.5 * (yf + eave_abs), bc.y), d, gw, eave_abs - yf, proj)
+	else:
+		# wall dormer breaking the eave line: face drops below the eave, short brick cheeks back to the wall plane
+		var yd0: float = eave_abs - 0.55
+		_s_wall(wall_buf, fa, f + d * hw, yd0, yb, n3, c_wb, c_wt, 0.0, gy)
+		for sg2: float in [-1.0, 1.0]:
+			var e0: Vector2 = pos + d * (sg2 * hw)
+			var e1: Vector2 = f + d * (sg2 * hw)
+			_s_quad(wall_buf, Vector3(e0.x, yd0, e0.y), Vector3(e1.x, yd0, e1.y), Vector3(e1.x, yb, e1.y), Vector3(e0.x, yb, e0.y), d3 * sg2, c_wb)
+		var fb: Vector2 = f + d * hw
+		var pa: Vector2 = pos - d * hw
+		var pb: Vector2 = pos + d * hw
+		_s_quad(stone, Vector3(pa.x, yd0, pa.y), Vector3(pb.x, yd0, pb.y), Vector3(fb.x, yd0, fb.y), Vector3(fa.x, yd0, fa.y), -up, c_st)
+	# gable face (parapeted: no roof overhang in front)
+	var L0: Vector3 = Vector3(fa.x, yb, fa.y)
+	var R0: Vector3 = Vector3(f.x + d.x * hw, yb, f.y + d.y * hw)
+	var A0: Vector3 = Vector3(f.x, yb + gh, f.y)
+	_s_tri(wall_buf, L0, R0, A0, n3, c_g)
+	# attic / dormer window with stone surround
+	var aw: float = 1.3 if full else minf(gw - 0.9, 1.6)
+	var ay0: float = (yb + 0.25) if full else (eave_abs - 0.4)
+	var ah: float = (gh * 0.42) if full else (0.4 + gh * 0.45)
+	if ah > 0.5:
+		_s_wall(stone, fa + d * (hw - aw * 0.5 - 0.14) + n2 * 0.004, fa + d * (hw + aw * 0.5 + 0.14) + n2 * 0.004, ay0 - 0.08, ay0 + ah + 0.12, n3, c_st, c_st, 0.0, gy)
+		_s_window(win_buf, fa, d, n2, hw - aw * 0.5, aw, ay0, ah, 0.012, Color(0.9, _h01(seed, 2200), win_code, win_a))
+	# gable roof back into the main roof
+	var bk: Vector2 = pos - n2 * dd
+	var bl: Vector3 = Vector3(bk.x - d.x * hw, yb, bk.y - d.y * hw)
+	var br: Vector3 = Vector3(bk.x + d.x * hw, yb, bk.y + d.y * hw)
+	var ba: Vector3 = Vector3(bk.x, yb + gh, bk.y)
+	_s_quad(roof_buf, L0, bl, ba, A0, up - d3 * slope_g, c_roof)
+	_s_quad(roof_buf, br, R0, A0, ba, up + d3 * slope_g, c_roof)
+	_s_tri(wall_buf, br, bl, ba, -n3, c_g)
+	if proj > 0.05:
+		var wl: Vector3 = Vector3(pos.x - d.x * hw, yb, pos.y - d.y * hw)
+		var wr: Vector3 = Vector3(pos.x + d.x * hw, yb, pos.y + d.y * hw)
+		_s_quad(stone, wl, L0, R0, wr, -up, c_sof)
+	# limestone coping along both rakes, finial at the apex, kneelers at the feet (full bays)
+	var cu: Vector3 = Vector3(0.0, 0.3, 0.0)
+	var nf: Vector3 = n3 * 0.06
+	var nb: Vector3 = n3 * -0.5
+	for sg3: float in [-1.0, 1.0]:
+		var F: Vector3 = (R0 if sg3 > 0.0 else L0) + nf + d3 * (sg3 * 0.08)
+		var A: Vector3 = A0 + nf
+		_s_quad(stone, F, A, A + cu, F + cu, n3, c_st)
+		_s_quad(stone, F + cu, A + cu, A + cu + nb, F + cu + nb, up + d3 * (sg3 * slope_g), c_st)
+	var fin: Vector2 = f - n2 * 0.17
+	_s_box(stone, Vector3(fin.x, yb + gh + 0.75, fin.y), d, 0.34, 1.0, 0.34, c_st, c_st, 31)
+	if full:
+		for sg4: float in [-1.0, 1.0]:
+			var kn: Vector2 = f + d * (sg4 * (hw - 0.1)) - n2 * 0.25
+			_s_box(stone, Vector3(kn.x, yb + 0.25, kn.y), d, 0.55, 0.5, 0.62, c_st, c_st, 31)
+
+
+## Crenellated limestone cap: coping slab + merlons round a w x dep rectangle (sides mask: 1 front, 2 back, 4 +d, 8 -d).
+static func _s_crenel_cap(buf: _SurfBuf, c2: Vector2, d: Vector2, n2: Vector2, w: float, dep: float, y: float, col: Color, sides: int) -> void:
+	_s_box(buf, Vector3(c2.x, y + 0.15, c2.y), d, w + 0.3, 0.3, dep + 0.3, col, col, 63)
+	var my: float = y + 0.3 + 0.33
+	var fr: Array = [[n2, d, w, dep, 1], [-n2, d, w, dep, 2], [d, n2, dep, w, 4], [-d, n2, dep, w, 8]]
+	for f: Array in fr:
+		if (sides & int(f[4])) == 0:
+			continue
+		var fn: Vector2 = f[0]
+		var fa: Vector2 = f[1]
+		var len_f: float = float(f[2]) + 0.3
+		var off: float = (float(f[3]) + 0.3) * 0.5 - 0.17
+		var m: int = maxi(2, int(roundf(len_f / 1.2)))
+		for i: int in range(m):
+			var t: float = -len_f * 0.5 + 0.3 + (len_f - 0.6) * float(i) / float(m - 1)
+			var p: Vector2 = c2 + fn * off + fa * t
+			_s_box(buf, Vector3(p.x, my, p.y), fa, 0.6, 0.66, 0.34, col, col, 31)
+
+
+## Paired (mullioned) window with a limestone surround and sill on a face that starts at fa and runs along fd.
+static func _s_gh_window(bufs: Array[_SurfBuf], fa: Vector2, fd: Vector2, fn: Vector2, s_mid: float, lights: int, lw: float, y0: float, h: float, c_tr: Color, c_win: Color, gy: float) -> void:
+	var gap: float = 0.14
+	var tot: float = float(lights) * lw + float(lights - 1) * gap
+	var s0: float = s_mid - tot * 0.5
+	var n3: Vector3 = Vector3(fn.x, 0.0, fn.y)
+	_s_wall(bufs[SURF_S_STONE], fa + fd * (s0 - 0.18) + fn * 0.004, fa + fd * (s0 + tot + 0.18) + fn * 0.004, y0 - 0.08, y0 + h + 0.16, n3, c_tr, c_tr, 0.0, gy)
+	for i: int in range(lights):
+		_s_window(bufs[SURF_S_WINDOW], fa, fd, fn, s0 + float(i) * (lw + gap), lw, y0, h, 0.012, c_win)
+	_s_ledge(bufs[SURF_S_STONE], fa + fd * (s0 - 0.12), fa + fd * (s0 + tot + 0.12), fd, fn, y0 - 0.14, y0 - 0.02, 0.06, c_tr, gy, 0.0)
+
+
+## Collegiate-Gothic twin-tower gatehouse (Cary Quad, cary_quad_1.jpg): two square brick towers rising well over the
+## wing roofs with crenellated limestone caps, a recessed centre bay with a stacked limestone oriel and a stepped stone
+## crest panel, and lower crenellated flanking bays each with an arched limestone portal. Stone corner strips and string
+## courses throughout. c = face centre on the wall line, d along the face, n2 outward. ~2k tris.
+static func _s_gatehouse(P: Dictionary, c: Vector2, d: Vector2, n2: Vector2, gy: float, yf: float, col_y0: float, eave_abs: float, rise: float, floor0: float, gf: float, sh: float, bufs: Array[_SurfBuf], col_faces: PackedVector3Array, include_colliders: bool) -> void:
+	var seed: int = int(P["seed"])
+	var wb: _SurfBuf = bufs[int(P["wall_slot"])]
+	var st: _SurfBuf = bufs[SURF_S_STONE]
+	var c_w: Color = Color(0.9, 0.3, _sc(int(P["wall_idx"]), float(P["wall_tint"])), float(P["wall_a"]))
+	var c_tr: Color = Color(0.95, 0.25, _sc(int(P["trim_idx"]), float(P["trim_tint"])), 0.0)
+	var win_code: float = _sc(int(P["win_kind"]), float(P["lit"]))
+	var win_a: float = float(P["win_pat"]) / 7.0
+	var sh2: float = clampf(sh, 2.9, 3.6)
+	var r_eff: float = maxf(rise, 3.0)
+	var t_top: float = eave_abs + r_eff + 2.4 * sh2
+	var c_top: float = t_top - 2.4
+	var f_top: float = eave_abs + 0.9
+	var tw: float = 4.6
+	var t_off: float = 4.9
+	var t_proj: float = 1.36
+	var fw: float = 5.0
+	var f_off: float = t_off + tw * 0.5 + fw * 0.5
+	var f_proj: float = 0.45
+	var f_dep: float = 3.4
+	var plin: float = gy + 0.9
+	var wh_max: float = float(P["win_h"])
+	var storeys: Array[float] = []
+	var yk: float = floor0
+	var k: int = 0
+	while yk < t_top - 1.6 and k < 14:
+		storeys.append(yk)
+		yk = floor0 + gf + float(k) * sh2
+		k += 1
+
+	# ---- towers ----
+	for sgi: int in [-1, 1]:
+		var sg: float = float(sgi)
+		var bc: Vector2 = c + d * (sg * t_off) + n2 * (t_proj - tw * 0.5)
+		_s_box(wb, Vector3(bc.x, 0.5 * (yf + t_top), bc.y), d, tw, t_top - yf, tw, c_w, c_w, 31)
+		_s_box(st, Vector3(bc.x, 0.5 * (yf + plin), bc.y), d, tw + 0.12, plin - yf, tw + 0.12, c_tr, c_tr, 15 | 16)
+		for cx: float in [-1.0, 1.0]:
+			for cz: float in [-1.0, 1.0]:
+				var q: Vector2 = bc + d * (cx * (tw * 0.5 - 0.17)) + n2 * (cz * (tw * 0.5 - 0.17))
+				_s_box(st, Vector3(q.x, 0.5 * (plin + t_top), q.y), d, 0.42, t_top - plin, 0.42, c_tr, c_tr, 15)
+		for sy: float in [floor0 + gf - 0.12, f_top - 0.3, t_top - sh2 * 0.95]:
+			_s_box(st, Vector3(bc.x, sy, bc.y), d, tw + 0.14, 0.24, tw + 0.14, c_tr, c_tr, 15 | 16)
+		_s_crenel_cap(st, bc, d, n2, tw, tw, t_top, c_tr, 15)
+		var fa: Vector2 = bc + n2 * (tw * 0.5) - d * (tw * 0.5)
+		for si: int in range(storeys.size()):
+			var ys: float = storeys[si]
+			var s_h: float = (gf if si == 0 else sh2)
+			var wy0: float = maxf(ys + minf(float(P["sill_h"]), s_h * 0.4), plin + 0.15)
+			var wh: float = minf(wh_max, ys + s_h - 0.45 - wy0)
+			if wh < 0.8 or wy0 + wh > t_top - sh2 * 0.95 - 0.25:
+				continue
+			var cwin: Color = Color(0.9, _h01(seed, 2100 + si * 2 + sgi), win_code, win_a)
+			_s_gh_window(bufs, fa, d, n2, tw * 0.5, 2, 0.62, wy0, wh, c_tr, cwin, gy)
+			# side windows where the tower stands clear of the wing roof
+			if wy0 > eave_abs + r_eff * 0.6:
+				var fn2: Vector2 = d * sg
+				var fd2: Vector2 = Vector2(-fn2.y, fn2.x)
+				var fa2: Vector2 = bc + fn2 * (tw * 0.5) - fd2 * (tw * 0.5)
+				_s_gh_window(bufs, fa2, fd2, fn2, tw * 0.5, 1, 0.8, wy0, wh, c_tr, cwin, gy)
+		if include_colliders:
+			_s_col_box(col_faces, Vector3(bc.x, 0.5 * (col_y0 + t_top), bc.y), d, tw, t_top - col_y0, tw)
+
+	# ---- recessed centre bay: stacked limestone oriel + stepped crest panel ----
+	var cw: float = 2.0 * (t_off - tw * 0.5) + 0.1
+	var cdep: float = 3.0
+	var cc: Vector2 = c + n2 * (0.08 - cdep * 0.5)
+	_s_box(wb, Vector3(cc.x, 0.5 * (yf + c_top), cc.y), d, cw, c_top - yf, cdep, c_w, c_w, 31)
+	_s_box(st, Vector3(cc.x, 0.5 * (yf + plin), cc.y), d, cw, plin - yf, cdep + 0.1, c_tr, c_tr, 1 | 16)
+	_s_box(st, Vector3(cc.x, c_top + 0.15, cc.y), d, cw + 0.1, 0.3, cdep + 0.3, c_tr, c_tr, 63)
+	var pc: Vector2 = c + n2 * 0.14
+	_s_box(st, Vector3(pc.x, c_top - 0.7, pc.y), d, cw - 0.8, 1.8, 0.16, c_tr, c_tr, 1 | 4 | 8 | 16 | 32)
+	_s_box(st, Vector3(pc.x, c_top + 0.3 + 0.6, pc.y), d, 2.6, 1.2, 0.5, c_tr, c_tr, 31)
+	_s_box(st, Vector3(pc.x, c_top + 0.3 + 1.2 + 0.45, pc.y), d, 1.3, 0.9, 0.5, c_tr, c_tr, 31)
+	var crest: Vector2 = c + n2 * 0.3
+	var c_crest: Color = Color(0.8, 0.45, _sc(int(P["trim_idx"]), 0.25), 0.0)
+	_s_box(st, Vector3(crest.x, c_top - 0.75, crest.y), d, 0.85, 1.1, 0.2, c_crest, c_crest, 1 | 4 | 8 | 16 | 32)
+	var o_y0: float = floor0 + gf - 0.25
+	var o_y1: float = c_top - 1.75
+	var o_w: float = 2.9
+	var o_p: float = 0.38
+	var oc: Vector2 = c + n2 * (0.08 + o_p * 0.5)
+	_s_box(st, Vector3(oc.x, 0.5 * (o_y0 + o_y1), oc.y), d, o_w, o_y1 - o_y0, o_p, c_tr, c_tr, 1 | 4 | 8 | 16 | 32)
+	var ofa: Vector2 = c + n2 * (0.08 + o_p) - d * (o_w * 0.5)
+	var cfa: Vector2 = c + n2 * 0.08 - d * (cw * 0.5)
+	for si2: int in range(storeys.size()):
+		var ys2: float = storeys[si2]
+		var s_h2: float = (gf if si2 == 0 else sh2)
+		var wy2: float = maxf(ys2 + minf(float(P["sill_h"]), s_h2 * 0.4), plin + 0.15)
+		var wh2: float = minf(wh_max, ys2 + s_h2 - 0.45 - wy2)
+		if wh2 < 0.8:
+			continue
+		var cw2: Color = Color(0.9, _h01(seed, 2200 + si2), win_code, win_a)
+		if si2 == 0:
+			_s_gh_window(bufs, cfa, d, n2, cw * 0.5, 3, 0.62, wy2, wh2, c_tr, cw2, gy)
+		elif wy2 + wh2 < o_y1 - 0.2:
+			for li: int in range(3):
+				_s_window(bufs[SURF_S_WINDOW], ofa, d, n2, 0.28 + float(li) * 0.82, 0.68, wy2, wh2, 0.012, cw2)
+			_s_ledge(st, ofa + d * 0.1, ofa + d * (o_w - 0.1), d, n2, wy2 - 0.16, wy2 - 0.02, 0.06, c_tr, gy, 0.0)
+	if include_colliders:
+		_s_col_box(col_faces, Vector3(cc.x, 0.5 * (col_y0 + c_top), cc.y), d, cw, c_top - col_y0, cdep)
+
+	# ---- flanking crenellated bays with arched limestone portals ----
+	var c_dark: Color = Color(0.9, 0.5, _sc(5, 0.12), 5.0 / 7.0)
+	for sgj: int in [-1, 1]:
+		var sgf: float = float(sgj)
+		var fc: Vector2 = c + d * (sgf * f_off) + n2 * (f_proj - f_dep * 0.5)
+		_s_box(wb, Vector3(fc.x, 0.5 * (yf + f_top), fc.y), d, fw, f_top - yf, f_dep, c_w, c_w, 31)
+		_s_box(st, Vector3(fc.x, 0.5 * (yf + plin), fc.y), d, fw + 0.1, plin - yf, f_dep + 0.1, c_tr, c_tr, 15 | 16)
+		for cx2: float in [-1.0, 1.0]:
+			var q2: Vector2 = fc + d * (cx2 * (fw * 0.5 - 0.15)) + n2 * (f_dep * 0.5 - 0.15)
+			_s_box(st, Vector3(q2.x, 0.5 * (plin + f_top), q2.y), d, 0.36, f_top - plin, 0.36, c_tr, c_tr, 15)
+		_s_box(st, Vector3(fc.x, floor0 + gf - 0.12, fc.y), d, fw + 0.12, 0.24, f_dep + 0.12, c_tr, c_tr, 15 | 16)
+		_s_crenel_cap(st, fc, d, n2, fw, f_dep, f_top, c_tr, 1 | 4 | 8)
+		var ffa: Vector2 = fc + n2 * (f_dep * 0.5) - d * (fw * 0.5)
+		var n3f: Vector3 = Vector3(n2.x, 0.0, n2.y)
+		# portal: deep dark opening, limestone surround, shouldered (Tudor) arch head and a hood mould
+		var pw: float = 2.2
+		var ph: float = minf(3.3, gf + 0.4)
+		var ps0: float = fw * 0.5 - pw * 0.5
+		_s_wall(st, ffa + d * (ps0 - 0.55) + n2 * 0.004, ffa + d * (ps0 + pw + 0.55) + n2 * 0.004, plin, gy + ph + 0.75, n3f, c_tr, c_tr, 0.0, gy)
+		_s_window(bufs[SURF_S_WINDOW], ffa, d, n2, ps0, pw, gy + 0.02, ph, 0.4, c_dark)
+		for sh_i: float in [0.0, 1.0]:
+			var shc: Vector2 = ffa + d * (ps0 + 0.3 + sh_i * (pw - 0.6)) + n2 * 0.03
+			_s_box(st, Vector3(shc.x, gy + ph - 0.3, shc.y), d, 0.6, 0.6, 0.06, c_tr, c_tr, 1 | 4 | 8 | 32)
+		_s_ledge(st, ffa + d * (ps0 - 0.7), ffa + d * (ps0 + pw + 0.7), d, n2, gy + ph + 0.75, gy + ph + 0.95, 0.1, c_tr, gy, 0.0)
+		for si3: int in range(1, storeys.size()):
+			var ys3: float = storeys[si3]
+			var wy3: float = ys3 + minf(float(P["sill_h"]), sh2 * 0.4)
+			var wh3: float = minf(wh_max, ys3 + sh2 - 0.45 - wy3)
+			if wh3 < 0.8 or wy3 + wh3 > f_top - 0.55:
+				continue
+			_s_gh_window(bufs, ffa, d, n2, fw * 0.5, 2, 0.66, wy3, wh3, c_tr, Color(0.9, _h01(seed, 2300 + si3 * 2 + sgj), win_code, win_a), gy)
+		if include_colliders:
+			_s_col_box(col_faces, Vector3(fc.x, 0.5 * (col_y0 + f_top), fc.y), d, fw, f_top - col_y0, f_dep)
+
+
+## Square brick tower centred on the entrance bay (projects `proj` m out of the front wall), rising above the ridge,
+## with stone quoin-less cornice bands, one window per upper storey on its face, belfry openings and a slate spire.
+static func _s_front_tower(P: Dictionary, pos: Vector2, d: Vector2, n2: Vector2, proj: float, gy: float, col_y0: float, eave_abs: float, rise: float, floor0: float, gf: float, sh: float, n_st: int, bufs: Array[_SurfBuf], col_faces: PackedVector3Array, include_colliders: bool) -> void:
+	var seed: int = int(P["seed"])
+	var tw: float = 5.2
+	var t_top: float = eave_abs + rise + 3.6
+	var tc2: Vector2 = pos + n2 * (proj - tw * 0.5)
+	var wall_slot: int = int(P["wall_slot"])
+	var c_tw: Color = Color(0.9, 0.3, _sc(int(P["wall_idx"]), float(P["wall_tint"])), float(P["wall_a"]))
+	var c_tr: Color = Color(0.95, 0.25, _sc(int(P["trim_idx"]), float(P["trim_tint"])), 0.0)
+	var c_roof: Color = Color(0.9, 0.3, _sc(int(P["roof_idx"]), float(P["roof_tint"])), 0.0)
+	var trim_buf: _SurfBuf = bufs[SURF_S_STONE]
+	_s_box(bufs[wall_slot], Vector3(tc2.x, 0.5 * (gy + t_top), tc2.y), d, tw, t_top - gy, tw, c_tw, c_tw, 15)
+	# limestone base course, belt at the eave line and a projecting cornice at the top
+	_s_box(trim_buf, Vector3(tc2.x, gy + 0.8, tc2.y), d, tw + 0.08, 1.6, tw + 0.08, c_tr, c_tr, 15 | 16)
+	_s_box(trim_buf, Vector3(tc2.x, eave_abs - 0.2, tc2.y), d, tw + 0.14, 0.36, tw + 0.14, c_tr, c_tr, 15 | 16 | 32)
+	_s_box(trim_buf, Vector3(tc2.x, t_top - 0.25, tc2.y), d, tw + 0.5, 0.5, tw + 0.5, c_tr, c_tr, 63)
+	# one tall window per upper storey, centred on the tower face
+	var face_a: Vector2 = tc2 + n2 * (tw * 0.5) - d * (tw * 0.5)
+	var win_code: float = _sc(int(P["win_kind"]), float(P["lit"]))
+	for k: int in range(1, n_st):
+		var ys: float = floor0 + gf + float(k - 1) * sh
+		var wh: float = minf(float(P["win_h"]) + 0.4, sh - 1.0)
+		if wh < 0.8:
+			continue
+		var wy0: float = ys + minf(float(P["sill_h"]), sh * 0.4)
+		_s_window(bufs[SURF_S_WINDOW], face_a, d, n2, tw * 0.5 - 0.65, 1.3, wy0, wh, 0.012, Color(0.9, _h01(seed, 1700 + k), win_code, float(P["win_pat"]) / 7.0))
+		_s_ledge(trim_buf, face_a + d * (tw * 0.5 - 0.75), face_a + d * (tw * 0.5 + 0.75), d, n2, wy0 + wh, wy0 + wh + 0.28, 0.03, c_tr, gy, 0.0)
+	# belfry openings on all four faces above the main roof
+	var c_belfry: Color = Color(0.9, 0.5, _sc(5, 0.2), 5.0 / 7.0)
+	var bel_h: float = 2.0
+	var bel_y: float = t_top - 0.6 - bel_h
+	var dirs: Array[Vector2] = [n2, -n2, d, -d]
+	for fn: Vector2 in dirs:
+		var fd: Vector2 = Vector2(-fn.y, fn.x)
+		var fa: Vector2 = tc2 + fn * (tw * 0.5) - fd * (tw * 0.5)
+		_s_window(bufs[SURF_S_WINDOW], fa, fd, fn, tw * 0.5 - 0.7, 1.4, bel_y, bel_h, 0.015, c_belfry)
+	# slate pyramidal spire
+	var yaw: float = atan2(d.x, d.y) + PI * 0.25
+	_emit_tapered_prism_y(bufs[SURF_S_ROOF], tc2, tw * 0.74, 0.06, t_top, t_top + tw * 1.5, 4, yaw, c_roof, c_roof, false)
+	if include_colliders:
+		_s_col_box(col_faces, Vector3(tc2.x, 0.5 * (col_y0 + t_top), tc2.y), d, tw, t_top - col_y0, tw)
+
+
+static func _s_entrance(P: Dictionary, gy: float, yf: float, pos: Vector2, d: Vector2, n2: Vector2, gf: float, bufs: Array[_SurfBuf], col_faces: PackedVector3Array, include_colliders: bool) -> void:
+	var style: String = str(P["style"])
+	var door_kind: String = str(P["door"])
+	var dw: float = 1.0 if style in ["house", "apartment", "shed"] else clampf(float(P["bay_w"]) * 0.75, 1.8, 3.2)
+	var dh: float = minf(2.15 if style in ["house", "apartment"] else 2.7, gf - 0.3)
+	var stone_buf: _SurfBuf = bufs[SURF_S_STONE]
+	var n3: Vector3 = Vector3(n2.x, 0.0, n2.y)
+	var a: Vector2 = pos - d * (dw * 0.5)
+	if door_kind == "glass":
+		_s_window(bufs[SURF_S_WINDOW], a, d, n2, 0.0, dw, gy + 0.02, dh, 0.075, Color(0.9, 0.5, _sc(3, 0.8), 4.0 / 7.0))
+	elif door_kind == "metal":
+		var rw: float = 3.6 if bool(P["rollup"]) else 1.0
+		var rh: float = minf(4.2 if bool(P["rollup"]) else 2.2, gf - 0.2)
+		var ra: Vector2 = pos - d * (rw * 0.5) + n2 * 0.06
+		_s_wall(bufs[SURF_S_METAL], ra, ra + d * rw, gy + 0.02, gy + rh, n3, Color(0.85, 0.3, _sc(4, 0.75), 0.0), Color(1.0, 0.1, _sc(4, 0.75), 0.0), 0.0, gy)
+		dw = rw
+		dh = rh
+	else:
+		var wa: Vector2 = a + n2 * 0.06
+		_s_wall(stone_buf, wa, wa + d * dw, gy + 0.02, gy + dh, n3, Color(0.7, 0.4, _sc(7, 0.3), 0.0), Color(0.9, 0.2, _sc(7, 0.3), 0.0), 0.0, gy)
+	var c_tr: Color = Color(0.95, 0.25, _sc(int(P["trim_idx"]), 0.5), 0.0)
+	var trim_buf: _SurfBuf = bufs[SURF_S_STONE]
+	if style in ["academic_brick", "collegiate_gothic", "church", "dorm_tower", "dorm_lowrise"]:
+		# limestone surround: jambs + entablature
+		var jw: float = 0.38
+		var proj: float = 0.14
+		var jc0: Vector2 = pos - d * (dw * 0.5 + jw * 0.5) + n2 * (proj * 0.5)
+		var jc1: Vector2 = pos + d * (dw * 0.5 + jw * 0.5) + n2 * (proj * 0.5)
+		_s_box(trim_buf, Vector3(jc0.x, gy + dh * 0.5 + 0.1, jc0.y), d, jw, dh + 0.2, proj, c_tr, c_tr, 1 | 4 | 8 | 16)
+		_s_box(trim_buf, Vector3(jc1.x, gy + dh * 0.5 + 0.1, jc1.y), d, jw, dh + 0.2, proj, c_tr, c_tr, 1 | 4 | 8 | 16)
+		var lc: Vector2 = pos + n2 * (proj * 0.6)
+		_s_box(trim_buf, Vector3(lc.x, gy + dh + 0.42, lc.y), d, dw + 2.0 * jw + 0.3, 0.55, proj * 1.2, c_tr, c_tr, 1 | 4 | 8 | 16 | 32)
+	elif style in ["modern_glass", "commercial", "apartment", "midcentury"]:
+		var cc: Vector2 = pos + n2 * 0.9
+		var c_can: Color = Color(0.9, 0.2, _sc(0 if style == "modern_glass" else 3, 0.5), 0.0)
+		_s_box(bufs[SURF_S_METAL], Vector3(cc.x, gy + dh + 0.35, cc.y), d, dw + 1.6, 0.22, 1.8, c_can, c_can, 63)
+	elif style == "house" and bool(P["porch"]):
+		var pw: float = 4.2 + _h01(int(P["seed"]), 61) * 2.5
+		var pd: float = 2.2
+		var pc: Vector2 = pos + n2 * (pd * 0.5 + 0.02)
+		var deck_top: float = gy - 0.05
+		var c_deck: Color = Color(0.85, 0.35, _sc(7 if _h01(int(P["seed"]), 62) < 0.6 else 1, 0.4), 0.0)
+		_s_box(stone_buf, Vector3(pc.x, 0.5 * (yf + deck_top), pc.y), d, pw, maxf(0.1, deck_top - yf), pd, c_deck, c_deck, 31)
+		var c_post: Color = Color(1.0, 0.1, _sc(3, 0.5), 0.0)
+		for pk: int in range(3):
+			var pt: Vector2 = pos + d * ((float(pk) - 1.0) * (pw * 0.5 - 0.15)) + n2 * (pd - 0.15)
+			_s_box(stone_buf, Vector3(pt.x, deck_top + 1.3, pt.y), d, 0.16, 2.6, 0.16, c_post, c_post, 15)
+		var c_proof: Color = Color(0.9, 0.3, _sc(int(P["roof_idx"]), float(P["roof_tint"])), 0.0)
+		_s_box(bufs[SURF_S_ROOF], Vector3(pc.x, deck_top + 2.72, pc.y), d, pw + 0.4, 0.24, pd + 0.3, c_proof, c_proof, 63)
+		if include_colliders:
+			_s_col_box(col_faces, Vector3(pc.x, 0.5 * (yf + deck_top), pc.y), d, pw, maxf(0.1, deck_top - yf), pd)
+		return
+	# steps / stoop from the foundation up to the floor
+	if gy - yf > 0.15:
+		var sw: float = dw + 0.9
+		var sd: float = 0.9 + clampf((gy - yf) * 0.8, 0.0, 1.5)
+		var stc: Vector2 = pos + n2 * (sd * 0.5 + 0.05)
+		var c_st: Color = Color(0.85, 0.4, _sc(1, 0.4), 0.0)
+		_s_box(stone_buf, Vector3(stc.x, 0.5 * (yf + gy), stc.y), d, sw, gy - yf, sd, c_st, c_st, 31)
+		if include_colliders:
+			_s_col_box(col_faces, Vector3(stc.x, 0.5 * (yf + gy), stc.y), d, sw, gy - yf, sd)
+
+
+## Flat roof: parapet inner faces, coping, deck, optional penthouse. Returns the deck height (HVAC sits on it).
+static func _s_flat_roof(
+	outer: PackedVector2Array, holes: Array[PackedVector2Array], P: Dictionary, gy: float, top_abs: float, parapet_h: float,
+	axes: Dictionary, bufs: Array[_SurfBuf], col_faces: PackedVector3Array, include_colliders: bool, H: float
+) -> float:
+	var deck_y: float = top_abs - parapet_h
+	var roof_buf: _SurfBuf = bufs[SURF_S_ROOF]
+	var wall_slot: int = int(P["wall_slot"])
+	var wall_buf: _SurfBuf = bufs[wall_slot if wall_slot != SURF_S_CURTAIN else SURF_S_METAL]
+	var wall_code: float = _sc(int(P["wall_idx"]), float(P["wall_tint"]))
+	var c_in: Color = Color(0.7, 0.4, wall_code, float(P["wall_a"]))
+	var c_roof: Color = Color(0.9, 0.35, _sc(int(P["roof_idx"]), float(P["roof_tint"])), 0.0)
+	var cop_buf: _SurfBuf = bufs[int(P["coping_slot"])]
+	var c_cop: Color = Color(1.0, 0.2, _sc(int(P["coping_idx"]), float(P["trim_tint"])), 0.0)
+	var thick: float = 0.30 if parapet_h > 0.2 else 0.0
+	var islands: Array[Dictionary] = []
+	if thick > 0.0:
+		islands = _deflate_polygon_with_holes(outer, holes, thick, 0.5)
+	if islands.is_empty():
+		_emit_polygon_cap(roof_buf, outer, holes, deck_y, true, c_roof, 0.25)
+	else:
+		for isl: Dictionary in islands:
+			var io: PackedVector2Array = isl["outer"] as PackedVector2Array
+			var ih: Array[PackedVector2Array] = isl["holes"] as Array[PackedVector2Array]
+			_emit_polygon_cap(roof_buf, io, ih, deck_y, true, c_roof, 0.25)
+			var irings: Array[PackedVector2Array] = [io]
+			for hh: PackedVector2Array in ih:
+				irings.append(hh)
+			for ir: PackedVector2Array in irings:
+				var nv: int = ir.size()
+				for e: int in range(nv):
+					var a: Vector2 = ir[e]
+					var b: Vector2 = ir[(e + 1) % nv]
+					var L: float = a.distance_to(b)
+					if L < 0.02:
+						continue
+					var d: Vector2 = (a - b) / L
+					_s_wall(wall_buf, b, a, deck_y, top_abs, Vector3(d.y, 0.0, -d.x), c_in, c_in, 0.0, gy)
+	if include_colliders:
+		_emit_col_polygon_cap(col_faces, outer, holes, deck_y, true)
+	# coping: lip + cap on every ring edge
+	var rings: Array[PackedVector2Array] = [outer]
+	for hr: PackedVector2Array in holes:
+		rings.append(hr)
+	var cw: float = maxf(thick, 0.18) + 0.05
+	for ring: PackedVector2Array in rings:
+		var nv2: int = ring.size()
+		for e2: int in range(nv2):
+			var a2: Vector2 = ring[e2]
+			var b2: Vector2 = ring[(e2 + 1) % nv2]
+			var L2: float = a2.distance_to(b2)
+			if L2 < 0.05:
+				continue
+			var d2: Vector2 = (b2 - a2) / L2
+			var n2: Vector2 = Vector2(d2.y, -d2.x)
+			var oa: Vector2 = a2 - d2 * 0.04 + n2 * 0.04
+			var ob: Vector2 = b2 + d2 * 0.04 + n2 * 0.04
+			var ia: Vector2 = a2 - n2 * (cw - 0.04)
+			var ib: Vector2 = b2 - n2 * (cw - 0.04)
+			_s_wall(cop_buf, oa, ob, top_abs - 0.12, top_abs + 0.05, Vector3(n2.x, 0.0, n2.y), c_cop, c_cop, 0.0, gy)
+			_s_quad(cop_buf, Vector3(oa.x, top_abs + 0.05, oa.y), Vector3(ob.x, top_abs + 0.05, ob.y), Vector3(ib.x, top_abs + 0.05, ib.y), Vector3(ia.x, top_abs + 0.05, ia.y), Vector3.UP, c_cop)
+	# mechanical penthouse
+	if bool(P["penthouse"]) and H > 14.0:
+		var dl: Vector2 = axes["dir_long"] as Vector2
+		var mid: Vector2 = axes["mid_2d"] as Vector2
+		var ds: Vector2 = Vector2(-dl.y, dl.x)
+		var pl: float = minf(float(axes["half_L"]) * 0.6, 14.0)
+		var pw: float = minf(float(axes["half_W"]) * 0.9, 9.0)
+		var ok: bool = pl > 2.0 and pw > 2.0
+		if ok:
+			for cu: float in [-0.5, 0.5]:
+				for cv: float in [-0.5, 0.5]:
+					var cpt: Vector2 = mid + dl * (cu * pl) + ds * (cv * pw)
+					if not OsmCampusLoaderScript.is_point_inside_polygon_xz(cpt, outer, holes):
+						ok = false
+		if ok:
+			var ph: float = 3.4
+			var c_pw: Color = Color(0.85, 0.3, wall_code, float(P["wall_a"]))
+			var pen_buf: _SurfBuf = bufs[wall_slot if wall_slot != SURF_S_CURTAIN else SURF_S_METAL]
+			_s_box(pen_buf, Vector3(mid.x, deck_y + ph * 0.5, mid.y), dl, pl, ph, pw, c_pw, c_pw, 15)
+			var hx: Vector2 = dl * (pl * 0.5)
+			var hz: Vector2 = ds * (pw * 0.5)
+			var yt: float = deck_y + ph
+			var q0: Vector2 = mid - hx - hz
+			var q1: Vector2 = mid + hx - hz
+			var q2: Vector2 = mid + hx + hz
+			var q3: Vector2 = mid - hx + hz
+			_s_quad(roof_buf, Vector3(q0.x, yt, q0.y), Vector3(q1.x, yt, q1.y), Vector3(q2.x, yt, q2.y), Vector3(q3.x, yt, q3.y), Vector3.UP, c_roof)
+			if include_colliders:
+				_s_col_box(col_faces, Vector3(mid.x, deck_y + ph * 0.5, mid.y), dl, pl, ph, pw)
+	return deck_y
+
+
+static func _obb_p(mid: Vector2, dl: Vector2, ds: Vector2, u: float, v: float, y: float) -> Vector3:
+	var p: Vector2 = mid + dl * u + ds * v
+	return Vector3(p.x, y, p.y)
+
+
+static func _s_pitched_roof(
+	roof_kind: String, obb_ok: bool, spec: Dictionary, P: Dictionary, gy: float, eave_abs: float, rise: float,
+	axes: Dictionary, bufs: Array[_SurfBuf], col_faces: PackedVector3Array, include_colliders: bool
+) -> void:
+	var outer: PackedVector2Array = spec["outer_ring"] as PackedVector2Array
+	var holes: Array[PackedVector2Array] = spec["hole_rings"] as Array[PackedVector2Array]
+	var seed: int = int(P["seed"])
+	var roof_buf: _SurfBuf = bufs[SURF_S_ROOF]
+	var glass: bool = roof_kind == "glassgable"
+	if glass:
+		roof_buf = bufs[SURF_S_CURTAIN]
+	var roof_code: float = _sc(int(P["roof_idx"]), float(P["roof_tint"]))
+	var c_roof: Color = Color(0.9, 0.3, roof_code, 0.0)
+	if glass:
+		c_roof = Color(1.0, 0.2, _sc(2, 0.15), 0.25)
+	var wall_slot: int = int(P["wall_slot"])
+	var gable_buf: _SurfBuf = bufs[wall_slot]
+	var c_gable: Color = Color(0.95, 0.15, _sc(int(P["wall_idx"]), float(P["wall_tint"])), float(P["wall_a"]))
+	if wall_slot == SURF_S_CURTAIN:
+		c_gable = Color(1.0, 0.2, _sc(int(P["curtain_idx"]), float(P["curtain_lit"])), 0.25)
+	if str(P["style"]) == "house" and wall_slot == SURF_S_BRICK and _h01(seed, 71) < 0.6:
+		# brick houses often have sided gables
+		gable_buf = bufs[SURF_S_SIDING]
+		c_gable = Color(0.95, 0.15, _sc(1, (float(_pick_w(seed, 72, [5, 4, 3, 3, 2, 2, 2, 1, 1, 1, 1, 2])) + 0.5) / 12.0), 0.0)
+	var soffit_buf: _SurfBuf = bufs[SURF_S_STONE]
+	var c_soffit: Color = Color(0.7, 0.2, _sc(int(P["soffit_idx"]), 0.5), 0.0)
+
+	if not obb_ok:
+		# Non-rectangular / courtyard footprints: medial-axis multi-wing hip (legacy algorithm) re-coloured.
+		var scratch: _SurfBuf = _SurfBuf.new()
+		var sub: Array[_SurfBuf] = []
+		sub.resize(SURF_COUNT)
+		for si: int in range(SURF_COUNT):
+			sub[si] = scratch
+		sub[SURF_SLATE_METAL] = roof_buf
+		sub[SURF_LIMESTONE] = soffit_buf
+		var pre_r: int = roof_buf.v.size()
+		var pre_s: int = soffit_buf.v.size()
+		var center_xz: Vector2 = spec["center_xz"] as Vector2
+		var aabb_xz: Rect2 = spec["aabb_xz"] as Rect2
+		_build_multi_wing_gabled_roof(true, "", outer, holes, center_xz, aabb_xz, float(spec["area_m2"]), eave_abs, eave_abs + rise - 0.6, sub, col_faces, null, include_colliders, float(P.get("roof_hw", 0.0)))
+		for k: int in range(pre_r, roof_buf.c.size()):
+			var c0: Color = roof_buf.c[k]
+			roof_buf.c[k] = Color(c0.r, c0.g, c_roof.b, c_roof.a)
+		var c_eave: Color = Color(0.9, 0.2, _sc(int(P["trim_idx"]), float(P["trim_tint"])), 0.0)
+		for k2: int in range(pre_s, soffit_buf.c.size()):
+			var c1: Color = soffit_buf.c[k2]
+			soffit_buf.c[k2] = Color(c1.r, c1.g, c_eave.b, 0.0)
+		return
+
+	var dl: Vector2 = axes["dir_long"] as Vector2
+	var mid: Vector2 = axes["mid_2d"] as Vector2
+	var ds: Vector2 = Vector2(-dl.y, dl.x)
+	var L: float = float(axes["half_L"])
+	var W: float = float(axes["half_W"])
+	var o: float = float(P["overhang"])
+	var slope: float = rise / maxf(0.5, W)
+	var ye: float = eave_abs - o * slope
+	var yr: float = eave_abs + rise
+	var dl3: Vector3 = Vector3(dl.x, 0.0, dl.y)
+	var ds3: Vector3 = Vector3(ds.x, 0.0, ds.y)
+	var up: Vector3 = Vector3.UP
+
+	match roof_kind:
+		"gable", "lowgable", "glassgable":
+			var oe: float = o * 0.7
+			var A: Vector3 = _obb_p(mid, dl, ds, -L - oe, W + o, ye)
+			var B: Vector3 = _obb_p(mid, dl, ds, L + oe, W + o, ye)
+			var C: Vector3 = _obb_p(mid, dl, ds, L + oe, 0.0, yr)
+			var D: Vector3 = _obb_p(mid, dl, ds, -L - oe, 0.0, yr)
+			var E: Vector3 = _obb_p(mid, dl, ds, -L - oe, -W - o, ye)
+			var F: Vector3 = _obb_p(mid, dl, ds, L + oe, -W - o, ye)
+			_s_quad(roof_buf, A, B, C, D, up + ds3 * slope, c_roof)
+			_s_quad(roof_buf, F, E, D, C, up - ds3 * slope, c_roof)
+			if not glass:
+				_s_quad(soffit_buf, A, B, C, D, -up, c_soffit)
+				_s_quad(soffit_buf, F, E, D, C, -up, c_soffit)
+				# fascia boards
+				var fa: Color = Color(0.95, 0.2, _sc(3 if str(P["style"]) in ["house", "apartment", "shed"] else int(P["trim_idx"]), 0.5), 0.0)
+				_s_quad(soffit_buf, A - Vector3(0, 0.2, 0), B - Vector3(0, 0.2, 0), B, A, ds3, fa)
+				_s_quad(soffit_buf, F - Vector3(0, 0.2, 0), E - Vector3(0, 0.2, 0), E, F, -ds3, fa)
+			# gable end walls
+			for sgn: float in [-1.0, 1.0]:
+				var g0: Vector3 = _obb_p(mid, dl, ds, sgn * L, -W, eave_abs)
+				var g1: Vector3 = _obb_p(mid, dl, ds, sgn * L, W, eave_abs)
+				var g2: Vector3 = _obb_p(mid, dl, ds, sgn * L, 0.0, yr)
+				_s_tri(gable_buf, g0, g1, g2, dl3 * sgn, c_gable)
+				if include_colliders:
+					_emit_col_tri(col_faces, g0, g1, g2, dl3 * sgn)
+			if include_colliders:
+				_emit_col_quad(col_faces, A, B, C, D, up)
+				_emit_col_quad(col_faces, F, E, D, C, up)
+		"hip":
+			var rl: float = maxf(0.0, L - W)
+			var u0: float = -L - o
+			var u1: float = L + o
+			var v0: float = -W - o
+			var v1: float = W + o
+			var C2: Vector3 = _obb_p(mid, dl, ds, rl, 0.0, yr)
+			var D2: Vector3 = _obb_p(mid, dl, ds, -rl, 0.0, yr)
+			var p00: Vector3 = _obb_p(mid, dl, ds, u0, v0, ye)
+			var p10: Vector3 = _obb_p(mid, dl, ds, u1, v0, ye)
+			var p11: Vector3 = _obb_p(mid, dl, ds, u1, v1, ye)
+			var p01: Vector3 = _obb_p(mid, dl, ds, u0, v1, ye)
+			_s_quad(roof_buf, p01, p11, C2, D2, up + ds3 * slope, c_roof)
+			_s_quad(roof_buf, p10, p00, D2, C2, up - ds3 * slope, c_roof)
+			_s_tri(roof_buf, p10, p11, C2, up + dl3 * slope, c_roof)
+			_s_tri(roof_buf, p01, p00, D2, up - dl3 * slope, c_roof)
+			_s_quad(soffit_buf, p00, p10, p11, p01, -up, c_soffit)
+			var fa2: Color = Color(0.95, 0.2, _sc(3 if str(P["style"]) in ["house", "apartment", "shed"] else int(P["trim_idx"]), 0.5), 0.0)
+			var dn: Vector3 = Vector3(0.0, 0.2, 0.0)
+			_s_quad(soffit_buf, p01 - dn, p11 - dn, p11, p01, ds3, fa2)
+			_s_quad(soffit_buf, p10 - dn, p00 - dn, p00, p10, -ds3, fa2)
+			_s_quad(soffit_buf, p11 - dn, p10 - dn, p10, p11, dl3, fa2)
+			_s_quad(soffit_buf, p00 - dn, p01 - dn, p01, p00, -dl3, fa2)
+			if include_colliders:
+				_emit_col_quad(col_faces, p01, p11, C2, D2, up)
+				_emit_col_quad(col_faces, p10, p00, D2, C2, up)
+				_emit_col_tri(col_faces, p10, p11, C2, up)
+				_emit_col_tri(col_faces, p01, p00, D2, up)
+		"mansard":
+			var inset: float = clampf(W * 0.3, 0.8, 2.8)
+			var ym: float = eave_abs + rise
+			var o2: float = 0.15
+			var q00: Vector3 = _obb_p(mid, dl, ds, -L - o2, -W - o2, eave_abs - 0.05)
+			var q10: Vector3 = _obb_p(mid, dl, ds, L + o2, -W - o2, eave_abs - 0.05)
+			var q11: Vector3 = _obb_p(mid, dl, ds, L + o2, W + o2, eave_abs - 0.05)
+			var q01: Vector3 = _obb_p(mid, dl, ds, -L - o2, W + o2, eave_abs - 0.05)
+			var t00: Vector3 = _obb_p(mid, dl, ds, -L + inset, -W + inset, ym)
+			var t10: Vector3 = _obb_p(mid, dl, ds, L - inset, -W + inset, ym)
+			var t11: Vector3 = _obb_p(mid, dl, ds, L - inset, W - inset, ym)
+			var t01: Vector3 = _obb_p(mid, dl, ds, -L + inset, W - inset, ym)
+			_s_quad(roof_buf, q01, q11, t11, t01, up + ds3, c_roof)
+			_s_quad(roof_buf, q10, q00, t00, t10, up - ds3, c_roof)
+			_s_quad(roof_buf, q11, q10, t10, t11, up + dl3, c_roof)
+			_s_quad(roof_buf, q00, q01, t01, t00, up - dl3, c_roof)
+			var c_top: Color = Color(0.9, 0.3, _sc(3, 0.3), 0.0)
+			_s_quad(roof_buf, t00, t10, t11, t01, up, c_top)
+			_s_quad(soffit_buf, q00, q10, q11, q01, -up, c_soffit)
+			if include_colliders:
+				_emit_col_polygon_cap(col_faces, outer, holes, eave_abs, true)
+		"barrel":
+			var segs: int = 12
+			var ob: float = o
+			var prev_v: float = -W - ob
+			var prev_y: float = eave_abs + rise * (1.0 - pow((W + ob) / W, 2.0))
+			for k3: int in range(1, segs + 1):
+				var vv: float = -W - ob + (2.0 * (W + ob)) * float(k3) / float(segs)
+				var yy: float = eave_abs + rise * (1.0 - pow(vv / W, 2.0))
+				var b0: Vector3 = _obb_p(mid, dl, ds, -L - ob, prev_v, prev_y)
+				var b1: Vector3 = _obb_p(mid, dl, ds, L + ob, prev_v, prev_y)
+				var b2: Vector3 = _obb_p(mid, dl, ds, L + ob, vv, yy)
+				var b3: Vector3 = _obb_p(mid, dl, ds, -L - ob, vv, yy)
+				var nh: Vector3 = up - ds3 * (2.0 * rise * (0.5 * (prev_v + vv)) / (W * W)) * 0.5
+				_s_quad(roof_buf, b0, b1, b2, b3, nh, c_roof)
+				_s_quad(soffit_buf, b0, b1, b2, b3, -nh, c_soffit)
+				if include_colliders:
+					_emit_col_quad(col_faces, b0, b1, b2, b3, nh)
+				prev_v = vv
+				prev_y = yy
+			# arched end walls
+			for sgn2: float in [-1.0, 1.0]:
+				var pv: float = -W
+				var py: float = eave_abs
+				for k4: int in range(1, segs + 1):
+					var v2: float = -W + 2.0 * W * float(k4) / float(segs)
+					var y2: float = eave_abs + rise * (1.0 - pow(v2 / W, 2.0))
+					var e0: Vector3 = _obb_p(mid, dl, ds, sgn2 * L, pv, eave_abs)
+					var e1: Vector3 = _obb_p(mid, dl, ds, sgn2 * L, v2, eave_abs)
+					var e2: Vector3 = _obb_p(mid, dl, ds, sgn2 * L, v2, y2)
+					var e3: Vector3 = _obb_p(mid, dl, ds, sgn2 * L, pv, py)
+					_s_quad(gable_buf, e0, e1, e2, e3, dl3 * sgn2, c_gable)
+					if include_colliders:
+						_emit_col_quad(col_faces, e0, e1, e2, e3, dl3 * sgn2)
+					pv = v2
+					py = y2
+
+	# chimney (houses)
+	if bool(P["chimney"]) and (roof_kind == "gable" or roof_kind == "hip"):
+		var cu: float = (L * 0.55) * (1.0 if _h01(seed, 81) < 0.5 else -1.0)
+		var cv: float = W * 0.25
+		var cpt: Vector3 = _obb_p(mid, dl, ds, cu, cv, 0.0)
+		var ch_top: float = yr + 0.9
+		var ch_bot: float = eave_abs - 0.5
+		var c_ch: Color = Color(0.85, 0.35, _sc([0, 1, 3][_pick_w(seed, 82, [50, 25, 25])], _h01(seed, 83)), 0.0)
+		_s_box(bufs[SURF_S_BRICK], Vector3(cpt.x, 0.5 * (ch_top + ch_bot), cpt.z), dl, 0.75, ch_top - ch_bot, 0.75, c_ch, c_ch, 31)
+	# steeple (churches)
+	if bool(P["steeple"]):
+		var tw: float = clampf(W * 0.7, 3.0, 6.5)
+		var tu: float = -L + tw * 0.5
+		var tp: Vector3 = _obb_p(mid, dl, ds, tu, 0.0, 0.0)
+		var t_top: float = yr + tw * 0.9
+		var c_tw: Color = Color(0.9, 0.3, _sc(int(P["wall_idx"]), float(P["wall_tint"])), float(P["wall_a"]))
+		_s_box(bufs[wall_slot], Vector3(tp.x, 0.5 * (gy + t_top), tp.z), dl, tw, t_top - gy, tw, c_tw, c_tw, 15)
+		var c_belfry: Color = Color(0.9, 0.5, _sc(5, 0.2), 5.0 / 7.0)
+		for sg: float in [-1.0, 1.0]:
+			var fa3: Vector2 = Vector2(tp.x, tp.z) + dl * (sg * tw * 0.5) - ds * (sg * 0.6)
+			_s_window(bufs[SURF_S_WINDOW], fa3, ds * sg, Vector2(dl.x, dl.y) * sg, 0.0, 1.2, t_top - 3.2, 2.2, 0.015, c_belfry)
+		var yaw: float = atan2(dl.x, dl.y) + PI * 0.25
+		_emit_tapered_prism_y(bufs[SURF_S_ROOF], Vector2(tp.x, tp.z), tw * 0.72, 0.06, t_top, t_top + tw * 2.4, 4, yaw, c_roof, c_roof, false)
+		if include_colliders:
+			_s_col_box(col_faces, Vector3(tp.x, 0.5 * (gy + t_top), tp.z), dl, tw, t_top - gy, tw)
+
+
+# ------------------------------------------------------------------------------
+# 9.4 Open-deck parking garages
+# ------------------------------------------------------------------------------
+
+static func _s_build_garage(spec: Dictionary, P: Dictionary, gy: float, yf: float, bufs: Array[_SurfBuf], col_faces: PackedVector3Array, include_colliders: bool) -> void:
+	var outer: PackedVector2Array = spec["outer_ring"] as PackedVector2Array
+	var holes: Array[PackedVector2Array] = spec["hole_rings"] as Array[PackedVector2Array]
+	var H: float = float(spec["height_m"])
+	var seed: int = int(P["seed"])
+	var stone: _SurfBuf = bufs[SURF_S_STONE]
+	var roof: _SurfBuf = bufs[SURF_S_ROOF]
+	var top_rel: float = maxf(3.05, H - 1.1)
+	var n_decks: int = maxi(1, int(roundf(top_rel / 3.05)))
+	var fh: float = top_rel / float(n_decks)
+	var c_slab: Color = Color(0.8, 0.5, _sc(6, _h01(seed, 91)), 0.0)
+	var c_deck: Color = Color(0.9, 0.4, _sc(7, _h01(seed, 92)), 0.0)
+	var c_bar: Color = Color(0.85, 0.35, _sc(int(P["trim_idx"]), _h01(seed, 93)), 0.0)
+	var brick_spandrel: bool = _h01(seed, 94) < 0.35
+	var bar_buf: _SurfBuf = bufs[SURF_S_BRICK] if brick_spandrel else stone
+	if brick_spandrel:
+		c_bar = Color(0.85, 0.35, _sc([0, 3, 5][_pick_w(seed, 95, [50, 30, 20])], _h01(seed, 96)), 0.0)
+	var inner_islands: Array[Dictionary] = _deflate_polygon_with_holes(outer, holes, 0.22, 0.5)
+	var rings: Array[PackedVector2Array] = [outer]
+	for hr: PackedVector2Array in holes:
+		rings.append(hr)
+	# ground slab + foundation skirt
+	_emit_polygon_cap(roof, outer, holes, gy, true, c_deck, 0.25)
+	for k: int in range(0, n_decks + 1):
+		var y_k: float = gy + float(k) * fh
+		if k > 0:
+			_emit_polygon_cap(roof, outer, holes, y_k, true, c_deck, 0.25)
+			_emit_polygon_cap(stone, outer, holes, y_k - 0.32, false, c_slab, 0.25)
+			if include_colliders:
+				_emit_col_polygon_cap(col_faces, outer, holes, y_k, true)
+		var bar_y0: float = y_k - 0.32 if k > 0 else yf
+		var bar_y1: float = y_k + 1.05
+		# perimeter: slab edge + spandrel barrier (outer face), cap and inner face
+		var u_acc: float = 0.0
+		for ring: PackedVector2Array in rings:
+			var nv: int = ring.size()
+			for e: int in range(nv):
+				var a: Vector2 = ring[e]
+				var b: Vector2 = ring[(e + 1) % nv]
+				var L: float = a.distance_to(b)
+				if L < 0.05:
+					continue
+				var d: Vector2 = (b - a) / L
+				var n2: Vector2 = Vector2(d.y, -d.x)
+				var n: Vector3 = Vector3(n2.x, 0.0, n2.y)
+				if k > 0:
+					_s_wall(stone, a, b, y_k - 0.32, y_k, n, c_slab, c_slab, u_acc, gy)
+				_s_wall(bar_buf, a, b, maxf(bar_y0, y_k - (0.32 if k > 0 else gy - yf + 0.0)) if k > 0 else yf, bar_y1, n, c_bar, c_bar, u_acc, gy)
+				var ia: Vector2 = a - n2 * 0.22
+				var ib: Vector2 = b - n2 * 0.22
+				_s_quad(bar_buf, Vector3(a.x, bar_y1, a.y), Vector3(b.x, bar_y1, b.y), Vector3(ib.x, bar_y1, ib.y), Vector3(ia.x, bar_y1, ia.y), Vector3.UP, c_bar)
+				if include_colliders:
+					_emit_col_wall_quad(col_faces, a, b, bar_y0, bar_y1, n)
+				u_acc += L
+		for isl: Dictionary in inner_islands:
+			var io: PackedVector2Array = isl["outer"] as PackedVector2Array
+			var irs: Array[PackedVector2Array] = [io]
+			for ih: PackedVector2Array in (isl["holes"] as Array[PackedVector2Array]):
+				irs.append(ih)
+			for ir: PackedVector2Array in irs:
+				var nvi: int = ir.size()
+				for ei: int in range(nvi):
+					var ia2: Vector2 = ir[ei]
+					var ib2: Vector2 = ir[(ei + 1) % nvi]
+					var L2: float = ia2.distance_to(ib2)
+					if L2 < 0.05:
+						continue
+					var d2: Vector2 = (ia2 - ib2) / L2
+					_s_wall(bar_buf, ib2, ia2, y_k, bar_y1, Vector3(d2.y, 0.0, -d2.x), c_bar, c_bar, 0.0, gy)
+	var top_y: float = gy + float(n_decks) * fh
+	# columns: perimeter (every ~8.5 m) + interior grid
+	var c_colm: Color = Color(0.8, 0.45, _sc(6, _h01(seed, 97)), 0.0)
+	for ring2: PackedVector2Array in rings:
+		var nv2: int = ring2.size()
+		for e2: int in range(nv2):
+			var a2: Vector2 = ring2[e2]
+			var b2: Vector2 = ring2[(e2 + 1) % nv2]
+			var L3: float = a2.distance_to(b2)
+			if L3 < 1.0:
+				continue
+			var d3: Vector2 = (b2 - a2) / L3
+			var n3: Vector2 = Vector2(d3.y, -d3.x)
+			var nc: int = maxi(1, int(roundf(L3 / 8.5)))
+			for ci: int in range(nc):
+				var pt: Vector2 = a2 + d3 * (L3 * float(ci) / float(nc)) - n3 * 0.45
+				_s_box(stone, Vector3(pt.x, 0.5 * (gy + top_y), pt.y), d3, 0.5, top_y - gy, 0.5, c_colm, c_colm, 15)
+	var axes: Dictionary = _compute_principal_axes(outer)
+	var dl: Vector2 = axes["dir_long"] as Vector2
+	var ds: Vector2 = Vector2(-dl.y, dl.x)
+	var mid: Vector2 = axes["mid_2d"] as Vector2
+	var hL: float = float(axes["half_L"])
+	var hW: float = float(axes["half_W"])
+	var nu: int = int(floorf(hL * 2.0 / 8.5))
+	var nvv: int = int(floorf(hW * 2.0 / 16.0))
+	for iu: int in range(1, nu):
+		for iv: int in range(1, nvv + 1):
+			var uu: float = -hL + float(iu) * (2.0 * hL / float(nu))
+			var vv: float = -hW + float(iv) * (2.0 * hW / float(nvv + 1))
+			var gp: Vector2 = mid + dl * uu + ds * vv
+			if OsmCampusLoaderScript.is_point_inside_polygon_xz(gp, outer, holes) and _min_distance_to_rings(gp, outer, holes) > 2.0:
+				_s_box(stone, Vector3(gp.x, 0.5 * (gy + top_y), gp.y), dl, 0.55, top_y - gy, 0.55, c_colm, c_colm, 15)
+				if include_colliders:
+					_s_col_box(col_faces, Vector3(gp.x, 0.5 * (gy + top_y), gp.y), dl, 0.55, top_y - gy, 0.55)
+	# internal ramp (visible through the open bands): sloped slab between ground and first deck along the long axis
+	if hL > 12.0 and hW > 8.0:
+		var rv: float = hW * 0.15
+		var rw: float = 6.0
+		var ru0: float = -hL * 0.55
+		var ru1: float = hL * 0.55
+		var r0: Vector3 = _obb_p(mid, dl, ds, ru0, rv - rw * 0.5, gy)
+		var r1: Vector3 = _obb_p(mid, dl, ds, ru1, rv - rw * 0.5, gy + fh)
+		var r2: Vector3 = _obb_p(mid, dl, ds, ru1, rv + rw * 0.5, gy + fh)
+		var r3: Vector3 = _obb_p(mid, dl, ds, ru0, rv + rw * 0.5, gy)
+		_s_quad(roof, r0, r1, r2, r3, Vector3.UP, c_deck)
+		if include_colliders:
+			_emit_col_quad(col_faces, r0, r1, r2, r3, Vector3.UP)
+	# stair / elevator core (brick + glass strip), rising above the top deck
+	if hL > 6.0 and hW > 4.0:
+		var cs_u: float = hL - 3.2
+		var cs_v: float = hW - 2.6
+		var core_c: Vector3 = _obb_p(mid, dl, ds, cs_u, cs_v, 0.0)
+		if OsmCampusLoaderScript.is_point_inside_polygon_xz(Vector2(core_c.x, core_c.z), outer, holes):
+			var core_top: float = top_y + 3.4
+			var c_core: Color = Color(0.85, 0.35, _sc([0, 3, 5][_pick_w(seed, 98, [50, 30, 20])], _h01(seed, 99)), 0.0)
+			_s_box(bufs[SURF_S_BRICK], Vector3(core_c.x, 0.5 * (yf + core_top), core_c.z), dl, 5.0, core_top - yf, 4.2, c_core, c_core, 15)
+			var c_ct: Color = Color(0.9, 0.3, _sc(3, 0.3), 0.0)
+			var hx: Vector2 = dl * 2.5
+			var hz: Vector2 = ds * 2.1
+			var cc2: Vector2 = Vector2(core_c.x, core_c.z)
+			var k0: Vector2 = cc2 - hx - hz
+			var k1: Vector2 = cc2 + hx - hz
+			var k2: Vector2 = cc2 + hx + hz
+			var k3: Vector2 = cc2 - hx + hz
+			_s_quad(roof, Vector3(k0.x, core_top, k0.y), Vector3(k1.x, core_top, k1.y), Vector3(k2.x, core_top, k2.y), Vector3(k3.x, core_top, k3.y), Vector3.UP, c_ct)
+			# glass strip on the +ds face
+			var g_c: Color = Color(1.0, 0.2, _sc(0, 0.6), 0.3)
+			var ga: Vector2 = cc2 + hz + ds * 0.02 + dl * 1.0
+			var gb: Vector2 = cc2 + hz + ds * 0.02 - dl * 1.0
+			var gn: Vector2 = (gb - ga).normalized()
+			_s_wall(bufs[SURF_S_CURTAIN], ga, gb, gy + 0.3, core_top - 0.5, Vector3(gn.y, 0.0, -gn.x), g_c, g_c, 0.0, gy)
+			if include_colliders:
+				_s_col_box(col_faces, Vector3(core_c.x, 0.5 * (yf + core_top), core_c.z), dl, 5.0, core_top - yf, 4.2)
+	# light poles on the roof deck
+	var c_pole: Color = Color(0.9, 0.3, _sc(1, 0.5), 0.0)
+	var np: int = clampi(int(hL * hW / 220.0), 0, 10)
+	for pi_i: int in range(np):
+		var pu: float = -hL + 3.0 + (2.0 * hL - 6.0) * _h01(seed, 200 + pi_i)
+		var pv: float = -hW + 3.0 + (2.0 * hW - 6.0) * _h01(seed, 300 + pi_i)
+		var pp: Vector3 = _obb_p(mid, dl, ds, pu, pv, 0.0)
+		if OsmCampusLoaderScript.is_point_inside_polygon_xz(Vector2(pp.x, pp.z), outer, holes):
+			_s_box(bufs[SURF_S_METAL], Vector3(pp.x, top_y + 3.5, pp.z), dl, 0.14, 7.0, 0.14, c_pole, c_pole, 15)
+			_s_box(bufs[SURF_S_METAL], Vector3(pp.x, top_y + 7.0, pp.z), dl, 0.9, 0.15, 0.35, c_pole, c_pole, 63)
+
+
+# ------------------------------------------------------------------------------
+# 9.5 Procedural rooftop HVAC (3 unit types, MultiMesh, fades out at ~700 m)
+# ------------------------------------------------------------------------------
+
+static var _hvac_meshes: Array = []
+
+
+static func _get_hvac_meshes() -> Array:
+	if _hvac_meshes.size() == 3:
+		return _hvac_meshes
+	_hvac_meshes.clear()
+	var mat: Material = BuildingMaterialsScript.get_material(BuildingMaterialsScript.KIND_METAL)
+	var galv_b: Color = Color(0.75, 0.4, _sc(5, 0.5), 0.0)
+	var galv_t: Color = Color(1.0, 0.1, _sc(5, 0.5), 0.0)
+	var black: Color = Color(0.8, 0.2, _sc(3, 0.5), 0.0)
+	var white_b: Color = Color(0.8, 0.4, _sc(6, 0.5), 0.0)
+	var white_t: Color = Color(1.0, 0.1, _sc(6, 0.5), 0.0)
+	var fwd2: Vector2 = Vector2(1.0, 0.0)
+	# 0: packaged rooftop unit
+	var b0: _SurfBuf = _SurfBuf.new()
+	_s_box(b0, Vector3(0.0, 0.62, 0.0), fwd2, 2.6, 1.24, 1.5, galv_b, galv_t, 63)
+	_s_box(b0, Vector3(-0.9, 1.30, 0.0), fwd2, 0.7, 0.12, 1.3, galv_b, galv_t, 63)
+	_emit_tapered_prism_y(b0, Vector2(0.55, 0.0), 0.48, 0.48, 1.24, 1.42, 12, 0.0, black, black, true)
+	_s_box(b0, Vector3(0.0, 0.05, 0.0), fwd2, 2.8, 0.1, 1.7, black, black, 31)
+	# 1: exhaust fan / curb
+	var b1: _SurfBuf = _SurfBuf.new()
+	_s_box(b1, Vector3(0.0, 0.2, 0.0), fwd2, 0.95, 0.4, 0.95, galv_b, galv_t, 31)
+	_emit_tapered_prism_y(b1, Vector2.ZERO, 0.38, 0.30, 0.4, 0.95, 12, 0.0, galv_b, galv_t, false)
+	_emit_tapered_prism_y(b1, Vector2.ZERO, 0.52, 0.10, 0.95, 1.18, 12, 0.0, galv_t, galv_t, true)
+	# 2: air-cooled chiller with fan deck
+	var b2: _SurfBuf = _SurfBuf.new()
+	_s_box(b2, Vector3(0.0, 1.0, 0.0), fwd2, 5.0, 2.0, 2.2, white_b, white_t, 63)
+	for fi: int in range(3):
+		_emit_tapered_prism_y(b2, Vector2(-1.6 + 1.6 * float(fi), 0.0), 0.62, 0.62, 2.0, 2.35, 12, 0.0, black, black, true)
+	_s_box(b2, Vector3(0.0, 0.08, 0.0), fwd2, 5.3, 0.16, 2.4, black, black, 31)
+	for bb: _SurfBuf in [b0, b1, b2]:
+		var m: ArrayMesh = _commit_s_buf(bb, mat, ArrayMesh.new())
+		_hvac_meshes.append(m)
+	return _hvac_meshes
+
+
+static func _s_scatter_hvac(outer: PackedVector2Array, holes: Array[PackedVector2Array], axes: Dictionary, P: Dictionary, deck_y: float, area: float, hvac_lists: Array) -> void:
+	var seed: int = int(P["seed"])
+	var target: int = clampi(int(roundf(area / 250.0 * float(P["hvac"]))), 1, 14)
+	var dl: Vector2 = axes["dir_long"] as Vector2
+	var ds: Vector2 = Vector2(-dl.y, dl.x)
+	var mid: Vector2 = axes["mid_2d"] as Vector2
+	var hL: float = float(axes["half_L"])
+	var hW: float = float(axes["half_W"])
+	var base_yaw: float = atan2(dl.y, dl.x)
+	var placed: Array[Vector2] = []
+	var tries: int = target * 5
+	for t: int in range(tries):
+		if placed.size() >= target:
+			break
+		var u: float = (-0.85 + 1.7 * _h01(seed, 500 + t * 2)) * hL
+		var v: float = (-0.80 + 1.6 * _h01(seed, 501 + t * 2)) * hW
+		var p: Vector2 = mid + dl * u + ds * v
+		var kind: int = _pick_w(seed, 700 + t, [55, 30, 15 if area > 1500.0 else 0])
+		var clear_r: float = [1.9, 1.0, 3.0][kind]
+		if not OsmCampusLoaderScript.is_point_inside_polygon_xz(p, outer, holes):
+			continue
+		if _min_distance_to_rings(p, outer, holes) < clear_r + 0.9:
+			continue
+		var close: bool = false
+		for q: Vector2 in placed:
+			if q.distance_squared_to(p) < (clear_r + 2.2) * (clear_r + 2.2):
+				close = true
+				break
+		if close:
+			continue
+		placed.append(p)
+		var s: float = 0.85 + 0.4 * _h01(seed, 800 + t)
+		var yaw: float = base_yaw + (PI * 0.5 if _h01(seed, 900 + t) < 0.5 else 0.0)
+		# Basis rotates mesh +X onto the long axis; Godot yaw is about +Y with x' = cos, z' = -sin.
+		var basis: Basis = Basis(Vector3.UP, -yaw).scaled(Vector3(s, s, s))
+		var lst: Array = hvac_lists[kind]
+		lst.append(Transform3D(basis, Vector3(p.x, deck_y + 0.01, p.y)))

@@ -1,0 +1,22 @@
+[gd_resource type="Theme" load_steps=3 format=3]
+
+[ext_resource type="FontFile" path="res://ui/frontend/fonts/ChakraPetch-Medium.ttf" id="1_medium"]
+[ext_resource type="FontFile" path="res://ui/frontend/fonts/ChakraPetch-SemiBold.ttf" id="2_semibold"]
+
+[resource]
+default_font = ExtResource("1_medium")
+Button/fonts/font = ExtResource("2_semibold")
+CheckBox/fonts/font = ExtResource("1_medium")
+CheckButton/fonts/font = ExtResource("1_medium")
+Label/fonts/font = ExtResource("1_medium")
+LineEdit/fonts/font = ExtResource("1_medium")
+LinkButton/fonts/font = ExtResource("1_medium")
+MenuButton/fonts/font = ExtResource("2_semibold")
+OptionButton/fonts/font = ExtResource("2_semibold")
+PopupMenu/fonts/font = ExtResource("1_medium")
+RichTextLabel/fonts/normal_font = ExtResource("1_medium")
+RichTextLabel/fonts/bold_font = ExtResource("2_semibold")
+TabBar/fonts/font = ExtResource("2_semibold")
+TabContainer/fonts/font = ExtResource("2_semibold")
+TextEdit/fonts/font = ExtResource("1_medium")
+TooltipLabel/fonts/font = ExtResource("1_medium")

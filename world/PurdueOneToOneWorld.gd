@@ -12,8 +12,13 @@ extends Node3D
 ##      and ambient robotics with >= 75m Bell Tower / Memorial Mall safe spawn clearance.
 ##   4. Zero-compile-coupling dynamic InteriorStreamer3D hook aligning all 8 Division 2
 ##      procedural interiors to their real 1:1 OSM flagship portals with 16m/24m hysteresis.
-##   5. First-person Player at (0.0, 0.3, 42.0) facing Bell Tower (0.0 rad), 12 drivable
-##      Jolt 120 Hz vehicles, 2 ProfessorWittNPCs, 5 StoryAllyNPCs, and 16 BlueLightCallboxes.
+##   5. BOILER DOWN match containers (ARCHITECTURE.md §3): Players, Enemies, Pickups, Vehicles,
+##      NPCs, Systems + 5 co-op spawn points on the Bell Tower plaza (SpawnPoints/Spawn0..4).
+##   6. MATCH_MOUNTS (§8): every team plugs its systems in via `static func mount(world)`;
+##      players are spawned by Net's PlayerSpawner (net_mount). A legacy single-player
+##      fallback (Players/"1") keeps the scene playable when no spawner is present.
+##   Legacy: 12 local drivable vehicles (LEGACY_LOCAL_VEHICLES), 16 BlueLightCallboxes,
+##   legacy HUD (LEGACY_HUD). Story NPCs / campaign / mission wiring were removed.
 
 const SchemasScript = preload("res://core/Schemas.gd")
 const OsmCampusLoaderScript = preload("res://world/osm/OsmCampusLoader.gd")
@@ -37,9 +42,55 @@ const PATH_CUTSCENE_DIRECTOR: String = "res://world/CutsceneDirector.gd"
 const PATH_WAYPOINT_BEACON: String = "res://world/WaypointBeacon3D.gd"
 
 const PATH_CALLBOX: String = "res://entities/interactables/BlueLightCallbox.tscn"
-const PATH_PROFESSOR_WITT_NPC: String = "res://entities/interactables/ProfessorWittNPC.tscn"
-const PATH_STORY_ALLY_NPC: String = "res://entities/interactables/StoryAllyNPC.tscn"
 const PATH_HUD: String = "res://ui/HUD.tscn"
+
+# ==============================================================================
+# 1b. BOILER DOWN match wiring (ARCHITECTURE.md §3 / §8)
+# ==============================================================================
+## Legacy local (non-networked) vehicles. OFF: life_mount (NPC & Vehicles / Life team) now
+## spawns vehicles through Net's VehicleSpawner (docs/pve/requests/life_to_foundation_vehicle_handover.md).
+## The world never mounts TrafficManager / PedestrianCrowdManager either.
+const LEGACY_LOCAL_VEHICLES: bool = false
+## Legacy ui/HUD.tscn. Only mounted when the HUD team's hud_mount is absent (hud_mount mounts
+## ui/hud/PveHUD.tscn on every peer; the legacy HUDController no longer parses after the
+## Schemas slimming). Set false to never mount it.
+const LEGACY_HUD: bool = true
+const PATH_HUD_MOUNT: String = "res://gameplay/mounts/hud_mount.gd"
+
+## Mount scripts (each: `extends RefCounted` + `static func mount(world: Node3D) -> void`),
+## loaded if present and called in this order on host AND clients after the base world is built.
+const MATCH_MOUNTS: Array[String] = [
+	"res://gameplay/mounts/net_mount.gd",
+	"res://gameplay/mounts/hud_mount.gd",
+	"res://gameplay/mounts/match_mount.gd",
+	"res://gameplay/mounts/reststop_mount.gd",
+	"res://gameplay/mounts/enemy_mount.gd",
+	"res://gameplay/mounts/life_mount.gd",
+	"res://gameplay/mounts/audio_mount.gd",
+	"res://gameplay/mounts/cinematic_mount.gd",
+]
+
+## Co-op spawn points on the Bell Tower plaza (Bell Tower = Schemas.POS_BELL_TOWER = origin).
+## Same open walkway band the legacy single-player spawn (0, 0.3, 42) used: 42 m south of the
+## tower, 3 m apart, >= 19 m from Sinninger Pond (-7.79, 23.08), clear of the BELL callbox
+## (3.2, 12.05) and the HelloWalk TurboGator (5.16, 56.58). Each faces the tower (see
+## get_player_spawn_transform). Index 0 = host / legacy fallback player.
+const PLAYER_SPAWN_POINTS: Array[Vector3] = [
+	Vector3(0.0, 0.3, 42.0),
+	Vector3(-3.0, 0.3, 42.0),
+	Vector3(3.0, 0.3, 42.0),
+	Vector3(-6.0, 0.3, 42.0),
+	Vector3(6.0, 0.3, 42.0),
+]
+const PLAYER_SPAWN_LOOK_AT: Vector3 = Vector3(0.0, 0.0, 0.0)
+## Optional Map-team POI file; its "spawn" entry overrides PLAYER_SPAWN_POINTS when present.
+const PATH_POI_JSON: String = "res://data/purdue/poi.json"
+## Height above OsmCampusLoader.get_ground_height() for snapped spawn points.
+const PLAYER_SPAWN_GROUND_CLEARANCE: float = 0.3
+
+signal mounts_done
+
+var _spawn_positions_cache: Array[Vector3] = []
 
 # ==============================================================================
 # 2. Canonical 1:1 Spawn, Streaming & Lighting Budget Constants
@@ -211,89 +262,6 @@ const _CALLBOX_SPAWN_SPECS: Array[Dictionary] = [
 	{"landmark": "LOEB", "xz": Vector2(-132.00, 252.40)},
 ]
 
-const _STORY_ALLY_DEFS: Array[Dictionary] = [
-	{
-		"name": "Ally_ElenaVance",
-		"ally_id": &"elena_vance",
-		"asset_id": &"npc_elena_vance",
-		"display_name": "Dr. Elena Vance",
-		"map_tag": "V",
-		"marker_color": Color(0.29, 0.86, 0.62, 1.0),
-		"is_major_ally": true,
-		"is_underground": false,
-		"osm_code": "LWSN",
-		"portal_index": -1,
-		"standoff_m": 5.8,
-		"lateral_m": 0.0,
-		"fallback_xz": Vector2(-230.42, -14.93),
-		"fallback_yaw_rad": -2.1694,
-	},
-	{
-		"name": "Ally_TorqueKowski",
-		"ally_id": &"torque_kowski",
-		"asset_id": &"npc_torque_kowski",
-		"display_name": "Marcus \"Torque\" Kowski",
-		"map_tag": "T",
-		"marker_color": Color(0.94, 0.76, 0.32, 1.0),
-		"is_major_ally": true,
-		"is_underground": false,
-		"osm_code": "KNOY",
-		"portal_index": -1,
-		"standoff_m": 5.8,
-		"lateral_m": 0.0,
-		"fallback_xz": Vector2(231.85, -93.68),
-		"fallback_yaw_rad": 0.8011,
-	},
-	{
-		"name": "Ally_SableDJ",
-		"ally_id": &"sable_dj",
-		"asset_id": &"npc_sable_dj",
-		"display_name": "Sable (99.9 FM)",
-		"map_tag": "S",
-		"marker_color": Color(0.306, 0.886, 1.0, 1.0),
-		"is_major_ally": true,
-		"is_underground": false,
-		"osm_code": "PMU",
-		"portal_index": -1,
-		"standoff_m": 5.8,
-		"lateral_m": 0.0,
-		"fallback_xz": Vector2(270.44, 301.18),
-		"fallback_yaw_rad": -3.1394,
-	},
-	{
-		"name": "Ally_CampusTA",
-		"ally_id": &"bhee_ta",
-		"asset_id": &"npc_bhee_ta",
-		"display_name": "BHEE Lab TA",
-		"map_tag": "",
-		"marker_color": Color(0.847, 0.710, 0.416, 1.0),
-		"is_major_ally": false,
-		"is_underground": false,
-		"osm_code": "BHEE",
-		"portal_index": 1,
-		"standoff_m": 5.8,
-		"lateral_m": 0.0,
-		"fallback_xz": Vector2(203.31, -133.40),
-		"fallback_yaw_rad": -0.8816,
-	},
-	{
-		"name": "Ally_StudyScout",
-		"ally_id": &"walc_scout",
-		"asset_id": &"npc_walc_scout",
-		"display_name": "WALC Study Scout",
-		"map_tag": "",
-		"marker_color": Color(0.847, 0.710, 0.416, 1.0),
-		"is_major_ally": false,
-		"is_underground": false,
-		"osm_code": "WALC",
-		"portal_index": -1,
-		"standoff_m": 5.8,
-		"lateral_m": 0.0,
-		"fallback_xz": Vector2(39.72, 2.81),
-		"fallback_yaw_rad": 1.5652,
-	},
-]
-
 # ==============================================================================
 # 3. Scene Containers & Runtime State
 # ==============================================================================
@@ -307,9 +275,21 @@ var _enemies_root: Node3D = null
 var _world_systems: Node3D = null
 var _interactables_root: Node3D = null
 var _callboxes_root: Node3D = null
-var _mentors_root: Node3D = null
-var _story_allies_root: Node3D = null
 var _ui_root: Node = null
+
+# BOILER DOWN match containers (ARCHITECTURE.md §3). _enemies_root/_vehicles_root/_world_systems
+# above point at Enemies/Vehicles/Systems.
+var _players_root: Node3D = null
+var _pickups_root: Node3D = null
+var _npcs_root: Node3D = null
+var _spawn_points_root: Node3D = null
+
+## True once every MATCH_MOUNTS entry has been attempted (see signal mounts_done).
+var mounts_complete: bool = false
+## Enemies are host-owned: clients never spawn enemies locally (spawn_enemy no-ops, chunk patrols off).
+var host_owned_enemies: bool = true
+var _mount_results: Dictionary = {}
+var _local_player_poll_accum: float = 0.0
 
 var _ground_root: Node3D = null
 var _campus_apron_body: StaticBody3D = null
@@ -331,8 +311,6 @@ var _portal_alignment_table: Dictionary = {}
 var _reflection_probes: Array[ReflectionProbe] = []
 var _vehicles: Array[Node3D] = []
 var _callboxes: Array[Node3D] = []
-var _mentor_npcs: Array[Node3D] = []
-var _story_allies: Array[Node3D] = []
 
 var _signal_disconnectors: Array[Callable] = []
 var _registered_with_gpm: bool = false
@@ -362,26 +340,32 @@ func _ready() -> void:
 	_build_portal_alignment_table()
 	_mount_base_ground()
 	_mount_projectile_manager()
-	_mount_player()
 	_mount_world_systems()
 	_mount_chunk_streamer()
 	_mount_interior_streamer()
-	_mount_vehicles()
+	if LEGACY_LOCAL_VEHICLES:
+		_mount_vehicles()
 	_mount_interactables()
-	_mount_hud()
+	if LEGACY_HUD and not ResourceLoader.exists(PATH_HUD_MOUNT):
+		_mount_hud()
 	_mount_cutscene_and_waypoint_systems()
 	_wire_event_bus()
-	_register_with_autoloads()
 	_apply_runtime_shadow_hygiene()
 	_enforce_light_budget_recursive(self)
-	_consume_pending_campaign_intro()
+	_run_match_mounts()
+	# Net's PlayerSpawner may spawn on this frame or the next; check for the legacy fallback after.
+	call_deferred(&"_ensure_fallback_local_player")
 
 
 func _physics_process(_delta: float) -> void:
 	_update_portal_aligned_interiors()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_local_player_poll_accum += delta
+	if _local_player_poll_accum >= 0.25 or not is_instance_valid(_player):
+		_local_player_poll_accum = 0.0
+		_refresh_local_player()
 	_step_reflection_probe_rebake()
 	_update_portal_aligned_interiors()
 	if (
@@ -400,16 +384,6 @@ func _exit_tree() -> void:
 		if disconnect_cb.is_valid():
 			disconnect_cb.call()
 	_signal_disconnectors.clear()
-
-	var cd: Node = get_node_or_null("/root/CampusDirector")
-	if is_instance_valid(cd) and cd.has_method(&"unregister_callbox"):
-		for cb: Node3D in _callboxes:
-			if is_instance_valid(cb):
-				cd.call(&"unregister_callbox", cb)
-
-	var mm: Node = get_node_or_null("/root/MissionManager")
-	if is_instance_valid(mm) and mm.has_method(&"unregister_main_world"):
-		mm.call(&"unregister_main_world", self)
 
 	if _registered_with_gpm:
 		var gpm: Node = get_node_or_null("/root/GraphicsPresetManager")
@@ -456,8 +430,7 @@ func _exit_tree() -> void:
 	_reflection_probes.clear()
 	_vehicles.clear()
 	_callboxes.clear()
-	_mentor_npcs.clear()
-	_story_allies.clear()
+	_mount_results.clear()
 
 	_ground_root = null
 	_campus_apron_body = null
@@ -483,9 +456,11 @@ func _exit_tree() -> void:
 	_world_systems = null
 	_interactables_root = null
 	_callboxes_root = null
-	_mentors_root = null
-	_story_allies_root = null
 	_ui_root = null
+	_players_root = null
+	_pickups_root = null
+	_npcs_root = null
+	_spawn_points_root = null
 
 
 # ==============================================================================
@@ -513,14 +488,19 @@ func _resolve_scene_containers() -> void:
 
 	_reflection_probes_root = _ensure_node3d(self, "ReflectionProbesRoot")
 	_campus_root = _ensure_node3d(self, "CampusRoot")
-	_vehicles_root = _ensure_node3d(self, "VehiclesRoot")
-	_enemies_root = _ensure_node3d(self, "EnemiesRoot")
-	_world_systems = _ensure_node3d(self, "WorldSystems")
-	_interactables_root = _ensure_node3d(self, "InteractablesRoot")
 
+	# BOILER DOWN networked containers (ARCHITECTURE.md §3): direct children of the world root,
+	# identical names on every peer so MultiplayerSpawner paths resolve deterministically.
+	_players_root = _ensure_node3d(self, "Players")
+	_enemies_root = _ensure_node3d(self, "Enemies")
+	_pickups_root = _ensure_node3d(self, "Pickups")
+	_vehicles_root = _ensure_node3d(self, "Vehicles")
+	_npcs_root = _ensure_node3d(self, "NPCs")
+	_world_systems = _ensure_node3d(self, "Systems")
+	_ensure_spawn_point_markers()
+
+	_interactables_root = _ensure_node3d(self, "InteractablesRoot")
 	_callboxes_root = _ensure_node3d(_interactables_root, "Callboxes")
-	_mentors_root = _ensure_node3d(_interactables_root, "MentorNPCs")
-	_story_allies_root = _ensure_node3d(_interactables_root, "StoryAlliesRoot")
 
 	_ui_root = get_node_or_null("UIRoot")
 	if _ui_root == null:
@@ -537,6 +517,21 @@ func _ensure_node3d(parent: Node, node_name: String) -> Node3D:
 	created.name = node_name
 	parent.add_child(created)
 	return created
+
+
+func _ensure_spawn_point_markers() -> void:
+	_spawn_points_root = _ensure_node3d(self, "SpawnPoints")
+	for i: int in range(_get_spawn_positions().size()):
+		var marker_name: String = "Spawn%d" % i
+		var marker: Marker3D = _spawn_points_root.get_node_or_null(marker_name) as Marker3D
+		if marker == null:
+			marker = Marker3D.new()
+			marker.name = marker_name
+			_spawn_points_root.add_child(marker)
+		marker.transform = get_player_spawn_transform(i)
+		marker.set_meta(&"spawn_index", i)
+		if not marker.is_in_group(&"player_spawn"):
+			marker.add_to_group(&"player_spawn")
 
 
 # ==============================================================================
@@ -756,60 +751,246 @@ func _mount_projectile_manager() -> void:
 			_projectile_manager.add_to_group(&"projectile_manager")
 
 
-func _mount_player() -> void:
+func get_player_spawn_transform(index: int) -> Transform3D:
+	## Public (Net's PlayerSpawner): spawn transform for player slot `index` (wraps around).
+	## Basis faces the Bell Tower plaza (character forward = -Z).
+	var positions: Array[Vector3] = _get_spawn_positions()
+	var count: int = positions.size()
+	if count <= 0:
+		return Transform3D(Basis.IDENTITY, DEFAULT_PLAYER_SPAWN_POS)
+	var slot: int = posmod(index, count)
+	var pos: Vector3 = positions[slot]
+	var to_target: Vector3 = Vector3(PLAYER_SPAWN_LOOK_AT.x - pos.x, 0.0, PLAYER_SPAWN_LOOK_AT.z - pos.z)
+	var yaw: float = DEFAULT_PLAYER_SPAWN_YAW
+	if to_target.length_squared() > 1e-6:
+		yaw = atan2(-to_target.x, -to_target.z)
+	return Transform3D(Basis(Vector3.UP, yaw), pos)
+
+
+func get_player_spawn_points() -> Array:
+	## Public (net_mount): Array of Transform3D, one per co-op slot.
+	var out: Array = []
+	for i: int in range(_get_spawn_positions().size()):
+		out.append(get_player_spawn_transform(i))
+	return out
+
+
+func _get_spawn_positions() -> Array[Vector3]:
+	## Cached spawn slots: data/purdue/poi.json "spawn" (Map team, optional) else
+	## PLAYER_SPAWN_POINTS; Y snapped to OsmCampusLoader.get_ground_height when available.
+	if not _spawn_positions_cache.is_empty():
+		return _spawn_positions_cache
+	var base: Array[Vector3] = _read_poi_spawn_points()
+	if base.is_empty():
+		base = PLAYER_SPAWN_POINTS.duplicate()
+	var out: Array[Vector3] = []
+	for p: Vector3 in base:
+		out.append(_snap_spawn_y(p))
+	_spawn_positions_cache = out
+	return _spawn_positions_cache
+
+
+func _snap_spawn_y(pos: Vector3) -> Vector3:
+	if not _script_declares_method(OsmCampusLoaderScript, &"get_ground_height"):
+		return pos
+	var loader_script: GDScript = OsmCampusLoaderScript as GDScript
+	var h: Variant = loader_script.call(&"get_ground_height", Vector2(pos.x, pos.z))
+	if (h is float or h is int) and is_finite(float(h)):
+		return Vector3(pos.x, float(h) + PLAYER_SPAWN_GROUND_CLEARANCE, pos.z)
+	return pos
+
+
+## Public terrain queries (map_to_foundation_export_and_spawn §4). Used by Match and Life.
+func get_ground_height(xz: Vector2) -> float:
+	if not _script_declares_method(OsmCampusLoaderScript, &"get_ground_height"):
+		return 0.0
+	var loader_script: GDScript = OsmCampusLoaderScript as GDScript
+	var h: Variant = loader_script.call(&"get_ground_height", xz)
+	if (h is float or h is int) and is_finite(float(h)):
+		return float(h)
+	return 0.0
+
+
+## Accepts either get_terrain_height(Vector2(x, z)) (MatchUtil/RestStopGeo) or get_terrain_height(x, z).
+func get_terrain_height(xz_or_x: Variant, z: Variant = null) -> float:
+	if xz_or_x is Vector2:
+		return get_ground_height(xz_or_x as Vector2)
+	if xz_or_x is Vector3:
+		var v3: Vector3 = xz_or_x as Vector3
+		return get_ground_height(Vector2(v3.x, v3.z))
+	if (xz_or_x is float or xz_or_x is int) and (z is float or z is int):
+		return get_ground_height(Vector2(float(xz_or_x), float(z)))
+	return 0.0
+
+
+func _read_poi_spawn_points() -> Array[Vector3]:
+	## Tolerant reader for res://data/purdue/poi.json "spawn": accepts a single point or an
+	## array of points; each point may be [x, z], [x, y, z] or {x, (y), z}. A single point is
+	## expanded into the PLAYER_SPAWN_POINTS line layout around it.
+	var out: Array[Vector3] = []
+	if not FileAccess.file_exists(PATH_POI_JSON):
+		return out
+	var text: String = FileAccess.get_file_as_string(PATH_POI_JSON)
+	var parsed: Variant = JSON.parse_string(text)
+	if not (parsed is Dictionary):
+		return out
+	var raw: Variant = (parsed as Dictionary).get("spawn", null)
+	if raw == null:
+		return out
+	var single: Variant = _poi_point_to_vec3(raw)
+	if single is Vector3:
+		var anchor: Vector3 = single
+		var ref: Vector3 = PLAYER_SPAWN_POINTS[0] if not PLAYER_SPAWN_POINTS.is_empty() else Vector3.ZERO
+		for p: Vector3 in PLAYER_SPAWN_POINTS:
+			out.append(anchor + (p - ref))
+		return out
+	if raw is Array:
+		for item: Variant in raw:
+			var v: Variant = _poi_point_to_vec3(item)
+			if v is Vector3:
+				out.append(v)
+	return out
+
+
+func _poi_point_to_vec3(item: Variant) -> Variant:
+	if item is Dictionary:
+		var d: Dictionary = item
+		if d.has("x") and d.has("z"):
+			return Vector3(float(d["x"]), float(d.get("y", 0.3)), float(d["z"]))
+		if d.has("pos"):
+			return _poi_point_to_vec3(d["pos"])
+		return null
+	if item is Array:
+		var a: Array = item
+		if a.size() == 2 and (a[0] is float or a[0] is int) and (a[1] is float or a[1] is int):
+			return Vector3(float(a[0]), 0.3, float(a[1]))
+		if a.size() == 3 and (a[0] is float or a[0] is int) and (a[1] is float or a[1] is int) and (a[2] is float or a[2] is int):
+			return Vector3(float(a[0]), float(a[1]), float(a[2]))
+	return null
+
+
+func _has_spawned_player() -> bool:
+	if not is_instance_valid(_players_root):
+		return false
+	for ch: Node in _players_root.get_children():
+		if is_instance_valid(ch) and ch.is_in_group(&"player") and not ch.is_queued_for_deletion():
+			return true
+	return false
+
+
+func _net_mount_present() -> bool:
+	return get_node_or_null("/root/Net") != null and ResourceLoader.exists(MATCH_MOUNTS[0])
+
+
+func _is_networked_session() -> bool:
+	var peer: MultiplayerPeer = multiplayer.multiplayer_peer
+	if peer != null and not (peer is OfflineMultiplayerPeer):
+		return true
+	return false
+
+
+func _ensure_fallback_local_player() -> void:
+	## Legacy single-player fallback. Net's net_mount spawns Players/<peer_id> for every peer
+	## (offline peer 1 included); this only fires when nothing spawned a player.
+	if not is_inside_tree() or not multiplayer.is_server():
+		return
+	if _has_spawned_player():
+		_refresh_local_player()
+		return
+	if _net_mount_present():
+		# Net owns player spawning (Players/<peer_id> for every peer, offline peer 1 included).
+		# Never spawn a legacy player alongside it, even if Net takes many frames.
+		return
+	_spawn_legacy_local_player()
+
+
+func _spawn_legacy_local_player() -> Node3D:
+	if not is_instance_valid(_players_root):
+		return null
 	var player_node: Node = _instantiate_packed_scene(PATH_PLAYER)
 	if not (is_instance_valid(player_node) and player_node is Node3D):
 		if is_instance_valid(player_node):
 			player_node.free()
+		push_warning("[World] legacy fallback player could not be instantiated: %s" % PATH_PLAYER)
+		return null
+	var p: Node3D = player_node as Node3D
+	var peer_id: int = multiplayer.get_unique_id() if is_inside_tree() else 1
+	p.name = str(peer_id)
+	if "peer_id" in p:
+		p.set("peer_id", peer_id)
+	p.transform = get_player_spawn_transform(0)
+	_players_root.add_child(p)
+	if not p.is_in_group(&"player"):
+		p.add_to_group(&"player")
+	print("[World] legacy fallback player spawned as Players/%s at %s" % [p.name, str(p.global_position)])
+	_bind_local_player(p)
+	var bus: Node = get_node_or_null("/root/EventBus")
+	if is_instance_valid(bus):
+		if bus.has_signal(&"player_spawned"):
+			bus.emit_signal(&"player_spawned", peer_id, p)
+		if bus.has_signal(&"local_player_ready"):
+			bus.emit_signal(&"local_player_ready", p)
+	return p
+
+
+func _find_local_player() -> Node3D:
+	if not is_instance_valid(_players_root) or not is_inside_tree():
+		return null
+	var uid: int = multiplayer.get_unique_id()
+	var by_name: Node = _players_root.get_node_or_null(str(uid))
+	if is_instance_valid(by_name) and by_name is Node3D and not by_name.is_queued_for_deletion():
+		return by_name as Node3D
+	var only_candidate: Node3D = null
+	var candidates: int = 0
+	for ch: Node in _players_root.get_children():
+		if not (is_instance_valid(ch) and ch is Node3D and ch.is_in_group(&"player")):
+			continue
+		if ch.is_queued_for_deletion():
+			continue
+		if ch.has_method(&"is_local") and bool(ch.call(&"is_local")):
+			return ch as Node3D
+		if "peer_id" in ch and int(ch.get("peer_id")) == uid:
+			return ch as Node3D
+		candidates += 1
+		only_candidate = ch as Node3D
+	if candidates == 1 and not _is_networked_session():
+		return only_candidate
+	return null
+
+
+func _refresh_local_player() -> void:
+	var found: Node3D = _find_local_player()
+	if found != null and found != _player:
+		_bind_local_player(found)
+	elif found == null and _player != null and not is_instance_valid(_player):
+		_player = null
+
+
+func _on_local_player_ready(node: Node) -> void:
+	if is_instance_valid(node) and node is Node3D:
+		_bind_local_player(node as Node3D)
+
+
+func _bind_local_player(p: Node3D) -> void:
+	## Hooks the local player into streaming / legacy systems (camera follows via the player scene).
+	if not is_instance_valid(p) or p == _player:
 		return
-
-	_player = player_node as Node3D
-	_player.name = "Player"
-
-	var spawn_pos: Vector3 = DEFAULT_PLAYER_SPAWN_POS
-	var spawn_yaw: float = DEFAULT_PLAYER_SPAWN_YAW
-
-	var gs: Node = get_node_or_null("/root/GameState")
-	if is_instance_valid(gs):
-		var gp_var: Variant = gs.get("player_position") if ("player_position" in gs) else Vector3.ZERO
-		var has_gp: bool = (typeof(gp_var) == TYPE_VECTOR3)
-		var gp: Vector3 = gp_var as Vector3 if has_gp else Vector3.ZERO
-		var gy_var: Variant = gs.get("player_rotation_y") if ("player_rotation_y" in gs) else 0.0
-		var gy: float = (
-			float(gy_var)
-			if ((gy_var is float or gy_var is int) and is_finite(float(gy_var)))
-			else 0.0
-		)
-
-		var is_default_or_legacy: bool = (
-			not has_gp
-			or not gp.is_finite()
-			or gp.length() <= 1.5
-			or Vector2(gp.x - 145.0, gp.z - (-155.0)).length() <= 2.5
-			or Vector2(gp.x - 0.0, gp.z - 82.0).length() <= 2.5
-			or Vector2(gp.x - 0.0, gp.z - 72.0).length() <= 2.5
-			or Vector2(gp.x - 0.0, gp.z - 42.0).length() <= 1.5
-		)
-		if is_default_or_legacy:
-			spawn_pos = DEFAULT_PLAYER_SPAWN_POS
-			spawn_yaw = DEFAULT_PLAYER_SPAWN_YAW
-		else:
-			spawn_pos = Vector3(gp.x, maxf(gp.y, 0.3), gp.z)
-			spawn_yaw = gy
-
-	_player.position = spawn_pos
-	_player.rotation = Vector3(0.0, spawn_yaw, 0.0)
-
-	add_child(_player)
-	if is_instance_valid(_campus_root) and _campus_root.get_parent() == self:
-		move_child(_player, _campus_root.get_index())
-	elif is_instance_valid(_vehicles_root) and _vehicles_root.get_parent() == self:
-		move_child(_player, _vehicles_root.get_index())
-	elif is_instance_valid(_ui_root) and _ui_root.get_parent() == self:
-		move_child(_player, _ui_root.get_index())
-
-	if not _player.is_in_group(&"player"):
-		_player.add_to_group(&"player")
+	_clear_apron_collision_exception()
+	_clear_chunk_exterior_shell_exceptions()
+	_player = p
+	if is_instance_valid(_chunk_streamer) and _chunk_streamer.has_method(&"set_focus_target"):
+		_chunk_streamer.call(&"set_focus_target", _player)
+	if is_instance_valid(_interior_streamer) and _interior_streamer.has_method(&"set_follow_target"):
+		_interior_streamer.call(&"set_follow_target", _player)
+	_bind_panopticon_dependencies()
+	if is_instance_valid(_waypoint_beacon) and _waypoint_beacon.has_method(&"setup"):
+		_waypoint_beacon.call(&"setup", self, _player)
+	if is_instance_valid(_cutscene_director):
+		# Prefer set_player (keeps any HUD the Cinematics/HUD mounts handed it); never auto-plays.
+		if _cutscene_director.has_method(&"set_player"):
+			_cutscene_director.call(&"set_player", _player)
+		elif _cutscene_director.has_method(&"setup"):
+			_cutscene_director.call(&"setup", self, _player, _hud)
 
 
 func _mount_world_systems() -> void:
@@ -867,13 +1048,11 @@ func _mount_world_systems() -> void:
 func _adapt_atmosphere_fx_for_1to1(atmo_root: Node3D) -> void:
 	if not is_instance_valid(atmo_root):
 		return
-	# Re-anchor LN2 cryo vapor plumes onto the real 1:1 Engineering Fountain (23.40, 0, -151.36)
-	var fountain_fx: Node3D = atmo_root.get_node_or_null("FountainCryoFX") as Node3D
-	if is_instance_valid(fountain_fx):
-		fountain_fx.position = OsmGroundAndRoadsBuilderScript.ENGINEERING_FOUNTAIN_POS
-
-	# Remove legacy 800m-coordinate portico/grate/accent rigs so zero legacy lights or meshes clip 1:1 buildings
+	# Remove legacy 800m-coordinate portico/grate/accent rigs so zero legacy lights or meshes clip 1:1 buildings.
+	# FountainCryoFX (legacy cyan LN2 plumes) is removed too: re-anchoring it produced mist blobs over the Mall
+	# (docs/pve/requests/map_to_foundation_fountain_cryo_fx.md).
 	var legacy_children: Array[String] = [
+		"FountainCryoFX",
 		"LightingRig",
 		"SteamTunnelGrateFX",
 		"StormDrainSteamFX",
@@ -922,20 +1101,26 @@ func _mount_chunk_streamer() -> void:
 	)
 
 	_campus_root.add_child(_chunk_streamer)
+	# Enemies are host-owned and replicated via Net (ARCHITECTURE §3). The chunk streamer's
+	# legacy patrol spawner instantiates enemies directly (unreplicated), so it is disabled on
+	# every peer; enemy population is owned by the Enemies team's enemy_service (enemy_mount).
+	var allow_patrols: bool = false
+	if "spawn_patrols" in _chunk_streamer:
+		_chunk_streamer.set("spawn_patrols", allow_patrols)
 	_chunk_streamer.setup(
 		_player,
 		_enemies_root,
 		{
 			"spawn_safe_origin": DEFAULT_PLAYER_SPAWN_POS,
 			"spawn_safe_radius_m": CHUNK_SAFE_RADIUS_M,
-			"enable_patrol_spawning": not _is_visual_capture_harness_active(),
+			"enable_patrol_spawning": allow_patrols,
 		}
 	)
-
+	# Focus follows the local player once Net (or the fallback) spawns it; prime at spawn slot 0.
 	var prime_pos: Vector3 = (
 		_player.global_position
 		if (is_instance_valid(_player) and _player.is_inside_tree())
-		else DEFAULT_PLAYER_SPAWN_POS
+		else get_player_spawn_transform(0).origin
 	)
 	_chunk_streamer.prime_at_position(prime_pos, true)
 
@@ -1374,10 +1559,7 @@ func _is_player_in_vehicle() -> bool:
 				return true
 		if "_in_vehicle_seat" in _player and bool(_player.get("_in_vehicle_seat")):
 			return true
-	var gs: Node = get_node_or_null("/root/GameState")
-	if is_instance_valid(gs) and ("is_in_vehicle" in gs):
-		if bool(gs.get("is_in_vehicle")):
-			return true
+	# GameState is intentionally NOT consulted (Combat API is the source of truth).
 	return false
 
 
@@ -1497,7 +1679,7 @@ func _clear_chunk_exterior_shell_exceptions() -> void:
 
 
 # ==============================================================================
-# 9. 12 Drivable Vehicles, 2 ProfessorWittNPCs, 5 StoryAllyNPCs & 16 Callboxes
+# 9. Legacy Local Vehicles (LEGACY_LOCAL_VEHICLES, off) & 16 BlueLight Callboxes
 # ==============================================================================
 
 func _is_clear_of_fountains(xz: Vector2, min_clearance_m: float = _FOUNTAIN_MIN_CLEARANCE_M) -> bool:
@@ -1607,9 +1789,8 @@ func _mount_vehicles() -> void:
 
 
 func _mount_interactables() -> void:
+	# Blue-Light callboxes stay (Rest Stops team repurposes them for paid respawns).
 	_mount_callboxes()
-	_mount_mentor_npcs()
-	_mount_story_allies()
 
 
 func _mount_callboxes() -> void:
@@ -1621,7 +1802,6 @@ func _mount_callboxes() -> void:
 	if not (is_instance_valid(res) and res is PackedScene):
 		return
 	var scene: PackedScene = res as PackedScene
-	var cd: Node = get_node_or_null("/root/CampusDirector")
 
 	_callboxes.clear()
 	for i: int in range(_CALLBOX_SPAWN_SPECS.size()):
@@ -1643,144 +1823,7 @@ func _mount_callboxes() -> void:
 			cb.add_to_group(&"callboxes")
 		if not cb.is_in_group(&"interactable"):
 			cb.add_to_group(&"interactable")
-		if is_instance_valid(cd) and cd.has_method(&"register_callbox"):
-			cd.call(&"register_callbox", cb)
 		_callboxes.append(cb)
-
-
-func _mount_mentor_npcs() -> void:
-	if not is_instance_valid(_mentors_root):
-		return
-	if not ResourceLoader.exists(PATH_PROFESSOR_WITT_NPC):
-		return
-	var res: Resource = ResourceLoader.load(PATH_PROFESSOR_WITT_NPC)
-	if not (is_instance_valid(res) and res is PackedScene):
-		return
-	var scene: PackedScene = res as PackedScene
-
-	_mentor_npcs.clear()
-
-	# 1. ProfessorWitt_BHEE (~6m outside BHEE's real 1:1 OSM portal facing outward)
-	var bhee_place: Dictionary = _resolve_portal_npc_placement(
-		"BHEE",
-		-1,
-		6.0,
-		-1.8,
-		Vector2(217.12, -104.96),
-		-2.4539
-	)
-	var mall_xz: Vector2 = _resolve_safe_outdoor_xz(Vector2(8.50, 24.00), 2.5, true)
-	var to_spawn: Vector2 = (Vector2(DEFAULT_PLAYER_SPAWN_POS.x, DEFAULT_PLAYER_SPAWN_POS.z) - mall_xz).normalized()
-	var mall_yaw: float = atan2(-to_spawn.x, -to_spawn.y)
-
-	var witt_specs: Array[Dictionary] = [
-		{
-			"name": "ProfessorWitt_BHEE",
-			"npc_id": &"witt_campus_hub",
-			"hub_location": &"bhee_courtyard",
-			"xz": bhee_place["xz"] as Vector2,
-			"yaw_rad": float(bhee_place["yaw_rad"]),
-		},
-		{
-			"name": "ProfessorWitt_MemorialMall",
-			"npc_id": &"witt_memorial_mall",
-			"hub_location": &"bhee_courtyard",
-			"xz": mall_xz,
-			"yaw_rad": mall_yaw,
-		},
-	]
-
-	for spec: Dictionary in witt_specs:
-		var inst: Node = scene.instantiate()
-		if not (is_instance_valid(inst) and inst is Node3D):
-			if is_instance_valid(inst):
-				inst.free()
-			continue
-		var npc: Node3D = inst as Node3D
-		var xz: Vector2 = spec["xz"] as Vector2
-		npc.name = String(spec["name"])
-		npc.position = Vector3(xz.x, 0.025, xz.y)
-		npc.rotation = Vector3(0.0, float(spec["yaw_rad"]), 0.0)
-		if "npc_id" in npc:
-			npc.set("npc_id", spec["npc_id"] as StringName)
-		if "hub_location" in npc:
-			npc.set("hub_location", spec["hub_location"] as StringName)
-		_mentors_root.add_child(npc)
-		if not npc.is_in_group(&"professor_witt_npc"):
-			npc.add_to_group(&"professor_witt_npc")
-		if not npc.is_in_group(&"mentor_npcs"):
-			npc.add_to_group(&"mentor_npcs")
-		if not npc.is_in_group(&"interactable"):
-			npc.add_to_group(&"interactable")
-		_mentor_npcs.append(npc)
-
-
-func _mount_story_allies() -> void:
-	if not is_instance_valid(_story_allies_root):
-		return
-	if not ResourceLoader.exists(PATH_STORY_ALLY_NPC):
-		return
-	var res: Resource = ResourceLoader.load(PATH_STORY_ALLY_NPC)
-	if not (is_instance_valid(res) and res is PackedScene):
-		return
-	var scene: PackedScene = res as PackedScene
-
-	_story_allies.clear()
-	for def_spec: Dictionary in _STORY_ALLY_DEFS:
-		var inst: Node = scene.instantiate()
-		if not (is_instance_valid(inst) and inst is Node3D):
-			if is_instance_valid(inst):
-				inst.free()
-			continue
-		var ally: Node3D = inst as Node3D
-		var placement: Dictionary = _resolve_portal_npc_placement(
-			String(def_spec["osm_code"]),
-			int(def_spec["portal_index"]),
-			float(def_spec["standoff_m"]),
-			float(def_spec["lateral_m"]),
-			def_spec["fallback_xz"] as Vector2,
-			float(def_spec["fallback_yaw_rad"])
-		)
-		var xz: Vector2 = placement["xz"] as Vector2
-		var yaw_rad: float = float(placement["yaw_rad"])
-
-		ally.name = String(def_spec["name"])
-		ally.position = Vector3(xz.x, 0.025, xz.y)
-		ally.rotation = Vector3(0.0, yaw_rad, 0.0)
-
-		var ally_cfg: Dictionary = {
-			"ally_id": def_spec["ally_id"] as StringName,
-			"asset_id": def_spec["asset_id"] as StringName,
-			"display_name": String(def_spec["display_name"]),
-			"map_tag": String(def_spec["map_tag"]),
-			"marker_color": def_spec["marker_color"] as Color,
-			"is_major_ally": bool(def_spec["is_major_ally"]),
-			"is_underground": bool(def_spec["is_underground"]),
-		}
-		if ally.has_method(&"configure_ally"):
-			ally.call(&"configure_ally", ally_cfg)
-		else:
-			if "ally_id" in ally:
-				ally.set("ally_id", ally_cfg["ally_id"] as StringName)
-			if "asset_id" in ally:
-				ally.set("asset_id", ally_cfg["asset_id"] as StringName)
-			if "display_name" in ally:
-				ally.set("display_name", String(ally_cfg["display_name"]))
-			if "map_tag" in ally:
-				ally.set("map_tag", String(ally_cfg["map_tag"]))
-			if "marker_color" in ally:
-				ally.set("marker_color", ally_cfg["marker_color"] as Color)
-			if "is_major_ally" in ally:
-				ally.set("is_major_ally", bool(ally_cfg["is_major_ally"]))
-			if "is_underground" in ally:
-				ally.set("is_underground", bool(ally_cfg["is_underground"]))
-
-		_story_allies_root.add_child(ally)
-		if not ally.is_in_group(&"story_ally_npc"):
-			ally.add_to_group(&"story_ally_npc")
-		if not ally.is_in_group(&"interactable"):
-			ally.add_to_group(&"interactable")
-		_story_allies.append(ally)
 
 
 # ==============================================================================
@@ -1842,61 +1885,75 @@ func _on_cutscene_finished(_cutscene_id: StringName, _was_skipped: bool) -> void
 		_waypoint_beacon.call(&"set_suppressed", false)
 
 
-func _on_mission_cutscene_cue_requested(cutscene_id: StringName, context: Dictionary) -> void:
-	if is_instance_valid(_cutscene_director) and _cutscene_director.has_method(&"handle_mission_cutscene_cue"):
-		_cutscene_director.call(&"handle_mission_cutscene_cue", cutscene_id, context)
-
-
 func _wire_event_bus() -> void:
 	var bus: Node = get_node_or_null("/root/EventBus")
 	if not is_instance_valid(bus):
 		return
-
-	if bus.has_signal(&"mission_started"):
-		var cb_start: Callable = Callable(self, &"_on_mission_started")
-		if not bus.is_connected(&"mission_started", cb_start):
-			bus.connect(&"mission_started", cb_start)
-			_signal_disconnectors.append(func() -> void:
-				if is_instance_valid(bus) and bus.is_connected(&"mission_started", cb_start):
-					bus.disconnect(&"mission_started", cb_start)
-			)
-
-	if bus.has_signal(&"mission_completed"):
-		var cb_comp: Callable = Callable(self, &"_on_mission_completed")
-		if not bus.is_connected(&"mission_completed", cb_comp):
-			bus.connect(&"mission_completed", cb_comp)
-			_signal_disconnectors.append(func() -> void:
-				if is_instance_valid(bus) and bus.is_connected(&"mission_completed", cb_comp):
-					bus.disconnect(&"mission_completed", cb_comp)
-			)
-
-	if bus.has_signal(&"weather_state_changed"):
-		var cb_weather: Callable = Callable(self, &"_on_weather_state_changed")
-		if not bus.is_connected(&"weather_state_changed", cb_weather):
-			bus.connect(&"weather_state_changed", cb_weather)
-			_signal_disconnectors.append(func() -> void:
-				if is_instance_valid(bus) and bus.is_connected(&"weather_state_changed", cb_weather):
-					bus.disconnect(&"weather_state_changed", cb_weather)
-			)
-
-	if bus.has_signal(&"graphics_preset_changed"):
-		var cb_preset: Callable = Callable(self, &"_on_graphics_preset_changed")
-		if not bus.is_connected(&"graphics_preset_changed", cb_preset):
-			bus.connect(&"graphics_preset_changed", cb_preset)
-			_signal_disconnectors.append(func() -> void:
-				if is_instance_valid(bus) and bus.is_connected(&"graphics_preset_changed", cb_preset):
-					bus.disconnect(&"graphics_preset_changed", cb_preset)
-			)
+	_connect_bus_signal(bus, &"weather_state_changed", Callable(self, &"_on_weather_state_changed"))
+	_connect_bus_signal(bus, &"graphics_preset_changed", Callable(self, &"_on_graphics_preset_changed"))
+	_connect_bus_signal(bus, &"local_player_ready", Callable(self, &"_on_local_player_ready"))
 
 
-func _on_mission_started(_mission_id: StringName, _title: String, _objective_text: String) -> void:
-	if is_instance_valid(_waypoint_beacon) and _waypoint_beacon.has_method(&"refresh_target"):
-		_waypoint_beacon.call(&"refresh_target", false)
+func _connect_bus_signal(bus: Node, sig: StringName, cb: Callable) -> void:
+	if not bus.has_signal(sig) or bus.is_connected(sig, cb):
+		return
+	bus.connect(sig, cb)
+	_signal_disconnectors.append(func() -> void:
+		if is_instance_valid(bus) and bus.is_connected(sig, cb):
+			bus.disconnect(sig, cb)
+	)
 
 
-func _on_mission_completed(_mission_id: StringName, _reward_credits: int) -> void:
-	if is_instance_valid(_waypoint_beacon) and _waypoint_beacon.has_method(&"refresh_target"):
-		_waypoint_beacon.call(&"refresh_target", false)
+# ==============================================================================
+# 10b. MATCH_MOUNTS loader (ARCHITECTURE.md §8)
+# ==============================================================================
+
+func _run_match_mounts() -> void:
+	## Loads each MATCH_MOUNTS script (if present) and calls its static mount(world).
+	## Runs on host and clients. A broken/missing mount is logged and skipped; the rest still run.
+	mounts_complete = false
+	_mount_results.clear()
+	for path: String in MATCH_MOUNTS:
+		_mount_results[path] = _run_single_mount(path)
+	mounts_complete = true
+	mounts_done.emit()
+
+
+func _run_single_mount(path: String) -> StringName:
+	if not ResourceLoader.exists(path):
+		print("[World] mount missing %s" % path)
+		return &"missing"
+	var res: Resource = ResourceLoader.load(path)
+	var scr: Script = res as Script if (is_instance_valid(res) and res is Script) else null
+	if scr == null:
+		push_warning("[World] mount failed to load %s" % path)
+		print("[World] mount FAILED (load) %s" % path)
+		return &"load_failed"
+	if not _script_declares_method(scr, &"mount"):
+		push_warning("[World] mount script has no static mount(world): %s" % path)
+		print("[World] mount FAILED (no mount method) %s" % path)
+		return &"no_method"
+	# GDScript has no try/catch: a runtime error inside mount() aborts only that call and
+	# returns here, so the remaining mounts still run.
+	scr.call(&"mount", self)
+	print("[World] mounted %s" % path)
+	return &"ok"
+
+
+func _script_declares_method(scr: Script, method_name: StringName) -> bool:
+	if not is_instance_valid(scr):
+		return false
+	if scr.has_method(method_name):
+		return true
+	for m_info: Dictionary in scr.get_script_method_list():
+		if StringName(String(m_info.get("name", ""))) == method_name:
+			return true
+	return false
+
+
+func get_mount_results() -> Dictionary:
+	## path -> &"ok" | &"missing" | &"load_failed" | &"no_method"
+	return _mount_results.duplicate()
 
 
 func _on_weather_state_changed(weather_id: StringName, rain_wetness: float) -> void:
@@ -1922,67 +1979,6 @@ func _on_graphics_preset_changed(preset_name: StringName) -> void:
 	if is_instance_valid(_weather_controller) and _weather_controller.has_method(&"sync_external_rain_rig"):
 		_weather_controller.call(&"sync_external_rain_rig")
 	_schedule_reflection_probe_rebake()
-
-
-func _register_with_autoloads() -> void:
-	var cd: Node = get_node_or_null("/root/CampusDirector")
-	if is_instance_valid(cd):
-		if cd.has_method(&"register_main_world"):
-			cd.call(&"register_main_world", self)
-		elif cd.has_method(&"set_world_root"):
-			cd.call(&"set_world_root", self)
-		elif cd.has_method(&"bind_world"):
-			cd.call(&"bind_world", self)
-		if cd.has_method(&"set_enemies_root"):
-			cd.call(&"set_enemies_root", _enemies_root)
-		if is_instance_valid(_player) and cd.has_method(&"set_player"):
-			cd.call(&"set_player", _player)
-		if is_instance_valid(_panopticon_controller) and cd.has_method(&"register_panopticon_controller"):
-			cd.call(&"register_panopticon_controller", _panopticon_controller)
-
-	var mm: Node = get_node_or_null("/root/MissionManager")
-	if is_instance_valid(mm):
-		if mm.has_method(&"register_world_context"):
-			mm.call(&"register_world_context", self, _enemies_root, _player)
-		else:
-			if mm.has_method(&"register_main_world"):
-				mm.call(&"register_main_world", self)
-			if mm.has_method(&"set_enemies_root"):
-				mm.call(&"set_enemies_root", _enemies_root)
-			if is_instance_valid(_player) and mm.has_method(&"set_player"):
-				mm.call(&"set_player", _player)
-		if mm.has_signal(&"cutscene_cue_requested"):
-			var cb_cue: Callable = Callable(self, &"_on_mission_cutscene_cue_requested")
-			if not mm.is_connected(&"cutscene_cue_requested", cb_cue):
-				mm.connect(&"cutscene_cue_requested", cb_cue)
-				_signal_disconnectors.append(func() -> void:
-					if is_instance_valid(mm) and mm.is_connected(&"cutscene_cue_requested", cb_cue):
-						mm.disconnect(&"cutscene_cue_requested", cb_cue)
-				)
-
-
-func _consume_pending_campaign_intro() -> void:
-	var gs: Node = get_node_or_null("/root/GameState")
-	if not is_instance_valid(gs) or not ("pending_campaign_intro" in gs):
-		return
-	if not bool(gs.get("pending_campaign_intro")):
-		return
-
-	gs.set("pending_campaign_intro", false)
-
-	var mm: Node = get_node_or_null("/root/MissionManager")
-	if is_instance_valid(mm) and mm.has_method(&"start_campaign"):
-		mm.call(&"start_campaign")
-
-	if is_instance_valid(_waypoint_beacon) and _waypoint_beacon.has_method(&"refresh_target"):
-		_waypoint_beacon.call(&"refresh_target", true)
-
-	if is_instance_valid(_cutscene_director):
-		var suppressed: bool = true
-		if _cutscene_director.has_method(&"is_auto_play_suppressed"):
-			suppressed = bool(_cutscene_director.call(&"is_auto_play_suppressed"))
-		if not suppressed and _cutscene_director.has_method(&"play_cutscene"):
-			_cutscene_director.call(&"play_cutscene", &"intro_dead_week", {"mission_id": SchemasScript.MISSION_M01})
 
 
 # ==============================================================================
@@ -2043,16 +2039,43 @@ func get_callboxes() -> Array[Node3D]:
 	return _filter_valid_nodes(_callboxes)
 
 
+## Story NPCs were removed in the PvE pivot; kept as empty shims for old callers.
 func get_mentor_npcs() -> Array[Node3D]:
-	return _filter_valid_nodes(_mentor_npcs)
+	var empty_list: Array[Node3D] = []
+	return empty_list
 
 
 func get_story_allies() -> Array[Node3D]:
-	return _filter_valid_nodes(_story_allies)
+	var empty_list: Array[Node3D] = []
+	return empty_list
+
+
+func get_players_root() -> Node3D:
+	return _players_root if is_instance_valid(_players_root) else null
 
 
 func get_enemies_root() -> Node3D:
 	return _enemies_root if is_instance_valid(_enemies_root) else null
+
+
+func get_pickups_root() -> Node3D:
+	return _pickups_root if is_instance_valid(_pickups_root) else null
+
+
+func get_vehicles_root() -> Node3D:
+	return _vehicles_root if is_instance_valid(_vehicles_root) else null
+
+
+func get_npcs_root() -> Node3D:
+	return _npcs_root if is_instance_valid(_npcs_root) else null
+
+
+func get_systems_root() -> Node3D:
+	return _world_systems if is_instance_valid(_world_systems) else null
+
+
+func get_spawn_points_root() -> Node3D:
+	return _spawn_points_root if is_instance_valid(_spawn_points_root) else null
 
 
 func get_world_environment() -> WorldEnvironment:
@@ -2124,23 +2147,19 @@ func get_couplers() -> Array[Node3D]:
 	return empty_list
 
 
-func spawn_enemy(enemy_id: StringName, world_pos: Vector3) -> Node3D:
-	if not world_pos.is_finite():
+func spawn_enemy(enemy_id: StringName, world_pos: Vector3, opts: Dictionary = {}) -> Node3D:
+	## Host-only. Routes through the Enemies team's enemy_service (group "enemy_service"),
+	## which spawns via Net.spawn_entity so clients replicate it. No direct instantiate path.
+	if not world_pos.is_finite() or not is_inside_tree():
 		return null
-	if not is_instance_valid(_enemies_root):
+	if not multiplayer.is_server():
+		return null  # Enemies are host-authoritative; clients receive them via Net's EnemySpawner.
+	var svc: Node = get_tree().get_first_node_in_group(&"enemy_service")
+	if not is_instance_valid(svc) or not svc.has_method(&"spawn_enemy"):
+		push_warning("[World] spawn_enemy(%s): no enemy_service; enemy not spawned" % enemy_id)
 		return null
-	var scene_path: String = String(SchemasScript.ENEMY_SCENE_PATHS.get(enemy_id, ""))
-	if scene_path.is_empty():
-		return null
-	var enemy_node: Node = _instantiate_packed_scene(scene_path)
-	if not (is_instance_valid(enemy_node) and enemy_node is Node3D):
-		if is_instance_valid(enemy_node):
-			enemy_node.free()
-		return null
-	var enemy: Node3D = enemy_node as Node3D
-	enemy.position = world_pos
-	_enemies_root.add_child(enemy)
-	return enemy
+	var res: Variant = svc.call(&"spawn_enemy", enemy_id, world_pos, opts)
+	return res as Node3D if res is Node3D else null
 
 
 func is_in_cryo_fog(world_pos: Vector3) -> bool:

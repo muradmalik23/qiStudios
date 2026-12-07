@@ -1,0 +1,61 @@
+{
+  "id": "train_whistle_cannon",
+  "name": "Train-Whistle Sonic Cannon",
+  "nickname": "The Boilermaker Special",
+  "slot": "heavy",
+  "kind": "cone",
+  "fire_mode": "charge",
+  "damage_type": "sonic",
+  "damage": 160,
+  "pellets": 1,
+  "rpm": 75,
+  "mag": 0,
+  "reserve": 24,
+  "infinite_reserve": false,
+  "reload_sec": 0,
+  "ammo_per_shot": 0,
+  "range_m": 18,
+  "spread_deg": 0,
+  "ads_spread_mult": 1.0,
+  "crit_mult": 1.0,
+  "shield_mult": 1.0,
+  "frozen_mult": 1.0,
+  "muzzle_speed": 0,
+  "charge_sec": 0.6,
+  "recoil": { "kick": 0.09, "pitch": 5.0, "yaw": 0.6, "trauma": 0.35 },
+  "price": 2200,
+  "starter": false,
+  "flavor": "Robots stopped at the crossing. Permanently.",
+  "feel": "A train-horn chord plus a visible pressure ripple with bass rumble. The full charge plays the real whistle motif.",
+  "color": "#F5E6B8",
+  "color2": "#CFB991",
+  "sfx": {
+    "fire": "wpn_sonic_fire",
+    "fire_alt": "",
+    "charge": "wpn_sonic_charge",
+    "reload": "wpn_sonic_charge_regen",
+    "dry": "wpn_sonic_empty",
+    "equip": "wpn_sonic_equip",
+    "impact": "wpn_sonic_impact",
+    "whistle_full": "wpn_sonic_whistle_full",
+    "drone_crash": "wpn_sonic_drone_crash"
+  },
+  "params": { "cone_deg": 40, "knockback_m": 12, "charges": 3, "charge_regen_sec": 3, "stagger_hp_cap": 1000, "full_shield_mult": 2.0, "stagger_sec": 1.0, "grad_line_range": 30, "grad_line_width_m": 3 },
+  "perks": {
+    "senior": {
+      "id": "rush_hour",
+      "name": "Rush Hour",
+      "desc": "Charge time drops from 0.6 s to 0.4 s. The 5:15 express does not wait.",
+      "params": { "charge_sec": 0.4 },
+      "overrides": { "charge_sec": 0.4 }
+    },
+    "grad": {
+      "id": "freight_priority",
+      "name": "Freight Priority",
+      "desc": "The cone becomes a 30 m x 3 m line that blows through everything in it. Freight has right-of-way; you are not freight.",
+      "params": { "grad_line_range": 30, "line_width_m": 3 },
+      "overrides": {}
+    }
+  },
+  "notes": "Charges model (D-energy): entry.charges max = params.charges (tier-scaled), regen 1 per charge_regen_sec pulling 1 from entry.reserve (24; balance pass, was 15; regen 3 s, was 4); fx.ammo = 0, so mag 0 and ammo_per_shot 0. damage_type 'sonic' per lead ruling #1 (GDD says kinetic; full charge passes opts.shield_mult = full_shield_mult). cone_deg is the full cone angle (half-angle 20). rpm 75 = 0.8 s between blasts. Grad: cone replaced by a 30 m x 3 m line."
+}

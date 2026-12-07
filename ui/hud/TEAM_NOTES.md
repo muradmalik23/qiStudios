@@ -1,0 +1,22 @@
+# HUD sub-team brief (read fully before coding)
+
+Repo: `C:\Users\Murad\Documents\Projects\qiStudios` (Godot 4.6.3, GDScript). Game: BOILER DOWN, PvE LAN co-op (1–5 players) retaking Purdue campus from robots. Witty, AAA-quality. User asked: "steal a good GUI" that makes health, ammo etc. easy to read. We build an ORIGINAL HUD with a Valorant/Apex-inspired layout.
+Also read: `docs/pve/TEAM_BRIEF_COMMON.md`, `docs/pve/ARCHITECTURE.md` §0, §4, §6, §7, `docs/pve/NET_HUD_AUDIO_RESEARCH.md` §3 (layout + design language), `docs/pve/GDD.md` (names: weapons, rarity "class years", rest stops, bosses).
+
+## Framework (already built by the lead, don't restructure)
+- `ui/hud/PveHUD.gd` + `PveHUD.tscn` is the controller. Read its header: it documents the **public API** and the **HUD model dictionary** (`state`) that every widget receives each frame through `apply_state(s)`. It also handles layout: the `WIDGETS` table holds each widget's screen anchor, offset and design size at the **2560x1440 reference** (project stretch is canvas_items/expand, so 1080p is a uniform 0.75x). The lead owns `PveHUD.gd`. If you need a different design_size/offset or a new state key, put it in your report message. Small offset tweaks are fine to ask for.
+- `ui/hud/widgets/HudWidget.gd` is the base class (`extends "res://ui/hud/widgets/HudWidget.gd"`). Variables: `hud` (back-ref), `design_size`, `fullscreen`, `_t` (anim clock). Override `apply_state(s)` and `on_settings_changed()`. Fullscreen widgets get `size` = the visible rect.
+- `ui/hud/HudStyle.gd` (`const HS := preload("res://ui/hud/HudStyle.gd")`) holds the palette, tier colors (Freshman white, Sophomore green, Junior blue, Senior purple, Grad gold), `HS.sem(&"enemy")` colorblind-aware semantic colors, `HS.font(&"bold")` (ChakraPetch), `draw_panel`, `chamfer_poly`, `slant_rect`, `draw_text` (outlined), `draw_label` (tracked uppercase), `draw_keycap`, `draw_ring`, `draw_sweep`, and `HS.g(obj,key,def)`. You may ADD helpers to HudStyle.gd only by appending new static funcs at the end. Never change existing signatures, because other workers edit it in parallel. Re-read the file right before you write, and use small edit operations.
+- Harness: `tests/pve/hud/HudPreview.tscn` drives fake data. Scenarios: `combat|lowhp|downed|spectate|boss|capture|reviving|calm`. You may extend `_seed_state`/`_process` in `tests/pve/hud/HudPreview.gd` with small, additive edits for your widgets' fake data. Coordinate by re-reading it before each edit, and never rewrite the whole file.
+- Capture: `powershell -File tests\pve\hud\capture.ps1 -Scenarios combat,downed -Resolutions 1920x1080,2560x1440 -Tag _yourname`. It takes `.tools\capture.lock` and writes PNGs to `build/captures/hud/`. **Then open the PNG with read_file and critically inspect it.** Other teams share the lock, so it may wait.
+- Headless smoke test: `.tools\godot\Godot_v4.6.3-stable_win64_console.exe --headless --audio-driver Dummy --path . -s res://tests/pve/hud/test_hud_smoke.gd` must stay PASS with no SCRIPT ERROR.
+- PowerShell: put anything containing `>`, `<=` or nested quotes into a .ps1 file. Godot calls take ~1–2 min on this machine, so batch your work.
+
+## Rules
+- Only edit your assigned files, plus the additive edits allowed above. No new `class_name`. No imported textures: draw everything procedurally in `_draw()` (vector shapes plus ChakraPetch). Original art only.
+- Every file must parse at all times.
+- Readability first. Big tabular numerals (≥36 px at 1440p for primary values; ammo/health numbers bigger, 56–72 px). Labels 18–22 px, uppercase, tracked. Use translucent dark chamfered panels (HS.draw_panel) and outlined text, so everything reads over a bright sky. Hairline 1–2 px edges, angled cuts. Animate state changes under 150 ms; pulse only for alerts. Tween values smoothly: health bars lerp, and there is a delayed "damage chunk" trail.
+- Respect `HS.colorblind` and `HS.high_contrast` (use HS.sem / HS.tier_color / HS.panel_color / HS.text_color). Read `hud.settings` for the others (crosshair, damage_numbers, subtitle_size, reduce_shake).
+- Be robust to missing keys in `s` (use `s.get(k, default)`), and to empty arrays.
+- Performance: call `queue_redraw()` only when something changed or is animating.
+- When done, send the lead (your caller) a message with: files written, the screenshots you inspected with absolute paths plus your honest critique, any state keys or API you need, and known gaps.

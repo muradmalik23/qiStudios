@@ -47,11 +47,13 @@ const SHADER_GLASS_PATH: String = "res://shaders/hud_glass_panel.gdshader"
 const SHADER_PORTRAIT_PATH: String = "res://shaders/advisor_portrait_comm.gdshader"
 const META_GLASS_RESIZE_BOUND: StringName = &"_ui_theme_glass_resize_bound"
 
+## One typographic identity: display/body roles use Chakra Petch (same files as FeStyle / PveHUD).
+## Mono roles keep IBM Plex Mono for tabular numerals.
 const FONT_PATHS: Dictionary = {
-	&"display_bold": "res://assets/fonts/SpaceGrotesk-Bold.ttf",
-	&"display_semibold": "res://assets/fonts/SpaceGrotesk-SemiBold.ttf",
-	&"body_medium": "res://assets/fonts/Inter-Medium.ttf",
-	&"body_regular": "res://assets/fonts/Inter-Regular.ttf",
+	&"display_bold": "res://ui/frontend/fonts/ChakraPetch-Bold.ttf",
+	&"display_semibold": "res://ui/frontend/fonts/ChakraPetch-SemiBold.ttf",
+	&"body_medium": "res://ui/frontend/fonts/ChakraPetch-Medium.ttf",
+	&"body_regular": "res://ui/frontend/fonts/ChakraPetch-Regular.ttf",
 	&"mono_bold": "res://assets/fonts/IBMPlexMono-Bold.ttf",
 	&"mono_regular": "res://assets/fonts/IBMPlexMono-Regular.ttf",
 }

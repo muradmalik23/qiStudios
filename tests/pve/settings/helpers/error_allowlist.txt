@@ -1,0 +1,6 @@
+# One regex per line, matched against "<error line> <following line>" by run_all.ps1.
+# Keep this SHORT and specific; every entry hides real output.
+# (Errors attributed to other teams' files are already downgraded to WARN by run_all.ps1.)
+#
+# test_persistence deliberately loads a garbage file to exercise .corrupt recovery.
+ConfigFile parse error at user://test_settings_persistence_corrupt\.cfg

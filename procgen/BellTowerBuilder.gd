@@ -1,26 +1,51 @@
 class_name BellTowerBuilder
 extends RefCounted
-## Procedural Hero Landmark Builder — 49m Neo-Gothic Purdue Bell Tower,
-## 52m Panopticon Singularity Eye Crown, Custom-UV Dual-Aperture Volumetric
-## Searchlight Beacon, 90x90m Wet-Asphalt Boss Plaza & 4 Ceramic Resonance
-## Couplers at (+-28, 0, +-28).
+## Purdue Bell Tower (1995) landmark builder — MAP team contract (docs/pve/map/PLAN.md §5, LANDMARK_BRIEF.md).
 ##
-## Canonical World Position: (0.0, 0.0, 0.0) (SchemasScript.POS_BELL_TOWER).
-## All procedural masonry/trim surfaces use ArchPrimitives (Godot 4 CW outward
-## winding, 4-channel vertex colors R=AO, G=Weather, B=Corruption, A=SubID < 0.99)
-## and Jolt WORLD_STATIC (0x01 / 0x00) orthonormal colliders.
+## `static func build(bldg: Dictionary = {}) -> Node3D`
+##   * bldg = campus_osm.json building dict for OSM way/301837711 (footprint_xz, center_xz, height_m, base_y,
+##     ground_min_y ...). The returned root ("BellTowerHero") sits at the world origin; all children are in WORLD
+##     coordinates (Bell Tower frame, +X east, +Z south). The model is fitted to the real OSM footprint
+##     (5.39 m square shaft, rotated ~49 deg) and the real 48.8 m height (finial tip = base_y + height_m).
+##   * bldg = {} (legacy / TitleScreen call `build()`): same tower at the origin on y = 0 plus a 90x90 m brick
+##     paver plaza so the title backdrop keeps its ground.
+## Look (Commons photos bell_tower_1..3): red-brick shaft with corner pilasters, two thin limestone belt courses,
+## limestone cornice, white limestone clock stage with four round white dials / black Roman numerals, open white
+## belfry (round-arched opening per face, paired square posts, transom beam) with visible bronze bells, white
+## cornice, steep dark maroon standing-seam pyramidal roof with white ribs and a white spire finial.
+## Gameplay: Socket_PanopticonEye at (0, 50, 0) (PanopticonEyeController perch, just above the 48.8 m finial)
+## with the legacy Socket_VolumetricBeam searchlight rig used by ui/TitleScreen.gd; PanopticonEyeGlowLight and
+## BelfryInteriorLight (2 OmniLights total). StaticBody3D collision for shaft/clock/belfry/roof.
+##
+## The inner class `Kit` is a small world-space mesh kit shared by the other landmarks-a builders
+## (EngineeringFountainBuilder, LoebFountainBuilder, UnfinishedPBuilder, JohnPurdueStatueBuilder) via preload.
 
-const ArchPrimitivesScript := preload("res://procgen/ArchPrimitives.gd")
 const MaterialLibraryScript := preload("res://materials/MaterialLibrary.gd")
-const PhysicsLayersScript := preload("res://core/PhysicsLayers.gd")
-const SchemasScript := preload("res://core/Schemas.gd")
+const TERRAIN_DATA_PATH := "res://procgen/terrain/TerrainData.gd"
 
+const SHADER_MASONRY := "res://shaders/landmark_belltower_masonry.gdshader"
+const SHADER_CLOCK := "res://shaders/landmark_belltower_clock.gdshader"
+
+const OSM_ID := "way/301837711"
 const WORLD_POSITION: Vector3 = Vector3(0.0, 0.0, 0.0)
-const PANOPTICON_EYE_POS: Vector3 = Vector3(0.0, 52.0, 0.0)
+const PANOPTICON_EYE_POS: Vector3 = Vector3(0.0, 50.0, 0.0)
 const PLAZA_TOP_Y: float = 0.025
 const PLAZA_HALF_EXTENT: float = 45.0
+const DEFAULT_HEIGHT_M: float = 48.8
+const DEFAULT_SIDE_M: float = 5.39
+const DEFAULT_FOOTPRINT: Array = [[3.81, 0.26], [-0.26, 3.8], [-3.81, -0.26], [0.26, -3.8]]
+const SPIRE_H: float = 2.4
+# Entrance: a door in the +X shaft face (the face the InteriorBellTowerAnvil portal BELL_portal_1 points out of)
+# opening onto a hollow cavity where the interior's entrance stair descends below grade.
+const DOOR_HALF_W: float = 0.80
+const DOOR_H: float = 2.60
+const CAVITY_HALF_W: float = 1.10
+const CAVITY_CEIL_Y: float = 3.0
+const WALL_T: float = 0.35
+const PLINTH_H: float = 0.50
+const TERRAIN_HOLE_HALF: Vector2 = Vector2(2.35, 1.05)  # tower-local x/z half extents of the stairwell hole
 
-# Volumetric Panopticon searchlight frustum cone constants
+# Volumetric Panopticon searchlight frustum (legacy TitleScreen contract)
 const BEAM_START_Z: float = -0.85
 const BEAM_LENGTH: float = 120.0
 const BEAM_APEX_RADIUS: float = 0.60
@@ -31,2032 +56,958 @@ const BEAM_RADIAL_SEGS: int = 32
 const BEAM_AXIAL_RINGS: int = 6
 
 
+# ==============================================================================
+# Mesh kit (shared by landmarks-a builders)
+# ==============================================================================
+
+class Kit:
+	extends RefCounted
+	var tools: Dictionary = {}
+	var xf: Transform3D = Transform3D.IDENTITY
+	var color: Color = Color(1, 1, 1, 1)
+	var tris: int = 0
+
+	func st(key: String) -> SurfaceTool:
+		if not tools.has(key):
+			var s := SurfaceTool.new()
+			s.begin(Mesh.PRIMITIVE_TRIANGLES)
+			tools[key] = s
+		return tools[key] as SurfaceTool
+
+	static func auto_uv(p: Vector3, n: Vector3) -> Vector2:
+		if absf(n.y) > 0.7:
+			return Vector2(p.x, p.z)
+		var t := Vector3(-n.z, 0.0, n.x)
+		var l := t.length()
+		if l < 1e-5:
+			return Vector2(p.x, -p.y)
+		t /= l
+		return Vector2(p.dot(t), -p.y)
+
+	func _v(s: SurfaceTool, p: Vector3, n: Vector3, uv: Vector2) -> void:
+		s.set_color(color)
+		s.set_uv(uv)
+		s.set_normal((xf.basis * n).normalized())
+		s.add_vertex(xf * p)
+
+	## Triangle in LOCAL kit space; auto-oriented so the front face agrees with the supplied normals.
+	func tri(key: String, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3,
+			ua: Vector2, ub: Vector2, uc: Vector2) -> void:
+		var cr: Vector3 = (b - a).cross(c - a)
+		if cr.dot(na + nb + nc) < 0.0:
+			var tp := b
+			b = c
+			c = tp
+			var tn := nb
+			nb = nc
+			nc = tn
+			var tu := ub
+			ub = uc
+			uc = tu
+		var s := st(key)
+		# Godot front faces are clockwise as seen from the front: emit a, c, b.
+		_v(s, a, na, ua)
+		_v(s, c, nc, uc)
+		_v(s, b, nb, ub)
+		tris += 1
+
+	## Flat convex polygon (local). n_out = rough outward direction (sign decides front side).
+	func face(key: String, pts: Array, n_out: Vector3, uvs: Array = []) -> void:
+		var n := Vector3.ZERO
+		var cnt := pts.size()
+		if cnt < 3:
+			return
+		for i in range(cnt):
+			var p0: Vector3 = pts[i]
+			var p1: Vector3 = pts[(i + 1) % cnt]
+			n.x += (p0.y - p1.y) * (p0.z + p1.z)
+			n.y += (p0.z - p1.z) * (p0.x + p1.x)
+			n.z += (p0.x - p1.x) * (p0.y + p1.y)
+		if n.length() < 1e-9:
+			return
+		n = n.normalized()
+		if n_out != Vector3.ZERO and n.dot(n_out) < 0.0:
+			n = -n
+		var has_uv := uvs.size() == cnt
+		var p_0: Vector3 = pts[0]
+		var u0: Vector2 = uvs[0] if has_uv else auto_uv(p_0, n)
+		for i in range(1, cnt - 1):
+			var pa: Vector3 = pts[i]
+			var pb: Vector3 = pts[i + 1]
+			var ua: Vector2 = uvs[i] if has_uv else auto_uv(pa, n)
+			var ub: Vector2 = uvs[i + 1] if has_uv else auto_uv(pb, n)
+			tri(key, p_0, pa, pb, n, n, n, u0, ua, ub)
+
+	func quad(key: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n_out: Vector3) -> void:
+		face(key, [a, b, c, d], n_out)
+
+	## Oriented box: centre c, full size, local basis (orthonormal).
+	func box(key: String, c: Vector3, size: Vector3, bas: Basis = Basis.IDENTITY, skip_bottom: bool = false) -> void:
+		var hx := bas.x * (size.x * 0.5)
+		var hy := bas.y * (size.y * 0.5)
+		var hz := bas.z * (size.z * 0.5)
+		var p := [
+			c - hx - hy - hz, c + hx - hy - hz, c + hx - hy + hz, c - hx - hy + hz,
+			c - hx + hy - hz, c + hx + hy - hz, c + hx + hy + hz, c - hx + hy + hz,
+		]
+		face(key, [p[1], p[2], p[6], p[5]], bas.x)
+		face(key, [p[0], p[4], p[7], p[3]], -bas.x)
+		face(key, [p[4], p[5], p[6], p[7]], bas.y)
+		if not skip_bottom:
+			face(key, [p[0], p[3], p[2], p[1]], -bas.y)
+		face(key, [p[3], p[7], p[6], p[2]], bas.z)
+		face(key, [p[0], p[1], p[5], p[4]], -bas.z)
+
+	## Axis-aligned box from min/max corners (local).
+	func box_mm(key: String, mn: Vector3, mx: Vector3, skip_bottom: bool = false) -> void:
+		box(key, (mn + mx) * 0.5, mx - mn, Basis.IDENTITY, skip_bottom)
+
+	## Box beam between two points (local) with width w (side) and height h (up).
+	func beam(key: String, a: Vector3, b: Vector3, w: float, h: float, up: Vector3 = Vector3.UP) -> void:
+		var d := b - a
+		var l := d.length()
+		if l < 1e-5:
+			return
+		var z := d / l
+		var x := up.cross(z)
+		if x.length() < 1e-4:
+			x = Vector3.RIGHT.cross(z)
+		x = x.normalized()
+		var y := z.cross(x).normalized()
+		box(key, (a + b) * 0.5, Vector3(w, h, l), Basis(x, y, z))
+
+	## Lathe (surface of revolution) around local vertical axis through c. prof = (r, y) points; the outward
+	## normal of segment (p0->p1) is (dy, -dr) — list outer surfaces bottom->top, inner surfaces top->bottom.
+	func lathe(key: String, c: Vector3, prof: PackedVector2Array, segs: int, smooth_deg: float = 50.0,
+			a0: float = 0.0, a1: float = TAU) -> void:
+		var np := prof.size()
+		if np < 2:
+			return
+		var segn: Array[Vector2] = []
+		for i in range(np - 1):
+			var t := prof[i + 1] - prof[i]
+			var nn := Vector2(t.y, -t.x)
+			segn.append(nn.normalized() if nn.length() > 1e-7 else Vector2(1, 0))
+		var cos_lim := cos(deg_to_rad(smooth_deg))
+		var vlen := PackedFloat32Array()
+		vlen.resize(np)
+		vlen[0] = 0.0
+		for i in range(1, np):
+			vlen[i] = vlen[i - 1] + (prof[i] - prof[i - 1]).length()
+		for i in range(np - 1):
+			var n0: Vector2 = segn[i]
+			var n1: Vector2 = segn[i]
+			if i > 0 and segn[i - 1].dot(segn[i]) > cos_lim:
+				n0 = (segn[i - 1] + segn[i]).normalized()
+			if i < np - 2 and segn[i + 1].dot(segn[i]) > cos_lim:
+				n1 = (segn[i + 1] + segn[i]).normalized()
+			var pa := prof[i]
+			var pb := prof[i + 1]
+			if pa.x < 1e-6 and pb.x < 1e-6:
+				continue
+			for j in range(segs):
+				var t0 := a0 + (a1 - a0) * float(j) / float(segs)
+				var t1 := a0 + (a1 - a0) * float(j + 1) / float(segs)
+				var d0 := Vector3(cos(t0), 0.0, sin(t0))
+				var d1 := Vector3(cos(t1), 0.0, sin(t1))
+				var p00 := c + d0 * pa.x + Vector3(0, pa.y, 0)
+				var p01 := c + d1 * pa.x + Vector3(0, pa.y, 0)
+				var p10 := c + d0 * pb.x + Vector3(0, pb.y, 0)
+				var p11 := c + d1 * pb.x + Vector3(0, pb.y, 0)
+				var nn00 := d0 * n0.x + Vector3(0, n0.y, 0)
+				var nn01 := d1 * n0.x + Vector3(0, n0.y, 0)
+				var nn10 := d0 * n1.x + Vector3(0, n1.y, 0)
+				var nn11 := d1 * n1.x + Vector3(0, n1.y, 0)
+				var rr := maxf(maxf(pa.x, pb.x), 0.05)
+				var uv00 := Vector2(t0 * rr, vlen[i])
+				var uv01 := Vector2(t1 * rr, vlen[i])
+				var uv10 := Vector2(t0 * rr, vlen[i + 1])
+				var uv11 := Vector2(t1 * rr, vlen[i + 1])
+				if pa.x > 1e-6:
+					tri(key, p00, p01, p11, nn00, nn01, nn11, uv00, uv01, uv11)
+				if pb.x > 1e-6:
+					tri(key, p00, p11, p10, nn00, nn11, nn10, uv00, uv11, uv10)
+				elif pa.x > 1e-6:
+					pass
+
+	func cylinder(key: String, c_bottom: Vector3, r0: float, r1: float, h: float, segs: int,
+			cap_top: bool = true, cap_bottom: bool = false) -> void:
+		var prof := PackedVector2Array()
+		if cap_bottom:
+			prof.append(Vector2(0.0, 0.0))
+		prof.append(Vector2(r0, 0.0))
+		prof.append(Vector2(r1, h))
+		if cap_top:
+			prof.append(Vector2(0.0, h))
+		lathe(key, c_bottom, prof, segs, 10.0)
+
+	## Flat disc with UV in [0,1]^2 (u along `right`, v down) — for dials / water surfaces.
+	func disc(key: String, c: Vector3, n: Vector3, right: Vector3, r: float, segs: int) -> void:
+		var up := n.cross(right).normalized()
+		var rt := right.normalized()
+		for j in range(segs):
+			var t0 := TAU * float(j) / float(segs)
+			var t1 := TAU * float(j + 1) / float(segs)
+			var q0 := Vector2(cos(t0), sin(t0))
+			var q1 := Vector2(cos(t1), sin(t1))
+			var p0 := c + (rt * q0.x + up * q0.y) * r
+			var p1 := c + (rt * q1.x + up * q1.y) * r
+			tri(key, c, p0, p1, n, n, n, Vector2(0.5, 0.5),
+				Vector2(0.5 + q0.x * 0.5, 0.5 - q0.y * 0.5), Vector2(0.5 + q1.x * 0.5, 0.5 - q1.y * 0.5))
+
+	## Planar annulus (ring) facing n, UV metres in plane.
+	func annulus(key: String, c: Vector3, r_in: float, r_out: float, y: float, segs: int, n_up: bool = true) -> void:
+		var n := Vector3.UP if n_up else Vector3.DOWN
+		for j in range(segs):
+			var t0 := TAU * float(j) / float(segs)
+			var t1 := TAU * float(j + 1) / float(segs)
+			var d0 := Vector3(cos(t0), 0, sin(t0))
+			var d1 := Vector3(cos(t1), 0, sin(t1))
+			face(key, [c + d0 * r_in + Vector3(0, y, 0), c + d0 * r_out + Vector3(0, y, 0),
+				c + d1 * r_out + Vector3(0, y, 0), c + d1 * r_in + Vector3(0, y, 0)], n)
+
+	## Extrude a 2D polygon (u,v) laid in the plane origin + u*ax_u + v*ax_v, thickness along -n by depth.
+	## Front faces +n. Concave polygons OK (triangulated). Side walls for every edge.
+	func extrude(key: String, poly: PackedVector2Array, origin: Vector3, ax_u: Vector3, ax_v: Vector3,
+			n: Vector3, depth: float, sides: bool = true) -> void:
+		var idx := Geometry2D.triangulate_polygon(poly)
+		if idx.is_empty():
+			return
+		var back := -n * depth
+		for k in range(0, idx.size(), 3):
+			var q0 := poly[idx[k]]
+			var q1 := poly[idx[k + 1]]
+			var q2 := poly[idx[k + 2]]
+			var a := origin + ax_u * q0.x + ax_v * q0.y
+			var b := origin + ax_u * q1.x + ax_v * q1.y
+			var cc := origin + ax_u * q2.x + ax_v * q2.y
+			tri(key, a, b, cc, n, n, n, Vector2(q0.x, -q0.y), Vector2(q1.x, -q1.y), Vector2(q2.x, -q2.y))
+			tri(key, a + back, b + back, cc + back, -n, -n, -n,
+				Vector2(-q0.x, -q0.y), Vector2(-q1.x, -q1.y), Vector2(-q2.x, -q2.y))
+		if not sides:
+			return
+		var area := 0.0
+		var cnt := poly.size()
+		for i in range(cnt):
+			var p0 := poly[i]
+			var p1 := poly[(i + 1) % cnt]
+			area += p0.x * p1.y - p1.x * p0.y
+		var sgn := 1.0 if area > 0.0 else -1.0
+		for i in range(cnt):
+			var p0 := poly[i]
+			var p1 := poly[(i + 1) % cnt]
+			var e := p1 - p0
+			var o2 := Vector2(e.y, -e.x) * sgn  # outward for CCW (area>0)
+			var o3 := (ax_u * o2.x + ax_v * o2.y).normalized()
+			var a := origin + ax_u * p0.x + ax_v * p0.y
+			var b := origin + ax_u * p1.x + ax_v * p1.y
+			face(key, [a, b, b + back, a + back], o3)
+
+	func commit(parent: Node3D, prefix: String, mats: Dictionary, shadows: bool = true) -> int:
+		var total := 0
+		for key: String in tools.keys():
+			var s: SurfaceTool = tools[key]
+			s.index()
+			s.generate_tangents()
+			var mesh := s.commit()
+			if mesh == null or mesh.get_surface_count() == 0:
+				continue
+			var mi := MeshInstance3D.new()
+			mi.name = prefix + "_" + key
+			mi.mesh = mesh
+			var m: Material = mats.get(key) as Material
+			if m != null:
+				mi.material_override = m
+			if not shadows:
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent.add_child(mi)
+			total += mesh.surface_get_array_len(0) if mesh.get_surface_count() > 0 else 0
+		return tris
+
+	# --- collision helpers (world transform `wxf` applied to local shapes) ---
+	static func make_body(parent: Node3D, body_name: String) -> StaticBody3D:
+		var body := StaticBody3D.new()
+		body.name = body_name
+		body.collision_layer = 1
+		body.collision_mask = 0
+		parent.add_child(body)
+		return body
+
+	static func col_box(body: StaticBody3D, wxf: Transform3D, c: Vector3, size: Vector3,
+			bas: Basis = Basis.IDENTITY) -> void:
+		var cs := CollisionShape3D.new()
+		var sh := BoxShape3D.new()
+		sh.size = Vector3(maxf(size.x, 0.02), maxf(size.y, 0.02), maxf(size.z, 0.02))
+		cs.shape = sh
+		cs.transform = wxf * Transform3D(bas, c)
+		body.add_child(cs)
+
+	static func col_convex(body: StaticBody3D, wxf: Transform3D, pts: PackedVector3Array) -> void:
+		var cs := CollisionShape3D.new()
+		var sh := ConvexPolygonShape3D.new()
+		var wp := PackedVector3Array()
+		for p in pts:
+			wp.append(wxf * p)
+		sh.points = wp
+		cs.shape = sh
+		body.add_child(cs)
+
+	static func col_cyl(body: StaticBody3D, wxf: Transform3D, c_bottom: Vector3, r: float, h: float) -> void:
+		var cs := CollisionShape3D.new()
+		var sh := CylinderShape3D.new()
+		sh.radius = r
+		sh.height = h
+		cs.shape = sh
+		cs.transform = wxf * Transform3D(Basis.IDENTITY, c_bottom + Vector3(0, h * 0.5, 0))
+		body.add_child(cs)
+
+
+# ==============================================================================
+# Shared static utilities (used by the other landmarks-a builders too)
+# ==============================================================================
+
+static func ground_y(x: float, z: float, fallback: float = 0.0) -> float:
+	if ResourceLoader.exists(TERRAIN_DATA_PATH):
+		var td: Script = load(TERRAIN_DATA_PATH)
+		if td != null and bool(td.call(&"ensure_loaded")):
+			return float(td.call(&"height_at", x, z))
+	return fallback
+
+
+## (min, max) ground Y under a circle (samples centre + 2 rings).
+static func ground_min_max_circle(cx: float, cz: float, r: float, fallback: float = 0.0) -> Vector2:
+	var mn := INF
+	var mx := -INF
+	var any := false
+	if ResourceLoader.exists(TERRAIN_DATA_PATH):
+		var td: Script = load(TERRAIN_DATA_PATH)
+		if td != null and bool(td.call(&"ensure_loaded")):
+			any = true
+			for ring: float in [0.0, 0.5, 1.0]:
+				var n := 1 if ring == 0.0 else 12
+				for k in range(n):
+					var a := TAU * float(k) / float(n)
+					var h := float(td.call(&"height_at", cx + cos(a) * r * ring, cz + sin(a) * r * ring))
+					mn = minf(mn, h)
+					mx = maxf(mx, h)
+	if not any:
+		return Vector2(fallback, fallback)
+	return Vector2(mn, mx)
+
+
+static func extra_pos(bldg: Dictionary, default_xz: Vector2) -> Vector2:
+	var p: Variant = bldg.get("pos", null)
+	if p is Vector3:
+		return Vector2((p as Vector3).x, (p as Vector3).z)
+	if p is Vector2:
+		return p as Vector2
+	if p is Array and (p as Array).size() >= 2:
+		var a := p as Array
+		if a.size() >= 3:
+			return Vector2(float(a[0]), float(a[2]))
+		return Vector2(float(a[0]), float(a[1]))
+	var c: Variant = bldg.get("center_xz", null)
+	if c is Array and (c as Array).size() >= 2:
+		return Vector2(float(c[0]), float(c[1]))
+	if c is Vector2:
+		return c as Vector2
+	return default_xz
+
+
+static func shader_mat(path: String, params: Dictionary = {}) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	if ResourceLoader.exists(path):
+		m.shader = load(path) as Shader
+	for k: String in params.keys():
+		m.set_shader_parameter(k, params[k])
+	return m
+
+
+static func std_mat(col: Color, metallic: float, rough: float, emission: Color = Color(0, 0, 0, 1),
+		e_energy: float = 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.metallic = metallic
+	m.roughness = rough
+	if e_energy > 0.0:
+		m.emission_enabled = true
+		m.emission = emission
+		m.emission_energy_multiplier = e_energy
+	return m
+
+
+static func bronze_mat() -> StandardMaterial3D:
+	# weathered statuary bronze (brown with slight green-black patina)
+	var m := std_mat(Color(0.30, 0.20, 0.12), 0.85, 0.42)
+	m.rim_enabled = true
+	m.rim = 0.25
+	m.rim_tint = 0.6
+	return m
+
+
+static func _footprint_points(bldg: Dictionary) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	var fp: Variant = bldg.get("footprint_xz", null)
+	if fp is PackedVector2Array:
+		for v in (fp as PackedVector2Array):
+			out.append(v)
+	elif fp is Array:
+		for e in (fp as Array):
+			if e is Vector2:
+				out.append(e as Vector2)
+			elif e is Array and (e as Array).size() >= 2:
+				out.append(Vector2(float(e[0]), float(e[1])))
+	if out.size() > 1 and out[0].distance_to(out[out.size() - 1]) < 0.01:
+		out.remove_at(out.size() - 1)
+	return out
+
+
+# ==============================================================================
+# Bell Tower
+# ==============================================================================
+
 static func build_bell_tower() -> Node3D:
 	return build()
 
 
-static func build() -> Node3D:
+static func build(bldg: Dictionary = {}) -> Node3D:
+	var legacy_mode := bldg.is_empty()
 	var root := Node3D.new()
-	root.name = "BellTower"
-	root.position = SchemasScript.POS_BELL_TOWER
+	root.name = "BellTowerHero"
 
-	# SurfaceTools for shared tower shaft & architectural meshes (NOT excluded from shaft_bb)
-	var st_brick: SurfaceTool = ArchPrimitivesScript.begin_surface()
-	var st_stone: SurfaceTool = ArchPrimitivesScript.begin_surface()
-	var st_clock: SurfaceTool = ArchPrimitivesScript.begin_surface()
-	var st_bells: SurfaceTool = ArchPrimitivesScript.begin_surface()
-	var st_metal: SurfaceTool = ArchPrimitivesScript.begin_surface()
-	var st_cyber: SurfaceTool = ArchPrimitivesScript.begin_surface()
-	var st_eye_core: SurfaceTool = ArchPrimitivesScript.begin_surface()
-	var st_eye_iris: SurfaceTool = ArchPrimitivesScript.begin_surface()
+	# ---- fit to footprint ----
+	var fp := _footprint_points(bldg)
+	if fp.size() < 3:
+		fp.clear()
+		for e in DEFAULT_FOOTPRINT:
+			fp.append(Vector2(float(e[0]), float(e[1])))
+	var centre := Vector2.ZERO
+	for v in fp:
+		centre += v
+	centre /= float(fp.size())
+	var cz: Variant = bldg.get("center_xz", null)
+	if cz is Array and (cz as Array).size() >= 2:
+		centre = Vector2(float(cz[0]), float(cz[1]))
+	var side := 0.0
+	for i in range(fp.size()):
+		side += fp[i].distance_to(fp[(i + 1) % fp.size()])
+	side /= float(fp.size())
+	if fp.size() != 4 or side < 3.0 or side > 9.0:
+		side = DEFAULT_SIDE_M
+	var e0 := fp[1] - fp[0]
+	var ang := fposmod(atan2(e0.y, e0.x), PI * 0.5)
+	var height_m := float(bldg.get("height_m", DEFAULT_HEIGHT_M))
+	if height_m < 30.0 or height_m > 70.0:
+		height_m = DEFAULT_HEIGHT_M
 
-	# SurfaceTools for 90x90m boss plaza meshes (names contain "Plaza" for shaft_bb filter)
-	var st_plaza_asphalt: SurfaceTool = ArchPrimitivesScript.begin_surface()
-	var st_plaza_stone: SurfaceTool = ArchPrimitivesScript.begin_surface()
-	var st_plaza_bronze: SurfaceTool = ArchPrimitivesScript.begin_surface()
+	var g_min: float
+	var base_y: float
+	if legacy_mode:
+		g_min = 0.0
+		base_y = 0.0
+	else:
+		var g := ground_y(centre.x, centre.y, float(bldg.get("base_y", 0.0)))
+		g_min = float(bldg.get("ground_min_y", g))
+		var g_max := float(bldg.get("ground_max_y", g))
+		base_y = float(bldg.get("base_y", g_min + clampf(g_max - g_min, 0.0, 0.6)))
 
-	var crown_glb: Node3D = _try_instantiate_glb(&"hero_bell_tower_crown")
-	var build_upper_visuals: bool = (crown_glb == null)
+	var wxf := Transform3D(Basis(Vector3.UP, -ang), Vector3(centre.x, base_y, centre.y))
+	var k := Kit.new()
+	k.xf = wxf
+	var body := Kit.make_body(root, "BellTowerStaticBody")
 
-	# Build architectural tiers bottom-to-top with strict non-coplanar clearances
-	_build_boss_plaza(st_plaza_asphalt, st_plaza_stone, st_plaza_bronze, root)
-	_build_vaulted_base(st_brick, st_stone, st_metal, st_bells, root)
-	_build_mid_shaft(st_brick, st_stone, st_metal, st_cyber, root)
-	_build_clock_tier(st_brick, st_stone, st_clock, st_metal, root, build_upper_visuals)
-	_build_gothic_belfry(st_brick, st_stone, st_bells, st_metal, root, build_upper_visuals)
-	_build_spire_crown_and_eye(st_stone, st_metal, st_cyber, st_eye_core, st_eye_iris, root, build_upper_visuals)
+	var hw := side * 0.5
+	var foot := (g_min - 0.45) - base_y  # local y of foundation bottom
+	# Vertical stack (local y above base_y), finial tip at height_m (proportions measured on bell_tower_1.jpg).
+	var H := height_m
+	var apex_y := H - SPIRE_H         # roof apex / spire base
+	var R0 := apex_y - 4.6            # roof eave line
+	var BE := R0 - 0.55               # belfry entablature top / cornice base
+	var BS := BE - 1.35               # arch springing line
+	var B0 := BS - 3.9                # belfry floor (top of clock stage)
+	var C1 := B0
+	var C0 := C1 - 4.3                # clock stage bottom
+	var SH := C0 - 0.45               # brick shaft top
 
-	# Commit tower shaft meshes (guard surface_count > 0 so suppressed tiers never create 0-surface MeshInstance3Ds)
-	var brick_mesh: ArrayMesh = ArchPrimitivesScript.commit_surface(
-		st_brick, MaterialLibraryScript.get_purdue_brick(&"bell_tower"), null, false
-	)
-	if brick_mesh != null and brick_mesh.get_surface_count() > 0:
-		ArchPrimitivesScript.create_mesh_instance("TowerBrickShaftMesh", brick_mesh, Vector3.ZERO, root)
+	_tower_base(k, body, wxf, hw, foot)
+	_tower_shaft(k, body, wxf, hw, SH)
+	_tower_clock_stage(k, body, wxf, hw, C0, C1)
+	_tower_belfry(k, body, wxf, hw, B0, BS, BE)
+	_tower_roof(k, body, wxf, hw, BE, R0, apex_y)
+	if not legacy_mode:
+		# Polygon (world XZ) where terrain collision/render must be holed so the entrance stairwell under the
+		# tower is reachable (docs/pve/requests/map_to_terrain_belltower_hole.md).
+		var hole := PackedVector2Array()
+		for q: Vector2 in [Vector2(-TERRAIN_HOLE_HALF.x, -TERRAIN_HOLE_HALF.y), Vector2(TERRAIN_HOLE_HALF.x, -TERRAIN_HOLE_HALF.y),
+				Vector2(TERRAIN_HOLE_HALF.x, TERRAIN_HOLE_HALF.y), Vector2(-TERRAIN_HOLE_HALF.x, TERRAIN_HOLE_HALF.y)]:
+			var w := wxf * Vector3(q.x, 0.0, q.y)
+			hole.append(Vector2(w.x, w.z))
+		root.set_meta(&"terrain_hole_xz", hole)
 
-	var stone_mesh: ArrayMesh = ArchPrimitivesScript.commit_surface(
-		st_stone, MaterialLibraryScript.get_indiana_limestone(&"trim"), null, false
-	)
-	if stone_mesh != null and stone_mesh.get_surface_count() > 0:
-		ArchPrimitivesScript.create_mesh_instance("TowerLimestoneTrimMesh", stone_mesh, Vector3.ZERO, root)
+	var mats := {
+		"brick": shader_mat(SHADER_MASONRY, {"mode": 0}),
+		"stone": shader_mat(SHADER_MASONRY, {"mode": 1, "block_size": Vector2(1.35, 0.68),
+			"stone_col": Color(0.80, 0.77, 0.70), "stone_col2": Color(0.72, 0.69, 0.62)}),
+		"white": shader_mat(SHADER_MASONRY, {"mode": 1, "block_size": Vector2(1.6, 0.9), "joint_w": 0.004,
+			"stone_col": Color(0.90, 0.89, 0.86), "stone_col2": Color(0.84, 0.83, 0.79), "bump_strength": 0.6}),
+		"clock": shader_mat(SHADER_CLOCK, {}),
+		"roof": std_mat(Color(0.34, 0.09, 0.09), 0.0, 0.6),  # dark maroon standing-seam metal (red in sun, near-black in shade: bell_tower_2/3)
+		"metal": std_mat(Color(0.05, 0.05, 0.055), 0.6, 0.45),
+		"bronze": bronze_mat(),
+		"wood": std_mat(Color(0.20, 0.15, 0.11), 0.0, 0.85),
+	}
+	if legacy_mode:
+		_title_plaza(root)
+	k.commit(root, "BellTower", mats)
 
-	var clock_mesh: ArrayMesh = ArchPrimitivesScript.commit_surface(
-		st_clock, MaterialLibraryScript.get_clock_face_glow(), null, true, 42.0
-	)
-	if clock_mesh != null and clock_mesh.get_surface_count() > 0:
-		ArchPrimitivesScript.create_mesh_instance("TowerClockFacesMesh", clock_mesh, Vector3.ZERO, root)
-
-	var bells_mesh: ArrayMesh = ArchPrimitivesScript.commit_surface(
-		st_bells, MaterialLibraryScript.get_bronze_gold_metal(), null, true, 42.0
-	)
-	if bells_mesh != null and bells_mesh.get_surface_count() > 0:
-		ArchPrimitivesScript.create_mesh_instance("TowerBelfryBellsMesh", bells_mesh, Vector3.ZERO, root)
-
-	var metal_mesh: ArrayMesh = ArchPrimitivesScript.commit_surface(
-		st_metal, MaterialLibraryScript.get_dark_metal(), null, false
-	)
-	if metal_mesh != null and metal_mesh.get_surface_count() > 0:
-		ArchPrimitivesScript.create_mesh_instance("TowerMetalDetailsMesh", metal_mesh, Vector3.ZERO, root)
-
-	var cyber_mesh: ArrayMesh = ArchPrimitivesScript.commit_surface(
-		st_cyber, MaterialLibraryScript.get_cyber_corruption(0.92, 8.5), null, false
-	)
-	if cyber_mesh != null and cyber_mesh.get_surface_count() > 0:
-		ArchPrimitivesScript.create_mesh_instance("TowerCyberConduitMesh", cyber_mesh, Vector3.ZERO, root)
-
-	var eye_mesh: ArrayMesh = ArchPrimitivesScript.commit_surface(
-		st_eye_core, MaterialLibraryScript.get_emissive_accent(Color(1.0, 0.18, 0.10, 1.0), 9.5), null, true, 65.0
-	)
-	eye_mesh = ArchPrimitivesScript.commit_surface(
-		st_eye_iris, MaterialLibraryScript.get_emissive_accent(Color(1.0, 0.78, 0.18, 1.0), 7.5), eye_mesh, true, 45.0
-	)
-	if eye_mesh != null and eye_mesh.get_surface_count() > 0:
-		ArchPrimitivesScript.create_mesh_instance("TowerPanopticonEyeMesh", eye_mesh, Vector3.ZERO, root)
-
-	if crown_glb != null:
-		crown_glb.name = "TowerCrownHeroVisual"
-		crown_glb.position = Vector3(0.0, 33.40, 0.0)
-		crown_glb.rotation_degrees = Vector3.ZERO
-		crown_glb.scale = Vector3.ONE
-		_sanitize_tower_crown_glb(crown_glb)
-		root.add_child(crown_glb)
-
-	# Commit 90x90m boss plaza meshes (all names contain "Plaza")
-	var plaza_asphalt_mesh: ArrayMesh = ArchPrimitivesScript.commit_surface(
-		st_plaza_asphalt, MaterialLibraryScript.get_wet_asphalt(false, 2.0, 0.68), null, false
-	)
-	if plaza_asphalt_mesh != null and plaza_asphalt_mesh.get_surface_count() > 0:
-		ArchPrimitivesScript.create_mesh_instance("BossPlazaSurface", plaza_asphalt_mesh, Vector3.ZERO, root)
-
-	var plaza_stone_mesh: ArrayMesh = ArchPrimitivesScript.commit_surface(
-		st_plaza_stone, MaterialLibraryScript.get_indiana_limestone(&"default"), null, false
-	)
-	if plaza_stone_mesh != null and plaza_stone_mesh.get_surface_count() > 0:
-		ArchPrimitivesScript.create_mesh_instance("PlazaPerimeterLimestone", plaza_stone_mesh, Vector3.ZERO, root)
-
-	var plaza_bronze_mesh: ArrayMesh = ArchPrimitivesScript.commit_surface(
-		st_plaza_bronze, MaterialLibraryScript.get_bronze_gold_metal(), null, false
-	)
-	if plaza_bronze_mesh != null and plaza_bronze_mesh.get_surface_count() > 0:
-		ArchPrimitivesScript.create_mesh_instance("PlazaBronzeCompass", plaza_bronze_mesh, Vector3.ZERO, root)
-
-	# Build 4 Ceramic Resonance Couplers directly under BellTower as Socket_Coupler_0..3
-	_build_resonance_couplers(root)
-
-	# Build Panopticon Eye socket, rotatable beam pivot, and dual-aperture custom-UV cones
 	_build_panopticon_beam_rig(root)
+	_build_lights(root, wxf, BS, B0)
 
-	# Standardized gameplay & mission sockets
-	ArchPrimitivesScript.add_socket(root, "Socket_UnderArchTrigger", Vector3(0.0, 2.0, 0.0))
-	ArchPrimitivesScript.add_socket(root, "Socket_M06Corona", SchemasScript.POS_HELLO_WALK_START)
-	ArchPrimitivesScript.add_socket(root, "Socket_Log_BS10", Vector3(6.5, 0.8, 6.5))
-	ArchPrimitivesScript.add_socket(root, "Socket_BossSpawn", Vector3(0.0, 0.0, 34.0))
-
-	# 3 zero-shadow architectural OmniLight3D accents (1440p >= 110 FPS shadow budget)
-	_build_accent_lights(root)
-
+	var bt := wxf * Vector3(0, BE - 0.9, 0)
+	_add_marker(root, "Socket_BelfryCentre", bt)
+	_add_marker(root, "Socket_UnderArchTrigger", wxf * Vector3(0, 2.0, 0))
+	_add_marker(root, "Socket_BossSpawn", Vector3(centre.x, base_y, centre.y + 34.0))
+	root.set_meta(&"osm_id", OSM_ID)
+	root.set_meta(&"tri_count", k.tris)
+	root.set_meta(&"finial_top_y", base_y + H)
 	return root
 
 
-# ==============================================================================
-# Tier 0: 90x90m Wet-Asphalt Boss Plaza, Medallion, Compass & Tactical Curbs
-# ==============================================================================
+static func _add_marker(parent: Node3D, n: String, p: Vector3) -> Marker3D:
+	var m := Marker3D.new()
+	m.name = n
+	m.position = p
+	parent.add_child(m)
+	return m
 
-static func _build_boss_plaza(
-	st_asphalt: SurfaceTool,
-	st_stone: SurfaceTool,
-	st_bronze: SurfaceTool,
-	root: Node3D
-) -> void:
-	var vc_plaza_edge: Color = ArchPrimitivesScript.encode_vcolor(0.76, 0.25, 0.0, 0.0)
-	var vc_plaza_top: Color = ArchPrimitivesScript.encode_vcolor(0.96, 0.14, 0.0, 0.0)
-	var vc_curb_bot: Color = ArchPrimitivesScript.encode_vcolor(0.68, 0.36, 0.0, 0.15)
-	var vc_curb_top: Color = ArchPrimitivesScript.encode_vcolor(0.96, 0.12, 0.0, 0.15)
-	var vc_bronze_bot: Color = ArchPrimitivesScript.encode_vcolor(0.78, 0.18, 0.0, 0.30)
-	var vc_bronze_top: Color = ArchPrimitivesScript.encode_vcolor(1.00, 0.06, 0.0, 0.30)
 
-	# Beveled 90.6 -> 90.0m wet-asphalt boss plaza slab (Y = -0.050 .. +0.025m)
-	ArchPrimitivesScript.add_tapered_prism(
-		st_asphalt,
-		Vector3(0.0, -0.050, 0.0),
-		Vector2(90.6, 90.6),
-		Vector2(90.0, 90.0),
-		0.075,
-		vc_plaza_edge,
-		vc_plaza_top,
-		1.0
-	)
-	# Exact flush Jolt floor collider (top surface at Y = +0.025m)
-	ArchPrimitivesScript.create_static_box_collider(
-		"BossPlazaFloorCol",
-		Vector3(0.0, -0.475, 0.0),
-		Vector3(90.0, 1.00, 90.0),
-		root
-	)
+static func _tower_base(k: Kit, body: StaticBody3D, wxf: Transform3D, hw: float, foot: float) -> void:
+	# The real tower rises straight out of the brick plaza: only a low (~0.5 m) limestone plinth course with a
+	# small set-back cap. The plinth is a ring (the shaft core sits inside it) broken on the +X face for the door.
+	var o1 := hw + 0.10
+	var o2 := hw + 0.05
+	var inner := hw - 0.30
+	var tiers := [[o1, foot, PLINTH_H - 0.10], [o2, PLINTH_H - 0.10, PLINTH_H]]
+	for ti in range(tiers.size()):
+		var tr: Array = tiers[ti]
+		var o := float(tr[0])
+		var y0 := float(tr[1])
+		var y1 := float(tr[2])
+		var sb := ti == 0
+		var pieces: Array = [
+			[Vector3(-o, y0, -o), Vector3(o, y1, -inner)],                   # -Z strip
+			[Vector3(-o, y0, inner), Vector3(o, y1, o)],                     # +Z strip
+			[Vector3(-o, y0, -inner), Vector3(-inner, y1, inner)],           # -X strip
+			[Vector3(inner, y0, -inner), Vector3(o, y1, -DOOR_HALF_W)],      # +X strip (door split)
+			[Vector3(inner, y0, DOOR_HALF_W), Vector3(o, y1, inner)],
+		]
+		for pc: Array in pieces:
+			var mn: Vector3 = pc[0]
+			var mx: Vector3 = pc[1]
+			k.box_mm("stone", mn, mx, sb)
+			Kit.col_box(body, wxf, (mn + mx) * 0.5, mx - mn)
+	# bronze dedication plaque on the +Z face
+	k.box("bronze", Vector3(0, 1.75, hw + 0.03), Vector3(0.62, 0.46, 0.04))
+	# walkable floor in the door gap (flush with the plaza) + a thin grade apron around the tower so the player
+	# never falls where the terrain is holed for the stairwell (terrain hole cells reach ~2 m beyond the shaft).
+	# limestone door sill spanning the plinth gap from the interior threshold out over the plaza edge (hides the
+	# terrain strip between plaza and threshold); walkable, 4 cm proud of grade
+	var sill_mn := Vector3(hw - 0.40, -0.30, -DOOR_HALF_W)
+	var sill_mx := Vector3(hw + 0.12, 0.04, DOOR_HALF_W)
+	k.box_mm("stone", sill_mn, sill_mx, true)
+	Kit.col_box(body, wxf, (sill_mn + sill_mx) * 0.5, sill_mx - sill_mn)
+	var ap0 := o1
+	var ap1 := hw + 2.5
+	var apron: Array = [
+		[Vector3(-ap1, -0.10, -ap1), Vector3(ap1, 0.02, -ap0)],
+		[Vector3(-ap1, -0.10, ap0), Vector3(ap1, 0.02, ap1)],
+		[Vector3(-ap1, -0.10, -ap0), Vector3(-ap0, 0.02, ap0)],
+		[Vector3(ap0, -0.10, -ap0), Vector3(ap1, 0.02, ap0)],
+	]
+	for pc2: Array in apron:
+		var mn2: Vector3 = pc2[0]
+		var mx2: Vector3 = pc2[1]
+		Kit.col_box(body, wxf, (mn2 + mx2) * 0.5, mx2 - mn2)
 
-	# Central under-tower octagonal Indiana limestone medallion (top Y = +0.045m, open bottom)
-	ArchPrimitivesScript.add_cylinder(
-		st_stone,
-		Vector3(0.0, -0.015, 0.0),
-		6.50,
-		6.35,
-		0.060,
-		8,
-		false,
-		true,
-		vc_curb_bot,
-		vc_curb_top
-	)
 
-	# Disjoint bronze compass inlay (center boss + annular ring + 4 cardinal radial bars)
-	ArchPrimitivesScript.add_cylinder(
-		st_bronze,
-		Vector3(0.0, 0.005, 0.0),
-		0.68,
-		0.62,
-		0.057,
-		8,
-		false,
-		true,
-		vc_bronze_bot,
-		vc_bronze_top
-	)
-	_add_open_bottom_annulus(
-		st_bronze,
-		Vector3.ZERO,
-		1.45,
-		1.85,
-		0.005,
-		0.058,
-		24,
-		vc_bronze_bot,
-		vc_bronze_top
-	)
-	# 4 disjoint cardinal compass pointer bars starting cleanly outside ring (r in [1.90, 5.45]m)
-	for dir_i: int in range(4):
-		var bar_center: Vector3
-		var bar_size: Vector3
-		match dir_i:
-			0:
-				bar_center = Vector3(0.0, 0.0325, -3.675)
-				bar_size = Vector3(0.26, 0.055, 3.55)
-			1:
-				bar_center = Vector3(0.0, 0.0325, 3.675)
-				bar_size = Vector3(0.26, 0.055, 3.55)
-			2:
-				bar_center = Vector3(3.675, 0.0325, 0.0)
-				bar_size = Vector3(3.55, 0.055, 0.26)
-			_:
-				bar_center = Vector3(-3.675, 0.0325, 0.0)
-				bar_size = Vector3(3.55, 0.055, 0.26)
-		ArchPrimitivesScript.add_box(st_bronze, bar_center, bar_size, vc_bronze_bot, vc_bronze_top)
-
-	# Perimeter Indiana limestone curbs & waist-high cover walls leaving 16m-wide N/S/E/W vehicle approaches
-	# 4 Corner stone piers (|X|, |Z| in [44.30, 45.10], Y in [-0.02, +1.12])
-	var corner_idx: int = 0
+static func _tower_shaft(k: Kit, body: StaticBody3D, wxf: Transform3D, hw: float, SH: float) -> void:
+	var y0 := PLINTH_H - 0.08
+	var pil := 0.78          # corner pilaster width
+	var rec := 0.07          # panel recess
+	var wi := hw - rec
+	var cw := CAVITY_HALF_W
+	var fx := hw - WALL_T    # inner face of the front (+X, door) wall
+	var bx := -hw + WALL_T   # inner face of the back wall
+	var cy := CAVITY_CEIL_Y
+	var top_lo := cy + 0.20
+	# lower core: hollow around the entrance cavity (|z| < cw, bx < x < fx, y < cy) with the door in the +X face
+	var low_pieces: Array = [
+		[Vector3(-wi, -0.30, -wi), Vector3(wi, top_lo, -cw)],
+		[Vector3(-wi, -0.30, cw), Vector3(wi, top_lo, wi)],
+		[Vector3(-wi, -0.30, -cw), Vector3(bx, top_lo, cw)],
+		[Vector3(fx, -0.30, -cw), Vector3(wi, top_lo, -DOOR_HALF_W)],
+		[Vector3(fx, -0.30, DOOR_HALF_W), Vector3(wi, top_lo, cw)],
+		[Vector3(fx, DOOR_H, -DOOR_HALF_W), Vector3(wi, top_lo, DOOR_HALF_W)],
+		[Vector3(bx, cy, -cw), Vector3(fx, top_lo, cw)],
+	]
+	for pc: Array in low_pieces:
+		var mn: Vector3 = pc[0]
+		var mx: Vector3 = pc[1]
+		k.box_mm("brick", mn, mx)
+		# colliders reach the pilaster face (hw) on the outside
+		var cmn := Vector3(mn.x if mn.x > -wi + 0.001 else -hw, mn.y, mn.z if mn.z > -wi + 0.001 else -hw)
+		var cmx := Vector3(mx.x if mx.x < wi - 0.001 else hw, mx.y, mx.z if mx.z < wi - 0.001 else hw)
+		Kit.col_box(body, wxf, (cmn + cmx) * 0.5, cmx - cmn)
+	# upper (solid) recessed brick core
+	k.box_mm("brick", Vector3(-wi, top_lo, -wi), Vector3(wi, SH, wi), true)
+	# corner pilasters (full height)
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
-			var cpos := Vector3(sx * 44.70, 0.55, sz * 44.70)
-			ArchPrimitivesScript.add_box(st_stone, cpos, Vector3(0.80, 1.14, 0.80), vc_curb_bot, vc_curb_top)
-			ArchPrimitivesScript.add_box(
-				st_stone,
-				Vector3(sx * 44.70, 1.19, sz * 44.70),
-				Vector3(0.92, 0.14, 0.92),
-				vc_curb_bot,
-				vc_curb_top
-			)
-			ArchPrimitivesScript.create_static_box_collider(
-				"PlazaCornerPierCol_%d" % corner_idx,
-				Vector3(sx * 44.70, 0.63, sz * 44.70),
-				Vector3(0.92, 1.26, 0.92),
-				root
-			)
-			corner_idx += 1
-
-	# 8 half-edge curbs (|u| in [8.00, 44.30], |w| in [44.40, 45.00], Y in [-0.02, +0.18])
-	# plus 16 waist-high tactical seating/cover walls (Y in [0.18, 0.83], width 0.44m < 0.60m curb)
-	var wall_idx: int = 0
-	var cover_spans: Array[Vector2] = [Vector2(13.0, 23.0), Vector2(28.0, 38.0)]
-	for side_sign: float in [-1.0, 1.0]:
-		for half_sign: float in [-1.0, 1.0]:
-			var u_mid: float = half_sign * 26.15
-			var curb_len: float = 36.30
-			# N/S curb along X
-			ArchPrimitivesScript.add_box(
-				st_stone,
-				Vector3(u_mid, 0.08, side_sign * 44.70),
-				Vector3(curb_len, 0.20, 0.60),
-				vc_curb_bot,
-				vc_curb_top
-			)
-			# E/W curb along Z
-			ArchPrimitivesScript.add_box(
-				st_stone,
-				Vector3(side_sign * 44.70, 0.08, u_mid),
-				Vector3(0.60, 0.20, curb_len),
-				vc_curb_bot,
-				vc_curb_top
-			)
-
-			# Tactical seating/cover walls atop each half-edge curb
-			for span: Vector2 in cover_spans:
-				var seg_mid: float = half_sign * 0.5 * (span.x + span.y)
-				var seg_len: float = span.y - span.x
-				# N/S seating wall + cap
-				var ns_pos := Vector3(seg_mid, 0.505, side_sign * 44.70)
-				ArchPrimitivesScript.add_box(st_stone, ns_pos, Vector3(seg_len, 0.65, 0.44), vc_curb_bot, vc_curb_top)
-				ArchPrimitivesScript.add_box(
-					st_stone,
-					Vector3(seg_mid, 0.87, side_sign * 44.70),
-					Vector3(seg_len + 0.16, 0.08, 0.56),
-					vc_curb_bot,
-					vc_curb_top
-				)
-				ArchPrimitivesScript.create_static_box_collider(
-					"PlazaCoverWallCol_%d" % wall_idx,
-					Vector3(seg_mid, 0.455, side_sign * 44.70),
-					Vector3(seg_len + 0.16, 0.91, 0.56),
-					root
-				)
-				wall_idx += 1
-
-				# E/W seating wall + cap
-				var ew_pos := Vector3(side_sign * 44.70, 0.505, seg_mid)
-				ArchPrimitivesScript.add_box(st_stone, ew_pos, Vector3(0.44, 0.65, seg_len), vc_curb_bot, vc_curb_top)
-				ArchPrimitivesScript.add_box(
-					st_stone,
-					Vector3(side_sign * 44.70, 0.87, seg_mid),
-					Vector3(0.56, 0.08, seg_len + 0.16),
-					vc_curb_bot,
-					vc_curb_top
-				)
-				ArchPrimitivesScript.create_static_box_collider(
-					"PlazaCoverWallCol_%d" % wall_idx,
-					Vector3(side_sign * 44.70, 0.455, seg_mid),
-					Vector3(0.56, 0.91, seg_len + 0.16),
-					root
-				)
-				wall_idx += 1
+			var mn := Vector3(minf(sx * hw, sx * (hw - pil)), y0, minf(sz * hw, sz * (hw - pil)))
+			var mx := Vector3(maxf(sx * hw, sx * (hw - pil)), SH, maxf(sz * hw, sz * (hw - pil)))
+			k.box_mm("brick", mn, mx, true)
+	# limestone door surround on the +X face (jambs + head)
+	for sj: float in [-1.0, 1.0]:
+		var j0 := sj * DOOR_HALF_W
+		var j1 := sj * (DOOR_HALF_W + 0.20)
+		k.box_mm("stone", Vector3(wi - 0.02, PLINTH_H - 0.10, minf(j0, j1)), Vector3(hw + 0.04, DOOR_H, maxf(j0, j1)))
+	k.box_mm("stone", Vector3(wi - 0.02, DOOR_H, -DOOR_HALF_W - 0.26), Vector3(hw + 0.06, DOOR_H + 0.32, DOOR_HALF_W + 0.26))
+	# door reveal lining (stone soffit/jamb faces through the wall thickness)
+	k.box_mm("stone", Vector3(fx, DOOR_H - 0.04, -DOOR_HALF_W), Vector3(wi, DOOR_H, DOOR_HALF_W))
+	# two thin limestone belt courses + stone pads on the pilasters above each
+	var belts := [SH - 7.0, 6.2]
+	for by: float in belts:
+		k.box_mm("stone", Vector3(-hw - 0.09, by, -hw - 0.09), Vector3(hw + 0.09, by + 0.26, hw + 0.09))
+		for s in range(4):
+			var bas := Basis(Vector3.UP, s * PI * 0.5)
+			for side_sign: float in [-1.0, 1.0]:
+				var c := bas * Vector3(side_sign * (hw - pil * 0.5), by + 0.26 + 0.17, hw + 0.012)
+				k.box("stone", c, Vector3(pil - 0.04, 0.34, 0.03), bas)
+		# small keystone pad in the middle of each face below the belt
+		for s in range(4):
+			var bas2 := Basis(Vector3.UP, s * PI * 0.5)
+			k.box("stone", bas2 * Vector3(0, by - 0.16, hw - rec + 0.015), Vector3(0.9, 0.32, 0.03), bas2)
+	# limestone cornice (two projecting tiers) at shaft top
+	k.box_mm("stone", Vector3(-hw - 0.08, SH - 0.32, -hw - 0.08), Vector3(hw + 0.08, SH, hw + 0.08))
+	k.box_mm("stone", Vector3(-hw - 0.2, SH, -hw - 0.2), Vector3(hw + 0.2, SH + 0.22, hw + 0.2))
+	k.box_mm("stone", Vector3(-hw - 0.12, SH + 0.22, -hw - 0.12), Vector3(hw + 0.12, SH + 0.45, hw + 0.12))
+	Kit.col_box(body, wxf, Vector3(0, (top_lo + SH + 0.45) * 0.5, 0), Vector3(hw * 2.0, SH + 0.45 - top_lo, hw * 2.0))
 
 
-# ==============================================================================
-# Tier 1: Vaulted Base (Y = 0.00..9.09m), Corner Buttresses & Open Pointed Arches
-# ==============================================================================
-
-static func _build_vaulted_base(
-	st_brick: SurfaceTool,
-	st_stone: SurfaceTool,
-	st_metal: SurfaceTool,
-	st_bells: SurfaceTool,
-	root: Node3D
-) -> void:
-	var vc_brick_bot: Color = ArchPrimitivesScript.encode_vcolor(0.68, 0.42, 0.0, 0.0)
-	var vc_brick_top: Color = ArchPrimitivesScript.encode_vcolor(0.95, 0.14, 0.05, 0.0)
-	var vc_stone_bot: Color = ArchPrimitivesScript.encode_vcolor(0.74, 0.34, 0.0, 0.15)
-	var vc_stone_top: Color = ArchPrimitivesScript.encode_vcolor(0.96, 0.12, 0.0, 0.15)
-	var vc_arch: Color = ArchPrimitivesScript.encode_vcolor(0.88, 0.22, 0.0, 0.15)
-	var vc_cornice: Color = ArchPrimitivesScript.encode_vcolor(0.82, 0.28, 0.0, 0.25)
-	var vc_metal_bot: Color = ArchPrimitivesScript.encode_vcolor(0.70, 0.25, 0.0, 0.45)
-	var vc_metal_top: Color = ArchPrimitivesScript.encode_vcolor(0.92, 0.12, 0.0, 0.45)
-
-	# 4 Corner Brick Piers (|X|, |Z| in [2.95, 6.15], Y in [0.00, 8.25])
-	# plus 8 stepped 3-stage orthogonal Neo-Gothic buttress wings (stopping at 5.40 so SE (6.5,0.8,6.5) is open air!)
-	var pier_idx: int = 0
+static func _tower_clock_stage(k: Kit, body: StaticBody3D, wxf: Transform3D, hw: float, C0: float, C1: float) -> void:
+	var hc := hw - 0.14
+	var y0 := C0 + 0.45 - 0.45  # = C0 (cornice already covers C0-0.45..C0)
+	# core block (white limestone)
+	k.box_mm("white", Vector3(-hc + 0.06, y0, -hc + 0.06), Vector3(hc - 0.06, C1 - 0.36, hc - 0.06), true)
+	# corner piers (slightly proud)
+	var cp := 0.62
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
-			# Main corner pier
-			ArchPrimitivesScript.add_box(
-				st_brick,
-				Vector3(sx * 4.55, 4.125, sz * 4.55),
-				Vector3(3.20, 8.25, 3.20),
-				vc_brick_bot,
-				vc_brick_top
-			)
-
-			# X-wing 3-stage setback buttress (X in [6.15, 7.10], Z in [3.50, 5.40])
-			ArchPrimitivesScript.add_box(
-				st_brick,
-				Vector3(sx * 6.625, 1.80, sz * 4.45),
-				Vector3(0.95, 3.60, 1.90),
-				vc_brick_bot,
-				vc_brick_top
-			)
-			ArchPrimitivesScript.add_box(
-				st_stone,
-				Vector3(sx * 6.665, 3.71, sz * 4.45),
-				Vector3(1.03, 0.22, 2.02),
-				vc_stone_bot,
-				vc_stone_top
-			)
-			ArchPrimitivesScript.add_box(
-				st_brick,
-				Vector3(sx * 6.475, 5.21, sz * 4.45),
-				Vector3(0.65, 2.78, 1.60),
-				vc_brick_bot,
-				vc_brick_top
-			)
-			ArchPrimitivesScript.add_box(
-				st_stone,
-				Vector3(sx * 6.515, 6.70, sz * 4.45),
-				Vector3(0.73, 0.20, 1.72),
-				vc_stone_bot,
-				vc_stone_top
-			)
-			ArchPrimitivesScript.add_box(
-				st_brick,
-				Vector3(sx * 6.325, 7.525, sz * 4.45),
-				Vector3(0.35, 1.45, 1.20),
-				vc_brick_bot,
-				vc_brick_top
-			)
-
-			# Z-wing 3-stage setback buttress (Z in [6.15, 7.10], X in [3.50, 5.40])
-			ArchPrimitivesScript.add_box(
-				st_brick,
-				Vector3(sx * 4.45, 1.80, sz * 6.625),
-				Vector3(1.90, 3.60, 0.95),
-				vc_brick_bot,
-				vc_brick_top
-			)
-			ArchPrimitivesScript.add_box(
-				st_stone,
-				Vector3(sx * 4.45, 3.71, sz * 6.665),
-				Vector3(2.02, 0.22, 1.03),
-				vc_stone_bot,
-				vc_stone_top
-			)
-			ArchPrimitivesScript.add_box(
-				st_brick,
-				Vector3(sx * 4.45, 5.21, sz * 6.475),
-				Vector3(1.60, 2.78, 0.65),
-				vc_brick_bot,
-				vc_brick_top
-			)
-			ArchPrimitivesScript.add_box(
-				st_stone,
-				Vector3(sx * 4.45, 6.70, sz * 6.515),
-				Vector3(1.72, 0.20, 0.73),
-				vc_stone_bot,
-				vc_stone_top
-			)
-			ArchPrimitivesScript.add_box(
-				st_brick,
-				Vector3(sx * 4.45, 7.525, sz * 6.325),
-				Vector3(1.20, 1.45, 0.35),
-				vc_brick_bot,
-				vc_brick_top
-			)
-
-			# Limestone plinth water-table trim on exposed outer corner faces (zero overlap with buttresses)
-			ArchPrimitivesScript.add_box(
-				st_stone,
-				Vector3(sx * 6.19, 0.4725, sz * 5.845),
-				Vector3(0.08, 0.895, 0.77),
-				vc_stone_bot,
-				vc_stone_top
-			)
-			ArchPrimitivesScript.add_box(
-				st_stone,
-				Vector3(sx * 5.805, 0.4725, sz * 6.19),
-				Vector3(0.69, 0.895, 0.08),
-				vc_stone_bot,
-				vc_stone_top
-			)
-
-			# Limestone water-table wrap around Stage 1 X-wing & Z-wing buttress toes
-			ArchPrimitivesScript.add_box(
-				st_stone,
-				Vector3(sx * 7.14, 0.4375, sz * 4.45),
-				Vector3(0.08, 0.825, 2.06),
-				vc_stone_bot,
-				vc_stone_top
-			)
-			ArchPrimitivesScript.add_box(
-				st_stone,
-				Vector3(sx * 4.45, 0.4375, sz * 7.14),
-				Vector3(2.06, 0.825, 0.08),
-				vc_stone_bot,
-				vc_stone_top
-			)
-
-			# Corner pier + buttress Jolt colliders (strictly leaves SE alcove (6.5, 0.8, 6.5) unobstructed!)
-			# Pier box covers |X|, |Z| in [2.95, 6.15]
-			ArchPrimitivesScript.create_static_box_collider(
-				"BasePierCol_%d" % pier_idx,
-				Vector3(sx * 4.55, 4.50, sz * 4.55),
-				Vector3(3.20, 9.00, 3.20),
-				root
-			)
-			# X-wing buttress collider covers |X| in [6.15, 7.18], |Z| in [3.42, 5.48]
-			ArchPrimitivesScript.create_static_box_collider(
-				"BaseButtressXCol_%d" % pier_idx,
-				Vector3(sx * 6.665, 3.60, sz * 4.45),
-				Vector3(1.03, 7.20, 2.06),
-				root
-			)
-			# Z-wing buttress collider covers |Z| in [6.15, 7.18], |X| in [3.42, 5.48]
-			ArchPrimitivesScript.create_static_box_collider(
-				"BaseButtressZCol_%d" % pier_idx,
-				Vector3(sx * 4.45, 3.60, sz * 6.665),
-				Vector3(2.06, 7.20, 1.03),
-				root
-			)
-			pier_idx += 1
-
-	# SE corner maintenance hatch panel beside open-air Socket_Log_BS10 (6.5, 0.8, 6.5)
-	ArchPrimitivesScript.add_box(
-		st_metal,
-		Vector3(6.27, 0.90, 5.80),
-		Vector3(0.08, 1.30, 0.60),
-		vc_metal_bot,
-		vc_metal_top
-	)
-	ArchPrimitivesScript.add_box(
-		st_metal,
-		Vector3(6.34, 0.90, 6.02),
-		Vector3(0.06, 0.24, 0.06),
-		vc_metal_bot,
-		vc_metal_top
-	)
-
-	# 4 Open Pointed Gothic Voussoir Arches (N/S/E/W, 4.60m wide x 6.20m clear walk-through!)
-	var arch_defs: Array[Dictionary] = [
-		{"pos": Vector3(0.0, PLAZA_TOP_Y, -5.00), "axis": Vector3.FORWARD},
-		{"pos": Vector3(0.0, PLAZA_TOP_Y, 5.00), "axis": Vector3.BACK},
-		{"pos": Vector3(5.00, PLAZA_TOP_Y, 0.0), "axis": Vector3.RIGHT},
-		{"pos": Vector3(-5.00, PLAZA_TOP_Y, 0.0), "axis": Vector3.LEFT},
-	]
-	for adef: Dictionary in arch_defs:
-		ArchPrimitivesScript.add_voussoir_arch(
-			st_stone,
-			adef["pos"] as Vector3,
-			4.60,
-			6.20,
-			2.00,
-			0.65,
-			14,
-			adef["axis"] as Vector3,
-			true,
-			vc_arch
-		)
-
-	# 8 Arch Jamb Jolt Colliders (|u| in [2.30, 2.95], leaving (-2.30, +2.30) x [0..6.50] 100% open!)
-	var jamb_idx: int = 0
-	for s_end: float in [-1.0, 1.0]:
-		for s_side: float in [-1.0, 1.0]:
-			# N/S arch jambs
-			ArchPrimitivesScript.create_static_box_collider(
-				"BaseArchJambCol_%d" % jamb_idx,
-				Vector3(s_side * 2.625, 3.10, s_end * 5.00),
-				Vector3(0.65, 6.20, 2.00),
-				root
-			)
-			jamb_idx += 1
-			# E/W arch jambs
-			ArchPrimitivesScript.create_static_box_collider(
-				"BaseArchJambCol_%d" % jamb_idx,
-				Vector3(s_end * 5.00, 3.10, s_side * 2.625),
-				Vector3(2.00, 6.20, 0.65),
-				root
-			)
-			jamb_idx += 1
-
-	# Upper brick lintel beams & recessed spandrel cheeks above arches (strictly clear of keystones & piers)
-	for s_dir: float in [-1.0, 1.0]:
-		# N/S upper lintel (Y in [7.06, 8.25], |X| <= 2.94, |Z| in [4.12, 5.88])
-		ArchPrimitivesScript.add_box(
-			st_brick,
-			Vector3(0.0, 7.655, s_dir * 5.00),
-			Vector3(5.88, 1.19, 1.76),
-			vc_brick_bot,
-			vc_brick_top
-		)
-		# E/W upper lintel
-		ArchPrimitivesScript.add_box(
-			st_brick,
-			Vector3(s_dir * 5.00, 7.655, 0.0),
-			Vector3(1.76, 1.19, 5.88),
-			vc_brick_bot,
-			vc_brick_top
-		)
-		# Recessed spandrel cheeks filling behind outer voussoirs (depth 1.56m strictly inside 2.00m arch)
-		for s_lat: float in [-1.0, 1.0]:
-			ArchPrimitivesScript.add_box(
-				st_brick,
-				Vector3(s_lat * 2.26, 6.32, s_dir * 5.00),
-				Vector3(1.36, 1.48, 1.56),
-				vc_brick_bot,
-				vc_brick_top
-			)
-			ArchPrimitivesScript.add_box(
-				st_brick,
-				Vector3(s_dir * 5.00, 6.32, s_lat * 2.26),
-				Vector3(1.56, 1.48, 1.36),
-				vc_brick_bot,
-				vc_brick_top
-			)
-
-	# Interior Coffered Vault Ceiling (Y in [6.52, 7.02], 6.495m clear headroom above plaza!)
-	ArchPrimitivesScript.add_box(
-		st_stone,
-		Vector3(0.0, 6.77, 0.0),
-		Vector3(7.96, 0.50, 7.96),
-		vc_stone_bot,
-		vc_stone_top
-	)
-	# Solid upper brick drum bridging ceiling top (7.02) under cornice (top 8.22 != 8.25 pier tops!)
-	ArchPrimitivesScript.add_box(
-		st_brick,
-		Vector3(0.0, 7.62, 0.0),
-		Vector3(7.80, 1.20, 7.80),
-		vc_brick_bot,
-		vc_brick_top
-	)
-
-	# Ceiling decorative central bronze boss + 4 disjoint dark-metal vault ribs (zero center crossing!)
-	ArchPrimitivesScript.add_cylinder(
-		st_bells,
-		Vector3(0.0, 6.26, 0.0),
-		0.48,
-		0.64,
-		0.26,
-		8,
-		true,
-		false,
-		ArchPrimitivesScript.encode_vcolor(0.75, 0.16, 0.0, 0.30),
-		ArchPrimitivesScript.encode_vcolor(0.98, 0.08, 0.0, 0.30)
-	)
-	for rib_dir: int in range(4):
-		var rpos: Vector3
-		var rsize: Vector3
-		match rib_dir:
-			0:
-				rpos = Vector3(0.0, 6.44, -2.30)
-				rsize = Vector3(0.24, 0.16, 3.28)
-			1:
-				rpos = Vector3(0.0, 6.44, 2.30)
-				rsize = Vector3(0.24, 0.16, 3.28)
-			2:
-				rpos = Vector3(2.30, 6.44, 0.0)
-				rsize = Vector3(3.28, 0.16, 0.24)
-			_:
-				rpos = Vector3(-2.30, 6.44, 0.0)
-				rsize = Vector3(3.28, 0.16, 0.24)
-		ArchPrimitivesScript.add_box(st_metal, rpos, rsize, vc_metal_bot, vc_metal_top)
-
-	# Upper Base Vault Cap Jolt Collider (Y in [6.50, 9.09])
-	ArchPrimitivesScript.create_static_box_collider(
-		"BaseVaultCapCol",
-		Vector3(0.0, 7.795, 0.0),
-		Vector3(13.64, 2.59, 13.64),
-		root
-	)
-
-	# Base Crown Corbeled Limestone Cornice (Y = 8.25..9.09m, expands 12.20 -> 13.64m)
-	ArchPrimitivesScript.add_corbeled_cornice(
-		st_stone,
-		Vector3(0.0, 8.25, 0.0),
-		Vector2(12.20, 12.20),
-		3,
-		0.28,
-		0.24,
-		vc_cornice
-	)
+			var mn := Vector3(minf(sx * hc, sx * (hc - cp)), y0, minf(sz * hc, sz * (hc - cp)))
+			var mx := Vector3(maxf(sx * hc, sx * (hc - cp)), C1 - 0.36, maxf(sz * hc, sz * (hc - cp)))
+			k.box_mm("white", mn, mx, true)
+	# base sill band + top band
+	k.box_mm("white", Vector3(-hc - 0.04, y0, -hc - 0.04), Vector3(hc + 0.04, y0 + 0.22, hc + 0.04), true)
+	k.box_mm("white", Vector3(-hc - 0.07, C1 - 0.36, -hc - 0.07), Vector3(hc + 0.07, C1 - 0.12, hc + 0.07))
+	k.box_mm("white", Vector3(-hc - 0.12, C1 - 0.12, -hc - 0.12), Vector3(hc + 0.12, C1, hc + 0.12))
+	# dials, plaques and the projecting sill boxes, one set per face
+	var dial_r := 0.85
+	var dial_y := C0 + (C1 - C0) * 0.58
+	var face_d := hc - 0.06
+	for s in range(4):
+		var bas := Basis(Vector3.UP, s * PI * 0.5)
+		var n := bas * Vector3(0, 0, 1)
+		var rt := bas * Vector3(1, 0, 0)
+		# dark bezel ring (short cylinder on its side) + dial
+		var c := bas * Vector3(0, dial_y, face_d)
+		var bz := Basis(rt, n, rt.cross(n) * -1.0)
+		_ring_bezel(k, c, n, rt, dial_r, 0.07, 0.06)
+		k.disc("clock", c + n * 0.045, n, rt, dial_r - 0.005, 40)
+		# recessed name plaque under the dial
+		k.box("white", bas * Vector3(0, C0 + 0.72, face_d + 0.015), Vector3(0.95, 0.30, 0.03), bas)
+		# projecting sill/louvre box (trapezoid in section)
+		var sy0 := C0 + 0.22
+		var sy1 := C0 + 0.48
+		var w2 := 0.62
+		var d0 := face_d
+		var d1 := face_d + 0.34
+		var pts_l := [bas * Vector3(-w2, sy0, d0), bas * Vector3(-w2, sy0, d1 - 0.12), bas * Vector3(-w2, sy1, d1), bas * Vector3(-w2, sy1, d0)]
+		var pts_r := [bas * Vector3(w2, sy0, d0), bas * Vector3(w2, sy0, d1 - 0.12), bas * Vector3(w2, sy1, d1), bas * Vector3(w2, sy1, d0)]
+		k.face("white", pts_l, -rt)
+		k.face("white", pts_r, rt)
+		k.face("white", [pts_l[1], pts_r[1], pts_r[2], pts_l[2]], n)
+		k.face("white", [pts_l[2], pts_r[2], pts_r[3], pts_l[3]], Vector3.UP)
+		k.face("white", [pts_l[0], pts_r[0], pts_r[1], pts_l[1]], Vector3.DOWN)
+		var _unused := bz
+	Kit.col_box(body, wxf, Vector3(0, (C0 + C1) * 0.5, 0), Vector3(hc * 2.0, C1 - C0, hc * 2.0))
 
 
-# ==============================================================================
-# Tier 2: Tapered Mid Shaft (Y = 9.09..33.40m), Pilasters, Lancets & Conduits
-# ==============================================================================
-
-static func _build_mid_shaft(
-	st_brick: SurfaceTool,
-	st_stone: SurfaceTool,
-	st_metal: SurfaceTool,
-	st_cyber: SurfaceTool,
-	root: Node3D
-) -> void:
-	var vc_stone_bot: Color = ArchPrimitivesScript.encode_vcolor(0.76, 0.28, 0.0, 0.15)
-	var vc_stone_top: Color = ArchPrimitivesScript.encode_vcolor(0.96, 0.10, 0.0, 0.15)
-	var vc_cornice: Color = ArchPrimitivesScript.encode_vcolor(0.84, 0.24, 0.0, 0.25)
-	var vc_mullion: Color = ArchPrimitivesScript.encode_vcolor(0.78, 0.22, 0.0, 0.35)
-	var vc_metal_bot: Color = ArchPrimitivesScript.encode_vcolor(0.65, 0.22, 0.0, 0.45)
-	var vc_metal_top: Color = ArchPrimitivesScript.encode_vcolor(0.88, 0.12, 0.0, 0.45)
-
-	# 3 Stacked Tapered Brick Prisms with subtle ascending COLOR.b mortar corruption veins (0.00 -> 0.32)
-	ArchPrimitivesScript.add_tapered_prism(
-		st_brick,
-		Vector3(0.0, 9.09, 0.0),
-		Vector2(10.80, 10.80),
-		Vector2(10.10, 10.10),
-		7.41,
-		ArchPrimitivesScript.encode_vcolor(0.82, 0.26, 0.00, 0.0),
-		ArchPrimitivesScript.encode_vcolor(0.94, 0.16, 0.08, 0.0)
-	)
-	ArchPrimitivesScript.add_tapered_prism(
-		st_brick,
-		Vector3(0.0, 16.50, 0.0),
-		Vector2(10.10, 10.10),
-		Vector2(9.40, 9.40),
-		8.00,
-		ArchPrimitivesScript.encode_vcolor(0.86, 0.20, 0.08, 0.0),
-		ArchPrimitivesScript.encode_vcolor(0.96, 0.12, 0.18, 0.0)
-	)
-	ArchPrimitivesScript.add_tapered_prism(
-		st_brick,
-		Vector3(0.0, 24.50, 0.0),
-		Vector2(9.40, 9.40),
-		Vector2(8.70, 8.70),
-		8.90,
-		ArchPrimitivesScript.encode_vcolor(0.88, 0.16, 0.18, 0.0),
-		ArchPrimitivesScript.encode_vcolor(0.98, 0.08, 0.32, 0.0)
-	)
-
-	# 2 Intermediate Corbeled Indiana Limestone Stringcourses (mid-planes 16.53 & 24.53 != 16.50 & 24.50)
-	ArchPrimitivesScript.add_corbeled_cornice(
-		st_stone,
-		Vector3(0.0, 16.33, 0.0),
-		Vector2(10.16, 10.16),
-		2,
-		0.20,
-		0.18,
-		vc_cornice
-	)
-	ArchPrimitivesScript.add_corbeled_cornice(
-		st_stone,
-		Vector3(0.0, 24.33, 0.0),
-		Vector2(9.46, 9.46),
-		2,
-		0.20,
-		0.18,
-		vc_cornice
-	)
-
-	# 4 Stepped Limestone Corner Pilasters + 4 Climbing Diagonal Cyber-Corruption Conduit Spines
-	# Pilaster Tier 1 embeds 2cm inside base cornice (9.07 != 9.09) and Tier 3 embeds 2cm into clock cornice (33.42 != 33.40)
-	var rot_45 := Basis(Vector3.UP, PI * 0.25)
-	var pilaster_tiers: Array[Dictionary] = [
-		{
-			"y0": 9.07, "y1": 16.33, "p_off": 4.92, "p_w": 1.36,
-			"c_off": 5.76, "cb0": 0.80, "cb1": 0.87,
-		},
-		{
-			"y0": 16.73, "y1": 24.33, "p_off": 4.58, "p_w": 1.28,
-			"c_off": 5.38, "cb0": 0.87, "cb1": 0.93,
-		},
-		{
-			"y0": 24.73, "y1": 33.42, "p_off": 4.24, "p_w": 1.20,
-			"c_off": 5.00, "cb0": 0.93, "cb1": 0.98,
-		},
-	]
-	for tier: Dictionary in pilaster_tiers:
-		var y0: float = float(tier["y0"])
-		var y1: float = float(tier["y1"])
-		var th: float = y1 - y0
-		var y_mid: float = 0.5 * (y0 + y1)
-		var p_off: float = float(tier["p_off"])
-		var p_w: float = float(tier["p_w"])
-		var c_off: float = float(tier["c_off"])
-		var vc_c0: Color = ArchPrimitivesScript.encode_vcolor(0.92, 0.04, float(tier["cb0"]), 0.40)
-		var vc_c1: Color = ArchPrimitivesScript.encode_vcolor(1.00, 0.00, float(tier["cb1"]), 0.40)
-
-		for sx: float in [-1.0, 1.0]:
-			for sz: float in [-1.0, 1.0]:
-				# Stepped limestone corner pilaster (vertical faces non-coplanar with sloped brick)
-				ArchPrimitivesScript.add_box(
-					st_stone,
-					Vector3(sx * p_off, y_mid, sz * p_off),
-					Vector3(p_w, th, p_w),
-					vc_stone_bot,
-					vc_stone_top
-				)
-				# Diagonal 45-deg cyber-corruption conduit spine strictly clear of pilaster corner
-				ArchPrimitivesScript.add_box(
-					st_cyber,
-					Vector3(sx * c_off, y_mid, sz * c_off),
-					Vector3(0.32, th - 0.24, 0.32),
-					vc_c0,
-					vc_c1,
-					1.0,
-					rot_45
-				)
-				# 2 dark-metal conduit mounting brackets per tier bridging conduit to pilaster
-				var clamp_off: float = 0.5 * (p_off + 0.5 * p_w + c_off - 0.12)
-				for cy: float in [y0 + 0.55, y1 - 0.55]:
-					ArchPrimitivesScript.add_box(
-						st_metal,
-						Vector3(sx * clamp_off, cy, sz * clamp_off),
-						Vector3(0.18, 0.16, 0.38),
-						vc_metal_bot,
-						vc_metal_top,
-						1.0,
-						rot_45
-					)
-
-	# Recessed Vertical Lancet Window Slits (3 vertical tiers x 4 cardinal faces x 2 slits)
-	var lancet_tiers: Array[Dictionary] = [
-		{"y": 12.70, "hw": 5.23, "h": 4.20},
-		{"y": 20.50, "hw": 4.87, "h": 4.40},
-		{"y": 29.00, "hw": 4.51, "h": 4.60},
-	]
-	var face_normals: Array[Vector3] = [
-		Vector3.FORWARD,
-		Vector3.BACK,
-		Vector3.RIGHT,
-		Vector3.LEFT,
-	]
-	for lt: Dictionary in lancet_tiers:
-		var ly: float = float(lt["y"])
-		var hw: float = float(lt["hw"])
-		var lh: float = float(lt["h"])
-		for fn: Vector3 in face_normals:
-			var lat_axis: Vector3 = fn.cross(Vector3.UP).normalized()
-			for lat_off: float in [-1.35, 1.35]:
-				var back_center: Vector3 = fn * hw + lat_axis * lat_off + Vector3(0.0, ly, 0.0)
-				var b_size: Vector3 = Vector3(0.76, lh - 0.16, 0.28) if absf(fn.z) > 0.5 else Vector3(0.28, lh - 0.16, 0.76)
-				ArchPrimitivesScript.add_box(st_metal, back_center, b_size, vc_metal_bot, vc_metal_top)
-
-				var grid_center: Vector3 = fn * (hw + 0.25) + lat_axis * lat_off + Vector3(0.0, ly, 0.0)
-				ArchPrimitivesScript.add_window_mullion_grid(
-					st_stone,
-					grid_center,
-					0.88,
-					lh,
-					1,
-					3,
-					0.22,
-					0.10,
-					fn,
-					vc_mullion
-				)
-
-	# Mid-Shaft Jolt Collider
-	ArchPrimitivesScript.create_static_box_collider(
-		"MidShaftCol",
-		Vector3(0.0, 21.245, 0.0),
-		Vector3(10.40, 24.31, 10.40),
-		root
-	)
+static func _ring_bezel(k: Kit, c: Vector3, n: Vector3, rt: Vector3, r: float, w: float, depth: float) -> void:
+	var up := n.cross(rt).normalized()
+	var segs := 40
+	for j in range(segs):
+		var t0 := TAU * float(j) / float(segs)
+		var t1 := TAU * float(j + 1) / float(segs)
+		var d0 := rt * cos(t0) + up * sin(t0)
+		var d1 := rt * cos(t1) + up * sin(t1)
+		var o0 := c + d0 * (r + w)
+		var o1 := c + d1 * (r + w)
+		var i0 := c + d0 * (r - 0.01)
+		var i1 := c + d1 * (r - 0.01)
+		var f := n * depth
+		k.face("metal", [o0 + f, o1 + f, i1 + f, i0 + f], n)       # front annulus
+		k.face("metal", [o0, o1, o1 + f, o0 + f], d0 + d1)         # outer band
 
 
-# ==============================================================================
-# Tier 3: Clock Tier (Y = 33.40..39.29m) — 4 Illuminated Old Gold Clock Faces
-# ==============================================================================
-
-static func _build_clock_tier(
-	st_brick: SurfaceTool,
-	st_stone: SurfaceTool,
-	st_clock: SurfaceTool,
-	st_metal: SurfaceTool,
-	root: Node3D,
-	build_visuals: bool = true
-) -> void:
-	# Clock Tier Jolt Collider (always active even when hero_bell_tower_crown.glb supplies visuals)
-	ArchPrimitivesScript.create_static_box_collider(
-		"ClockTierCol",
-		Vector3(0.0, 36.345, 0.0),
-		Vector3(9.20, 5.89, 9.20),
-		root
-	)
-	if not build_visuals:
-		return
-
-	var vc_clk_bot: Color = ArchPrimitivesScript.encode_vcolor(0.88, 0.14, 0.28, 0.0)
-	var vc_clk_top: Color = ArchPrimitivesScript.encode_vcolor(0.98, 0.08, 0.36, 0.0)
-	var vc_stone_bot: Color = ArchPrimitivesScript.encode_vcolor(0.80, 0.22, 0.0, 0.15)
-	var vc_stone_top: Color = ArchPrimitivesScript.encode_vcolor(0.98, 0.08, 0.0, 0.15)
-	var vc_cornice: Color = ArchPrimitivesScript.encode_vcolor(0.84, 0.22, 0.0, 0.25)
-	var vc_glow: Color = ArchPrimitivesScript.encode_vcolor(1.0, 0.0, 0.0, 0.0)
-	var vc_metal_bot: Color = ArchPrimitivesScript.encode_vcolor(0.76, 0.16, 0.0, 0.45)
-	var vc_metal_top: Color = ArchPrimitivesScript.encode_vcolor(0.96, 0.06, 0.0, 0.45)
-
-	# Lower corbeled cornice (Y = 33.40..34.24m)
-	ArchPrimitivesScript.add_corbeled_cornice(
-		st_stone,
-		Vector3(0.0, 33.40, 0.0),
-		Vector2(8.72, 8.72),
-		3,
-		0.28,
-		0.20,
-		vc_cornice
-	)
-
-	# Clock housing brick core (Y = 34.24..38.45m, 8.60 x 8.60m -> |X|, |Z| <= 4.30)
-	ArchPrimitivesScript.add_box(
-		st_brick,
-		Vector3(0.0, 36.345, 0.0),
-		Vector3(8.60, 4.21, 8.60),
-		vc_clk_bot,
-		vc_clk_top
-	)
-
-	# 4 Cardinal Illuminated Clock Assemblies centered at Y = 36.35m (strict outward layering >= 4-6cm)
-	var cy: float = 36.35
-	var face_normals: Array[Vector3] = [
-		Vector3.FORWARD,
-		Vector3.BACK,
-		Vector3.RIGHT,
-		Vector3.LEFT,
-	]
-	for fn: Vector3 in face_normals:
-		var right: Vector3 = fn.cross(Vector3.UP).normalized()
-		var up := Vector3.UP
-		# Orthonormal basis with +X = right, +Y = up, +Z = fn (right-handed: right x up = -fn? Check!)
-		# Note: fn.cross(up) = right => right.cross(up) = (fn x up) x up = -fn.
-		# Therefore Basis(right, up, -fn) has det = +1! Let's verify: right x up = -fn!
-		var face_basis := Basis(right, up, -fn)
-		# Cylinder axis basis: +Y = fn, +X = right, +Z = right.cross(fn) = up!
-		# Verify det: right.cross(fn) = (fn x up) x fn = +up => Basis(right, fn, up) has det = +1!
-		var cyl_basis := Basis(right, fn, up)
-
-		# 1. Proud Indiana limestone clock surround frame (d_out in [4.30, 4.62], aperture 3.04 x 3.04m)
-		var f_out: float = 4.46
-		for v_sign: float in [-1.0, 1.0]:
-			ArchPrimitivesScript.add_box(
-				st_stone,
-				fn * f_out + Vector3(0.0, cy + v_sign * 1.70, 0.0),
-				Vector3(3.76, 0.36, 0.32),
-				vc_stone_bot,
-				vc_stone_top,
-				1.0,
-				face_basis
-			)
-		for u_sign: float in [-1.0, 1.0]:
-			ArchPrimitivesScript.add_box(
-				st_stone,
-				fn * f_out + right * (u_sign * 1.70) + Vector3(0.0, cy, 0.0),
-				Vector3(0.36, 3.04, 0.32),
-				vc_stone_bot,
-				vc_stone_top,
-				1.0,
-				face_basis
-			)
-
-		# 2. Glowing Old Gold circular clock face disc (d_out in [4.34, 4.42], r = 1.44m)
-		ArchPrimitivesScript.add_cylinder(
-			st_clock,
-			fn * 4.34 + Vector3(0.0, cy, 0.0),
-			1.44,
-			1.44,
-			0.08,
-			24,
-			false,
-			true,
-			vc_glow,
-			vc_glow,
-			cyl_basis
-		)
-
-		# 3. 12 Radial 3D dark-metal hour tick marks (d_out in [4.46, 4.52])
-		for hr: int in range(12):
-			var ang: float = TAU * float(hr) / 12.0
-			var is_cardinal: bool = (hr % 3 == 0)
-			var tick_w: float = 0.11 if is_cardinal else 0.07
-			var tick_h: float = 0.32 if is_cardinal else 0.22
-			var rad_dir: Vector3 = right * sin(ang) + up * cos(ang)
-			var tan_dir: Vector3 = right * cos(ang) - up * sin(ang)
-			# Orthonormal right-handed tick basis: +X = tan_dir, +Y = rad_dir, +Z = tan x rad = -fn!
-			var tick_basis := Basis(tan_dir, rad_dir, -fn)
-			var tick_pos: Vector3 = fn * 4.49 + Vector3(0.0, cy, 0.0) + rad_dir * 1.15
-			ArchPrimitivesScript.add_box(
-				st_metal,
-				tick_pos,
-				Vector3(tick_w, tick_h, 0.06),
-				vc_metal_bot,
-				vc_metal_top,
-				1.0,
-				tick_basis
-			)
-
-		# 4. 3D Midnight / Dead-Week Hour Hand (11:55, d_out in [4.54, 4.60])
-		var hr_ang: float = deg_to_rad(-18.0)
-		var hr_dir: Vector3 = right * sin(hr_ang) + up * cos(hr_ang)
-		var hr_tan: Vector3 = right * cos(hr_ang) - up * sin(hr_ang)
-		var hr_basis := Basis(hr_tan, hr_dir, -fn)
-		ArchPrimitivesScript.add_box(
-			st_metal,
-			fn * 4.57 + Vector3(0.0, cy, 0.0) + hr_dir * 0.36,
-			Vector3(0.11, 0.84, 0.06),
-			vc_metal_bot,
-			vc_metal_top,
-			1.0,
-			hr_basis
-		)
-
-		# 5. 3D Minute Hand (pointing to 11:58, d_out in [4.62, 4.68], +2cm proud of hour hand)
-		var min_ang: float = deg_to_rad(-4.0)
-		var min_dir: Vector3 = right * sin(min_ang) + up * cos(min_ang)
-		var min_tan: Vector3 = right * cos(min_ang) - up * sin(min_ang)
-		var min_basis := Basis(min_tan, min_dir, -fn)
-		ArchPrimitivesScript.add_box(
-			st_metal,
-			fn * 4.65 + Vector3(0.0, cy, 0.0) + min_dir * 0.48,
-			Vector3(0.08, 1.16, 0.06),
-			vc_metal_bot,
-			vc_metal_top,
-			1.0,
-			min_basis
-		)
-
-		# 6. Center clock hand boss cap (d_out in [4.68, 4.76], open bottom abutting minute hand)
-		ArchPrimitivesScript.add_cylinder(
-			st_metal,
-			fn * 4.68 + Vector3(0.0, cy, 0.0),
-			0.14,
-			0.11,
-			0.08,
-			12,
-			false,
-			true,
-			vc_metal_bot,
-			vc_metal_top,
-			cyl_basis
-		)
-
-	# Upper corbeled cornice (Y = 38.45..39.29m)
-	ArchPrimitivesScript.add_corbeled_cornice(
-		st_stone,
-		Vector3(0.0, 38.45, 0.0),
-		Vector2(8.64, 8.64),
-		3,
-		0.28,
-		0.22,
-		vc_cornice
-	)
-
-
-# ==============================================================================
-# Tier 4: Open Gothic Belfry (Y = 39.29..46.20m) & 4 Bronze Carillon Bells
-# ==============================================================================
-
-static func _build_gothic_belfry(
-	st_brick: SurfaceTool,
-	st_stone: SurfaceTool,
-	st_bells: SurfaceTool,
-	st_metal: SurfaceTool,
-	root: Node3D,
-	build_visuals: bool = true
-) -> void:
-	# Belfry Jolt Collider (always active even when hero_bell_tower_crown.glb supplies visuals)
-	ArchPrimitivesScript.create_static_box_collider(
-		"BelfryCol",
-		Vector3(0.0, 42.745, 0.0),
-		Vector3(8.40, 6.91, 8.40),
-		root
-	)
-	if not build_visuals:
-		return
-
-	var vc_brick_bot: Color = ArchPrimitivesScript.encode_vcolor(0.86, 0.16, 0.26, 0.0)
-	var vc_brick_top: Color = ArchPrimitivesScript.encode_vcolor(0.96, 0.10, 0.38, 0.0)
-	var vc_stone_bot: Color = ArchPrimitivesScript.encode_vcolor(0.80, 0.22, 0.0, 0.15)
-	var vc_stone_top: Color = ArchPrimitivesScript.encode_vcolor(0.98, 0.08, 0.0, 0.15)
-	var vc_arch: Color = ArchPrimitivesScript.encode_vcolor(0.90, 0.16, 0.0, 0.15)
-	var vc_bell_bot: Color = ArchPrimitivesScript.encode_vcolor(0.76, 0.16, 0.0, 0.30)
-	var vc_bell_top: Color = ArchPrimitivesScript.encode_vcolor(1.00, 0.06, 0.0, 0.30)
-	var vc_metal_bot: Color = ArchPrimitivesScript.encode_vcolor(0.70, 0.20, 0.0, 0.45)
-	var vc_metal_top: Color = ArchPrimitivesScript.encode_vcolor(0.92, 0.08, 0.0, 0.45)
-
-	# Belfry floor slab (Y = 39.29..39.65m)
-	ArchPrimitivesScript.add_box(
-		st_stone,
-		Vector3(0.0, 39.47, 0.0),
-		Vector3(8.30, 0.36, 8.30),
-		vc_stone_bot,
-		vc_stone_top
-	)
-
-	# 4 Corner Belfry Piers (|X|, |Z| in [2.25, 4.15], Y = 39.65..46.20m)
+static func _tower_belfry(k: Kit, body: StaticBody3D, wxf: Transform3D, hw: float, B0: float, BS: float, BE: float) -> void:
+	# Per face (bell_tower_1.jpg): corner pier | narrow slot | inner post | round-arched central bay | inner post |
+	# slot | corner pier, a white horizontal rail ~1 m below the springing projecting past the corners, and the
+	# bronze bells hanging from white beams at rail height so they read through the openings from the plaza.
+	var hb := hw - 0.24                # belfry body half-width
+	var post_o := 0.70                 # outer corner post
+	var gap := 0.36
+	var post_i := 0.40                 # inner post
+	var r_a := hb - post_o - gap - post_i   # arch radius = half opening
+	var fl := B0 + 0.30
+	# floor slab
+	k.box_mm("white", Vector3(-hb - 0.06, B0, -hb - 0.06), Vector3(hb + 0.06, fl, hb + 0.06))
+	# corner posts (outer square post + inner post on each adjacent face)
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
-			ArchPrimitivesScript.add_box(
-				st_brick,
-				Vector3(sx * 3.20, 42.925, sz * 3.20),
-				Vector3(1.90, 6.55, 1.90),
-				vc_brick_bot,
-				vc_brick_top
-			)
-			# Proud outer limestone corner quoin strips on belfry pier exterior corner
-			ArchPrimitivesScript.add_box(
-				st_stone,
-				Vector3(sx * 4.21, 42.925, sz * 3.75),
-				Vector3(0.12, 6.55, 0.92),
-				vc_stone_bot,
-				vc_stone_top
-			)
-			ArchPrimitivesScript.add_box(
-				st_stone,
-				Vector3(sx * 3.69, 42.925, sz * 4.21),
-				Vector3(0.92, 6.55, 0.12),
-				vc_stone_bot,
-				vc_stone_top
-			)
+			var mn := Vector3(minf(sx * hb, sx * (hb - post_o)), fl, minf(sz * hb, sz * (hb - post_o)))
+			var mx := Vector3(maxf(sx * hb, sx * (hb - post_o)), BS, maxf(sz * hb, sz * (hb - post_o)))
+			k.box_mm("white", mn, mx, true)
+			# post capital block
+			k.box_mm("white", mn - Vector3(0.05, 0, 0.05) + Vector3(0, BS - fl - 0.22, 0), mx + Vector3(0.05, 0, 0.05), true)
+			# inner posts: along x-face (z = sz*hb side) and along z-face (x = sx*hb side)
+			var xi0 := sx * (hb - post_o - gap)
+			var xi1 := sx * (hb - post_o - gap - post_i)
+			var mn2 := Vector3(minf(xi0, xi1), fl, minf(sz * hb, sz * (hb - post_i)))
+			var mx2 := Vector3(maxf(xi0, xi1), BS, maxf(sz * hb, sz * (hb - post_i)))
+			k.box_mm("white", mn2, mx2, true)
+			var zi0 := sz * (hb - post_o - gap)
+			var zi1 := sz * (hb - post_o - gap - post_i)
+			var mn3 := Vector3(minf(sx * hb, sx * (hb - post_i)), fl, minf(zi0, zi1))
+			var mx3 := Vector3(maxf(sx * hb, sx * (hb - post_i)), BS, maxf(zi0, zi1))
+			k.box_mm("white", mn3, mx3, true)
+			Kit.col_box(body, wxf, (mn + mx) * 0.5, mx - mn)
+			Kit.col_box(body, wxf, (mn2 + mx2) * 0.5, mx2 - mn2)
+			Kit.col_box(body, wxf, (mn3 + mx3) * 0.5, mx3 - mn3)
+	# horizontal rail crossing each face, projecting past the corners (like the photos)
+	var ty := BS - 0.95
+	for s in range(4):
+		var bas := Basis(Vector3.UP, s * PI * 0.5)
+		k.box("white", bas * Vector3(0, ty, hb - 0.10), Vector3(hb * 2.0 + 0.50, 0.20, 0.26), bas)
+	# arch walls (spandrel band with semicircular opening) per face
+	var t := 0.36
+	for s in range(4):
+		var bas := Basis(Vector3.UP, s * PI * 0.5)
+		var n := bas * Vector3(0, 0, 1)
+		var ax_u := bas * Vector3(1, 0, 0)
+		var half := hb if (s % 2 == 0) else hb - t
+		var poly := PackedVector2Array()
+		poly.append(Vector2(-half, BS))
+		poly.append(Vector2(-r_a, BS))
+		var na := 14
+		for i in range(1, na):
+			var a := PI - PI * float(i) / float(na)
+			poly.append(Vector2(cos(a) * r_a, BS + sin(a) * r_a))
+		poly.append(Vector2(r_a, BS))
+		poly.append(Vector2(half, BS))
+		poly.append(Vector2(half, BE))
+		poly.append(Vector2(-half, BE))
+		k.extrude("white", poly, n * hb, ax_u, Vector3.UP, n, t)
+		# keystone
+		k.box("white", bas * Vector3(0, BS + r_a + 0.02, hb + 0.03), Vector3(0.30, 0.36, 0.10), bas)
+		# archivolt moulding (thin proud band around the arch)
+		var segs := 12
+		for i in range(segs):
+			var a0 := PI * float(i) / float(segs)
+			var a1 := PI * float(i + 1) / float(segs)
+			var r_o := r_a + 0.13
+			var p0 := Vector2(cos(a0) * r_a, sin(a0) * r_a)
+			var p1 := Vector2(cos(a1) * r_a, sin(a1) * r_a)
+			var q0 := Vector2(cos(a0) * r_o, sin(a0) * r_o)
+			var q1 := Vector2(cos(a1) * r_o, sin(a1) * r_o)
+			var f := n * (hb + 0.035)
+			var pts := [f + ax_u * p0.x + Vector3.UP * (BS + p0.y), f + ax_u * q0.x + Vector3.UP * (BS + q0.y),
+				f + ax_u * q1.x + Vector3.UP * (BS + q1.y), f + ax_u * p1.x + Vector3.UP * (BS + p1.y)]
+			k.face("white", pts, n)
+			k.face("white", [pts[1], pts[2], pts[2] - n * 0.035, pts[1] - n * 0.035], (ax_u * (q0.x + q1.x) + Vector3.UP * (q0.y + q1.y)).normalized())
+		Kit.col_box(body, wxf, bas * Vector3(0, BS + r_a * 0.5 + (BE - BS) * 0.5 - r_a * 0.25, hb - t * 0.5), Vector3(hb * 2.0, BE - BS - r_a * 0.6, t), bas)
+	# frieze + cornice
+	k.box_mm("white", Vector3(-hb - 0.06, BE - 0.24, -hb - 0.06), Vector3(hb + 0.06, BE, hb + 0.06), true)
+	k.box_mm("white", Vector3(-hb - 0.24, BE, -hb - 0.24), Vector3(hb + 0.24, BE + 0.22, hb + 0.24))
+	k.box_mm("white", Vector3(-hb - 0.46, BE + 0.22, -hb - 0.46), Vector3(hb + 0.46, BE + 0.55, hb + 0.46))
+	Kit.col_box(body, wxf, Vector3(0, (B0 + fl) * 0.5, 0), Vector3(hb * 2.0, fl - B0, hb * 2.0))
+	Kit.col_box(body, wxf, Vector3(0, BE + 0.275, 0), Vector3((hb + 0.46) * 2.0, 0.55, (hb + 0.46) * 2.0))
+	# white bell beams at rail height (two along x, one along z) + bronze bells hung beneath them
+	var bh := 0.20
+	k.beam("white", Vector3(-hb + 0.3, ty, -0.55), Vector3(hb - 0.3, ty, -0.55), 0.16, bh)
+	k.beam("white", Vector3(-hb + 0.3, ty, 0.55), Vector3(hb - 0.3, ty, 0.55), 0.16, bh)
+	k.beam("white", Vector3(0.0, ty, -hb + 0.3), Vector3(0.0, ty, hb - 0.3), 0.16, bh)
+	var crown := ty - bh * 0.5
+	_bell(k, Vector3(0.0, crown, 0.0), 0.62, 1.05)
+	_bell(k, Vector3(1.0, crown, -0.55), 0.36, 0.62)
+	_bell(k, Vector3(-1.0, crown, 0.55), 0.38, 0.64)
+	_bell(k, Vector3(-1.0, crown, -0.55), 0.30, 0.52)
+	_bell(k, Vector3(1.0, crown, 0.55), 0.32, 0.55)
 
-	# 4 Open Pointed Gothic Belfry Arches (N/S/E/W, 3.40m wide x 5.20m clear)
-	var belfry_arches: Array[Dictionary] = [
-		{"pos": Vector3(0.0, 39.65, -3.35), "axis": Vector3.FORWARD},
-		{"pos": Vector3(0.0, 39.65, 3.35), "axis": Vector3.BACK},
-		{"pos": Vector3(3.35, 39.65, 0.0), "axis": Vector3.RIGHT},
-		{"pos": Vector3(-3.35, 39.65, 0.0), "axis": Vector3.LEFT},
+
+## Bell hung with its crown at `top` (local), mouth radius r, height h. Open mouth with visible interior.
+static func _bell(k: Kit, top: Vector3, r: float, h: float) -> void:
+	var c := top - Vector3(0, h, 0)
+	var prof := PackedVector2Array([
+		Vector2(0.0, h * 0.86), Vector2(r * 0.46, h * 0.83), Vector2(r * 0.55, h * 0.62), Vector2(r * 0.70, h * 0.30),
+		Vector2(r * 0.86, h * 0.04), Vector2(r * 0.88, 0.0), Vector2(r, 0.0), Vector2(r * 0.99, h * 0.05),
+		Vector2(r * 0.86, h * 0.17), Vector2(r * 0.69, h * 0.40), Vector2(r * 0.60, h * 0.68), Vector2(r * 0.57, h * 0.88),
+		Vector2(r * 0.46, h * 0.97), Vector2(0.0, h),
+	])
+	k.lathe("bronze", c, prof, 18, 55.0)
+	# crown loop + clapper
+	k.box("bronze", top + Vector3(0, 0.08, 0), Vector3(r * 0.35, 0.16, 0.08))
+	k.cylinder("metal", c + Vector3(0, h * 0.12, 0), 0.025, 0.025, h * 0.7, 6, false)
+	k.lathe("metal", c + Vector3(0, h * 0.08, 0), PackedVector2Array([Vector2(0, 0), Vector2(r * 0.16, 0.05), Vector2(r * 0.16, 0.12), Vector2(0, 0.17)]), 8)
+
+
+static func _tower_roof(k: Kit, body: StaticBody3D, wxf: Transform3D, hw: float, BE: float, R0: float, apex_y: float) -> void:
+	# steep dark-slate pyramid with light standing-seam ribs and a tall white spire (SPIRE_H) to the finial tip
+	var hr := hw - 0.24 + 0.40
+	var apex := Vector3(0, apex_y, 0)
+	# white fascia band
+	k.box_mm("white", Vector3(-hr - 0.04, R0 - 0.02, -hr - 0.04), Vector3(hr + 0.04, R0 + 0.16, hr + 0.04), true)
+	var base := R0 + 0.16
+	var corners := [Vector3(-hr, base, -hr), Vector3(hr, base, -hr), Vector3(hr, base, hr), Vector3(-hr, base, hr)]
+	for i in range(4):
+		var a: Vector3 = corners[i]
+		var b: Vector3 = corners[(i + 1) % 4]
+		var mid := (a + b) * 0.5
+		var out := Vector3(mid.x, 0, mid.z).normalized() + Vector3(0, 0.6, 0)
+		k.face("roof", [a, b, apex], out)
+		# standing-seam ribs (white) converging on the apex: hips + 3 intermediate battens per face
+		var nrm := (b - a).cross(apex - a).normalized()
+		if nrm.dot(out) < 0.0:
+			nrm = -nrm
+		for f: float in [0.25, 0.5, 0.75]:
+			var p := a.lerp(b, f)
+			k.beam("white", p + nrm * 0.035, apex + nrm * 0.035 - (apex - p).normalized() * 0.25, 0.07, 0.07, nrm)
+		k.beam("white", a + nrm * 0.02, apex, 0.11, 0.09, (nrm + Vector3.UP).normalized())
+	# spire finial (white); profile authored for 1.85 m, scaled to SPIRE_H
+	var sy := SPIRE_H / 1.85
+	var sp_src := [
+		Vector2(0.34, -0.55), Vector2(0.24, 0.0), Vector2(0.16, 0.35), Vector2(0.10, 0.62),
+		Vector2(0.15, 0.70), Vector2(0.16, 0.78), Vector2(0.11, 0.88), Vector2(0.07, 0.98),
+		Vector2(0.10, 1.05), Vector2(0.10, 1.10), Vector2(0.05, 1.18), Vector2(0.035, 1.40),
+		Vector2(0.02, 1.80), Vector2(0.0, 1.85),
 	]
-	for bdef: Dictionary in belfry_arches:
-		var bpos: Vector3 = bdef["pos"] as Vector3
-		var baxis: Vector3 = bdef["axis"] as Vector3
-		ArchPrimitivesScript.add_voussoir_arch(
-			st_stone,
-			bpos,
-			3.40,
-			5.20,
-			1.10,
-			0.55,
-			12,
-			baxis,
-			true,
-			vc_arch
-		)
-		# Central slender limestone gothic mullion preserving wide sightlines to the bronze bells
-		var m_size: Vector3 = Vector3(0.16, 4.60, 0.26) if absf(baxis.z) > 0.5 else Vector3(0.26, 4.60, 0.16)
-		ArchPrimitivesScript.add_box(
-			st_stone,
-			Vector3(bpos.x, 41.95, bpos.z),
-			m_size,
-			vc_stone_bot,
-			vc_stone_top
-		)
-
-	# Upper belfry lintel beams above arch keystones (Y = 45.58..46.20m, recessed inside piers)
-	for s_dir: float in [-1.0, 1.0]:
-		ArchPrimitivesScript.add_box(
-			st_brick,
-			Vector3(0.0, 45.89, s_dir * 3.35),
-			Vector3(4.48, 0.62, 0.88),
-			vc_brick_bot,
-			vc_brick_top
-		)
-		ArchPrimitivesScript.add_box(
-			st_brick,
-			Vector3(s_dir * 3.35, 45.89, 0.0),
-			Vector3(0.88, 0.62, 4.48),
-			vc_brick_bot,
-			vc_brick_top
-		)
-
-	# Interior dark-metal parallel bell-yoke beams (Y = 44.75..45.05m, non-crossing)
-	for z_beam: float in [-1.05, 1.05]:
-		ArchPrimitivesScript.add_box(
-			st_metal,
-			Vector3(0.0, 44.90, z_beam),
-			Vector3(4.48, 0.30, 0.28),
-			vc_metal_bot,
-			vc_metal_top
-		)
-
-	# 4 Suspended Flared Bronze Carillon Bells at (+-1.05, 42.15..44.75, +-1.05)
-	for bx: float in [-1.05, 1.05]:
-		for bz: float in [-1.05, 1.05]:
-			# Headstock & crown (Y = 44.30..44.75)
-			ArchPrimitivesScript.add_cylinder(
-				st_bells,
-				Vector3(bx, 44.30, bz),
-				0.24,
-				0.18,
-				0.45,
-				16,
-				false,
-				true,
-				vc_bell_bot,
-				vc_bell_top
-			)
-			# Upper bell waist (Y = 43.20..44.30)
-			ArchPrimitivesScript.add_cylinder(
-				st_bells,
-				Vector3(bx, 43.20, bz),
-				0.44,
-				0.24,
-				1.10,
-				16,
-				false,
-				false,
-				vc_bell_bot,
-				vc_bell_top
-			)
-			# Flared sound bow (Y = 42.15..43.20, open bell mouth)
-			ArchPrimitivesScript.add_cylinder(
-				st_bells,
-				Vector3(bx, 42.15, bz),
-				0.72,
-				0.44,
-				1.05,
-				16,
-				false,
-				false,
-				vc_bell_bot,
-				vc_bell_top
-			)
-			# Hanging dark-metal clapper rod + striker ball
-			ArchPrimitivesScript.add_cylinder(
-				st_metal,
-				Vector3(bx, 41.96, bz),
-				0.055,
-				0.055,
-				2.34,
-				10,
-				false,
-				false,
-				vc_metal_bot,
-				vc_metal_top
-			)
-			ArchPrimitivesScript.add_cylinder(
-				st_metal,
-				Vector3(bx, 41.74, bz),
-				0.11,
-				0.13,
-				0.22,
-				12,
-				true,
-				true,
-				vc_metal_bot,
-				vc_metal_top
-			)
+	var sp := PackedVector2Array()
+	for v: Vector2 in sp_src:
+		sp.append(Vector2(v.x, v.y if v.y < 0.0 else v.y * sy))
+	k.lathe("white", apex, sp, 12, 40.0)
+	var pts := PackedVector3Array([
+		Vector3(-hr, R0, -hr), Vector3(hr, R0, -hr), Vector3(hr, R0, hr), Vector3(-hr, R0, hr), apex + Vector3(0, 1.0, 0),
+	])
+	Kit.col_convex(body, wxf, pts)
 
 
-# ==============================================================================
-# Tier 5: Spire Crown, Gothic Pinnacles & Panopticon Singularity Eye (Y = 46.2..53.8m)
-# ==============================================================================
-
-static func _build_spire_crown_and_eye(
-	st_stone: SurfaceTool,
-	st_metal: SurfaceTool,
-	st_cyber: SurfaceTool,
-	st_eye_core: SurfaceTool,
-	st_eye_iris: SurfaceTool,
-	root: Node3D,
-	build_visuals: bool = true
-) -> void:
-	# Spire Crown Jolt Collider (always active even when hero_bell_tower_crown.glb supplies visuals)
-	ArchPrimitivesScript.create_static_cylinder_collider(
-		"SpireCrownCol",
-		Vector3(0.0, 50.00, 0.0),
-		3.40,
-		7.60,
-		root
-	)
-	if not build_visuals:
-		return
-
-	var vc_cornice: Color = ArchPrimitivesScript.encode_vcolor(0.84, 0.20, 0.0, 0.25)
-	var vc_stone_bot: Color = ArchPrimitivesScript.encode_vcolor(0.80, 0.20, 0.0, 0.15)
-	var vc_stone_top: Color = ArchPrimitivesScript.encode_vcolor(0.98, 0.08, 0.0, 0.15)
-	var vc_cyber_bot: Color = ArchPrimitivesScript.encode_vcolor(0.90, 0.04, 0.90, 0.45)
-	var vc_cyber_top: Color = ArchPrimitivesScript.encode_vcolor(1.00, 0.00, 0.98, 0.45)
-	var vc_metal_top: Color = ArchPrimitivesScript.encode_vcolor(0.95, 0.05, 0.0, 0.45)
-	var vc_emissive: Color = ArchPrimitivesScript.encode_vcolor(1.0, 0.0, 0.95, 0.50)
-
-	# Crown corbeled cornice (Y = 46.20..46.80m, expands 8.00 -> 8.80m)
-	ArchPrimitivesScript.add_corbeled_cornice(
-		st_stone,
-		Vector3(0.0, 46.20, 0.0),
-		Vector2(8.00, 8.00),
-		2,
-		0.30,
-		0.20,
-		vc_cornice
-	)
-
-	# 4 Neo-Gothic Corner Spire Pinnacles (Y = 46.80..50.54m)
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			ArchPrimitivesScript.add_box(
-				st_stone,
-				Vector3(sx * 3.65, 47.25, sz * 3.65),
-				Vector3(0.84, 0.90, 0.84),
-				vc_stone_bot,
-				vc_stone_top
-			)
-			ArchPrimitivesScript.add_tapered_prism(
-				st_stone,
-				Vector3(sx * 3.65, 47.70, sz * 3.65),
-				Vector2(0.70, 0.70),
-				Vector2(0.08, 0.08),
-				2.60,
-				vc_stone_bot,
-				vc_stone_top
-			)
-			ArchPrimitivesScript.add_tapered_prism(
-				st_cyber,
-				Vector3(sx * 3.65, 50.30, sz * 3.65),
-				Vector2(0.14, 0.14),
-				Vector2(0.06, 0.06),
-				0.24,
-				vc_cyber_bot,
-				vc_cyber_top
-			)
-
-	# 4 Crown Parapet Walls stopping cleanly clear of corner pinnacle pedestals (|u| <= 3.15m)
-	for s_dir: float in [-1.0, 1.0]:
-		ArchPrimitivesScript.add_box(
-			st_stone,
-			Vector3(0.0, 47.125, s_dir * 3.85),
-			Vector3(6.30, 0.65, 0.42),
-			vc_stone_bot,
-			vc_stone_top
-		)
-		ArchPrimitivesScript.add_box(
-			st_stone,
-			Vector3(s_dir * 3.85, 47.125, 0.0),
-			Vector3(0.42, 0.65, 6.30),
-			vc_stone_bot,
-			vc_stone_top
-		)
-
-	# Armored Cyber-Corrupted Spire Pedestal (Y = 46.80..49.00m)
-	ArchPrimitivesScript.add_tapered_prism(
-		st_cyber,
-		Vector3(0.0, 46.80, 0.0),
-		Vector2(5.80, 5.80),
-		Vector2(3.20, 3.20),
-		2.20,
-		vc_cyber_bot,
-		vc_cyber_top
-	)
-
-	# 8 Soaring Cyber-Corrupted Titanium Pylon Ribs cradling the Panopticon Eye (Y = 47.20..53.30m)
-	for rib_i: int in range(8):
-		var ang: float = TAU * float(rib_i) / 8.0
-		var rad_dir := Vector3(cos(ang), 0.0, sin(ang))
-		var p0: Vector3 = rad_dir * 3.05 + Vector3(0.0, 47.20, 0.0)
-		var p1: Vector3 = rad_dir * 3.45 + Vector3(0.0, 50.25, 0.0)
-		var p2: Vector3 = rad_dir * 2.35 + Vector3(0.0, 53.30, 0.0)
-
-		_add_oriented_tapered_strut(st_cyber, p0, p1, Vector2(0.38, 0.34), Vector2(0.30, 0.26), vc_cyber_bot, vc_cyber_top)
-		_add_oriented_tapered_strut(st_cyber, p1, p2, Vector2(0.26, 0.22), Vector2(0.14, 0.14), vc_cyber_bot, vc_cyber_top)
-
-	# Levitating Concentric Panopticon Gimbal Rings (centered at (0, 52.0, 0), top <= 53.80m)
-	_add_polygonal_ring(
-		st_cyber,
-		PANOPTICON_EYE_POS,
-		1.70,
-		0.18,
-		0.18,
-		20,
-		Basis.IDENTITY,
-		vc_cyber_top
-	)
-	var inner_gimbal_basis := Basis(Vector3.UP, deg_to_rad(55.0)) * Basis(Vector3.RIGHT, deg_to_rad(28.0))
-	_add_polygonal_ring(
-		st_metal,
-		PANOPTICON_EYE_POS,
-		1.32,
-		0.14,
-		0.14,
-		20,
-		inner_gimbal_basis,
-		vc_metal_top
-	)
-
-	# Singularity Eye Crimson Core Sphere (r = 0.80m) + Old Gold Equatorial Iris Ring (r = 1.04m)
-	_add_uv_sphere(st_eye_core, PANOPTICON_EYE_POS, 0.80, 16, 10, vc_emissive)
-	var iris_basis := Basis(Vector3.RIGHT, deg_to_rad(90.0))
-	_add_polygonal_ring(
-		st_eye_iris,
-		PANOPTICON_EYE_POS,
-		1.04,
-		0.10,
-		0.12,
-		20,
-		iris_basis,
-		vc_emissive
-	)
+static func _title_plaza(root: Node3D) -> void:
+	var pk := Kit.new()
+	var e := PLAZA_HALF_EXTENT
+	pk.box_mm("pavers", Vector3(-e, PLAZA_TOP_Y - 0.4, -e), Vector3(e, PLAZA_TOP_Y, e), true)
+	pk.commit(root, "BossPlazaSurface", {
+		"pavers": shader_mat(SHADER_MASONRY, {"mode": 0, "brick_size": Vector2(0.20, 0.10), "mortar_w": 0.006,
+			"brick_a": Color(0.47, 0.22, 0.17), "brick_b": Color(0.38, 0.18, 0.15), "wet_response": 0.85}),
+	})
+	var b := Kit.make_body(root, "BossPlazaStaticBody")
+	Kit.col_box(b, Transform3D.IDENTITY, Vector3(0, PLAZA_TOP_Y - 0.2, 0), Vector3(e * 2.0, 0.4, e * 2.0))
 
 
-# ==============================================================================
-# 4 Ceramic Resonance Couplers at SchemasScript.BELL_TOWER_COUPLER_POSITIONS (+-28, 0, +-28)
-# ==============================================================================
-
-static func _build_resonance_couplers(root: Node3D) -> void:
-	var shared_mesh: ArrayMesh = null
-	var positions: Array[Vector3] = SchemasScript.BELL_TOWER_COUPLER_POSITIONS
-
-	for i: int in range(positions.size()):
-		# ONLY these 4 Marker3D roots contain "Coupler" in their name (satisfies T1_F08_05, t2_f06_02, t2_f08_06)
-		var coupler_socket: Marker3D = ArchPrimitivesScript.add_socket(
-			root,
-			"Socket_Coupler_%d" % i,
-			positions[i]
-		)
-		var coupler_glb: Node3D = _try_instantiate_glb(&"hero_resonance_coupler")
-		if coupler_glb != null:
-			coupler_glb.name = "PlazaPadVisual_%d" % i
-			coupler_glb.position = Vector3.ZERO
-			coupler_glb.rotation_degrees = Vector3.ZERO
-			coupler_glb.scale = Vector3.ONE
-			_sanitize_coupler_glb(coupler_glb, i)
-			coupler_socket.add_child(coupler_glb)
-		else:
-			if shared_mesh == null:
-				shared_mesh = _build_shared_coupler_mesh()
-			# Child MeshInstance3D name contains "Plaza" & "Pad" (excluded from shaft_bb) and NO "coupler" token
-			ArchPrimitivesScript.create_mesh_instance(
-				"PlazaPadMesh_%d" % i,
-				shared_mesh,
-				Vector3.ZERO,
-				coupler_socket
-			)
-		# WORLD_STATIC (0x01 / 0x00) cylinder collider hitable by PROJ_PLAYER (0x9D)
-		ArchPrimitivesScript.create_static_cylinder_collider(
-			"PlazaPadCollider_%d" % i,
-			Vector3(0.0, 2.00, 0.0),
-			1.15,
-			4.00,
-			coupler_socket
-		)
-
-
-static func _build_shared_coupler_mesh() -> ArrayMesh:
-	var st_stone: SurfaceTool = ArchPrimitivesScript.begin_surface()
-	var st_metal: SurfaceTool = ArchPrimitivesScript.begin_surface()
-	var st_cyber: SurfaceTool = ArchPrimitivesScript.begin_surface()
-	var st_core: SurfaceTool = ArchPrimitivesScript.begin_surface()
-
-	var vc_stone_bot: Color = ArchPrimitivesScript.encode_vcolor(0.70, 0.34, 0.0, 0.15)
-	var vc_stone_top: Color = ArchPrimitivesScript.encode_vcolor(0.96, 0.10, 0.0, 0.15)
-	var vc_metal_bot: Color = ArchPrimitivesScript.encode_vcolor(0.72, 0.22, 0.0, 0.45)
-	var vc_metal_top: Color = ArchPrimitivesScript.encode_vcolor(0.94, 0.08, 0.0, 0.45)
-	var vc_cyber_bot: Color = ArchPrimitivesScript.encode_vcolor(0.90, 0.04, 0.88, 0.40)
-	var vc_cyber_top: Color = ArchPrimitivesScript.encode_vcolor(1.00, 0.00, 0.96, 0.40)
-	var vc_core: Color = ArchPrimitivesScript.encode_vcolor(1.0, 0.0, 0.90, 0.50)
-
-	# Surface 0: 2-tier stepped Indiana limestone plinth (Y = 0.00..1.10m)
-	ArchPrimitivesScript.add_box(st_stone, Vector3(0.0, 0.275, 0.0), Vector3(2.40, 0.55, 2.40), vc_stone_bot, vc_stone_top)
-	ArchPrimitivesScript.add_box(st_stone, Vector3(0.0, 0.825, 0.0), Vector3(1.70, 0.55, 1.70), vc_stone_bot, vc_stone_top)
-
-	# Surface 1: Dark-metal collar, 4 grounding cage struts & top armored cap
-	ArchPrimitivesScript.add_cylinder(
-		st_metal,
-		Vector3(0.0, 1.10, 0.0),
-		0.72,
-		0.68,
-		0.25,
-		16,
-		false,
-		true,
-		vc_metal_bot,
-		vc_metal_top
-	)
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			ArchPrimitivesScript.add_box(
-				st_metal,
-				Vector3(sx * 0.56, 2.50, sz * 0.56),
-				Vector3(0.12, 2.30, 0.12),
-				vc_metal_bot,
-				vc_metal_top
-			)
-	ArchPrimitivesScript.add_cylinder(
-		st_metal,
-		Vector3(0.0, 3.65, 0.0),
-		0.86,
-		0.32,
-		0.34,
-		16,
-		true,
-		true,
-		vc_metal_bot,
-		vc_metal_top
-	)
-
-	# Surface 2: 4 Flared ceramic/titanium cyber-corrupted high-voltage insulator discs
-	for disc_y: float in [1.50, 2.02, 2.54, 3.06]:
-		ArchPrimitivesScript.add_cylinder(
-			st_cyber,
-			Vector3(0.0, disc_y, 0.0),
-			0.64,
-			0.48,
-			0.24,
-			16,
-			true,
-			true,
-			vc_cyber_bot,
-			vc_cyber_top
-		)
-
-	# Surface 3: Glowing Old Gold resonance energy core cylinder (Y = 1.35..3.65m, open caps)
-	ArchPrimitivesScript.add_cylinder(
-		st_core,
-		Vector3(0.0, 1.35, 0.0),
-		0.34,
-		0.34,
-		2.30,
-		16,
-		false,
-		false,
-		vc_core,
-		vc_core
-	)
-
-	var mesh: ArrayMesh = ArchPrimitivesScript.commit_surface(
-		st_stone, MaterialLibraryScript.get_indiana_limestone(&"default"), null, false
-	)
-	mesh = ArchPrimitivesScript.commit_surface(
-		st_metal, MaterialLibraryScript.get_dark_metal(), mesh, false
-	)
-	mesh = ArchPrimitivesScript.commit_surface(
-		st_cyber, MaterialLibraryScript.get_cyber_corruption(0.85, 7.5), mesh, false
-	)
-	mesh = ArchPrimitivesScript.commit_surface(
-		st_core, MaterialLibraryScript.get_emissive_accent(Color(1.0, 0.76, 0.16, 1.0), 6.5), mesh, true, 45.0
-	)
-	return mesh
-
-
-# ==============================================================================
-# Custom-UV Dual-Aperture Volumetric Panopticon Searchlight Beacon
-# ==============================================================================
-
-static func _build_panopticon_beam_rig(root: Node3D) -> void:
-	var eye_socket: Marker3D = ArchPrimitivesScript.add_socket(
-		root,
-		"Socket_PanopticonEye",
-		PANOPTICON_EYE_POS
-	)
-	var beam_pivot: Marker3D = ArchPrimitivesScript.add_socket(
-		eye_socket,
-		"Socket_VolumetricBeam",
-		Vector3.ZERO,
-		Vector3(0.0, BEAM_INITIAL_YAW_DEG, 0.0)
-	)
-
-	# Bake the -17.0 deg downward pitch directly into the custom-UV frustum mesh so
-	# local AABB corners never inflate Y_max above 52.35m under pure Y-axis sweep rotation!
-	var beam_mesh: ArrayMesh = _build_volumetric_beam_cone_mesh()
-
-	var primary_cone: MeshInstance3D = ArchPrimitivesScript.create_mesh_instance(
-		"VolumetricBeamMesh",
-		beam_mesh,
-		Vector3.ZERO,
-		beam_pivot
-	)
-	primary_cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	primary_cone.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-
-	# Symmetric opposing counter-lobe (pure 180 deg Y yaw) guarantees center_xz == (0, 0)
-	var counter_cone: MeshInstance3D = ArchPrimitivesScript.create_mesh_instance(
-		"VolumetricBeamCounterCone",
-		beam_mesh,
-		Vector3.ZERO,
-		beam_pivot
-	)
-	counter_cone.rotation_degrees = Vector3(0.0, 180.0, 0.0)
-	counter_cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	counter_cone.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-
-
-static func _build_volumetric_beam_cone_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-
-	var pitch_basis := Basis(Vector3.RIGHT, deg_to_rad(BEAM_PITCH_DEG))
-	var dr: float = BEAM_FAR_RADIUS - BEAM_APEX_RADIUS
-	var inv_slant: float = 1.0 / sqrt(BEAM_LENGTH * BEAM_LENGTH + dr * dr)
-	var vcol: Color = ArchPrimitivesScript.encode_vcolor(1.0, 0.0, 0.85, 0.0)
-
-	var cols: int = BEAM_RADIAL_SEGS + 1
-	var rings: int = BEAM_AXIAL_RINGS + 1
-	var verts := PackedVector3Array()
-	var norms := PackedVector3Array()
-	var uvs := PackedVector2Array()
-	verts.resize(cols * rings)
-	norms.resize(cols * rings)
-	uvs.resize(cols * rings)
-
-	for j: int in range(rings):
-		var v: float = float(j) / float(BEAM_AXIAL_RINGS)
-		var z_c: float = BEAM_START_Z - v * BEAM_LENGTH
-		var rad: float = lerpf(BEAM_APEX_RADIUS, BEAM_FAR_RADIUS, v)
-		for i: int in range(cols):
-			var u: float = float(i) / float(BEAM_RADIAL_SEGS)
-			var ang: float = TAU * u
-			var ca: float = 1.0 if i == BEAM_RADIAL_SEGS else cos(ang)
-			var sa: float = 0.0 if i == BEAM_RADIAL_SEGS else sin(ang)
-
-			var p_local := Vector3(rad * ca, rad * sa, z_c)
-			var n_local := Vector3(ca * BEAM_LENGTH, sa * BEAM_LENGTH, dr) * inv_slant
-			var idx: int = j * cols + i
-			verts[idx] = pitch_basis * p_local
-			norms[idx] = (pitch_basis * n_local).normalized()
-			uvs[idx] = Vector2(u, v)
-
-	# Emit open frustum quads with Godot 4 CW outward winding ((v2 - v0).cross(v1 - v0) == +n)
-	for j: int in range(BEAM_AXIAL_RINGS):
-		for i: int in range(BEAM_RADIAL_SEGS):
-			var i00: int = j * cols + i
-			var i10: int = j * cols + (i + 1)
-			var i11: int = (j + 1) * cols + (i + 1)
-			var i01: int = (j + 1) * cols + i
-
-			# Triangle 1: (p00, p10, p11)
-			st.set_normal(norms[i00])
-			st.set_uv(uvs[i00])
-			st.set_color(vcol)
-			st.add_vertex(verts[i00])
-			st.set_normal(norms[i10])
-			st.set_uv(uvs[i10])
-			st.set_color(vcol)
-			st.add_vertex(verts[i10])
-			st.set_normal(norms[i11])
-			st.set_uv(uvs[i11])
-			st.set_color(vcol)
-			st.add_vertex(verts[i11])
-
-			# Triangle 2: (p00, p11, p01)
-			st.set_normal(norms[i00])
-			st.set_uv(uvs[i00])
-			st.set_color(vcol)
-			st.add_vertex(verts[i00])
-			st.set_normal(norms[i11])
-			st.set_uv(uvs[i11])
-			st.set_color(vcol)
-			st.add_vertex(verts[i11])
-			st.set_normal(norms[i01])
-			st.set_uv(uvs[i01])
-			st.set_color(vcol)
-			st.add_vertex(verts[i01])
-
-	st.index()
-	var mesh: ArrayMesh = st.commit()
-	if mesh != null and mesh.get_surface_count() > 0:
-		mesh.surface_set_material(0, MaterialLibraryScript.get_volumetric_beam(false))
-	return mesh
-
-
-# ==============================================================================
-# Zero-Shadow Architectural Accent Lights & Pier Uplights (Explicit 110/40m Fade)
-# ==============================================================================
-
-static func _build_accent_lights(root: Node3D) -> void:
+static func _build_lights(root: Node3D, wxf: Transform3D, BS: float, B0: float) -> void:
 	var belfry_light := OmniLight3D.new()
 	belfry_light.name = "BelfryInteriorLight"
-	belfry_light.position = Vector3(0.0, 42.6, 0.0)
-	belfry_light.light_color = Color(1.0, 0.78, 0.44, 1.0)
-	belfry_light.light_energy = 2.4
-	belfry_light.light_volumetric_fog_energy = 0.65
-	belfry_light.omni_range = 18.0
-	belfry_light.omni_attenuation = 1.55
+	belfry_light.position = wxf * Vector3(0.0, (B0 + BS) * 0.5 + 0.6, 0.0)
+	belfry_light.light_color = Color(1.0, 0.80, 0.52)
+	belfry_light.light_energy = 2.2
+	belfry_light.omni_range = 7.5
+	belfry_light.omni_attenuation = 1.2
 	belfry_light.shadow_enabled = false
 	belfry_light.distance_fade_enabled = true
-	belfry_light.distance_fade_begin = 110.0
-	belfry_light.distance_fade_length = 40.0
+	belfry_light.distance_fade_begin = 260.0
+	belfry_light.distance_fade_length = 60.0
 	root.add_child(belfry_light)
 
 	var eye_light := OmniLight3D.new()
 	eye_light.name = "PanopticonEyeGlowLight"
 	eye_light.position = PANOPTICON_EYE_POS
-	eye_light.light_color = Color(1.0, 0.22, 0.14, 1.0)
-	eye_light.light_energy = 2.8
-	eye_light.light_volumetric_fog_energy = 0.75
-	eye_light.omni_range = 22.0
+	eye_light.light_color = Color(1.0, 0.22, 0.14)
+	eye_light.light_energy = 1.6
+	eye_light.omni_range = 1.4  # eye is 1.2 m above the finial: glow the eye, not the roof
 	eye_light.omni_attenuation = 1.55
 	eye_light.shadow_enabled = false
 	eye_light.distance_fade_enabled = true
-	eye_light.distance_fade_begin = 110.0
-	eye_light.distance_fade_length = 40.0
+	eye_light.distance_fade_begin = 220.0
+	eye_light.distance_fade_length = 60.0
 	root.add_child(eye_light)
 
-	var arch_light := OmniLight3D.new()
-	arch_light.name = "UnderArchWarmGlow"
-	arch_light.position = Vector3(0.0, 5.5, 0.0)
-	arch_light.light_color = Color(1.0, 0.80, 0.52, 1.0)
-	arch_light.light_energy = 1.05
-	arch_light.light_volumetric_fog_energy = 0.40
-	arch_light.omni_range = 9.5
-	arch_light.omni_attenuation = 2.0
-	arch_light.shadow_enabled = false
-	arch_light.distance_fade_enabled = true
-	arch_light.distance_fade_begin = 110.0
-	arch_light.distance_fade_length = 40.0
-	root.add_child(arch_light)
-
-	# 4 upward-aimed architectural pier uplights grazing Indiana limestone & red-brick shaft
-	# with zero wet-puddle floor spill and explicit 110/40m distance fade.
-	var uplight_specs: Array[Array] = [
-		["BellTowerPierUplight_NW", Vector3(-5.2, 1.2, -5.2), Vector3(-2.5, 22.0, -2.5)],
-		["BellTowerPierUplight_NE", Vector3(5.2, 1.2, -5.2), Vector3(2.5, 22.0, -2.5)],
-		["BellTowerPierUplight_SW", Vector3(-5.2, 1.2, 5.2), Vector3(-2.5, 22.0, 2.5)],
-		["BellTowerPierUplight_SE", Vector3(5.2, 1.2, 5.2), Vector3(2.5, 22.0, 2.5)],
-	]
-	for u_spec: Array in uplight_specs:
-		var spot := SpotLight3D.new()
-		spot.name = String(u_spec[0])
-		var u_pos: Vector3 = u_spec[1] as Vector3
-		var u_target: Vector3 = u_spec[2] as Vector3
-		spot.transform = Transform3D(Basis.IDENTITY, u_pos).looking_at(u_target, Vector3.UP)
-		spot.light_color = Color(1.0, 0.78, 0.46, 1.0)
-		spot.light_energy = 2.2
-		spot.light_volumetric_fog_energy = 0.25
-		spot.spot_angle = 36.0
-		spot.spot_range = 28.0
-		spot.spot_attenuation = 1.35
-		spot.shadow_enabled = false
-		spot.distance_fade_enabled = true
-		spot.distance_fade_begin = 110.0
-		spot.distance_fade_length = 40.0
-		root.add_child(spot)
-
 
 # ==============================================================================
-# Internal Zero-Z-Fighting Procedural Geometry Helpers (Godot 4 CW Outward)
+# Legacy Panopticon searchlight rig (ui/TitleScreen.gd reads
+# Socket_PanopticonEye/Socket_VolumetricBeam/VolumetricBeamMesh|VolumetricBeamCounterCone; the in-world
+# PanopticonEyeController hides these static beams via _hide_static_bell_tower_beams).
 # ==============================================================================
 
-static func _emit_quad_cw(
-	st: SurfaceTool,
-	p00: Vector3, uv00: Vector2, c00: Color,
-	p10: Vector3, uv10: Vector2, c10: Color,
-	p11: Vector3, uv11: Vector2, c11: Color,
-	p01: Vector3, uv01: Vector2, c01: Color,
-	desired_normal: Vector3
-) -> void:
-	var g1: Vector3 = (p11 - p00).cross(p10 - p00)
-	var g2: Vector3 = (p01 - p00).cross(p11 - p00)
-	var ref_g: Vector3 = g1 if g1.length_squared() >= g2.length_squared() else g2
-	if ref_g.length_squared() <= 1e-10:
-		return
-	var flip: bool = ref_g.dot(desired_normal) < 0.0
-	if g1.length_squared() > 1e-10:
-		_emit_tri_raw(st, p00, uv00, c00, p10, uv10, c10, p11, uv11, c11, flip)
-	if g2.length_squared() > 1e-10:
-		_emit_tri_raw(st, p00, uv00, c00, p11, uv11, c11, p01, uv01, c01, flip)
+static func _build_panopticon_beam_rig(root: Node3D) -> void:
+	var eye_socket := _add_marker(root, "Socket_PanopticonEye", PANOPTICON_EYE_POS)
+	var beam_pivot := Marker3D.new()
+	beam_pivot.name = "Socket_VolumetricBeam"
+	beam_pivot.rotation_degrees = Vector3(0.0, BEAM_INITIAL_YAW_DEG, 0.0)
+	eye_socket.add_child(beam_pivot)
+	var beam_mesh := _build_volumetric_beam_cone_mesh()
+	for i in range(2):
+		var mi := MeshInstance3D.new()
+		mi.name = "VolumetricBeamMesh" if i == 0 else "VolumetricBeamCounterCone"
+		mi.mesh = beam_mesh
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		if i == 1:
+			mi.rotation_degrees = Vector3(0.0, 180.0, 0.0)
+		beam_pivot.add_child(mi)
 
 
-static func _emit_tri_raw(
-	st: SurfaceTool,
-	a: Vector3, uva: Vector2, ca: Color,
-	b: Vector3, uvb: Vector2, cb: Color,
-	c: Vector3, uvc: Vector2, cc: Color,
-	flip: bool
-) -> void:
-	if not flip:
-		st.set_uv(uva)
-		st.set_color(ca)
-		st.add_vertex(a)
-		st.set_uv(uvb)
-		st.set_color(cb)
-		st.add_vertex(b)
-		st.set_uv(uvc)
-		st.set_color(cc)
-		st.add_vertex(c)
-	else:
-		st.set_uv(uva)
-		st.set_color(ca)
-		st.add_vertex(a)
-		st.set_uv(uvc)
-		st.set_color(cc)
-		st.add_vertex(c)
-		st.set_uv(uvb)
-		st.set_color(cb)
-		st.add_vertex(b)
-
-
-static func _add_open_bottom_annulus(
-	st: SurfaceTool,
-	center_xz: Vector3,
-	r_in: float,
-	r_out: float,
-	y_bot: float,
-	y_top: float,
-	segs: int,
-	vc_bot: Color,
-	vc_top: Color
-) -> void:
-	var h: float = y_top - y_bot
-	var circ_out: float = TAU * r_out
-	var circ_in: float = TAU * r_in
-	var rw: float = r_out - r_in
-	for i: int in range(segs):
-		var a0: float = TAU * float(i) / float(segs)
-		var a1: float = TAU * float(i + 1) / float(segs)
-		var c0: float = cos(a0)
-		var s0: float = sin(a0)
-		var c1: float = cos(a1)
-		var s1: float = sin(a1)
-		var mid_r := Vector3(cos(0.5 * (a0 + a1)), 0.0, sin(0.5 * (a0 + a1)))
-
-		var ob0 := Vector3(center_xz.x + r_out * c0, y_bot, center_xz.z + r_out * s0)
-		var ob1 := Vector3(center_xz.x + r_out * c1, y_bot, center_xz.z + r_out * s1)
-		var ot0 := Vector3(center_xz.x + r_out * c0, y_top, center_xz.z + r_out * s0)
-		var ot1 := Vector3(center_xz.x + r_out * c1, y_top, center_xz.z + r_out * s1)
-
-		var ib0 := Vector3(center_xz.x + r_in * c0, y_bot, center_xz.z + r_in * s0)
-		var ib1 := Vector3(center_xz.x + r_in * c1, y_bot, center_xz.z + r_in * s1)
-		var it0 := Vector3(center_xz.x + r_in * c0, y_top, center_xz.z + r_in * s0)
-		var it1 := Vector3(center_xz.x + r_in * c1, y_top, center_xz.z + r_in * s1)
-
-		var uo0: float = circ_out * float(i) / float(segs)
-		var uo1: float = circ_out * float(i + 1) / float(segs)
-		var ui0: float = circ_in * float(i) / float(segs)
-		var ui1: float = circ_in * float(i + 1) / float(segs)
-
-		# Outer wall (+r)
-		_emit_quad_cw(st, ob0, Vector2(uo0, 0.0), vc_bot, ob1, Vector2(uo1, 0.0), vc_bot, ot1, Vector2(uo1, h), vc_top, ot0, Vector2(uo0, h), vc_top, mid_r)
-		# Inner wall (-r)
-		_emit_quad_cw(st, ib1, Vector2(ui1, 0.0), vc_bot, ib0, Vector2(ui0, 0.0), vc_bot, it0, Vector2(ui0, h), vc_top, it1, Vector2(ui1, h), vc_top, -mid_r)
-		# Top flat (+Y)
-		_emit_quad_cw(st, it0, Vector2(ui0, 0.0), vc_top, it1, Vector2(ui1, 0.0), vc_top, ot1, Vector2(uo1, rw), vc_top, ot0, Vector2(uo0, rw), vc_top, Vector3.UP)
-
-
-static func _add_oriented_tapered_strut(
-	st: SurfaceTool,
-	p0: Vector3,
-	p1: Vector3,
-	bot_size: Vector2,
-	top_size: Vector2,
-	vc_bot: Color,
-	vc_top: Color
-) -> void:
-	var diff: Vector3 = p1 - p0
-	var length: float = diff.length()
-	if length <= 1e-4:
-		return
-	var y_axis: Vector3 = diff / length
-	var ref: Vector3 = Vector3.UP if absf(y_axis.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT
-	var x_axis: Vector3 = ref.cross(y_axis).normalized()
-	var z_axis: Vector3 = x_axis.cross(y_axis).normalized()
-	var basis := Basis(x_axis, y_axis, z_axis)
-	ArchPrimitivesScript.add_tapered_prism(st, p0, bot_size, top_size, length, vc_bot, vc_top, 1.0, basis)
-
-
-static func _add_polygonal_ring(
-	st: SurfaceTool,
-	center: Vector3,
-	r_major: float,
-	tube_radial: float,
-	tube_axial: float,
-	segs: int,
-	ring_basis: Basis,
-	vc: Color
-) -> void:
-	# Seamless closed 4-sided polygonal torus ring (zero internal end-caps, zero Z-fighting)
-	var hr: float = 0.5 * tube_radial
-	var ha: float = 0.5 * tube_axial
-	var prof: Array[Vector2] = [
-		Vector2(hr, -ha),
-		Vector2(hr, ha),
-		Vector2(-hr, ha),
-		Vector2(-hr, -ha),
-	]
-	var prof_n: Array[Vector2] = [
-		Vector2(1.0, 0.0),
-		Vector2(0.0, 1.0),
-		Vector2(-1.0, 0.0),
-		Vector2(0.0, -1.0),
-	]
-	var circ: float = TAU * r_major
-	var side_lens: PackedFloat32Array = PackedFloat32Array([tube_axial, tube_radial, tube_axial, tube_radial])
-
-	for i: int in range(segs):
-		var a0: float = TAU * float(i) / float(segs)
-		var a1: float = TAU * float(i + 1) / float(segs)
-		var r0 := Vector3(cos(a0), sin(a0), 0.0)
-		var r1 := Vector3(cos(a1), sin(a1), 0.0)
-		var r_mid := Vector3(cos(0.5 * (a0 + a1)), sin(0.5 * (a0 + a1)), 0.0)
-		var u0: float = circ * float(i) / float(segs)
-		var u1: float = circ * float(i + 1) / float(segs)
-
-		for f: int in range(4):
-			var fn_idx: int = (f + 1) % 4
-			var pr0: Vector2 = prof[f]
-			var pr1: Vector2 = prof[fn_idx]
-			var p00: Vector3 = center + ring_basis * (r0 * (r_major + pr0.x) + Vector3(0.0, 0.0, pr0.y))
-			var p10: Vector3 = center + ring_basis * (r1 * (r_major + pr0.x) + Vector3(0.0, 0.0, pr0.y))
-			var p11: Vector3 = center + ring_basis * (r1 * (r_major + pr1.x) + Vector3(0.0, 0.0, pr1.y))
-			var p01: Vector3 = center + ring_basis * (r0 * (r_major + pr1.x) + Vector3(0.0, 0.0, pr1.y))
-			var des_n: Vector3 = ring_basis * (r_mid * prof_n[f].x + Vector3(0.0, 0.0, prof_n[f].y))
-			var sl: float = side_lens[f]
-			_emit_quad_cw(
-				st,
-				p00, Vector2(u0, 0.0), vc,
-				p10, Vector2(u1, 0.0), vc,
-				p11, Vector2(u1, sl), vc,
-				p01, Vector2(u0, sl), vc,
-				des_n
-			)
-
-
-static func _add_uv_sphere(
-	st: SurfaceTool,
-	center: Vector3,
-	radius: float,
-	lon_segs: int,
-	lat_segs: int,
-	vc: Color
-) -> void:
-	for j: int in range(lat_segs):
-		var phi0: float = PI * float(j) / float(lat_segs)
-		var phi1: float = PI * float(j + 1) / float(lat_segs)
-		var y0: float = cos(phi0)
-		var r0: float = sin(phi0)
-		var y1: float = cos(phi1)
-		var r1: float = sin(phi1)
-		var v0: float = float(j) / float(lat_segs)
-		var v1: float = float(j + 1) / float(lat_segs)
-
-		for i: int in range(lon_segs):
-			var th0: float = TAU * float(i) / float(lon_segs)
-			var th1: float = TAU * float(i + 1) / float(lon_segs)
-			var u0: float = float(i) / float(lon_segs)
-			var u1: float = float(i + 1) / float(lon_segs)
-
-			var p00: Vector3 = center + Vector3(r0 * cos(th0), y0, r0 * sin(th0)) * radius
-			var p10: Vector3 = center + Vector3(r0 * cos(th1), y0, r0 * sin(th1)) * radius
-			var p11: Vector3 = center + Vector3(r1 * cos(th1), y1, r1 * sin(th1)) * radius
-			var p01: Vector3 = center + Vector3(r1 * cos(th0), y1, r1 * sin(th0)) * radius
-
-			if j == 0:
-				var des_t: Vector3 = ((p00 + p11 + p01) / 3.0 - center).normalized()
-				var gn: Vector3 = (p01 - p00).cross(p11 - p00)
-				_emit_tri_raw(st, p00, Vector2(0.5 * (u0 + u1), v0), vc, p11, Vector2(u1, v1), vc, p01, Vector2(u0, v1), vc, gn.dot(des_t) < 0.0)
-			elif j == lat_segs - 1:
-				var des_b: Vector3 = ((p00 + p10 + p11) / 3.0 - center).normalized()
-				var gn2: Vector3 = (p11 - p00).cross(p10 - p00)
-				_emit_tri_raw(st, p00, Vector2(u0, v0), vc, p10, Vector2(u1, v0), vc, p11, Vector2(0.5 * (u0 + u1), v1), vc, gn2.dot(des_b) < 0.0)
-			else:
-				var des_m: Vector3 = ((p00 + p10 + p11 + p01) * 0.25 - center).normalized()
-				_emit_quad_cw(
-					st,
-					p00, Vector2(u0, v0), vc,
-					p10, Vector2(u1, v0), vc,
-					p11, Vector2(u1, v1), vc,
-					p01, Vector2(u0, v1), vc,
-					des_m
-				)
-
-
-# ==============================================================================
-# Autoload-Safe Hero .glb Loader & Strict Descendant Sanitizers
-# ==============================================================================
-
-static func _get_asset_registry() -> Node:
-	var ml: MainLoop = Engine.get_main_loop()
-	if ml is SceneTree:
-		var root_vp: Window = (ml as SceneTree).root
-		if root_vp != null:
-			return root_vp.get_node_or_null("AssetRegistry")
-	return null
-
-
-static func _is_glb_import_ready(glb_path: String) -> bool:
-	if glb_path.is_empty():
-		return false
-	if not OS.has_feature("standalone") and not FileAccess.file_exists(glb_path + ".import"):
-		return false
-	return ResourceLoader.exists(glb_path)
-
-
-static func _subtree_has_valid_mesh(root: Node) -> bool:
-	if root == null or not is_instance_valid(root):
-		return false
-	var stack: Array[Node] = [root]
-	while not stack.is_empty():
-		var cur: Node = stack.pop_back()
-		if cur is MeshInstance3D:
-			var mi: MeshInstance3D = cur as MeshInstance3D
-			if mi.mesh != null and mi.mesh.get_surface_count() > 0:
-				return true
-		for ch: Node in cur.get_children():
-			stack.append(ch)
-	return false
-
-
-static func _try_instantiate_glb(asset_id: StringName) -> Node3D:
-	var glb_path: String = "res://assets/models/%s.glb" % String(asset_id)
-	var reg: Node = _get_asset_registry()
-	if reg != null and reg.has_method(&"resolve_glb_path"):
-		var resolved: String = str(reg.call(&"resolve_glb_path", asset_id))
-		if not resolved.is_empty():
-			glb_path = resolved
-	var import_ready: bool = _is_glb_import_ready(glb_path)
-	var reg_has_glb: bool = false
-	if reg != null:
-		if reg.has_method(&"has_glb"):
-			reg_has_glb = bool(reg.call(&"has_glb", asset_id))
-		elif reg.has_method(&"has_glb_override"):
-			reg_has_glb = bool(reg.call(&"has_glb_override", asset_id))
-	if reg != null and reg.has_method(&"instantiate_visual") and (import_ready or reg_has_glb):
-		var inst_var: Variant = reg.call(&"instantiate_visual", asset_id, Callable())
-		if is_instance_valid(inst_var) and inst_var is Node3D:
-			var n3: Node3D = inst_var as Node3D
-			if _subtree_has_valid_mesh(n3):
-				return n3
-			n3.free()
-		elif is_instance_valid(inst_var) and inst_var is Node:
-			(inst_var as Node).free()
-	if import_ready:
-		var res: Resource = ResourceLoader.load(glb_path)
-		if res is PackedScene:
-			var raw: Node = (res as PackedScene).instantiate()
-			if raw is Node3D and _subtree_has_valid_mesh(raw):
-				return raw as Node3D
-			if raw != null:
-				raw.free()
-	return null
-
-
-static func _sanitize_tower_crown_glb(crown_root: Node3D) -> void:
-	var forbidden: Array[String] = [
-		"plaza",
-		"pad",
-		"ground",
-		"coupler",
-		"resonance",
-		"relay",
-		"beam",
-		"cone",
-		"hatch",
-	]
-	var mesh_idx: int = 0
-	var aux_idx: int = 0
-	var stack: Array[Node] = []
-	for ch: Node in crown_root.get_children():
-		stack.append(ch)
-	while not stack.is_empty():
-		var cur: Node = stack.pop_back()
-		for ch: Node in cur.get_children():
-			stack.append(ch)
-		var lower: String = String(cur.name).to_lower()
-		if lower == "socket_panopticoneye":
-			cur.name = "CrownEyeAnchor"
-			continue
-		if lower == "socket_volumetricbeam":
-			cur.name = "CrownBeamAnchor"
-			continue
-		if lower.begins_with("socket_"):
-			cur.name = "CrownAnchor_%d" % aux_idx
-			aux_idx += 1
-			continue
-		var has_forbidden: bool = false
-		for tok: String in forbidden:
-			if lower.contains(tok):
-				has_forbidden = true
-				break
-		if has_forbidden:
-			if cur is MeshInstance3D:
-				cur.name = "TowerCrownMesh_%d" % mesh_idx
-				mesh_idx += 1
-			else:
-				cur.name = "CrownAnchor_%d" % aux_idx
-				aux_idx += 1
-
-
-static func _sanitize_coupler_glb(coupler_root: Node3D, idx: int) -> void:
-	var mesh_idx: int = 0
-	var aux_idx: int = 0
-	var stack: Array[Node] = []
-	for ch: Node in coupler_root.get_children():
-		stack.append(ch)
-	while not stack.is_empty():
-		var cur: Node = stack.pop_back()
-		for ch: Node in cur.get_children():
-			stack.append(ch)
-		if cur is MeshInstance3D:
-			cur.name = "PlazaPadMesh_%d_%d" % [idx, mesh_idx]
-			mesh_idx += 1
-		else:
-			cur.name = "PlazaPadAnchor_%d_%d" % [idx, aux_idx]
-			aux_idx += 1
+static func _build_volumetric_beam_cone_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pitch_basis := Basis(Vector3.RIGHT, deg_to_rad(BEAM_PITCH_DEG))
+	var dr: float = BEAM_FAR_RADIUS - BEAM_APEX_RADIUS
+	var inv_slant: float = 1.0 / sqrt(BEAM_LENGTH * BEAM_LENGTH + dr * dr)
+	var cols: int = BEAM_RADIAL_SEGS + 1
+	var rings: int = BEAM_AXIAL_RINGS + 1
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	for j in range(rings):
+		var v: float = float(j) / float(BEAM_AXIAL_RINGS)
+		var z_c: float = BEAM_START_Z - v * BEAM_LENGTH
+		var rad: float = lerpf(BEAM_APEX_RADIUS, BEAM_FAR_RADIUS, v)
+		for i in range(cols):
+			var u: float = float(i) / float(BEAM_RADIAL_SEGS)
+			var a: float = TAU * u
+			var ca: float = 1.0 if i == BEAM_RADIAL_SEGS else cos(a)
+			var sa: float = 0.0 if i == BEAM_RADIAL_SEGS else sin(a)
+			verts.append(pitch_basis * Vector3(rad * ca, rad * sa, z_c))
+			norms.append((pitch_basis * (Vector3(ca * BEAM_LENGTH, sa * BEAM_LENGTH, dr) * inv_slant)).normalized())
+			uvs.append(Vector2(u, v))
+	var vcol := Color(1.0, 0.0, 0.85, 0.0)
+	for j in range(BEAM_AXIAL_RINGS):
+		for i in range(BEAM_RADIAL_SEGS):
+			var ids := [j * cols + i, j * cols + i + 1, (j + 1) * cols + i + 1, j * cols + i, (j + 1) * cols + i + 1, (j + 1) * cols + i]
+			for id: int in ids:
+				st.set_normal(norms[id])
+				st.set_uv(uvs[id])
+				st.set_color(vcol)
+				st.add_vertex(verts[id])
+	st.index()
+	var mesh: ArrayMesh = st.commit()
+	if mesh != null and mesh.get_surface_count() > 0:
+		mesh.surface_set_material(0, MaterialLibraryScript.get_volumetric_beam(false))
+	return mesh

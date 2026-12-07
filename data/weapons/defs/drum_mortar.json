@@ -1,0 +1,60 @@
+{
+  "id": "drum_mortar",
+  "name": "World's Largest Drum Mortar",
+  "nickname": "BOOM-BOOM",
+  "slot": "heavy",
+  "kind": "lob",
+  "fire_mode": "semi",
+  "damage_type": "thermite",
+  "damage": 180,
+  "pellets": 1,
+  "rpm": 60,
+  "mag": 4,
+  "reserve": 16,
+  "infinite_reserve": false,
+  "reload_sec": 2.8,
+  "ammo_per_shot": 1,
+  "range_m": 60,
+  "spread_deg": 0,
+  "ads_spread_mult": 1.0,
+  "crit_mult": 1.0,
+  "shield_mult": 1.0,
+  "frozen_mult": 1.0,
+  "muzzle_speed": 28,
+  "charge_sec": 0,
+  "recoil": { "kick": 0.1, "pitch": 6.5, "yaw": 0.8, "trauma": 0.3 },
+  "price": 2000,
+  "starter": false,
+  "flavor": "The World's Largest Drum. Weaponized. The band director has questions.",
+  "feel": "A deep \"BOOM-BOOM\" with a gold confetti/shockwave ring. The shell is a mini drum.",
+  "color": "#CFB991",
+  "color2": "#FFD700",
+  "sfx": {
+    "fire": "wpn_drum_launch",
+    "fire_alt": "",
+    "charge": "",
+    "reload": "wpn_drum_reload",
+    "dry": "wpn_dry_fire",
+    "equip": "wpn_drum_equip",
+    "impact": "wpn_drum_boom",
+    "flight": "wpn_drum_whistle"
+  },
+  "params": { "aoe_radius": 5, "reveal_radius": 20, "reveal_sec": 4, "hatch_mult": 2.5, "shell_speed": 28, "gravity": 14 },
+  "perks": {
+    "senior": {
+      "id": "big_ten_encore",
+      "name": "Big Ten Encore",
+      "desc": "The last shell in every magazine is the finale: x1.5 damage and x1.5 blast radius. Crowd goes wild.",
+      "params": { "finale_dmg_mult": 1.5, "finale_radius_mult": 1.5 },
+      "overrides": {}
+    },
+    "grad": {
+      "id": "worlds_largest",
+      "name": "World's LARGEST",
+      "desc": "Every shell goes BOOM-BOOM for real: a second blast 0.4 s later at the same spot for 50% damage.",
+      "params": { "echo_delay": 0.4, "echo_dmg_mult": 0.5 },
+      "overrides": {}
+    }
+  },
+  "notes": "Lobbed shell: shell_speed 28 m/s, gravity 14 m/s^2 (A-data choice; max flat range ~56 m). Direct hit on a Hot-Box hatch x2.5 (hatch_mult). Every blast reveals robots within 20 m for 4 s."
+}

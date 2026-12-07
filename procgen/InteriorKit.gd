@@ -2815,13 +2815,13 @@ static func _is_real_interactable_node(node: Node) -> bool:
 		return true
 
 	var sfp: String = node.scene_file_path
-	if not sfp.is_empty() and (sfp.begins_with("res://entities/") or sfp.begins_with("res://levels/")):
+	if not sfp.is_empty() and sfp.begins_with("res://entities/"):
 		return true
 
 	var scr_var: Variant = node.get_script()
 	if scr_var is Script:
 		var scr_path: String = String((scr_var as Script).resource_path)
-		if scr_path.begins_with("res://entities/") or scr_path.begins_with("res://levels/"):
+		if scr_path.begins_with("res://entities/"):
 			return true
 
 	return false
@@ -2830,12 +2830,8 @@ static func _is_real_interactable_node(node: Node) -> bool:
 static func _is_non_hatch_boilerkey_door(node: Node) -> bool:
 	if not is_instance_valid(node):
 		return false
-	var is_bk: bool = node.is_in_group(&"boilerkey_doors") or node.scene_file_path.ends_with("BoilerKeyDoor.tscn")
-	if not is_bk:
-		var scr_var: Variant = node.get_script()
-		if scr_var is Script:
-			is_bk = String((scr_var as Script).resource_path).ends_with("BoilerKeyDoor.gd")
-	if not is_bk:
+	# Generic group-tagged doors only (the story BoilerKeyDoor scene/script were removed by Foundation).
+	if not node.is_in_group(&"boilerkey_doors"):
 		return false
 	var raw_th: Variant = node.get(&"is_tunnel_hatch")
 	if raw_th != null and bool(raw_th):

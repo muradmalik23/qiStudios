@@ -1,0 +1,62 @@
+{
+  "id": "textbook_grenade",
+  "name": "MA 26100 Textbook Grenade",
+  "nickname": "Calculus",
+  "slot": "gadget",
+  "kind": "throwable",
+  "fire_mode": "throw",
+  "damage_type": "kinetic",
+  "damage": 120,
+  "pellets": 1,
+  "rpm": 60,
+  "mag": 3,
+  "reserve": 0,
+  "infinite_reserve": false,
+  "reload_sec": 0,
+  "ammo_per_shot": 1,
+  "range_m": 30,
+  "spread_deg": 0,
+  "ads_spread_mult": 1.0,
+  "crit_mult": 1.0,
+  "shield_mult": 1.0,
+  "frozen_mult": 1.0,
+  "muzzle_speed": 18,
+  "charge_sec": 0,
+  "recoil": { "kick": 0.0, "pitch": 0.0, "yaw": 0.0, "trauma": 0.0 },
+  "price": 400,
+  "starter": true,
+  "pack_size": 3,
+  "flavor": "Gaussian blur? Gaussian BLAST.",
+  "feel": "Pages explode into a flurry of formulas (∫, ∂, Σ).",
+  "color": "#F5F1E6",
+  "color2": "#2E6BE6",
+  "sfx": {
+    "fire": "wpn_gadget_throw",
+    "fire_alt": "",
+    "charge": "",
+    "reload": "",
+    "dry": "wpn_gadget_denied",
+    "equip": "wpn_equip_generic",
+    "impact": "wpn_textbook_boom",
+    "pages": "wpn_textbook_pages",
+    "bounce": "wpn_textbook_bounce"
+  },
+  "params": { "radius": 6, "fuse": 1.0, "carry": 3, "overwhelmed_mult": 1.25, "overwhelmed_slow": 0.30, "overwhelmed_sec": 6, "boss_mult": 1.10, "boss_sec": 3 },
+  "perks": {
+    "senior": {
+      "id": "new_edition",
+      "name": "New Edition",
+      "desc": "Overwhelmed lasts 9 s instead of 6 (bosses 4.5 s). Same content, new cover, longer suffering.",
+      "params": { "overwhelmed_sec": 9, "boss_sec": 4.5 },
+      "overrides": { "overwhelmed_sec": 9, "boss_sec": 4.5 }
+    },
+    "grad": {
+      "id": "required_reading",
+      "name": "Required Reading",
+      "desc": "The blast leaves a 6 m lecture zone for 4 s that re-applies Overwhelmed to every robot inside, once per second.",
+      "params": { "zone_radius": 6, "zone_sec": 4, "zone_tick_sec": 1.0 },
+      "overrides": {}
+    }
+  },
+  "notes": "Throwable (F-gadgets): mag = carry (3, tier-scaled), reserve 0, ammo_per_shot 1. Shop sells 400 BB per pack of 3 (pack_size). Starter gadget (gadget1 default). muzzle_speed = throw speed m/s (A-data choice)."
+}

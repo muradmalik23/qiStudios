@@ -71,18 +71,22 @@ shadow_enabled = false
 
 [node name="CampusRoot" type="Node3D" parent="."]
 
-[node name="VehiclesRoot" type="Node3D" parent="."]
+[node name="Players" type="Node3D" parent="."]
 
-[node name="EnemiesRoot" type="Node3D" parent="."]
+[node name="Enemies" type="Node3D" parent="."]
 
-[node name="WorldSystems" type="Node3D" parent="."]
+[node name="Pickups" type="Node3D" parent="."]
+
+[node name="Vehicles" type="Node3D" parent="."]
+
+[node name="NPCs" type="Node3D" parent="."]
+
+[node name="Systems" type="Node3D" parent="."]
+
+[node name="SpawnPoints" type="Node3D" parent="."]
 
 [node name="InteractablesRoot" type="Node3D" parent="."]
 
 [node name="Callboxes" type="Node3D" parent="InteractablesRoot"]
-
-[node name="MentorNPCs" type="Node3D" parent="InteractablesRoot"]
-
-[node name="StoryAlliesRoot" type="Node3D" parent="InteractablesRoot"]
 
 [node name="UIRoot" type="Node" parent="."]

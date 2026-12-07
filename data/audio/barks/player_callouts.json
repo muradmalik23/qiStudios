@@ -1,0 +1,490 @@
+{
+  "version": 1,
+  "family": "player_callouts",
+  "pools": [
+    {
+      "id": "callout_enemy_spotted", "category": "callout", "priority": 40, "voice": "player",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 10, "max_distance": 40,
+      "lines": [
+        {"id": "callout_enemy_spotted_01", "text": "Delivery bots, {location}! They're not bringing food!", "requires": ["location"]},
+        {"id": "callout_enemy_spotted_02", "text": "Contact! Robots, {location}!", "requires": ["location"]},
+        {"id": "callout_enemy_spotted_03", "text": "{enemy} on us! Light it up!", "requires": ["enemy"]},
+        {"id": "callout_enemy_spotted_04", "text": "Got a {enemy}, {location}. Not a friendly one.", "requires": ["enemy", "location"]},
+        {"id": "callout_enemy_spotted_05", "text": "Hostiles! And they don't look like they're here for office hours."},
+        {"id": "callout_enemy_spotted_06", "text": "Movement {location}! Metal movement!", "requires": ["location"]},
+        {"id": "callout_enemy_spotted_07", "text": "Eyes up, we've got company. Chrome company."},
+        {"id": "callout_enemy_spotted_08", "text": "Robots! Lots of 'em! Like, a whole lecture hall of 'em!"},
+        {"id": "callout_enemy_spotted_09", "text": "{enemy} spotted. Somebody tell it campus is closed.", "requires": ["enemy"]},
+        {"id": "callout_enemy_spotted_10", "text": "Contact front! Somebody make it a short conversation!"},
+        {"id": "callout_enemy_spotted_11", "text": "Tango {location}! Wait, can I say tango? Robot {location}!", "requires": ["location"]},
+        {"id": "callout_enemy_spotted_12", "text": "They're coming out of everywhere. Like freshmen after a fire drill."},
+        {"id": "callout_enemy_spotted_13", "text": "Bots inbound! Smells like burnt circuit board!"},
+        {"id": "callout_enemy_spotted_14", "text": "{enemy}, {location}! Marking it!", "requires": ["enemy", "location"]},
+        {"id": "callout_enemy_spotted_15", "text": "I see red lights. That's either robots or Chauncey on a Friday."},
+        {"id": "callout_enemy_spotted_16", "text": "Enemy contact! Somebody lose the timid act!"},
+        {"id": "callout_enemy_spotted_17", "text": "Heads up, metal heads incoming!"},
+        {"id": "callout_enemy_spotted_18", "text": "Robots on the move! Ten bucks says they're heading for the dining courts."},
+        {"id": "callout_enemy_spotted_19", "text": "Something's whirring, and it isn't my laptop fan."},
+        {"id": "callout_enemy_spotted_20", "text": "{enemy} incoming! It's got that 'mandatory meeting' energy.", "requires": ["enemy"]},
+        {"id": "callout_enemy_spotted_21", "text": "More bots! Did somebody leave the door to Armstrong open?"},
+        {"id": "callout_enemy_spotted_22", "text": "Hostiles {location}! Not a drill! Okay, maybe a power drill!", "requires": ["location"]},
+        {"id": "callout_enemy_spotted_23", "text": "Got eyes on robots. They got eyes on us. Lots of eyes."},
+        {"id": "callout_enemy_spotted_24", "text": "Contact! Treat it like a midterm: fast and loud!"}
+      ]
+    },
+    {
+      "id": "callout_delivery", "category": "callout", "priority": 40, "voice": "player",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 15, "max_distance": 40,
+      "lines": [
+        {"id": "callout_delivery_01", "text": "Delivery bots! They're not bringing food!"},
+        {"id": "callout_delivery_02", "text": "Delivery bots flanking! Watch the sides!"},
+        {"id": "callout_delivery_03", "text": "Shoot the orange flags! That's the weak spot!"},
+        {"id": "callout_delivery_04", "text": "Delivery bot's blinking, it's gonna pop! Back off!"},
+        {"id": "callout_delivery_05", "text": "Six-wheel menace, closing fast!"},
+        {"id": "callout_delivery_06", "text": "Delivery swarm! Order up, and it's us!"},
+        {"id": "callout_delivery_07", "text": "That bot's rushing, it's low! Don't let it reach you!"},
+        {"id": "callout_delivery_08", "text": "They brought the whole fleet. Did someone order catering?"},
+        {"id": "callout_delivery_09", "text": "Delivery bot, three meters and closing! Kill it!"},
+        {"id": "callout_delivery_10", "text": "Flag's the weak spot, aim for the flag!"}
+      ]
+    },
+    {
+      "id": "callout_scooter", "category": "callout", "priority": 40, "voice": "player",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 15, "max_distance": 40,
+      "lines": [
+        {"id": "callout_scooter_01", "text": "Scooters! A whole dock of them!"},
+        {"id": "callout_scooter_02", "text": "E-scooters inbound! They hit like a parking ticket!"},
+        {"id": "callout_scooter_03", "text": "Scooter rushers! One hit drops them!"},
+        {"id": "callout_scooter_04", "text": "Kick that scooter into the others, watch them bowl!"},
+        {"id": "callout_scooter_05", "text": "Scooters can't turn! Sidestep and shoot!"},
+        {"id": "callout_scooter_06", "text": "Rental scooters, coming in hot! No helmets, no mercy!"},
+        {"id": "callout_scooter_07", "text": "Scooter dock's spitting more! Shut it down!"},
+        {"id": "callout_scooter_08", "text": "They're scootering at us! Is that a word? It's a word now!"},
+        {"id": "callout_scooter_09", "text": "Scooter swarm! Remember, they can't corner!"},
+        {"id": "callout_scooter_10", "text": "Here come the scooters! Ride ended for them, not us!"}
+      ]
+    },
+    {
+      "id": "callout_drone", "category": "callout", "priority": 40, "voice": "player",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 15, "max_distance": 40,
+      "lines": [
+        {"id": "callout_drone_01", "text": "Spotlight drone! Kill it before it calls friends!"},
+        {"id": "callout_drone_02", "text": "Drone's got a light on me! Get it off!"},
+        {"id": "callout_drone_03", "text": "Drone up! Aim for the gimbal underneath!"},
+        {"id": "callout_drone_04", "text": "Eye in the sky! EMP it if you've got one!"},
+        {"id": "callout_drone_05", "text": "That drone's painting us! More bots coming in twenty!"},
+        {"id": "callout_drone_06", "text": "Spotlight's on me and I did not ask to be the main character!"},
+        {"id": "callout_drone_07", "text": "Drone overhead! Shoot the bottom!"},
+        {"id": "callout_drone_08", "text": "Somebody ground that drone! It's making them accurate!"},
+        {"id": "callout_drone_09", "text": "Flying camera, twelve o'clock high!"},
+        {"id": "callout_drone_10", "text": "Drone's calling reinforcements! Drop it now!"}
+      ]
+    },
+    {
+      "id": "callout_hound", "category": "callout", "priority": 40, "voice": "player",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 15, "max_distance": 40,
+      "lines": [
+        {"id": "callout_hound_01", "text": "Boiler-Hound! Watch for the pounce!"},
+        {"id": "callout_hound_02", "text": "Hound's winding up! Dodge left!"},
+        {"id": "callout_hound_03", "text": "Hound on the prowl! Rear battery's the weak spot!"},
+        {"id": "callout_hound_04", "text": "Hound! Don't stand still, it'll pin you!"},
+        {"id": "callout_hound_05", "text": "Charged shots only, it dodges the little stuff!"},
+        {"id": "callout_hound_06", "text": "Hound flanking! Bad dog! Very bad dog!"},
+        {"id": "callout_hound_07", "text": "Hound's circling! Keep your backs together!"},
+        {"id": "callout_hound_08", "text": "It's a hound! Get behind it, hit the battery!"},
+        {"id": "callout_hound_09", "text": "That's no service animal! Hound inbound!"},
+        {"id": "callout_hound_10", "text": "Hound's got eyes on {name}! Cover them!", "requires": ["name"]}
+      ]
+    },
+    {
+      "id": "callout_mortar", "category": "callout", "priority": 40, "voice": "player",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 15, "max_distance": 40,
+      "lines": [
+        {"id": "callout_mortar_01", "text": "Mortar up! Watch the red circles!"},
+        {"id": "callout_mortar_02", "text": "Red ground! Move, move!"},
+        {"id": "callout_mortar_03", "text": "Mortar's firing! Hit the hatch when it opens!"},
+        {"id": "callout_mortar_04", "text": "Thermite incoming! Get out of the red!"},
+        {"id": "callout_mortar_05", "text": "Mortar's somewhere {location}! Find it!", "requires": ["location"]},
+        {"id": "callout_mortar_06", "text": "Hatch is open, shoot the hatch!"},
+        {"id": "callout_mortar_07", "text": "Shells inbound! Spread out!"},
+        {"id": "callout_mortar_08", "text": "It's raining fire, and not the good kind of Purdue rain!"},
+        {"id": "callout_mortar_09", "text": "Hot-Box Mortar! EMP it to crack the hatch!"},
+        {"id": "callout_mortar_10", "text": "Red circle under you! Move your feet!"}
+      ]
+    },
+    {
+      "id": "callout_tabot", "category": "callout", "priority": 40, "voice": "player",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 15, "max_distance": 40,
+      "lines": [
+        {"id": "callout_tabot_01", "text": "TA-Bot! Kill it first, it's shielding the others!"},
+        {"id": "callout_tabot_02", "text": "TA-Bot's got a bubble up! Shoot the antenna!"},
+        {"id": "callout_tabot_03", "text": "It's grading me! I'm taking extra damage!"},
+        {"id": "callout_tabot_04", "text": "Proctor bot! Red pen antenna, take it out!"},
+        {"id": "callout_tabot_05", "text": "TA-Bot's shielding everything! Prioritize it!"},
+        {"id": "callout_tabot_06", "text": "I've been marked! That TA hates my handwriting!"},
+        {"id": "callout_tabot_07", "text": "Shield bubble! Get inside it or kill the TA!"},
+        {"id": "callout_tabot_08", "text": "TA-Bot! Remember: it's always the TA's fault!"},
+        {"id": "callout_tabot_09", "text": "Grading beam on {name}! Cover them!", "requires": ["name"]},
+        {"id": "callout_tabot_10", "text": "Kill the TA first! The rest go down easy after!"}
+      ]
+    },
+    {
+      "id": "callout_dozer", "category": "callout", "priority": 40, "voice": "player",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 15, "max_distance": 40,
+      "lines": [
+        {"id": "callout_dozer_01", "text": "Dozer incoming, get behind it, hit the engine!"},
+        {"id": "callout_dozer_02", "text": "Detour Dozer! Don't shoot the blade!"},
+        {"id": "callout_dozer_03", "text": "Dozer's charging! Get out of the lane!"},
+        {"id": "callout_dozer_04", "text": "Big orange machine! Rear engine, rear engine!"},
+        {"id": "callout_dozer_05", "text": "Dozer dropping barrels! Use 'em before they do!"},
+        {"id": "callout_dozer_06", "text": "That dozer's from the State Street project! It's never leaving!"},
+        {"id": "callout_dozer_07", "text": "Stagger it! Sledge or Sonic Cannon!"},
+        {"id": "callout_dozer_08", "text": "Blade's eating our shots! Flank it!"},
+        {"id": "callout_dozer_09", "text": "Dozer turning, it's slow! Get around!"},
+        {"id": "callout_dozer_10", "text": "Construction zone, live demolition! Dozer up!"}
+      ]
+    },
+    {
+      "id": "callout_groundskeeper", "category": "callout", "priority": 40, "voice": "player",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 15, "max_distance": 40,
+      "lines": [
+        {"id": "callout_groundskeeper_01", "text": "Leaf-blower bot! Don't let it push you!"},
+        {"id": "callout_groundskeeper_02", "text": "Groundskeeper! It's blowing our grenades away!"},
+        {"id": "callout_groundskeeper_03", "text": "Wind cone! Brace yourself!"},
+        {"id": "callout_groundskeeper_04", "text": "Groundskeeper's fuel tank, shoot the tank!"},
+        {"id": "callout_groundskeeper_05", "text": "It's blowing me across the quad!"},
+        {"id": "callout_groundskeeper_06", "text": "Gust incoming! You're gonna drift!"},
+        {"id": "callout_groundskeeper_07", "text": "Leaf blower! Of course the wind is on their side!"},
+        {"id": "callout_groundskeeper_08", "text": "Groundskeeper, close range! Back off or kill it!"},
+        {"id": "callout_groundskeeper_09", "text": "Don't toss grenades at the blower, it'll send them back!"},
+        {"id": "callout_groundskeeper_10", "text": "It's mulching season and we're the leaves!"}
+      ]
+    },
+    {
+      "id": "callout_sentry", "category": "callout", "priority": 40, "voice": "player",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 15, "max_distance": 40,
+      "lines": [
+        {"id": "callout_sentry_01", "text": "Turnstile Sentry on the node!"},
+        {"id": "callout_sentry_02", "text": "Sentry turret! Stay out of its sweep!"},
+        {"id": "callout_sentry_03", "text": "BoilerKey turret! Hack it, approve the push!"},
+        {"id": "callout_sentry_04", "text": "Somebody hold E on that sentry, I'll cover!"},
+        {"id": "callout_sentry_05", "text": "Sentry's spinning up! Find cover!"},
+        {"id": "callout_sentry_06", "text": "Turret's guarding the objective! It's either it or us!"},
+        {"id": "callout_sentry_07", "text": "Hack the sentry, it'll fight for us for thirty!"},
+        {"id": "callout_sentry_08", "text": "Duo push incoming! That turret's ours now!"},
+        {"id": "callout_sentry_09", "text": "Sentry, nine hundred RPM of nope!"},
+        {"id": "callout_sentry_10", "text": "That turret wants two-factor authentication. Give it a bullet."}
+      ]
+    },
+    {
+      "id": "callout_sniper", "category": "callout", "priority": 40, "voice": "player",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 15, "max_distance": 40,
+      "lines": [
+        {"id": "callout_sniper_01", "text": "Sniper! That laser pointer's not for a lecture!"},
+        {"id": "callout_sniper_02", "text": "Red laser on me! Break line of sight!"},
+        {"id": "callout_sniper_03", "text": "PowerPoint sniper! Hit the lens!"},
+        {"id": "callout_sniper_04", "text": "Laser dot on {name}! Get to cover!", "requires": ["name"]},
+        {"id": "callout_sniper_05", "text": "Projector bot, long range! Somebody blind it!"},
+        {"id": "callout_sniper_06", "text": "Sniper's tracking! Two seconds before it fires!"},
+        {"id": "callout_sniper_07", "text": "It's on the next slide! Move!"},
+        {"id": "callout_sniper_08", "text": "Shoot the lens! That's the weak point!"},
+        {"id": "callout_sniper_09", "text": "Sniper up high! Look for the red line!"},
+        {"id": "callout_sniper_10", "text": "Death by PowerPoint incoming! Don't take three!"}
+      ]
+    },
+    {
+      "id": "callout_reloading", "category": "callout", "priority": 40, "voice": "player",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 8, "max_distance": 40,
+      "lines": [
+        {"id": "callout_reloading_01", "text": "Reloading, cover me like it's a group project!"},
+        {"id": "callout_reloading_02", "text": "Reloading!"},
+        {"id": "callout_reloading_03", "text": "Changing mags, cover me!"},
+        {"id": "callout_reloading_04", "text": "Reloading, give me a sec!"},
+        {"id": "callout_reloading_05", "text": "Hang on, reloading! Pretend I'm still shooting!"},
+        {"id": "callout_reloading_06", "text": "Out! Reloading!"},
+        {"id": "callout_reloading_07", "text": "Reloading! Don't look at me like that!"},
+        {"id": "callout_reloading_08", "text": "Swapping mags! Somebody be scary for two seconds!"},
+        {"id": "callout_reloading_09", "text": "Reload! Keep 'em busy!"},
+        {"id": "callout_reloading_10", "text": "Reloading, I'm a sitting duck. A sitting Boilermaker."},
+        {"id": "callout_reloading_11", "text": "Mag's dry! Reloading!"},
+        {"id": "callout_reloading_12", "text": "Cover me, reloading! You can do my half of the slides later!"},
+        {"id": "callout_reloading_13", "text": "Reloading. This is the slowest part of my day, and I've waited for the bus."},
+        {"id": "callout_reloading_14", "text": "Reloading! Talk amongst yourselves!"},
+        {"id": "callout_reloading_15", "text": "Reloading! Think of it as a commercial break!"},
+        {"id": "callout_reloading_16", "text": "Topping off, cover me!"},
+        {"id": "callout_reloading_17", "text": "Reloading! Save some robots for me!"},
+        {"id": "callout_reloading_18", "text": "Hold the line, I'm reloading!"},
+        {"id": "callout_reloading_19", "text": "Click click, that's a reload! Cover!"},
+        {"id": "callout_reloading_20", "text": "Reloading! Counting to three. Slowly."}
+      ]
+    },
+    {
+      "id": "callout_low_ammo", "category": "callout", "priority": 40, "voice": "player",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 20, "max_distance": 40,
+      "lines": [
+        {"id": "callout_low_ammo_01", "text": "Need ammo. I'm down to my last slide rule."},
+        {"id": "callout_low_ammo_02", "text": "Running low on ammo!"},
+        {"id": "callout_low_ammo_03", "text": "Ammo's getting thin! Anyone got spare?"},
+        {"id": "callout_low_ammo_04", "text": "Last mag! Making it count!"},
+        {"id": "callout_low_ammo_05", "text": "I'm almost dry! Where's an ammo crate?"},
+        {"id": "callout_low_ammo_06", "text": "Low ammo! Somebody find me an On-the-GO!"},
+        {"id": "callout_low_ammo_07", "text": "I'm counting bullets now. That's never good."},
+        {"id": "callout_low_ammo_08", "text": "Ammo check: bad."},
+        {"id": "callout_low_ammo_09", "text": "Low on rounds! Going to start throwing textbooks!"},
+        {"id": "callout_low_ammo_10", "text": "I'm running on fumes and spite!"},
+        {"id": "callout_low_ammo_11", "text": "Need ammo, need it soon!"},
+        {"id": "callout_low_ammo_12", "text": "Down to my last few! Rest stop, anybody?"}
+      ]
+    },
+    {
+      "id": "callout_need_heal", "category": "callout", "priority": 40, "voice": "player",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 15, "max_distance": 40,
+      "lines": [
+        {"id": "callout_need_heal_01", "text": "Need a heal! Bad!"},
+        {"id": "callout_need_heal_02", "text": "I'm hurting! Anybody got a med-kit?"},
+        {"id": "callout_need_heal_03", "text": "Low health! I need a dining court!"},
+        {"id": "callout_need_heal_04", "text": "Patch me up, I'm leaking!"},
+        {"id": "callout_need_heal_05", "text": "Health's critical! Covering fire, please!"},
+        {"id": "callout_need_heal_06", "text": "I need healing! And maybe a nap!"},
+        {"id": "callout_need_heal_07", "text": "I could really use a Ford run right now."},
+        {"id": "callout_need_heal_08", "text": "I'm hurt! Somebody drop a pizza!"},
+        {"id": "callout_need_heal_09", "text": "I'm one hit from a very long walk!"},
+        {"id": "callout_need_heal_10", "text": "Med-kit! Med-kit! Any kit!"},
+        {"id": "callout_need_heal_11", "text": "Need heals! My HP looks like my bank account!"},
+        {"id": "callout_need_heal_12", "text": "I'm hurt bad. Someone drop a slice!"}
+      ]
+    },
+    {
+      "id": "callout_pinned", "category": "downed", "priority": 70, "voice": "player",
+      "speaker_cooldown_sec": 3, "pool_cooldown_sec": 3, "max_distance": 40,
+      "lines": [
+        {"id": "callout_pinned_01", "text": "Hound's on me, get it off, get it off!"},
+        {"id": "callout_pinned_02", "text": "I'm pinned! Shoot it!"},
+        {"id": "callout_pinned_03", "text": "It's got me! Help!"},
+        {"id": "callout_pinned_04", "text": "Get it off me! Get it off!"},
+        {"id": "callout_pinned_05", "text": "Pinned! I can't move!"},
+        {"id": "callout_pinned_06", "text": "Shoot the thing on my face!"},
+        {"id": "callout_pinned_07", "text": "I'm stuck! Somebody help!"},
+        {"id": "callout_pinned_08", "text": "Off! Off! Bad dog!"},
+        {"id": "callout_pinned_09", "text": "Pinned down! Hit it, hit it!"},
+        {"id": "callout_pinned_10", "text": "Help! It's sitting on me!"},
+        {"id": "callout_pinned_11", "text": "{name}, get this thing off me!", "requires": ["name"]},
+        {"id": "callout_pinned_12", "text": "I can't shoot back! Help!"}
+      ]
+    },
+    {
+      "id": "callout_downed", "category": "downed", "priority": 70, "voice": "player",
+      "speaker_cooldown_sec": 3, "pool_cooldown_sec": 0, "max_distance": 40,
+      "lines": [
+        {"id": "callout_downed_01", "text": "I'm down! Tell my advisor I tried!"},
+        {"id": "callout_downed_02", "text": "I'm down! I'm down!"},
+        {"id": "callout_downed_03", "text": "Man down! It's me! I'm the man!"},
+        {"id": "callout_downed_04", "text": "Down! Somebody come get me!"},
+        {"id": "callout_downed_05", "text": "I'm down! Bring a med-kit and an apology!"},
+        {"id": "callout_downed_06", "text": "I'm hit, I'm down!"},
+        {"id": "callout_downed_07", "text": "They got me! I'm down!"},
+        {"id": "callout_downed_08", "text": "Down! Don't let me become a statistic!"},
+        {"id": "callout_downed_09", "text": "Downed! I can see the Bell Tower from here. Wait, that's bad."},
+        {"id": "callout_downed_10", "text": "Somebody revive me! I still have a midterm Thursday!"},
+        {"id": "callout_downed_11", "text": "I'm down! This is worse than finals week!"},
+        {"id": "callout_downed_12", "text": "Down! Revive me before the robots revise me!"},
+        {"id": "callout_downed_13", "text": "I'm on the ground! Please come get me!"},
+        {"id": "callout_downed_14", "text": "{name}, I'm down! Help!", "requires": ["name"]}
+      ]
+    },
+    {
+      "id": "callout_reviving", "category": "revive", "priority": 70, "voice": "player",
+      "speaker_cooldown_sec": 4, "pool_cooldown_sec": 4, "max_distance": 40,
+      "lines": [
+        {"id": "callout_reviving_01", "text": "Got you, {name}. Back on your feet, Boilermaker.", "requires": ["name"]},
+        {"id": "callout_reviving_02", "text": "Reviving! Cover me!"},
+        {"id": "callout_reviving_03", "text": "Picking you up! Hold still!"},
+        {"id": "callout_reviving_04", "text": "On it! Reviving!"},
+        {"id": "callout_reviving_05", "text": "Hang in there, I've got you!"},
+        {"id": "callout_reviving_06", "text": "Getting you up! Somebody watch our backs!"},
+        {"id": "callout_reviving_07", "text": "Reviving, don't die on me now!"},
+        {"id": "callout_reviving_08", "text": "Hold on, I'm coming!"},
+        {"id": "callout_reviving_09", "text": "Stay with me! Reviving!"},
+        {"id": "callout_reviving_10", "text": "Up you get! Almost there!"},
+        {"id": "callout_reviving_11", "text": "Reviving {name}! Keep them off us!", "requires": ["name"]},
+        {"id": "callout_reviving_12", "text": "I've got you! Don't walk toward the light! Unless it's the Bell Tower!"},
+        {"id": "callout_reviving_13", "text": "Come on, up! You've survived worse. You survived the WALC during finals."},
+        {"id": "callout_reviving_14", "text": "Reviving! Think happy thoughts. Breakfast Club thoughts."}
+      ]
+    },
+    {
+      "id": "callout_revived_thanks", "category": "revive", "priority": 70, "voice": "player",
+      "speaker_cooldown_sec": 4, "pool_cooldown_sec": 4, "max_distance": 40,
+      "lines": [
+        {"id": "callout_revived_thanks_01", "text": "Thanks, I owe you a Chick-fil-A. Not Sunday though."},
+        {"id": "callout_revived_thanks_02", "text": "Thanks! I'm back!"},
+        {"id": "callout_revived_thanks_03", "text": "Appreciate it! Let's go!"},
+        {"id": "callout_revived_thanks_04", "text": "Back up! Thanks!"},
+        {"id": "callout_revived_thanks_05", "text": "You're a lifesaver. Literally."},
+        {"id": "callout_revived_thanks_06", "text": "Thanks, {name}. I'll put you in my acknowledgments.", "requires": ["name"]},
+        {"id": "callout_revived_thanks_07", "text": "Thank you! I'm buying the next round at Pete's Za."},
+        {"id": "callout_revived_thanks_08", "text": "Back on my feet! Who's next?"},
+        {"id": "callout_revived_thanks_09", "text": "Owe you one! Big one!"},
+        {"id": "callout_revived_thanks_10", "text": "Thanks! Didn't like it down there!"},
+        {"id": "callout_revived_thanks_11", "text": "Okay, I'm good, I'm good! Thanks!"},
+        {"id": "callout_revived_thanks_12", "text": "Revived! And extremely annoyed!"},
+        {"id": "callout_revived_thanks_13", "text": "Thanks, {name}! You get a gold star.", "requires": ["name"]},
+        {"id": "callout_revived_thanks_14", "text": "Thanks! I'm adding you to my Boiler-friends list!"}
+      ]
+    },
+    {
+      "id": "callout_boss_opening", "category": "callout", "priority": 40, "voice": "player",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 15, "max_distance": 40,
+      "lines": [
+        {"id": "callout_boss_opening_01", "text": "Boss is opening up, everything you've got, NOW!"},
+        {"id": "callout_boss_opening_02", "text": "It's exposed! Hit it!"},
+        {"id": "callout_boss_opening_03", "text": "Weak point's open! Dump everything!"},
+        {"id": "callout_boss_opening_04", "text": "Now! Now! Now!"},
+        {"id": "callout_boss_opening_05", "text": "It's vulnerable! Burn it down!"},
+        {"id": "callout_boss_opening_06", "text": "Opening! Unload!"},
+        {"id": "callout_boss_opening_07", "text": "Its guard's down! Hit it with everything!"},
+        {"id": "callout_boss_opening_08", "text": "Weak spot! Go, go, go!"},
+        {"id": "callout_boss_opening_09", "text": "Core's showing! All fire on the core!"},
+        {"id": "callout_boss_opening_10", "text": "Damage window! Don't waste it!"},
+        {"id": "callout_boss_opening_11", "text": "It's staggered! Hit it hard!"},
+        {"id": "callout_boss_opening_12", "text": "Open season on {boss}! Shoot!", "requires": ["boss"]}
+      ]
+    },
+    {
+      "id": "callout_heading_to", "category": "callout", "priority": 40, "voice": "player",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 30, "max_distance": 40,
+      "lines": [
+        {"id": "callout_heading_to_01", "text": "Heading to {location}, food and bullets, in that order.", "requires": ["location"]},
+        {"id": "callout_heading_to_02", "text": "Moving to {location}!", "requires": ["location"]},
+        {"id": "callout_heading_to_03", "text": "Heading to {location}, follow me!", "requires": ["location"]},
+        {"id": "callout_heading_to_04", "text": "On my way to {location}!", "requires": ["location"]},
+        {"id": "callout_heading_to_05", "text": "Going to {location}! Stay close!", "requires": ["location"]},
+        {"id": "callout_heading_to_06", "text": "Rotating to {location}!", "requires": ["location"]},
+        {"id": "callout_heading_to_07", "text": "Pushing {location}! Who's with me?", "requires": ["location"]},
+        {"id": "callout_heading_to_08", "text": "Making a run for {location}!", "requires": ["location"]},
+        {"id": "callout_heading_to_09", "text": "I'm going to {location}, try to keep up!", "requires": ["location"]},
+        {"id": "callout_heading_to_10", "text": "Moving! Follow me!"},
+        {"id": "callout_heading_to_11", "text": "Heading out! Stick together!"},
+        {"id": "callout_heading_to_12", "text": "Rotating! Watch the flanks!"},
+        {"id": "callout_heading_to_13", "text": "On the move!"},
+        {"id": "callout_heading_to_14", "text": "Relocating! Food and bullets, in that order!"},
+        {"id": "callout_heading_to_15", "text": "Let's move! Nobody gets left behind!"},
+        {"id": "callout_heading_to_16", "text": "Heading to {stop}! Heals and snacks!", "requires": ["stop"]}
+      ]
+    },
+    {
+      "id": "callout_frozen_target", "category": "callout", "priority": 40, "voice": "player",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 10, "max_distance": 40,
+      "lines": [
+        {"id": "callout_frozen_target_01", "text": "Frozen! Smash it!"},
+        {"id": "callout_frozen_target_02", "text": "It's iced! Hit it hard!"},
+        {"id": "callout_frozen_target_03", "text": "Brittle target! Shatter it!"},
+        {"id": "callout_frozen_target_04", "text": "It's frozen solid! Break it!"},
+        {"id": "callout_frozen_target_05", "text": "Frozen! Go loud!"},
+        {"id": "callout_frozen_target_06", "text": "That one's a popsicle! Smash!"},
+        {"id": "callout_frozen_target_07", "text": "Ice it and dice it!"},
+        {"id": "callout_frozen_target_08", "text": "Frozen! Like Slayter Hill in January!"},
+        {"id": "callout_frozen_target_09", "text": "It's brittle! Heavy hits!"},
+        {"id": "callout_frozen_target_10", "text": "Frozen target! Free damage!"},
+        {"id": "callout_frozen_target_11", "text": "Cold as a February walk to class! Smash it!"},
+        {"id": "callout_frozen_target_12", "text": "It's frozen! Break it before it thaws!"}
+      ]
+    },
+    {
+      "id": "callout_shields_up", "category": "callout", "priority": 40, "voice": "player",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 15, "max_distance": 40,
+      "lines": [
+        {"id": "callout_shields_up_01", "text": "Shields are up on the bot, swap to plasma!"},
+        {"id": "callout_shields_up_02", "text": "Shields up! Swap weapons!"},
+        {"id": "callout_shields_up_03", "text": "That one's shielded!"},
+        {"id": "callout_shields_up_04", "text": "They're bubbling up! Swap to energy!"},
+        {"id": "callout_shields_up_05", "text": "Shields! Bullets won't cut it!"},
+        {"id": "callout_shields_up_06", "text": "Shield's on! Tesla it!"},
+        {"id": "callout_shields_up_07", "text": "It's shielded! Use arc damage!"},
+        {"id": "callout_shields_up_08", "text": "Shields up on the {enemy}!", "requires": ["enemy"]},
+        {"id": "callout_shields_up_09", "text": "Bot's got a shield! Hit it with plasma!"},
+        {"id": "callout_shields_up_10", "text": "Shield bubble! Find the TA-Bot!"},
+        {"id": "callout_shields_up_11", "text": "They're shielded! Switch it up!"},
+        {"id": "callout_shields_up_12", "text": "Shields! Break them first!"}
+      ]
+    },
+    {
+      "id": "callout_nice_shot", "category": "reaction", "priority": 15, "voice": "player",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 12, "max_distance": 40,
+      "lines": [
+        {"id": "callout_nice_shot_01", "text": "Nice shot. That was a Dean's List shot."},
+        {"id": "callout_nice_shot_02", "text": "Nice shot!"},
+        {"id": "callout_nice_shot_03", "text": "Great shot!"},
+        {"id": "callout_nice_shot_04", "text": "Clean!"},
+        {"id": "callout_nice_shot_05", "text": "That was beautiful!"},
+        {"id": "callout_nice_shot_06", "text": "Ooh, nice!"},
+        {"id": "callout_nice_shot_07", "text": "Bullseye!"},
+        {"id": "callout_nice_shot_08", "text": "Good hit!"},
+        {"id": "callout_nice_shot_09", "text": "Now that's engineering!"},
+        {"id": "callout_nice_shot_10", "text": "Textbook! Literally!"},
+        {"id": "callout_nice_shot_11", "text": "That shot gets an A plus!"},
+        {"id": "callout_nice_shot_12", "text": "Clean hit, {name}!", "requires": ["name"]},
+        {"id": "callout_nice_shot_13", "text": "Show-off. Do it again."},
+        {"id": "callout_nice_shot_14", "text": "That was poetry. Engineering poetry."},
+        {"id": "callout_nice_shot_15", "text": "That's going in the highlight reel!"},
+        {"id": "callout_nice_shot_16", "text": "Nice! The Unfinished P would be proud!"},
+        {"id": "callout_nice_shot_17", "text": "Shot of the semester!"},
+        {"id": "callout_nice_shot_18", "text": "You aim like you studied for it!"},
+        {"id": "callout_nice_shot_19", "text": "Wow! Did you take ME 270 for that?"},
+        {"id": "callout_nice_shot_20", "text": "Somebody give that shooter a scholarship!"},
+        {"id": "callout_nice_shot_21", "text": "Nailed it!"},
+        {"id": "callout_nice_shot_22", "text": "That was a curve-wrecker!"},
+        {"id": "callout_nice_shot_23", "text": "Precision! Very Purdue!"},
+        {"id": "callout_nice_shot_24", "text": "Clean kill, {name}!", "requires": ["name"]}
+      ]
+    },
+    {
+      "id": "callout_grenade_out", "category": "callout", "priority": 40, "voice": "player",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 6, "max_distance": 40,
+      "lines": [
+        {"id": "callout_grenade_out_01", "text": "Grenade out!"},
+        {"id": "callout_grenade_out_02", "text": "Frag out!"},
+        {"id": "callout_grenade_out_03", "text": "Fire in the hole!"},
+        {"id": "callout_grenade_out_04", "text": "Grenade! Clear out!"},
+        {"id": "callout_grenade_out_05", "text": "Textbook incoming! Heavy reading!"},
+        {"id": "callout_grenade_out_06", "text": "Throwing! Watch it!"},
+        {"id": "callout_grenade_out_07", "text": "Grenade out, hope they like surprises!"},
+        {"id": "callout_grenade_out_08", "text": "Catch!"},
+        {"id": "callout_grenade_out_09", "text": "Fire in the hole! It's hot!"},
+        {"id": "callout_grenade_out_10", "text": "Throwing! Don't stand there!"},
+        {"id": "callout_grenade_out_11", "text": "Heads up, grenade!"},
+        {"id": "callout_grenade_out_12", "text": "Nade out! Here's your required reading!"}
+      ]
+    },
+    {
+      "id": "callout_kill_streak", "category": "reaction", "priority": 15, "voice": "player",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 20, "max_distance": 40,
+      "lines": [
+        {"id": "callout_kill_streak_01", "text": "I'm on fire!"},
+        {"id": "callout_kill_streak_02", "text": "Who's next?!"},
+        {"id": "callout_kill_streak_03", "text": "Another one!"},
+        {"id": "callout_kill_streak_04", "text": "Can't stop me!"},
+        {"id": "callout_kill_streak_05", "text": "Keep 'em coming!"},
+        {"id": "callout_kill_streak_06", "text": "That's a streak!"},
+        {"id": "callout_kill_streak_07", "text": "Rolling!"},
+        {"id": "callout_kill_streak_08", "text": "They keep coming, I keep winning!"},
+        {"id": "callout_kill_streak_09", "text": "I'm unstoppable!"},
+        {"id": "callout_kill_streak_10", "text": "Dean's List! Dean's List!"},
+        {"id": "callout_kill_streak_11", "text": "Kill streak! Hail Purdue!"},
+        {"id": "callout_kill_streak_12", "text": "This is better than Grand Prix!"},
+        {"id": "callout_kill_streak_13", "text": "I'm putting them on the curve!"},
+        {"id": "callout_kill_streak_14", "text": "Robot recycling program, now open!"},
+        {"id": "callout_kill_streak_15", "text": "I'm rocking this harder than the Boilermaker Special!"},
+        {"id": "callout_kill_streak_16", "text": "That's a whole robot army on the ground!"},
+        {"id": "callout_kill_streak_17", "text": "Somebody count for me! I lost track!"},
+        {"id": "callout_kill_streak_18", "text": "Scrap heap's getting tall!"},
+        {"id": "callout_kill_streak_19", "text": "I'm dominating like it's dead week!"},
+        {"id": "callout_kill_streak_20", "text": "Five more and I get a free cookie!"},
+        {"id": "callout_kill_streak_21", "text": "I should be getting class credit for this!"},
+        {"id": "callout_kill_streak_22", "text": "Is this what a 4.0 feels like?"},
+        {"id": "callout_kill_streak_23", "text": "They're dropping like attendance in week ten!"},
+        {"id": "callout_kill_streak_24", "text": "Whoever's next, take a number!"}
+      ]
+    }
+  ]
+}

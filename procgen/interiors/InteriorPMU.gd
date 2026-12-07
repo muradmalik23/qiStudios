@@ -9,7 +9,6 @@ const InteriorKitScript = preload("res://procgen/InteriorKit.gd")
 const MaterialLibraryScript = preload("res://materials/MaterialLibrary.gd")
 const ArchPrimitivesScript = preload("res://procgen/ArchPrimitives.gd")
 
-const BOILERKEY_DOOR_SCENE_PATH: String = "res://entities/interactables/BoilerKeyDoor.tscn"
 const BUILDING_ID: StringName = &"pmu"
 const DISPLAY_NAME: String = "PMU · Purdue Memorial Union"
 const CANONICAL_WORLD_POS: Vector3 = Vector3(205.0, 0.0, 235.0)
@@ -236,62 +235,6 @@ static func mount_interactables(interior_root: Node3D) -> Array[Node3D]:
 		interactables_parent.name = "Interactables"
 		interior_root.add_child(interactables_parent)
 
-	var door_scene: PackedScene = _get_boilerkey_door_scene()
-	if door_scene == null:
-		InteriorKitScript.sanitize_interior_hierarchy(interior_root)
-		return mounted
-
-	var door_configs: Array[Dictionary] = [
-		{
-			"socket": SOCKET_DOOR_STEWART,
-			"node_name": "Door_PMU_StewartTunnel",
-			"door_id": &"DOOR_PMU_STEWART_TUNNEL",
-			"door_label": "PMU · Stewart Concourse Tunnel",
-		},
-		{
-			"socket": SOCKET_DOOR_SPIRE,
-			"node_name": "Door_PMU_TowerSpire",
-			"door_id": &"DOOR_PMU_TOWER_SPIRE",
-			"door_label": "PMU · Sable 99.9 FM Spire Bulkhead",
-		},
-	]
-
-	for cfg: Dictionary in door_configs:
-		var socket_id: StringName = cfg["socket"] as StringName
-		var door_node_name: String = str(cfg["node_name"])
-		var door_id_val: StringName = cfg["door_id"] as StringName
-		var door_label_val: String = str(cfg["door_label"])
-
-		var marker_raw: Node = sockets_root.get_node_or_null(NodePath(String(socket_id)))
-		var marker: Marker3D = null
-		if is_instance_valid(marker_raw) and marker_raw is Marker3D:
-			marker = marker_raw as Marker3D
-		if marker == null:
-			continue
-
-		var existing_raw: Node = interactables_parent.get_node_or_null(NodePath(door_node_name))
-		var door_inst: Node3D = null
-		if is_instance_valid(existing_raw) and existing_raw is Node3D:
-			door_inst = existing_raw as Node3D
-		else:
-			var inst_var: Node = door_scene.instantiate()
-			if is_instance_valid(inst_var) and inst_var is Node3D:
-				door_inst = inst_var as Node3D
-			elif is_instance_valid(inst_var):
-				inst_var.free()
-
-		if door_inst == null:
-			continue
-
-		door_inst.name = door_node_name
-		door_inst.set(&"is_tunnel_hatch", false)
-		door_inst.set(&"door_id", door_id_val)
-		door_inst.set(&"door_label", door_label_val)
-
-		InteriorKitScript.mount_boilerkey_door(door_inst, marker, interactables_parent)
-		_enforce_door_light_budget(door_inst)
-		mounted.append(door_inst)
-
 	InteriorKitScript.sanitize_interior_hierarchy(interior_root)
 	return mounted
 
@@ -299,22 +242,6 @@ static func mount_interactables(interior_root: Node3D) -> Array[Node3D]:
 # ==============================================================================
 # 2. Cached Dry Indoor Materials & Socket Helpers
 # ==============================================================================
-
-static func _get_boilerkey_door_scene() -> PackedScene:
-	var key: StringName = &"scene:boilerkey_door"
-	if _resource_cache.has(key):
-		var cached_var: Variant = _resource_cache[key]
-		if cached_var is PackedScene:
-			return cached_var as PackedScene
-
-	if not ResourceLoader.exists(BOILERKEY_DOOR_SCENE_PATH):
-		return null
-	var loaded: Resource = ResourceLoader.load(BOILERKEY_DOOR_SCENE_PATH)
-	if loaded is PackedScene:
-		var ps: PackedScene = loaded as PackedScene
-		_resource_cache[key] = ps
-		return ps
-	return null
 
 
 static func _get_scale_model_lawn_material() -> StandardMaterial3D:

@@ -304,6 +304,32 @@ func apply_preset(preset: Preset) -> void:
 		if bus != null:
 			bus.graphics_preset_changed.emit(current_preset_name)
 
+	_sync_settings_preset()
+
+
+## Mirror the active preset into the player's Settings (`video/preset`) so a
+## preset applied through a legacy code path (old GraphicsMenu, debug hotkeys,
+## tests) is what the Settings menu shows and persists. No loop: Settings'
+## _apply_preset() skips when current_preset_name already matches, and
+## Settings.set_value() is a no-op when the value is unchanged. A stored "auto"
+## is preserved while the active preset equals the detected recommendation.
+## NOTE: this manager never touches Viewport.scaling_3d_scale/mode — render
+## scale + upscaler are owned by Settings (`video/render_scale`, `upscaler`),
+## which re-applies them on EventBus.graphics_preset_changed.
+func _sync_settings_preset() -> void:
+	if not is_inside_tree():
+		return
+	var settings: Node = get_node_or_null(^"/root/Settings")
+	if settings == null or not settings.has_method(&"set_value") or not settings.has_method(&"get_value"):
+		return
+	var stored: String = String(settings.call(&"get_value", "video", "preset"))
+	var cur: String = String(current_preset_name)
+	if stored == cur:
+		return
+	if (stored == "auto" or stored.is_empty()) and StringName(cur) == detect_recommended_preset_name():
+		return
+	settings.call(&"set_value", "video", "preset", cur)
+
 
 func apply_preset_by_name(preset_name: StringName) -> bool:
 	var resolved: int = preset_from_name(preset_name)
@@ -659,7 +685,7 @@ func apply_to_environment(env: Environment, preset: int = -1) -> void:
 
 			# 64^3 Froxel Volumetric Fog: luminous rainy blue-hour dusk air, zero milky washout.
 			env.volumetric_fog_enabled = true
-			env.volumetric_fog_density = 0.0145
+			env.volumetric_fog_density = 0.0028
 			env.volumetric_fog_anisotropy = 0.56
 			env.volumetric_fog_gi_inject = 0.72
 			env.volumetric_fog_albedo = Color(0.55, 0.63, 0.74, 1.0)
@@ -673,7 +699,7 @@ func apply_to_environment(env: Environment, preset: int = -1) -> void:
 			env.volumetric_fog_temporal_reprojection_amount = 0.90
 			env.fog_enabled = false
 			env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-			env.fog_density = 0.0042
+			env.fog_density = 0.0012
 			env.fog_light_color = Color(0.26, 0.32, 0.42, 1.0)
 			env.fog_light_energy = 0.88
 			env.fog_sky_affect = 0.48
@@ -737,7 +763,7 @@ func apply_to_environment(env: Environment, preset: int = -1) -> void:
 
 			# 64^3 Froxel Volumetric Fog; analytical depth fog disabled.
 			env.volumetric_fog_enabled = true
-			env.volumetric_fog_density = 0.0140
+			env.volumetric_fog_density = 0.0028
 			env.volumetric_fog_anisotropy = 0.54
 			env.volumetric_fog_gi_inject = 0.64
 			env.volumetric_fog_albedo = Color(0.55, 0.63, 0.74, 1.0)
@@ -751,7 +777,7 @@ func apply_to_environment(env: Environment, preset: int = -1) -> void:
 			env.volumetric_fog_temporal_reprojection_amount = 0.88
 			env.fog_enabled = false
 			env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-			env.fog_density = 0.0042
+			env.fog_density = 0.0012
 			env.fog_light_color = Color(0.26, 0.32, 0.42, 1.0)
 			env.fog_light_energy = 0.88
 			env.fog_sky_affect = 0.48
@@ -805,7 +831,7 @@ func apply_to_environment(env: Environment, preset: int = -1) -> void:
 			# Analytical exponential aerial blue-hour fog fallback.
 			env.fog_enabled = true
 			env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-			env.fog_density = 0.0042
+			env.fog_density = 0.0012
 			env.fog_light_color = Color(0.26, 0.32, 0.42, 1.0)
 			env.fog_light_energy = 0.92
 			env.fog_sky_affect = 0.50
@@ -912,7 +938,7 @@ func get_preset_summary(preset: int = -1) -> Dictionary:
 				"sdfgi_normal_bias": 1.35,
 				"sdfgi_probe_bias": 1.15,
 				"volumetric_fog_size": 64,
-				"volumetric_fog_density": 0.0145,
+				"volumetric_fog_density": 0.0028,
 				"volumetric_fog_length": 220.0,
 				"volumetric_fog_anisotropy": 0.56,
 				"volumetric_fog_gi_inject": 0.72,
@@ -976,7 +1002,7 @@ func get_preset_summary(preset: int = -1) -> Dictionary:
 				"sdfgi_normal_bias": 1.40,
 				"sdfgi_probe_bias": 1.20,
 				"volumetric_fog_size": 64,
-				"volumetric_fog_density": 0.0140,
+				"volumetric_fog_density": 0.0028,
 				"volumetric_fog_length": 150.0,
 				"volumetric_fog_anisotropy": 0.54,
 				"volumetric_fog_gi_inject": 0.64,

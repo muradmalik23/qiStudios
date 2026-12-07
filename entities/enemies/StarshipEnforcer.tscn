@@ -13,15 +13,14 @@ floor_snap_length = 0.25
 platform_on_leave = 2
 platform_floor_layers = 1
 script = ExtResource("1_starship_enforcer")
-enemy_type = &"enemy_star_stalker"
-display_name = "MK-IV Star-Stalker"
+enemy_type = &"delivery_bot"
 max_hp = 90.0
 max_shield = 0.0
 move_speed = 8.5
-preferred_range = 12.0
-detection_range = 80.0
+preferred_range = 9.0
+detection_range = 48.0
 default_weakpoint_multiplier = 2.0
-bounty_credits = 25
+bounty_credits = 10
 use_gravity = true
 
 [node name="BodyCollisionShape" type="CollisionShape3D" parent="."]

@@ -1,0 +1,904 @@
+{
+ "version": 1,
+ "format": "FRD1 (see tools/map/bake_far_roads.py docstring)",
+ "outer_rect": [
+  -5121.16,
+  -4691.5,
+  2592.0,
+  4976.04
+ ],
+ "near_clip_rect": [
+  -3170.0,
+  -2402.0,
+  1890.0,
+  2658.0
+ ],
+ "inner_rect": [
+  -3168.0,
+  -2400.0,
+  1888.0,
+  2656.0
+ ],
+ "overlap_m": 2.0,
+ "polylines": 2594,
+ "vertices": 15613,
+ "bytes": 114498,
+ "class_length_km": {
+  "0": 0.0,
+  "1": 17.04,
+  "2": 19.51,
+  "3": 16.35,
+  "4": 34.83,
+  "5": 203.86,
+  "6": 139.57,
+  "7": 1.74,
+  "8": 0.55
+ },
+ "bridges": [
+  {
+   "osm_id": 1418807949,
+   "name": "",
+   "ref": "",
+   "highway": "path",
+   "length_m": 60.7,
+   "crosses_wabash": false,
+   "center_xz": [
+    -2736.4,
+    -3572.1
+   ],
+   "deck_min_clear_m": 0.8,
+   "deck_max_clear_m": 0.8,
+   "polylines": [
+    322
+   ]
+  },
+  {
+   "osm_id": 673250027,
+   "name": "",
+   "ref": "US 52;US 231",
+   "highway": "trunk",
+   "length_m": 23.8,
+   "crosses_wabash": false,
+   "center_xz": [
+    -4359.0,
+    -4450.5
+   ],
+   "deck_min_clear_m": 0.8,
+   "deck_max_clear_m": 0.8,
+   "polylines": [
+    340
+   ]
+  },
+  {
+   "osm_id": 673250028,
+   "name": "Sagamore Parkway",
+   "ref": "US 52;US 231",
+   "highway": "trunk",
+   "length_m": 25.4,
+   "crosses_wabash": false,
+   "center_xz": [
+    -4360.6,
+    -4460.2
+   ],
+   "deck_min_clear_m": 0.8,
+   "deck_max_clear_m": 0.8,
+   "polylines": [
+    341
+   ]
+  },
+  {
+   "osm_id": 117144117,
+   "name": "Lindberg Road",
+   "ref": "",
+   "highway": "secondary",
+   "length_m": 442.7,
+   "crosses_wabash": false,
+   "center_xz": [
+    -1469.5,
+    -2086.5
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 3.45,
+   "polylines": []
+  },
+  {
+   "osm_id": 1087094008,
+   "name": "Cattail Trail",
+   "ref": "",
+   "highway": "cycleway",
+   "length_m": 443.2,
+   "crosses_wabash": false,
+   "center_xz": [
+    -1472.0,
+    -2092.2
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 3.52,
+   "polylines": []
+  },
+  {
+   "osm_id": 74145961,
+   "name": "Northwestern Avenue",
+   "ref": "",
+   "highway": "primary",
+   "length_m": 173.2,
+   "crosses_wabash": false,
+   "center_xz": [
+    -1179.2,
+    -2956.0
+   ],
+   "deck_min_clear_m": 0.8,
+   "deck_max_clear_m": 3.48,
+   "polylines": [
+    602
+   ]
+  },
+  {
+   "osm_id": 1175922690,
+   "name": "Allison Road",
+   "ref": "",
+   "highway": "tertiary",
+   "length_m": 9.0,
+   "crosses_wabash": false,
+   "center_xz": [
+    -2525.5,
+    783.2
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 0.88,
+   "polylines": []
+  },
+  {
+   "osm_id": 52040050,
+   "name": "",
+   "ref": "US 52;US 231",
+   "highway": "primary",
+   "length_m": 644.9,
+   "crosses_wabash": true,
+   "center_xz": [
+    -566.8,
+    3087.0
+   ],
+   "deck_min_clear_m": 0.65,
+   "deck_max_clear_m": 8.45,
+   "polylines": [
+    1424
+   ]
+  },
+  {
+   "osm_id": 75284626,
+   "name": "Lilly Road",
+   "ref": "",
+   "highway": "residential",
+   "length_m": 77.8,
+   "crosses_wabash": false,
+   "center_xz": [
+    -519.9,
+    4106.1
+   ],
+   "deck_min_clear_m": 0.8,
+   "deck_max_clear_m": 4.72,
+   "polylines": [
+    1425
+   ]
+  },
+  {
+   "osm_id": 319797203,
+   "name": "",
+   "ref": "US 52;US 231",
+   "highway": "primary",
+   "length_m": 648.7,
+   "crosses_wabash": true,
+   "center_xz": [
+    -582.7,
+    3089.3
+   ],
+   "deck_min_clear_m": 0.64,
+   "deck_max_clear_m": 8.03,
+   "polylines": [
+    1427
+   ]
+  },
+  {
+   "osm_id": 74269762,
+   "name": "Soldiers Home Road",
+   "ref": "",
+   "highway": "tertiary",
+   "length_m": 83.6,
+   "crosses_wabash": false,
+   "center_xz": [
+    929.3,
+    -2813.0
+   ],
+   "deck_min_clear_m": 0.8,
+   "deck_max_clear_m": 7.03,
+   "polylines": [
+    1563
+   ]
+  },
+  {
+   "osm_id": 1164758635,
+   "name": "",
+   "ref": "",
+   "highway": "cycleway",
+   "length_m": 84.6,
+   "crosses_wabash": false,
+   "center_xz": [
+    935.7,
+    -2815.1
+   ],
+   "deck_min_clear_m": 0.8,
+   "deck_max_clear_m": 7.37,
+   "polylines": [
+    1585
+   ]
+  },
+  {
+   "osm_id": 74269763,
+   "name": "Sagamore Parkway West",
+   "ref": "",
+   "highway": "trunk",
+   "length_m": 307.3,
+   "crosses_wabash": true,
+   "center_xz": [
+    1693.5,
+    -2693.2
+   ],
+   "deck_min_clear_m": 0.77,
+   "deck_max_clear_m": 15.55,
+   "polylines": [
+    1671
+   ]
+  },
+  {
+   "osm_id": 74269774,
+   "name": "Sagamore Parkway West",
+   "ref": "",
+   "highway": "trunk",
+   "length_m": 309.3,
+   "crosses_wabash": true,
+   "center_xz": [
+    1696.1,
+    -2715.0
+   ],
+   "deck_min_clear_m": 0.79,
+   "deck_max_clear_m": 14.81,
+   "polylines": [
+    1672
+   ]
+  },
+  {
+   "osm_id": 1237365958,
+   "name": "",
+   "ref": "",
+   "highway": "cycleway",
+   "length_m": 294.0,
+   "crosses_wabash": true,
+   "center_xz": [
+    1684.8,
+    -2686.5
+   ],
+   "deck_min_clear_m": 0.77,
+   "deck_max_clear_m": 14.6,
+   "polylines": [
+    1675
+   ]
+  },
+  {
+   "osm_id": 676637608,
+   "name": "",
+   "ref": "",
+   "highway": "footway",
+   "length_m": 62.0,
+   "crosses_wabash": false,
+   "center_xz": [
+    2271.3,
+    -1559.1
+   ],
+   "deck_min_clear_m": 0.8,
+   "deck_max_clear_m": 1.11,
+   "polylines": [
+    1685
+   ]
+  },
+  {
+   "osm_id": 5331834,
+   "name": "Union Street",
+   "ref": "",
+   "highway": "primary",
+   "length_m": 59.3,
+   "crosses_wabash": false,
+   "center_xz": [
+    1014.0,
+    152.6
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 7.08,
+   "polylines": []
+  },
+  {
+   "osm_id": 74497413,
+   "name": "Old US Highway 231",
+   "ref": "",
+   "highway": "primary",
+   "length_m": 59.1,
+   "crosses_wabash": false,
+   "center_xz": [
+    1013.8,
+    164.4
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 7.04,
+   "polylines": []
+  },
+  {
+   "osm_id": 966633083,
+   "name": "",
+   "ref": "",
+   "highway": "footway",
+   "length_m": 63.2,
+   "crosses_wabash": false,
+   "center_xz": [
+    1008.9,
+    168.8
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 7.13,
+   "polylines": []
+  },
+  {
+   "osm_id": 74495138,
+   "name": "Columbia Street",
+   "ref": "",
+   "highway": "primary",
+   "length_m": 355.7,
+   "crosses_wabash": true,
+   "center_xz": [
+    1373.6,
+    998.0
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 12.16,
+   "polylines": []
+  },
+  {
+   "osm_id": 74495140,
+   "name": "South Street",
+   "ref": "",
+   "highway": "primary",
+   "length_m": 369.7,
+   "crosses_wabash": true,
+   "center_xz": [
+    1370.2,
+    1031.0
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 13.27,
+   "polylines": []
+  },
+  {
+   "osm_id": 365019567,
+   "name": "",
+   "ref": "",
+   "highway": "footway",
+   "length_m": 374.3,
+   "crosses_wabash": true,
+   "center_xz": [
+    1365.9,
+    1034.9
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 13.52,
+   "polylines": []
+  },
+  {
+   "osm_id": 884178348,
+   "name": "",
+   "ref": "",
+   "highway": "footway",
+   "length_m": 63.8,
+   "crosses_wabash": false,
+   "center_xz": [
+    1498.3,
+    944.5
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 4.8,
+   "polylines": []
+  },
+  {
+   "osm_id": 884244447,
+   "name": "",
+   "ref": "",
+   "highway": "cycleway",
+   "length_m": 77.7,
+   "crosses_wabash": false,
+   "center_xz": [
+    1468.0,
+    905.9
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 0.56,
+   "polylines": []
+  },
+  {
+   "osm_id": 1207898140,
+   "name": "",
+   "ref": "",
+   "highway": "footway",
+   "length_m": 70.8,
+   "crosses_wabash": false,
+   "center_xz": [
+    1499.6,
+    989.4
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 0.56,
+   "polylines": []
+  },
+  {
+   "osm_id": 1507515318,
+   "name": "",
+   "ref": "",
+   "highway": "footway",
+   "length_m": 352.7,
+   "crosses_wabash": true,
+   "center_xz": [
+    1378.8,
+    994.7
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 11.89,
+   "polylines": []
+  },
+  {
+   "osm_id": 74495157,
+   "name": "John T. Meyers Pedestrian Bridge",
+   "ref": "",
+   "highway": "cycleway",
+   "length_m": 220.5,
+   "crosses_wabash": true,
+   "center_xz": [
+    1364.0,
+    849.9
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 10.1,
+   "polylines": []
+  },
+  {
+   "osm_id": 1110885812,
+   "name": "Wabash Heritage Trail",
+   "ref": "",
+   "highway": "cycleway",
+   "length_m": 74.6,
+   "crosses_wabash": false,
+   "center_xz": [
+    1457.3,
+    883.5
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 4.87,
+   "polylines": []
+  },
+  {
+   "osm_id": 74497408,
+   "name": "Old US Highway 231",
+   "ref": "",
+   "highway": "secondary",
+   "length_m": 44.9,
+   "crosses_wabash": false,
+   "center_xz": [
+    1585.9,
+    233.0
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 1.42,
+   "polylines": []
+  },
+  {
+   "osm_id": 74497417,
+   "name": "Old US Highway 231",
+   "ref": "",
+   "highway": "secondary",
+   "length_m": 246.5,
+   "crosses_wabash": true,
+   "center_xz": [
+    1440.0,
+    230.8
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 12.7,
+   "polylines": []
+  },
+  {
+   "osm_id": 74516876,
+   "name": "Old US Highway 231",
+   "ref": "",
+   "highway": "secondary",
+   "length_m": 251.7,
+   "crosses_wabash": true,
+   "center_xz": [
+    1442.1,
+    221.8
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 12.73,
+   "polylines": []
+  },
+  {
+   "osm_id": 612970723,
+   "name": "",
+   "ref": "",
+   "highway": "secondary",
+   "length_m": 41.8,
+   "crosses_wabash": false,
+   "center_xz": [
+    1588.4,
+    224.4
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 1.08,
+   "polylines": []
+  },
+  {
+   "osm_id": 966633091,
+   "name": "",
+   "ref": "",
+   "highway": "footway",
+   "length_m": 294.1,
+   "crosses_wabash": true,
+   "center_xz": [
+    1462.5,
+    216.9
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 13.82,
+   "polylines": []
+  },
+  {
+   "osm_id": 1044056323,
+   "name": "",
+   "ref": "",
+   "highway": "footway",
+   "length_m": 291.4,
+   "crosses_wabash": true,
+   "center_xz": [
+    1468.1,
+    236.6
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 13.9,
+   "polylines": []
+  },
+  {
+   "osm_id": 5327945,
+   "name": "",
+   "ref": "",
+   "highway": "secondary",
+   "length_m": 138.9,
+   "crosses_wabash": false,
+   "center_xz": [
+    1771.2,
+    216.3
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 8.25,
+   "polylines": []
+  },
+  {
+   "osm_id": 74497411,
+   "name": "",
+   "ref": "",
+   "highway": "secondary_link",
+   "length_m": 149.4,
+   "crosses_wabash": false,
+   "center_xz": [
+    1759.5,
+    283.5
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 7.72,
+   "polylines": []
+  },
+  {
+   "osm_id": 1043862538,
+   "name": "",
+   "ref": "",
+   "highway": "footway",
+   "length_m": 139.5,
+   "crosses_wabash": false,
+   "center_xz": [
+    1772.1,
+    211.1
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 8.08,
+   "polylines": []
+  },
+  {
+   "osm_id": 1051173191,
+   "name": "Old US Highway 231",
+   "ref": "",
+   "highway": "secondary",
+   "length_m": 100.4,
+   "crosses_wabash": false,
+   "center_xz": [
+    1753.6,
+    239.6
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 8.62,
+   "polylines": []
+  },
+  {
+   "osm_id": 1051173192,
+   "name": "",
+   "ref": "",
+   "highway": "footway",
+   "length_m": 94.0,
+   "crosses_wabash": false,
+   "center_xz": [
+    1751.7,
+    244.4
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 8.67,
+   "polylines": []
+  },
+  {
+   "osm_id": 75284947,
+   "name": "Old US Highway 231",
+   "ref": "US 52",
+   "highway": "primary",
+   "length_m": 59.2,
+   "crosses_wabash": false,
+   "center_xz": [
+    1043.0,
+    3744.0
+   ],
+   "deck_min_clear_m": 0.8,
+   "deck_max_clear_m": 5.2,
+   "polylines": [
+    2394
+   ]
+  },
+  {
+   "osm_id": 643976477,
+   "name": "",
+   "ref": "",
+   "highway": "footway",
+   "length_m": 248.8,
+   "crosses_wabash": false,
+   "center_xz": [
+    1444.1,
+    1803.6
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 4.93,
+   "polylines": []
+  }
+ ],
+ "wabash_crossings": [
+  {
+   "osm_id": 52040050,
+   "name": "",
+   "ref": "US 52;US 231",
+   "highway": "primary",
+   "length_m": 644.9,
+   "crosses_wabash": true,
+   "center_xz": [
+    -566.8,
+    3087.0
+   ],
+   "deck_min_clear_m": 0.65,
+   "deck_max_clear_m": 8.45,
+   "polylines": [
+    1424
+   ]
+  },
+  {
+   "osm_id": 319797203,
+   "name": "",
+   "ref": "US 52;US 231",
+   "highway": "primary",
+   "length_m": 648.7,
+   "crosses_wabash": true,
+   "center_xz": [
+    -582.7,
+    3089.3
+   ],
+   "deck_min_clear_m": 0.64,
+   "deck_max_clear_m": 8.03,
+   "polylines": [
+    1427
+   ]
+  },
+  {
+   "osm_id": 74269763,
+   "name": "Sagamore Parkway West",
+   "ref": "",
+   "highway": "trunk",
+   "length_m": 307.3,
+   "crosses_wabash": true,
+   "center_xz": [
+    1693.5,
+    -2693.2
+   ],
+   "deck_min_clear_m": 0.77,
+   "deck_max_clear_m": 15.55,
+   "polylines": [
+    1671
+   ]
+  },
+  {
+   "osm_id": 74269774,
+   "name": "Sagamore Parkway West",
+   "ref": "",
+   "highway": "trunk",
+   "length_m": 309.3,
+   "crosses_wabash": true,
+   "center_xz": [
+    1696.1,
+    -2715.0
+   ],
+   "deck_min_clear_m": 0.79,
+   "deck_max_clear_m": 14.81,
+   "polylines": [
+    1672
+   ]
+  },
+  {
+   "osm_id": 1237365958,
+   "name": "",
+   "ref": "",
+   "highway": "cycleway",
+   "length_m": 294.0,
+   "crosses_wabash": true,
+   "center_xz": [
+    1684.8,
+    -2686.5
+   ],
+   "deck_min_clear_m": 0.77,
+   "deck_max_clear_m": 14.6,
+   "polylines": [
+    1675
+   ]
+  },
+  {
+   "osm_id": 74495138,
+   "name": "Columbia Street",
+   "ref": "",
+   "highway": "primary",
+   "length_m": 355.7,
+   "crosses_wabash": true,
+   "center_xz": [
+    1373.6,
+    998.0
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 12.16,
+   "polylines": []
+  },
+  {
+   "osm_id": 74495140,
+   "name": "South Street",
+   "ref": "",
+   "highway": "primary",
+   "length_m": 369.7,
+   "crosses_wabash": true,
+   "center_xz": [
+    1370.2,
+    1031.0
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 13.27,
+   "polylines": []
+  },
+  {
+   "osm_id": 365019567,
+   "name": "",
+   "ref": "",
+   "highway": "footway",
+   "length_m": 374.3,
+   "crosses_wabash": true,
+   "center_xz": [
+    1365.9,
+    1034.9
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 13.52,
+   "polylines": []
+  },
+  {
+   "osm_id": 1507515318,
+   "name": "",
+   "ref": "",
+   "highway": "footway",
+   "length_m": 352.7,
+   "crosses_wabash": true,
+   "center_xz": [
+    1378.8,
+    994.7
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 11.89,
+   "polylines": []
+  },
+  {
+   "osm_id": 74495157,
+   "name": "John T. Meyers Pedestrian Bridge",
+   "ref": "",
+   "highway": "cycleway",
+   "length_m": 220.5,
+   "crosses_wabash": true,
+   "center_xz": [
+    1364.0,
+    849.9
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 10.1,
+   "polylines": []
+  },
+  {
+   "osm_id": 74497417,
+   "name": "Old US Highway 231",
+   "ref": "",
+   "highway": "secondary",
+   "length_m": 246.5,
+   "crosses_wabash": true,
+   "center_xz": [
+    1440.0,
+    230.8
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 12.7,
+   "polylines": []
+  },
+  {
+   "osm_id": 74516876,
+   "name": "Old US Highway 231",
+   "ref": "",
+   "highway": "secondary",
+   "length_m": 251.7,
+   "crosses_wabash": true,
+   "center_xz": [
+    1442.1,
+    221.8
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 12.73,
+   "polylines": []
+  },
+  {
+   "osm_id": 966633091,
+   "name": "",
+   "ref": "",
+   "highway": "footway",
+   "length_m": 294.1,
+   "crosses_wabash": true,
+   "center_xz": [
+    1462.5,
+    216.9
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 13.82,
+   "polylines": []
+  },
+  {
+   "osm_id": 1044056323,
+   "name": "",
+   "ref": "",
+   "highway": "footway",
+   "length_m": 291.4,
+   "crosses_wabash": true,
+   "center_xz": [
+    1468.1,
+    236.6
+   ],
+   "deck_min_clear_m": 0.56,
+   "deck_max_clear_m": 13.9,
+   "polylines": []
+  }
+ ]
+}

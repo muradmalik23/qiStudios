@@ -1,0 +1,11776 @@
+{
+ "version": 1,
+ "chunk_size": 160.0,
+ "format": "QRD1 (see tools/map/bake_roads.py docstring)",
+ "layers": {
+  "0": "asphalt",
+  "1": "curbs",
+  "2": "markings_white",
+  "3": "markings_yellow",
+  "4": "crosswalks",
+  "5": "bridge_deck",
+  "6": "bridge_struct"
+ },
+ "lifts": {
+  "asphalt": 0.05,
+  "markings": 0.06
+ },
+ "terrain_diagonal": "(i,j)->(i+1,j+1)",
+ "clip_rect": [
+  -3170.0,
+  -2402.0,
+  1890.0,
+  2658.0
+ ],
+ "fade_len": 2.0,
+ "chunks": [
+  {
+   "cx": -20,
+   "cz": -16,
+   "file": "chunk_-20_-16.bin",
+   "center": [
+    -3120.0,
+    0.0,
+    -2480.0
+   ],
+   "tris": {
+    "asphalt": 9,
+    "curbs": 8
+   }
+  },
+  {
+   "cx": -20,
+   "cz": -15,
+   "file": "chunk_-20_-15.bin",
+   "center": [
+    -3120.0,
+    0.0,
+    -2320.0
+   ],
+   "tris": {
+    "asphalt": 291,
+    "curbs": 320
+   }
+  },
+  {
+   "cx": -20,
+   "cz": -13,
+   "file": "chunk_-20_-13.bin",
+   "center": [
+    -3120.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 814,
+    "curbs": 256,
+    "markings_white": 754,
+    "markings_yellow": 741
+   }
+  },
+  {
+   "cx": -20,
+   "cz": -4,
+   "file": "chunk_-20_-4.bin",
+   "center": [
+    -3120.0,
+    0.0,
+    -560.0
+   ],
+   "tris": {
+    "asphalt": 724,
+    "curbs": 472,
+    "markings_white": 745,
+    "markings_yellow": 645
+   }
+  },
+  {
+   "cx": -20,
+   "cz": -3,
+   "file": "chunk_-20_-3.bin",
+   "center": [
+    -3120.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 24,
+    "curbs": 8,
+    "markings_white": 28,
+    "markings_yellow": 12
+   }
+  },
+  {
+   "cx": -20,
+   "cz": 3,
+   "file": "chunk_-20_3.bin",
+   "center": [
+    -3120.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 735,
+    "curbs": 320,
+    "markings_yellow": 638
+   }
+  },
+  {
+   "cx": -20,
+   "cz": 7,
+   "file": "chunk_-20_7.bin",
+   "center": [
+    -3120.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 325
+   }
+  },
+  {
+   "cx": -20,
+   "cz": 10,
+   "file": "chunk_-20_10.bin",
+   "center": [
+    -3120.0,
+    0.0,
+    1680.0
+   ],
+   "tris": {
+    "asphalt": 346
+   }
+  },
+  {
+   "cx": -20,
+   "cz": 12,
+   "file": "chunk_-20_12.bin",
+   "center": [
+    -3120.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 701,
+    "curbs": 344
+   }
+  },
+  {
+   "cx": -19,
+   "cz": -15,
+   "file": "chunk_-19_-15.bin",
+   "center": [
+    -2960.0,
+    0.0,
+    -2320.0
+   ],
+   "tris": {
+    "asphalt": 215,
+    "curbs": 160
+   }
+  },
+  {
+   "cx": -19,
+   "cz": -14,
+   "file": "chunk_-19_-14.bin",
+   "center": [
+    -2960.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 115,
+    "curbs": 76,
+    "markings_white": 150
+   }
+  },
+  {
+   "cx": -19,
+   "cz": -13,
+   "file": "chunk_-19_-13.bin",
+   "center": [
+    -2960.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 382,
+    "curbs": 168,
+    "markings_white": 500,
+    "markings_yellow": 676
+   }
+  },
+  {
+   "cx": -19,
+   "cz": -4,
+   "file": "chunk_-19_-4.bin",
+   "center": [
+    -2960.0,
+    0.0,
+    -560.0
+   ],
+   "tris": {
+    "asphalt": 7,
+    "curbs": 4,
+    "markings_white": 6
+   }
+  },
+  {
+   "cx": -19,
+   "cz": -3,
+   "file": "chunk_-19_-3.bin",
+   "center": [
+    -2960.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 967,
+    "curbs": 424,
+    "markings_white": 961,
+    "markings_yellow": 782
+   }
+  },
+  {
+   "cx": -19,
+   "cz": -2,
+   "file": "chunk_-19_-2.bin",
+   "center": [
+    -2960.0,
+    0.0,
+    -240.0
+   ],
+   "tris": {
+    "asphalt": 36,
+    "curbs": 16,
+    "markings_white": 41,
+    "markings_yellow": 32
+   }
+  },
+  {
+   "cx": -19,
+   "cz": 3,
+   "file": "chunk_-19_3.bin",
+   "center": [
+    -2960.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 671,
+    "curbs": 456,
+    "markings_yellow": 708
+   }
+  },
+  {
+   "cx": -19,
+   "cz": 7,
+   "file": "chunk_-19_7.bin",
+   "center": [
+    -2960.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 579
+   }
+  },
+  {
+   "cx": -19,
+   "cz": 10,
+   "file": "chunk_-19_10.bin",
+   "center": [
+    -2960.0,
+    0.0,
+    1680.0
+   ],
+   "tris": {
+    "asphalt": 419
+   }
+  },
+  {
+   "cx": -19,
+   "cz": 12,
+   "file": "chunk_-19_12.bin",
+   "center": [
+    -2960.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 739,
+    "curbs": 368
+   }
+  },
+  {
+   "cx": -18,
+   "cz": -16,
+   "file": "chunk_-18_-16.bin",
+   "center": [
+    -2800.0,
+    0.0,
+    -2480.0
+   ],
+   "tris": {
+    "asphalt": 19,
+    "markings_white": 12,
+    "markings_yellow": 6
+   }
+  },
+  {
+   "cx": -18,
+   "cz": -15,
+   "file": "chunk_-18_-15.bin",
+   "center": [
+    -2800.0,
+    0.0,
+    -2320.0
+   ],
+   "tris": {
+    "asphalt": 1164,
+    "curbs": 508,
+    "markings_white": 882,
+    "markings_yellow": 781
+   }
+  },
+  {
+   "cx": -18,
+   "cz": -14,
+   "file": "chunk_-18_-14.bin",
+   "center": [
+    -2800.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 1075,
+    "curbs": 800,
+    "markings_white": 893,
+    "markings_yellow": 864,
+    "crosswalks": 93
+   }
+  },
+  {
+   "cx": -18,
+   "cz": -13,
+   "file": "chunk_-18_-13.bin",
+   "center": [
+    -2800.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 1195,
+    "curbs": 836,
+    "markings_white": 988,
+    "markings_yellow": 838,
+    "crosswalks": 97
+   }
+  },
+  {
+   "cx": -18,
+   "cz": -12,
+   "file": "chunk_-18_-12.bin",
+   "center": [
+    -2800.0,
+    0.0,
+    -1840.0
+   ],
+   "tris": {
+    "asphalt": 1101,
+    "curbs": 472,
+    "markings_white": 994,
+    "markings_yellow": 673
+   }
+  },
+  {
+   "cx": -18,
+   "cz": -11,
+   "file": "chunk_-18_-11.bin",
+   "center": [
+    -2800.0,
+    0.0,
+    -1680.0
+   ],
+   "tris": {
+    "asphalt": 1471,
+    "curbs": 516,
+    "markings_white": 1066,
+    "markings_yellow": 888
+   }
+  },
+  {
+   "cx": -18,
+   "cz": -10,
+   "file": "chunk_-18_-10.bin",
+   "center": [
+    -2800.0,
+    0.0,
+    -1520.0
+   ],
+   "tris": {
+    "asphalt": 1428,
+    "curbs": 576,
+    "markings_white": 1081,
+    "markings_yellow": 786
+   }
+  },
+  {
+   "cx": -18,
+   "cz": -9,
+   "file": "chunk_-18_-9.bin",
+   "center": [
+    -2800.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 1412,
+    "curbs": 520,
+    "markings_white": 939,
+    "markings_yellow": 952
+   }
+  },
+  {
+   "cx": -18,
+   "cz": -8,
+   "file": "chunk_-18_-8.bin",
+   "center": [
+    -2800.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 1693,
+    "curbs": 1028,
+    "markings_white": 837,
+    "markings_yellow": 808,
+    "crosswalks": 269
+   }
+  },
+  {
+   "cx": -18,
+   "cz": -7,
+   "file": "chunk_-18_-7.bin",
+   "center": [
+    -2800.0,
+    0.0,
+    -1040.0
+   ],
+   "tris": {
+    "asphalt": 374,
+    "curbs": 140,
+    "markings_white": 272,
+    "markings_yellow": 212
+   }
+  },
+  {
+   "cx": -18,
+   "cz": -2,
+   "file": "chunk_-18_-2.bin",
+   "center": [
+    -2800.0,
+    0.0,
+    -240.0
+   ],
+   "tris": {
+    "asphalt": 1145,
+    "curbs": 596,
+    "markings_white": 801,
+    "markings_yellow": 646,
+    "crosswalks": 162
+   }
+  },
+  {
+   "cx": -18,
+   "cz": -1,
+   "file": "chunk_-18_-1.bin",
+   "center": [
+    -2800.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 1455,
+    "curbs": 1324,
+    "markings_white": 63,
+    "markings_yellow": 52
+   }
+  },
+  {
+   "cx": -18,
+   "cz": 3,
+   "file": "chunk_-18_3.bin",
+   "center": [
+    -2800.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 856,
+    "curbs": 464,
+    "markings_yellow": 750
+   }
+  },
+  {
+   "cx": -18,
+   "cz": 6,
+   "file": "chunk_-18_6.bin",
+   "center": [
+    -2800.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 119,
+    "curbs": 291,
+    "markings_yellow": 30
+   }
+  },
+  {
+   "cx": -18,
+   "cz": 7,
+   "file": "chunk_-18_7.bin",
+   "center": [
+    -2800.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 1308,
+    "curbs": 365,
+    "markings_yellow": 142
+   }
+  },
+  {
+   "cx": -18,
+   "cz": 8,
+   "file": "chunk_-18_8.bin",
+   "center": [
+    -2800.0,
+    0.0,
+    1360.0
+   ],
+   "tris": {
+    "asphalt": 85
+   }
+  },
+  {
+   "cx": -18,
+   "cz": 10,
+   "file": "chunk_-18_10.bin",
+   "center": [
+    -2800.0,
+    0.0,
+    1680.0
+   ],
+   "tris": {
+    "asphalt": 308
+   }
+  },
+  {
+   "cx": -18,
+   "cz": 11,
+   "file": "chunk_-18_11.bin",
+   "center": [
+    -2800.0,
+    0.0,
+    1840.0
+   ],
+   "tris": {
+    "asphalt": 279
+   }
+  },
+  {
+   "cx": -18,
+   "cz": 12,
+   "file": "chunk_-18_12.bin",
+   "center": [
+    -2800.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 584,
+    "curbs": 500
+   }
+  },
+  {
+   "cx": -17,
+   "cz": -16,
+   "file": "chunk_-17_-16.bin",
+   "center": [
+    -2640.0,
+    0.0,
+    -2480.0
+   ],
+   "tris": {
+    "asphalt": 13,
+    "curbs": 8,
+    "markings_yellow": 8
+   }
+  },
+  {
+   "cx": -17,
+   "cz": -15,
+   "file": "chunk_-17_-15.bin",
+   "center": [
+    -2640.0,
+    0.0,
+    -2320.0
+   ],
+   "tris": {
+    "asphalt": 1689,
+    "curbs": 1064,
+    "markings_yellow": 681
+   }
+  },
+  {
+   "cx": -17,
+   "cz": -14,
+   "file": "chunk_-17_-14.bin",
+   "center": [
+    -2640.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 1159,
+    "curbs": 472,
+    "markings_white": 295,
+    "markings_yellow": 1133,
+    "crosswalks": 90
+   }
+  },
+  {
+   "cx": -17,
+   "cz": -13,
+   "file": "chunk_-17_-13.bin",
+   "center": [
+    -2640.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 1246,
+    "curbs": 180,
+    "markings_white": 246,
+    "markings_yellow": 10,
+    "crosswalks": 34
+   }
+  },
+  {
+   "cx": -17,
+   "cz": -9,
+   "file": "chunk_-17_-9.bin",
+   "center": [
+    -2640.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 86,
+    "curbs": 76,
+    "markings_yellow": 48
+   }
+  },
+  {
+   "cx": -17,
+   "cz": -8,
+   "file": "chunk_-17_-8.bin",
+   "center": [
+    -2640.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 1029,
+    "curbs": 596,
+    "markings_white": 46,
+    "markings_yellow": 846
+   }
+  },
+  {
+   "cx": -17,
+   "cz": -7,
+   "file": "chunk_-17_-7.bin",
+   "center": [
+    -2640.0,
+    0.0,
+    -1040.0
+   ],
+   "tris": {
+    "asphalt": 1162,
+    "curbs": 424,
+    "markings_white": 768,
+    "markings_yellow": 737
+   }
+  },
+  {
+   "cx": -17,
+   "cz": -6,
+   "file": "chunk_-17_-6.bin",
+   "center": [
+    -2640.0,
+    0.0,
+    -880.0
+   ],
+   "tris": {
+    "asphalt": 1546,
+    "curbs": 600,
+    "markings_white": 1152,
+    "markings_yellow": 867
+   }
+  },
+  {
+   "cx": -17,
+   "cz": -5,
+   "file": "chunk_-17_-5.bin",
+   "center": [
+    -2640.0,
+    0.0,
+    -720.0
+   ],
+   "tris": {
+    "asphalt": 1527,
+    "curbs": 584,
+    "markings_white": 1074,
+    "markings_yellow": 816
+   }
+  },
+  {
+   "cx": -17,
+   "cz": -4,
+   "file": "chunk_-17_-4.bin",
+   "center": [
+    -2640.0,
+    0.0,
+    -560.0
+   ],
+   "tris": {
+    "asphalt": 132,
+    "curbs": 36,
+    "markings_white": 114,
+    "markings_yellow": 40
+   }
+  },
+  {
+   "cx": -17,
+   "cz": -1,
+   "file": "chunk_-17_-1.bin",
+   "center": [
+    -2640.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 836,
+    "curbs": 420,
+    "markings_white": 868,
+    "markings_yellow": 731
+   }
+  },
+  {
+   "cx": -17,
+   "cz": 0,
+   "file": "chunk_-17_0.bin",
+   "center": [
+    -2640.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 330,
+    "curbs": 289,
+    "markings_white": 78,
+    "markings_yellow": 67
+   }
+  },
+  {
+   "cx": -17,
+   "cz": 1,
+   "file": "chunk_-17_1.bin",
+   "center": [
+    -2640.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 1172,
+    "curbs": 1275
+   }
+  },
+  {
+   "cx": -17,
+   "cz": 2,
+   "file": "chunk_-17_2.bin",
+   "center": [
+    -2640.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 1442,
+    "curbs": 1112
+   }
+  },
+  {
+   "cx": -17,
+   "cz": 3,
+   "file": "chunk_-17_3.bin",
+   "center": [
+    -2640.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 1616,
+    "curbs": 1072,
+    "markings_white": 36,
+    "markings_yellow": 977,
+    "crosswalks": 246
+   }
+  },
+  {
+   "cx": -17,
+   "cz": 4,
+   "file": "chunk_-17_4.bin",
+   "center": [
+    -2640.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 240,
+    "curbs": 360,
+    "markings_yellow": 400
+   }
+  },
+  {
+   "cx": -17,
+   "cz": 7,
+   "file": "chunk_-17_7.bin",
+   "center": [
+    -2640.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 1819,
+    "curbs": 216,
+    "markings_white": 6,
+    "markings_yellow": 444,
+    "crosswalks": 44
+   }
+  },
+  {
+   "cx": -17,
+   "cz": 8,
+   "file": "chunk_-17_8.bin",
+   "center": [
+    -2640.0,
+    0.0,
+    1360.0
+   ],
+   "tris": {
+    "asphalt": 121
+   }
+  },
+  {
+   "cx": -17,
+   "cz": 10,
+   "file": "chunk_-17_10.bin",
+   "center": [
+    -2640.0,
+    0.0,
+    1680.0
+   ],
+   "tris": {
+    "asphalt": 235
+   }
+  },
+  {
+   "cx": -17,
+   "cz": 11,
+   "file": "chunk_-17_11.bin",
+   "center": [
+    -2640.0,
+    0.0,
+    1840.0
+   ],
+   "tris": {
+    "asphalt": 378
+   }
+  },
+  {
+   "cx": -17,
+   "cz": 12,
+   "file": "chunk_-17_12.bin",
+   "center": [
+    -2640.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 1173,
+    "curbs": 204
+   }
+  },
+  {
+   "cx": -17,
+   "cz": 13,
+   "file": "chunk_-17_13.bin",
+   "center": [
+    -2640.0,
+    0.0,
+    2160.0
+   ],
+   "tris": {
+    "asphalt": 344,
+    "curbs": 196
+   }
+  },
+  {
+   "cx": -16,
+   "cz": -16,
+   "file": "chunk_-16_-16.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    -2480.0
+   ],
+   "tris": {
+    "asphalt": 33,
+    "curbs": 16,
+    "markings_yellow": 4
+   }
+  },
+  {
+   "cx": -16,
+   "cz": -15,
+   "file": "chunk_-16_-15.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    -2320.0
+   ],
+   "tris": {
+    "asphalt": 1580,
+    "curbs": 1355,
+    "markings_yellow": 816
+   }
+  },
+  {
+   "cx": -16,
+   "cz": -14,
+   "file": "chunk_-16_-14.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 1591,
+    "curbs": 247,
+    "markings_white": 559,
+    "markings_yellow": 512,
+    "crosswalks": 135
+   }
+  },
+  {
+   "cx": -16,
+   "cz": -13,
+   "file": "chunk_-16_-13.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 3314,
+    "curbs": 737,
+    "markings_white": 27,
+    "markings_yellow": 557,
+    "crosswalks": 190
+   }
+  },
+  {
+   "cx": -16,
+   "cz": -12,
+   "file": "chunk_-16_-12.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    -1840.0
+   ],
+   "tris": {
+    "asphalt": 1723,
+    "curbs": 408,
+    "markings_yellow": 824
+   }
+  },
+  {
+   "cx": -16,
+   "cz": -11,
+   "file": "chunk_-16_-11.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    -1680.0
+   ],
+   "tris": {
+    "asphalt": 1185,
+    "curbs": 44,
+    "markings_white": 14,
+    "markings_yellow": 76,
+    "crosswalks": 102
+   }
+  },
+  {
+   "cx": -16,
+   "cz": -9,
+   "file": "chunk_-16_-9.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 984,
+    "curbs": 184,
+    "markings_white": 10,
+    "markings_yellow": 392,
+    "crosswalks": 127
+   }
+  },
+  {
+   "cx": -16,
+   "cz": -8,
+   "file": "chunk_-16_-8.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 2625,
+    "curbs": 212,
+    "markings_white": 29,
+    "markings_yellow": 188,
+    "crosswalks": 130
+   }
+  },
+  {
+   "cx": -16,
+   "cz": -7,
+   "file": "chunk_-16_-7.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    -1040.0
+   ],
+   "tris": {
+    "asphalt": 2222
+   }
+  },
+  {
+   "cx": -16,
+   "cz": -6,
+   "file": "chunk_-16_-6.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    -880.0
+   ],
+   "tris": {
+    "asphalt": 158
+   }
+  },
+  {
+   "cx": -16,
+   "cz": -5,
+   "file": "chunk_-16_-5.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    -720.0
+   ],
+   "tris": {
+    "asphalt": 105,
+    "curbs": 48,
+    "markings_white": 101,
+    "markings_yellow": 42
+   }
+  },
+  {
+   "cx": -16,
+   "cz": -4,
+   "file": "chunk_-16_-4.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    -560.0
+   ],
+   "tris": {
+    "asphalt": 1537,
+    "curbs": 564,
+    "markings_white": 1097,
+    "markings_yellow": 830
+   }
+  },
+  {
+   "cx": -16,
+   "cz": -3,
+   "file": "chunk_-16_-3.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 1265,
+    "curbs": 560,
+    "markings_white": 981,
+    "markings_yellow": 653
+   }
+  },
+  {
+   "cx": -16,
+   "cz": 0,
+   "file": "chunk_-16_0.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 1215,
+    "curbs": 396,
+    "markings_white": 798,
+    "markings_yellow": 649,
+    "crosswalks": 36
+   }
+  },
+  {
+   "cx": -16,
+   "cz": 1,
+   "file": "chunk_-16_1.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 88,
+    "curbs": 28,
+    "markings_white": 87,
+    "markings_yellow": 67
+   }
+  },
+  {
+   "cx": -16,
+   "cz": 2,
+   "file": "chunk_-16_2.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 542,
+    "curbs": 601,
+    "markings_yellow": 589
+   }
+  },
+  {
+   "cx": -16,
+   "cz": 3,
+   "file": "chunk_-16_3.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 891,
+    "curbs": 282,
+    "markings_yellow": 670
+   }
+  },
+  {
+   "cx": -16,
+   "cz": 4,
+   "file": "chunk_-16_4.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 234,
+    "curbs": 140,
+    "markings_yellow": 223,
+    "bridge_deck": 20,
+    "bridge_struct": 70
+   }
+  },
+  {
+   "cx": -16,
+   "cz": 5,
+   "file": "chunk_-16_5.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 599,
+    "curbs": 536,
+    "markings_yellow": 672
+   }
+  },
+  {
+   "cx": -16,
+   "cz": 6,
+   "file": "chunk_-16_6.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 965,
+    "curbs": 344,
+    "markings_white": 8,
+    "markings_yellow": 854,
+    "crosswalks": 75
+   }
+  },
+  {
+   "cx": -16,
+   "cz": 7,
+   "file": "chunk_-16_7.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 1862,
+    "curbs": 1113,
+    "markings_white": 15,
+    "markings_yellow": 969,
+    "crosswalks": 91
+   }
+  },
+  {
+   "cx": -16,
+   "cz": 8,
+   "file": "chunk_-16_8.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    1360.0
+   ],
+   "tris": {
+    "asphalt": 651,
+    "curbs": 3
+   }
+  },
+  {
+   "cx": -16,
+   "cz": 11,
+   "file": "chunk_-16_11.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    1840.0
+   ],
+   "tris": {
+    "asphalt": 630
+   }
+  },
+  {
+   "cx": -16,
+   "cz": 12,
+   "file": "chunk_-16_12.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 606
+   }
+  },
+  {
+   "cx": -16,
+   "cz": 13,
+   "file": "chunk_-16_13.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    2160.0
+   ],
+   "tris": {
+    "asphalt": 642,
+    "curbs": 348
+   }
+  },
+  {
+   "cx": -16,
+   "cz": 15,
+   "file": "chunk_-16_15.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    2480.0
+   ],
+   "tris": {
+    "asphalt": 283,
+    "curbs": 143
+   }
+  },
+  {
+   "cx": -16,
+   "cz": 16,
+   "file": "chunk_-16_16.bin",
+   "center": [
+    -2480.0,
+    0.0,
+    2640.0
+   ],
+   "tris": {
+    "asphalt": 680,
+    "curbs": 408
+   }
+  },
+  {
+   "cx": -15,
+   "cz": -16,
+   "file": "chunk_-15_-16.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    -2480.0
+   ],
+   "tris": {
+    "asphalt": 29,
+    "curbs": 8
+   }
+  },
+  {
+   "cx": -15,
+   "cz": -15,
+   "file": "chunk_-15_-15.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    -2320.0
+   ],
+   "tris": {
+    "asphalt": 1866,
+    "curbs": 1589
+   }
+  },
+  {
+   "cx": -15,
+   "cz": -14,
+   "file": "chunk_-15_-14.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 2721,
+    "curbs": 1055,
+    "markings_white": 708,
+    "markings_yellow": 572,
+    "crosswalks": 62
+   }
+  },
+  {
+   "cx": -15,
+   "cz": -13,
+   "file": "chunk_-15_-13.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 2828,
+    "curbs": 576
+   }
+  },
+  {
+   "cx": -15,
+   "cz": -12,
+   "file": "chunk_-15_-12.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    -1840.0
+   ],
+   "tris": {
+    "asphalt": 141
+   }
+  },
+  {
+   "cx": -15,
+   "cz": -11,
+   "file": "chunk_-15_-11.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    -1680.0
+   ],
+   "tris": {
+    "asphalt": 868,
+    "curbs": 378,
+    "markings_yellow": 694
+   }
+  },
+  {
+   "cx": -15,
+   "cz": -10,
+   "file": "chunk_-15_-10.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    -1520.0
+   ],
+   "tris": {
+    "asphalt": 554,
+    "curbs": 198,
+    "markings_yellow": 423
+   }
+  },
+  {
+   "cx": -15,
+   "cz": -9,
+   "file": "chunk_-15_-9.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 555
+   }
+  },
+  {
+   "cx": -15,
+   "cz": -8,
+   "file": "chunk_-15_-8.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 878,
+    "curbs": 276,
+    "markings_white": 17,
+    "markings_yellow": 528,
+    "crosswalks": 135
+   }
+  },
+  {
+   "cx": -15,
+   "cz": -7,
+   "file": "chunk_-15_-7.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    -1040.0
+   ],
+   "tris": {
+    "asphalt": 985
+   }
+  },
+  {
+   "cx": -15,
+   "cz": -6,
+   "file": "chunk_-15_-6.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    -880.0
+   ],
+   "tris": {
+    "asphalt": 170
+   }
+  },
+  {
+   "cx": -15,
+   "cz": -3,
+   "file": "chunk_-15_-3.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 344,
+    "curbs": 152,
+    "markings_white": 249,
+    "markings_yellow": 205
+   }
+  },
+  {
+   "cx": -15,
+   "cz": -2,
+   "file": "chunk_-15_-2.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    -240.0
+   ],
+   "tris": {
+    "asphalt": 1583,
+    "curbs": 652,
+    "markings_white": 1218,
+    "markings_yellow": 855
+   }
+  },
+  {
+   "cx": -15,
+   "cz": -1,
+   "file": "chunk_-15_-1.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 1209,
+    "curbs": 124,
+    "markings_white": 212,
+    "markings_yellow": 174
+   }
+  },
+  {
+   "cx": -15,
+   "cz": 0,
+   "file": "chunk_-15_0.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 4994
+   }
+  },
+  {
+   "cx": -15,
+   "cz": 1,
+   "file": "chunk_-15_1.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 1606,
+    "curbs": 1360,
+    "markings_white": 604,
+    "markings_yellow": 503,
+    "crosswalks": 286
+   }
+  },
+  {
+   "cx": -15,
+   "cz": 2,
+   "file": "chunk_-15_2.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 3907,
+    "curbs": 1921,
+    "markings_white": 59,
+    "markings_yellow": 298,
+    "crosswalks": 552
+   }
+  },
+  {
+   "cx": -15,
+   "cz": 3,
+   "file": "chunk_-15_3.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 242
+   }
+  },
+  {
+   "cx": -15,
+   "cz": 4,
+   "file": "chunk_-15_4.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 824
+   }
+  },
+  {
+   "cx": -15,
+   "cz": 5,
+   "file": "chunk_-15_5.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 131
+   }
+  },
+  {
+   "cx": -15,
+   "cz": 7,
+   "file": "chunk_-15_7.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 1086
+   }
+  },
+  {
+   "cx": -15,
+   "cz": 8,
+   "file": "chunk_-15_8.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    1360.0
+   ],
+   "tris": {
+    "asphalt": 564
+   }
+  },
+  {
+   "cx": -15,
+   "cz": 11,
+   "file": "chunk_-15_11.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    1840.0
+   ],
+   "tris": {
+    "asphalt": 537
+   }
+  },
+  {
+   "cx": -15,
+   "cz": 12,
+   "file": "chunk_-15_12.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 361
+   }
+  },
+  {
+   "cx": -15,
+   "cz": 13,
+   "file": "chunk_-15_13.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    2160.0
+   ],
+   "tris": {
+    "asphalt": 2012,
+    "curbs": 940
+   }
+  },
+  {
+   "cx": -15,
+   "cz": 14,
+   "file": "chunk_-15_14.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    2320.0
+   ],
+   "tris": {
+    "asphalt": 850,
+    "curbs": 332
+   }
+  },
+  {
+   "cx": -15,
+   "cz": 15,
+   "file": "chunk_-15_15.bin",
+   "center": [
+    -2320.0,
+    0.0,
+    2480.0
+   ],
+   "tris": {
+    "asphalt": 541,
+    "curbs": 209
+   }
+  },
+  {
+   "cx": -14,
+   "cz": -16,
+   "file": "chunk_-14_-16.bin",
+   "center": [
+    -2160.0,
+    0.0,
+    -2480.0
+   ],
+   "tris": {
+    "asphalt": 23
+   }
+  },
+  {
+   "cx": -14,
+   "cz": -15,
+   "file": "chunk_-14_-15.bin",
+   "center": [
+    -2160.0,
+    0.0,
+    -2320.0
+   ],
+   "tris": {
+    "asphalt": 1647,
+    "curbs": 1348
+   }
+  },
+  {
+   "cx": -14,
+   "cz": -14,
+   "file": "chunk_-14_-14.bin",
+   "center": [
+    -2160.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 3118,
+    "curbs": 1361,
+    "markings_white": 714,
+    "markings_yellow": 564,
+    "crosswalks": 79
+   }
+  },
+  {
+   "cx": -14,
+   "cz": -13,
+   "file": "chunk_-14_-13.bin",
+   "center": [
+    -2160.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 983,
+    "curbs": 921
+   }
+  },
+  {
+   "cx": -14,
+   "cz": -12,
+   "file": "chunk_-14_-12.bin",
+   "center": [
+    -2160.0,
+    0.0,
+    -1840.0
+   ],
+   "tris": {
+    "asphalt": 2107,
+    "curbs": 1615
+   }
+  },
+  {
+   "cx": -14,
+   "cz": -11,
+   "file": "chunk_-14_-11.bin",
+   "center": [
+    -2160.0,
+    0.0,
+    -1680.0
+   ],
+   "tris": {
+    "asphalt": 1153,
+    "curbs": 784
+   }
+  },
+  {
+   "cx": -14,
+   "cz": -10,
+   "file": "chunk_-14_-10.bin",
+   "center": [
+    -2160.0,
+    0.0,
+    -1520.0
+   ],
+   "tris": {
+    "asphalt": 413,
+    "curbs": 204,
+    "markings_yellow": 374
+   }
+  },
+  {
+   "cx": -14,
+   "cz": -9,
+   "file": "chunk_-14_-9.bin",
+   "center": [
+    -2160.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 1122,
+    "curbs": 220,
+    "markings_yellow": 532
+   }
+  },
+  {
+   "cx": -14,
+   "cz": -8,
+   "file": "chunk_-14_-8.bin",
+   "center": [
+    -2160.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 489,
+    "curbs": 224,
+    "markings_white": 6,
+    "markings_yellow": 547,
+    "crosswalks": 41
+   }
+  },
+  {
+   "cx": -14,
+   "cz": -1,
+   "file": "chunk_-14_-1.bin",
+   "center": [
+    -2160.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 1364,
+    "curbs": 700,
+    "markings_white": 970,
+    "markings_yellow": 778
+   }
+  },
+  {
+   "cx": -14,
+   "cz": 0,
+   "file": "chunk_-14_0.bin",
+   "center": [
+    -2160.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 1830,
+    "curbs": 744,
+    "markings_white": 1135,
+    "markings_yellow": 873
+   }
+  },
+  {
+   "cx": -14,
+   "cz": 1,
+   "file": "chunk_-14_1.bin",
+   "center": [
+    -2160.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 1132,
+    "curbs": 656,
+    "markings_white": 1034,
+    "markings_yellow": 678,
+    "crosswalks": 1
+   }
+  },
+  {
+   "cx": -14,
+   "cz": 2,
+   "file": "chunk_-14_2.bin",
+   "center": [
+    -2160.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 2237,
+    "curbs": 1668,
+    "markings_white": 1271,
+    "markings_yellow": 773,
+    "crosswalks": 414
+   }
+  },
+  {
+   "cx": -14,
+   "cz": 3,
+   "file": "chunk_-14_3.bin",
+   "center": [
+    -2160.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 1005,
+    "curbs": 776,
+    "markings_white": 1089,
+    "markings_yellow": 556
+   }
+  },
+  {
+   "cx": -14,
+   "cz": 4,
+   "file": "chunk_-14_4.bin",
+   "center": [
+    -2160.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 800,
+    "curbs": 610,
+    "markings_white": 821,
+    "markings_yellow": 408
+   }
+  },
+  {
+   "cx": -14,
+   "cz": 5,
+   "file": "chunk_-14_5.bin",
+   "center": [
+    -2160.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 671
+   }
+  },
+  {
+   "cx": -14,
+   "cz": 6,
+   "file": "chunk_-14_6.bin",
+   "center": [
+    -2160.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 124
+   }
+  },
+  {
+   "cx": -14,
+   "cz": 7,
+   "file": "chunk_-14_7.bin",
+   "center": [
+    -2160.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 1422
+   }
+  },
+  {
+   "cx": -14,
+   "cz": 8,
+   "file": "chunk_-14_8.bin",
+   "center": [
+    -2160.0,
+    0.0,
+    1360.0
+   ],
+   "tris": {
+    "asphalt": 2106
+   }
+  },
+  {
+   "cx": -14,
+   "cz": 11,
+   "file": "chunk_-14_11.bin",
+   "center": [
+    -2160.0,
+    0.0,
+    1840.0
+   ],
+   "tris": {
+    "asphalt": 764
+   }
+  },
+  {
+   "cx": -14,
+   "cz": 12,
+   "file": "chunk_-14_12.bin",
+   "center": [
+    -2160.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 907
+   }
+  },
+  {
+   "cx": -14,
+   "cz": 13,
+   "file": "chunk_-14_13.bin",
+   "center": [
+    -2160.0,
+    0.0,
+    2160.0
+   ],
+   "tris": {
+    "asphalt": 922,
+    "curbs": 71
+   }
+  },
+  {
+   "cx": -14,
+   "cz": 14,
+   "file": "chunk_-14_14.bin",
+   "center": [
+    -2160.0,
+    0.0,
+    2320.0
+   ],
+   "tris": {
+    "asphalt": 1316,
+    "curbs": 640
+   }
+  },
+  {
+   "cx": -13,
+   "cz": -16,
+   "file": "chunk_-13_-16.bin",
+   "center": [
+    -2000.0,
+    0.0,
+    -2480.0
+   ],
+   "tris": {
+    "asphalt": 16
+   }
+  },
+  {
+   "cx": -13,
+   "cz": -15,
+   "file": "chunk_-13_-15.bin",
+   "center": [
+    -2000.0,
+    0.0,
+    -2320.0
+   ],
+   "tris": {
+    "asphalt": 910
+   }
+  },
+  {
+   "cx": -13,
+   "cz": -14,
+   "file": "chunk_-13_-14.bin",
+   "center": [
+    -2000.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 3383,
+    "curbs": 173,
+    "markings_white": 562,
+    "markings_yellow": 546,
+    "crosswalks": 40
+   }
+  },
+  {
+   "cx": -13,
+   "cz": -13,
+   "file": "chunk_-13_-13.bin",
+   "center": [
+    -2000.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 1882,
+    "curbs": 1863,
+    "markings_white": 39,
+    "crosswalks": 86
+   }
+  },
+  {
+   "cx": -13,
+   "cz": -12,
+   "file": "chunk_-13_-12.bin",
+   "center": [
+    -2000.0,
+    0.0,
+    -1840.0
+   ],
+   "tris": {
+    "asphalt": 2421,
+    "curbs": 1590
+   }
+  },
+  {
+   "cx": -13,
+   "cz": -11,
+   "file": "chunk_-13_-11.bin",
+   "center": [
+    -2000.0,
+    0.0,
+    -1680.0
+   ],
+   "tris": {
+    "asphalt": 1455,
+    "curbs": 1220
+   }
+  },
+  {
+   "cx": -13,
+   "cz": -9,
+   "file": "chunk_-13_-9.bin",
+   "center": [
+    -2000.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 491,
+    "curbs": 192,
+    "markings_white": 24,
+    "markings_yellow": 298,
+    "crosswalks": 91
+   }
+  },
+  {
+   "cx": -13,
+   "cz": -8,
+   "file": "chunk_-13_-8.bin",
+   "center": [
+    -2000.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 2384,
+    "curbs": 699,
+    "markings_white": 30,
+    "markings_yellow": 1042,
+    "crosswalks": 214
+   }
+  },
+  {
+   "cx": -13,
+   "cz": -7,
+   "file": "chunk_-13_-7.bin",
+   "center": [
+    -2000.0,
+    0.0,
+    -1040.0
+   ],
+   "tris": {
+    "asphalt": 1694,
+    "curbs": 41,
+    "markings_yellow": 110
+   }
+  },
+  {
+   "cx": -13,
+   "cz": 0,
+   "file": "chunk_-13_0.bin",
+   "center": [
+    -2000.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 133
+   }
+  },
+  {
+   "cx": -13,
+   "cz": 1,
+   "file": "chunk_-13_1.bin",
+   "center": [
+    -2000.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 745
+   }
+  },
+  {
+   "cx": -13,
+   "cz": 2,
+   "file": "chunk_-13_2.bin",
+   "center": [
+    -2000.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 817,
+    "curbs": 288,
+    "markings_white": 903,
+    "markings_yellow": 748
+   }
+  },
+  {
+   "cx": -13,
+   "cz": 4,
+   "file": "chunk_-13_4.bin",
+   "center": [
+    -2000.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 208,
+    "curbs": 214,
+    "markings_white": 215,
+    "markings_yellow": 124
+   }
+  },
+  {
+   "cx": -13,
+   "cz": 5,
+   "file": "chunk_-13_5.bin",
+   "center": [
+    -2000.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 1093,
+    "curbs": 1040,
+    "markings_white": 1130,
+    "markings_yellow": 642
+   }
+  },
+  {
+   "cx": -13,
+   "cz": 6,
+   "file": "chunk_-13_6.bin",
+   "center": [
+    -2000.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 1244,
+    "curbs": 36,
+    "markings_white": 49,
+    "markings_yellow": 4
+   }
+  },
+  {
+   "cx": -13,
+   "cz": 7,
+   "file": "chunk_-13_7.bin",
+   "center": [
+    -2000.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 1076
+   }
+  },
+  {
+   "cx": -13,
+   "cz": 8,
+   "file": "chunk_-13_8.bin",
+   "center": [
+    -2000.0,
+    0.0,
+    1360.0
+   ],
+   "tris": {
+    "asphalt": 1823
+   }
+  },
+  {
+   "cx": -13,
+   "cz": 11,
+   "file": "chunk_-13_11.bin",
+   "center": [
+    -2000.0,
+    0.0,
+    1840.0
+   ],
+   "tris": {
+    "asphalt": 108
+   }
+  },
+  {
+   "cx": -13,
+   "cz": 13,
+   "file": "chunk_-13_13.bin",
+   "center": [
+    -2000.0,
+    0.0,
+    2160.0
+   ],
+   "tris": {
+    "asphalt": 2237,
+    "curbs": 817
+   }
+  },
+  {
+   "cx": -13,
+   "cz": 15,
+   "file": "chunk_-13_15.bin",
+   "center": [
+    -2000.0,
+    0.0,
+    2480.0
+   ],
+   "tris": {
+    "asphalt": 49,
+    "curbs": 44
+   }
+  },
+  {
+   "cx": -13,
+   "cz": 16,
+   "file": "chunk_-13_16.bin",
+   "center": [
+    -2000.0,
+    0.0,
+    2640.0
+   ],
+   "tris": {
+    "asphalt": 619,
+    "curbs": 600
+   }
+  },
+  {
+   "cx": -12,
+   "cz": -16,
+   "file": "chunk_-12_-16.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    -2480.0
+   ],
+   "tris": {
+    "asphalt": 8
+   }
+  },
+  {
+   "cx": -12,
+   "cz": -15,
+   "file": "chunk_-12_-15.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    -2320.0
+   ],
+   "tris": {
+    "asphalt": 533
+   }
+  },
+  {
+   "cx": -12,
+   "cz": -14,
+   "file": "chunk_-12_-14.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 1079,
+    "curbs": 120,
+    "markings_white": 266,
+    "markings_yellow": 516,
+    "crosswalks": 65
+   }
+  },
+  {
+   "cx": -12,
+   "cz": -13,
+   "file": "chunk_-12_-13.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 1808,
+    "curbs": 1498,
+    "markings_white": 312,
+    "crosswalks": 15
+   }
+  },
+  {
+   "cx": -12,
+   "cz": -12,
+   "file": "chunk_-12_-12.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    -1840.0
+   ],
+   "tris": {
+    "asphalt": 1821,
+    "curbs": 1220
+   }
+  },
+  {
+   "cx": -12,
+   "cz": -11,
+   "file": "chunk_-12_-11.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    -1680.0
+   ],
+   "tris": {
+    "asphalt": 1364,
+    "curbs": 1148
+   }
+  },
+  {
+   "cx": -12,
+   "cz": -10,
+   "file": "chunk_-12_-10.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    -1520.0
+   ],
+   "tris": {
+    "asphalt": 306
+   }
+  },
+  {
+   "cx": -12,
+   "cz": -9,
+   "file": "chunk_-12_-9.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 357,
+    "markings_white": 4
+   }
+  },
+  {
+   "cx": -12,
+   "cz": -8,
+   "file": "chunk_-12_-8.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 780,
+    "curbs": 240,
+    "markings_white": 14,
+    "markings_yellow": 630,
+    "crosswalks": 92
+   }
+  },
+  {
+   "cx": -12,
+   "cz": -7,
+   "file": "chunk_-12_-7.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    -1040.0
+   ],
+   "tris": {
+    "asphalt": 749,
+    "curbs": 192,
+    "markings_white": 16,
+    "markings_yellow": 495,
+    "crosswalks": 84
+   }
+  },
+  {
+   "cx": -12,
+   "cz": -6,
+   "file": "chunk_-12_-6.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    -880.0
+   ],
+   "tris": {
+    "asphalt": 705,
+    "curbs": 296,
+    "markings_yellow": 693
+   }
+  },
+  {
+   "cx": -12,
+   "cz": -5,
+   "file": "chunk_-12_-5.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    -720.0
+   ],
+   "tris": {
+    "asphalt": 1177,
+    "curbs": 620,
+    "markings_yellow": 44
+   }
+  },
+  {
+   "cx": -12,
+   "cz": -4,
+   "file": "chunk_-12_-4.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    -560.0
+   ],
+   "tris": {
+    "asphalt": 1256,
+    "curbs": 720
+   }
+  },
+  {
+   "cx": -12,
+   "cz": -3,
+   "file": "chunk_-12_-3.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 218,
+    "curbs": 96
+   }
+  },
+  {
+   "cx": -12,
+   "cz": 0,
+   "file": "chunk_-12_0.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 1024
+   }
+  },
+  {
+   "cx": -12,
+   "cz": 1,
+   "file": "chunk_-12_1.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 1375
+   }
+  },
+  {
+   "cx": -12,
+   "cz": 2,
+   "file": "chunk_-12_2.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 3617,
+    "curbs": 2878,
+    "markings_white": 794,
+    "markings_yellow": 756,
+    "crosswalks": 263
+   }
+  },
+  {
+   "cx": -12,
+   "cz": 3,
+   "file": "chunk_-12_3.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 789,
+    "curbs": 678
+   }
+  },
+  {
+   "cx": -12,
+   "cz": 4,
+   "file": "chunk_-12_4.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 43
+   }
+  },
+  {
+   "cx": -12,
+   "cz": 5,
+   "file": "chunk_-12_5.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 175,
+    "curbs": 40,
+    "markings_white": 64,
+    "markings_yellow": 12
+   }
+  },
+  {
+   "cx": -12,
+   "cz": 6,
+   "file": "chunk_-12_6.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 1435,
+    "curbs": 820,
+    "markings_white": 1009,
+    "markings_yellow": 528
+   }
+  },
+  {
+   "cx": -12,
+   "cz": 7,
+   "file": "chunk_-12_7.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 953
+   }
+  },
+  {
+   "cx": -12,
+   "cz": 8,
+   "file": "chunk_-12_8.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    1360.0
+   ],
+   "tris": {
+    "asphalt": 954
+   }
+  },
+  {
+   "cx": -12,
+   "cz": 13,
+   "file": "chunk_-12_13.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    2160.0
+   ],
+   "tris": {
+    "asphalt": 1745,
+    "curbs": 572
+   }
+  },
+  {
+   "cx": -12,
+   "cz": 16,
+   "file": "chunk_-12_16.bin",
+   "center": [
+    -1840.0,
+    0.0,
+    2640.0
+   ],
+   "tris": {
+    "asphalt": 152,
+    "curbs": 348
+   }
+  },
+  {
+   "cx": -11,
+   "cz": -14,
+   "file": "chunk_-11_-14.bin",
+   "center": [
+    -1680.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 247,
+    "curbs": 56,
+    "markings_white": 218,
+    "markings_yellow": 284,
+    "crosswalks": 57,
+    "bridge_deck": 186,
+    "bridge_struct": 570
+   }
+  },
+  {
+   "cx": -11,
+   "cz": -13,
+   "file": "chunk_-11_-13.bin",
+   "center": [
+    -1680.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 750,
+    "curbs": 796,
+    "markings_white": 108,
+    "crosswalks": 11,
+    "bridge_struct": 81
+   }
+  },
+  {
+   "cx": -11,
+   "cz": -12,
+   "file": "chunk_-11_-12.bin",
+   "center": [
+    -1680.0,
+    0.0,
+    -1840.0
+   ],
+   "tris": {
+    "asphalt": 323,
+    "curbs": 476
+   }
+  },
+  {
+   "cx": -11,
+   "cz": -11,
+   "file": "chunk_-11_-11.bin",
+   "center": [
+    -1680.0,
+    0.0,
+    -1680.0
+   ],
+   "tris": {
+    "asphalt": 58,
+    "curbs": 192
+   }
+  },
+  {
+   "cx": -11,
+   "cz": -8,
+   "file": "chunk_-11_-8.bin",
+   "center": [
+    -1680.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 1476,
+    "curbs": 224,
+    "markings_white": 16,
+    "markings_yellow": 528,
+    "crosswalks": 169
+   }
+  },
+  {
+   "cx": -11,
+   "cz": -5,
+   "file": "chunk_-11_-5.bin",
+   "center": [
+    -1680.0,
+    0.0,
+    -720.0
+   ],
+   "tris": {
+    "asphalt": 961,
+    "curbs": 504,
+    "markings_white": 34,
+    "markings_yellow": 514,
+    "crosswalks": 161
+   }
+  },
+  {
+   "cx": -11,
+   "cz": -4,
+   "file": "chunk_-11_-4.bin",
+   "center": [
+    -1680.0,
+    0.0,
+    -560.0
+   ],
+   "tris": {
+    "asphalt": 1561,
+    "curbs": 888,
+    "markings_white": 22,
+    "markings_yellow": 552,
+    "crosswalks": 168
+   }
+  },
+  {
+   "cx": -11,
+   "cz": -3,
+   "file": "chunk_-11_-3.bin",
+   "center": [
+    -1680.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 7,
+    "curbs": 9
+   }
+  },
+  {
+   "cx": -11,
+   "cz": -2,
+   "file": "chunk_-11_-2.bin",
+   "center": [
+    -1680.0,
+    0.0,
+    -240.0
+   ],
+   "tris": {
+    "asphalt": 1507
+   }
+  },
+  {
+   "cx": -11,
+   "cz": -1,
+   "file": "chunk_-11_-1.bin",
+   "center": [
+    -1680.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 506
+   }
+  },
+  {
+   "cx": -11,
+   "cz": 0,
+   "file": "chunk_-11_0.bin",
+   "center": [
+    -1680.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 1075
+   }
+  },
+  {
+   "cx": -11,
+   "cz": 1,
+   "file": "chunk_-11_1.bin",
+   "center": [
+    -1680.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 1202
+   }
+  },
+  {
+   "cx": -11,
+   "cz": 2,
+   "file": "chunk_-11_2.bin",
+   "center": [
+    -1680.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 2367,
+    "curbs": 1893,
+    "markings_white": 655,
+    "markings_yellow": 544,
+    "crosswalks": 250
+   }
+  },
+  {
+   "cx": -11,
+   "cz": 3,
+   "file": "chunk_-11_3.bin",
+   "center": [
+    -1680.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 2490,
+    "curbs": 1195,
+    "markings_yellow": 80
+   }
+  },
+  {
+   "cx": -11,
+   "cz": 4,
+   "file": "chunk_-11_4.bin",
+   "center": [
+    -1680.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 39
+   }
+  },
+  {
+   "cx": -11,
+   "cz": 5,
+   "file": "chunk_-11_5.bin",
+   "center": [
+    -1680.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 464
+   }
+  },
+  {
+   "cx": -11,
+   "cz": 6,
+   "file": "chunk_-11_6.bin",
+   "center": [
+    -1680.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 908,
+    "curbs": 680,
+    "markings_white": 961,
+    "markings_yellow": 479
+   }
+  },
+  {
+   "cx": -11,
+   "cz": 7,
+   "file": "chunk_-11_7.bin",
+   "center": [
+    -1680.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 420
+   }
+  },
+  {
+   "cx": -11,
+   "cz": 8,
+   "file": "chunk_-11_8.bin",
+   "center": [
+    -1680.0,
+    0.0,
+    1360.0
+   ],
+   "tris": {
+    "asphalt": 178
+   }
+  },
+  {
+   "cx": -11,
+   "cz": 9,
+   "file": "chunk_-11_9.bin",
+   "center": [
+    -1680.0,
+    0.0,
+    1520.0
+   ],
+   "tris": {
+    "asphalt": 54
+   }
+  },
+  {
+   "cx": -11,
+   "cz": 12,
+   "file": "chunk_-11_12.bin",
+   "center": [
+    -1680.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 823
+   }
+  },
+  {
+   "cx": -11,
+   "cz": 13,
+   "file": "chunk_-11_13.bin",
+   "center": [
+    -1680.0,
+    0.0,
+    2160.0
+   ],
+   "tris": {
+    "asphalt": 1489,
+    "curbs": 480
+   }
+  },
+  {
+   "cx": -10,
+   "cz": -14,
+   "file": "chunk_-10_-14.bin",
+   "center": [
+    -1520.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "bridge_deck": 322,
+    "bridge_struct": 1127
+   }
+  },
+  {
+   "cx": -10,
+   "cz": -8,
+   "file": "chunk_-10_-8.bin",
+   "center": [
+    -1520.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 793,
+    "curbs": 244,
+    "markings_white": 10,
+    "markings_yellow": 563,
+    "crosswalks": 93
+   }
+  },
+  {
+   "cx": -10,
+   "cz": -4,
+   "file": "chunk_-10_-4.bin",
+   "center": [
+    -1520.0,
+    0.0,
+    -560.0
+   ],
+   "tris": {
+    "asphalt": 20,
+    "curbs": 8,
+    "markings_yellow": 12
+   }
+  },
+  {
+   "cx": -10,
+   "cz": -3,
+   "file": "chunk_-10_-3.bin",
+   "center": [
+    -1520.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 3136,
+    "curbs": 3423,
+    "markings_white": 74,
+    "markings_yellow": 134,
+    "crosswalks": 606
+   }
+  },
+  {
+   "cx": -10,
+   "cz": -2,
+   "file": "chunk_-10_-2.bin",
+   "center": [
+    -1520.0,
+    0.0,
+    -240.0
+   ],
+   "tris": {
+    "asphalt": 2243,
+    "curbs": 712,
+    "markings_white": 44,
+    "markings_yellow": 424,
+    "crosswalks": 263
+   }
+  },
+  {
+   "cx": -10,
+   "cz": -1,
+   "file": "chunk_-10_-1.bin",
+   "center": [
+    -1520.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 11,
+    "curbs": 14
+   }
+  },
+  {
+   "cx": -10,
+   "cz": 2,
+   "file": "chunk_-10_2.bin",
+   "center": [
+    -1520.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 2477,
+    "curbs": 532,
+    "markings_white": 953,
+    "markings_yellow": 702,
+    "crosswalks": 283
+   }
+  },
+  {
+   "cx": -10,
+   "cz": 3,
+   "file": "chunk_-10_3.bin",
+   "center": [
+    -1520.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 2112,
+    "curbs": 1260,
+    "markings_yellow": 376
+   }
+  },
+  {
+   "cx": -10,
+   "cz": 4,
+   "file": "chunk_-10_4.bin",
+   "center": [
+    -1520.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 330
+   }
+  },
+  {
+   "cx": -10,
+   "cz": 5,
+   "file": "chunk_-10_5.bin",
+   "center": [
+    -1520.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 372
+   }
+  },
+  {
+   "cx": -10,
+   "cz": 6,
+   "file": "chunk_-10_6.bin",
+   "center": [
+    -1520.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 1214,
+    "curbs": 488,
+    "markings_white": 973,
+    "markings_yellow": 646
+   }
+  },
+  {
+   "cx": -10,
+   "cz": 7,
+   "file": "chunk_-10_7.bin",
+   "center": [
+    -1520.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 1610,
+    "curbs": 24
+   }
+  },
+  {
+   "cx": -10,
+   "cz": 12,
+   "file": "chunk_-10_12.bin",
+   "center": [
+    -1520.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 758
+   }
+  },
+  {
+   "cx": -10,
+   "cz": 13,
+   "file": "chunk_-10_13.bin",
+   "center": [
+    -1520.0,
+    0.0,
+    2160.0
+   ],
+   "tris": {
+    "asphalt": 681,
+    "curbs": 284
+   }
+  },
+  {
+   "cx": -9,
+   "cz": -14,
+   "file": "chunk_-9_-14.bin",
+   "center": [
+    -1360.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "bridge_deck": 320,
+    "bridge_struct": 1120
+   }
+  },
+  {
+   "cx": -9,
+   "cz": -11,
+   "file": "chunk_-9_-11.bin",
+   "center": [
+    -1360.0,
+    0.0,
+    -1680.0
+   ],
+   "tris": {
+    "asphalt": 125
+   }
+  },
+  {
+   "cx": -9,
+   "cz": -10,
+   "file": "chunk_-9_-10.bin",
+   "center": [
+    -1360.0,
+    0.0,
+    -1520.0
+   ],
+   "tris": {
+    "asphalt": 608
+   }
+  },
+  {
+   "cx": -9,
+   "cz": -9,
+   "file": "chunk_-9_-9.bin",
+   "center": [
+    -1360.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 931,
+    "curbs": 22
+   }
+  },
+  {
+   "cx": -9,
+   "cz": -8,
+   "file": "chunk_-9_-8.bin",
+   "center": [
+    -1360.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 831,
+    "curbs": 206,
+    "markings_white": 22,
+    "markings_yellow": 604,
+    "crosswalks": 110
+   }
+  },
+  {
+   "cx": -9,
+   "cz": -3,
+   "file": "chunk_-9_-3.bin",
+   "center": [
+    -1360.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 1617,
+    "curbs": 836,
+    "markings_white": 36,
+    "markings_yellow": 783,
+    "crosswalks": 335
+   }
+  },
+  {
+   "cx": -9,
+   "cz": -2,
+   "file": "chunk_-9_-2.bin",
+   "center": [
+    -1360.0,
+    0.0,
+    -240.0
+   ],
+   "tris": {
+    "asphalt": 36,
+    "curbs": 32,
+    "markings_yellow": 31
+   }
+  },
+  {
+   "cx": -9,
+   "cz": -1,
+   "file": "chunk_-9_-1.bin",
+   "center": [
+    -1360.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 1609,
+    "curbs": 610,
+    "markings_white": 28,
+    "markings_yellow": 992,
+    "crosswalks": 212
+   }
+  },
+  {
+   "cx": -9,
+   "cz": 0,
+   "file": "chunk_-9_0.bin",
+   "center": [
+    -1360.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 1930,
+    "curbs": 224,
+    "markings_white": 40,
+    "markings_yellow": 603,
+    "crosswalks": 255
+   }
+  },
+  {
+   "cx": -9,
+   "cz": 1,
+   "file": "chunk_-9_1.bin",
+   "center": [
+    -1360.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 2100,
+    "curbs": 248,
+    "markings_white": 30,
+    "markings_yellow": 457,
+    "crosswalks": 227
+   }
+  },
+  {
+   "cx": -9,
+   "cz": 2,
+   "file": "chunk_-9_2.bin",
+   "center": [
+    -1360.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 1416,
+    "curbs": 873,
+    "markings_white": 737,
+    "markings_yellow": 910,
+    "crosswalks": 295
+   }
+  },
+  {
+   "cx": -9,
+   "cz": 3,
+   "file": "chunk_-9_3.bin",
+   "center": [
+    -1360.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 1856,
+    "curbs": 1127,
+    "markings_white": 42,
+    "markings_yellow": 788,
+    "crosswalks": 324
+   }
+  },
+  {
+   "cx": -9,
+   "cz": 4,
+   "file": "chunk_-9_4.bin",
+   "center": [
+    -1360.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 809,
+    "curbs": 288,
+    "markings_white": 12,
+    "markings_yellow": 604,
+    "crosswalks": 133
+   }
+  },
+  {
+   "cx": -9,
+   "cz": 5,
+   "file": "chunk_-9_5.bin",
+   "center": [
+    -1360.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 1839,
+    "curbs": 688,
+    "markings_white": 71,
+    "markings_yellow": 474,
+    "crosswalks": 328
+   }
+  },
+  {
+   "cx": -9,
+   "cz": 6,
+   "file": "chunk_-9_6.bin",
+   "center": [
+    -1360.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 1918,
+    "curbs": 920,
+    "markings_white": 830,
+    "markings_yellow": 844,
+    "crosswalks": 383
+   }
+  },
+  {
+   "cx": -9,
+   "cz": 7,
+   "file": "chunk_-9_7.bin",
+   "center": [
+    -1360.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 1457,
+    "curbs": 512,
+    "markings_yellow": 148
+   }
+  },
+  {
+   "cx": -9,
+   "cz": 12,
+   "file": "chunk_-9_12.bin",
+   "center": [
+    -1360.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 824
+   }
+  },
+  {
+   "cx": -9,
+   "cz": 13,
+   "file": "chunk_-9_13.bin",
+   "center": [
+    -1360.0,
+    0.0,
+    2160.0
+   ],
+   "tris": {
+    "asphalt": 729,
+    "curbs": 280
+   }
+  },
+  {
+   "cx": -9,
+   "cz": 16,
+   "file": "chunk_-9_16.bin",
+   "center": [
+    -1360.0,
+    0.0,
+    2640.0
+   ],
+   "tris": {
+    "asphalt": 271,
+    "curbs": 212,
+    "markings_yellow": 268
+   }
+  },
+  {
+   "cx": -8,
+   "cz": -14,
+   "file": "chunk_-8_-14.bin",
+   "center": [
+    -1200.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 554,
+    "curbs": 196,
+    "markings_white": 648,
+    "markings_yellow": 520,
+    "bridge_deck": 60,
+    "bridge_struct": 210
+   }
+  },
+  {
+   "cx": -8,
+   "cz": -9,
+   "file": "chunk_-8_-9.bin",
+   "center": [
+    -1200.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 1235,
+    "curbs": 236,
+    "markings_white": 8,
+    "markings_yellow": 398,
+    "crosswalks": 41
+   }
+  },
+  {
+   "cx": -8,
+   "cz": -8,
+   "file": "chunk_-8_-8.bin",
+   "center": [
+    -1200.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 1244,
+    "curbs": 124,
+    "markings_white": 16,
+    "markings_yellow": 251,
+    "crosswalks": 158
+   }
+  },
+  {
+   "cx": -8,
+   "cz": -7,
+   "file": "chunk_-8_-7.bin",
+   "center": [
+    -1200.0,
+    0.0,
+    -1040.0
+   ],
+   "tris": {
+    "asphalt": 208
+   }
+  },
+  {
+   "cx": -8,
+   "cz": -5,
+   "file": "chunk_-8_-5.bin",
+   "center": [
+    -1200.0,
+    0.0,
+    -720.0
+   ],
+   "tris": {
+    "asphalt": 84,
+    "curbs": 40
+   }
+  },
+  {
+   "cx": -8,
+   "cz": -4,
+   "file": "chunk_-8_-4.bin",
+   "center": [
+    -1200.0,
+    0.0,
+    -560.0
+   ],
+   "tris": {
+    "asphalt": 1769,
+    "curbs": 877,
+    "markings_white": 20,
+    "crosswalks": 98
+   }
+  },
+  {
+   "cx": -8,
+   "cz": -3,
+   "file": "chunk_-8_-3.bin",
+   "center": [
+    -1200.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 1004,
+    "curbs": 543,
+    "markings_white": 48,
+    "markings_yellow": 493,
+    "crosswalks": 359
+   }
+  },
+  {
+   "cx": -8,
+   "cz": -1,
+   "file": "chunk_-8_-1.bin",
+   "center": [
+    -1200.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 704,
+    "curbs": 356,
+    "markings_yellow": 556
+   }
+  },
+  {
+   "cx": -8,
+   "cz": 0,
+   "file": "chunk_-8_0.bin",
+   "center": [
+    -1200.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 1812,
+    "curbs": 216,
+    "crosswalks": 50
+   }
+  },
+  {
+   "cx": -8,
+   "cz": 1,
+   "file": "chunk_-8_1.bin",
+   "center": [
+    -1200.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 1420,
+    "curbs": 232,
+    "markings_white": 6,
+    "crosswalks": 53
+   }
+  },
+  {
+   "cx": -8,
+   "cz": 2,
+   "file": "chunk_-8_2.bin",
+   "center": [
+    -1200.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 1589,
+    "curbs": 680,
+    "markings_white": 404,
+    "markings_yellow": 368,
+    "crosswalks": 277
+   }
+  },
+  {
+   "cx": -8,
+   "cz": 3,
+   "file": "chunk_-8_3.bin",
+   "center": [
+    -1200.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 1727,
+    "curbs": 324,
+    "markings_yellow": 563,
+    "crosswalks": 149
+   }
+  },
+  {
+   "cx": -8,
+   "cz": 4,
+   "file": "chunk_-8_4.bin",
+   "center": [
+    -1200.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 593,
+    "curbs": 292
+   }
+  },
+  {
+   "cx": -8,
+   "cz": 5,
+   "file": "chunk_-8_5.bin",
+   "center": [
+    -1200.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 1101,
+    "curbs": 1136,
+    "crosswalks": 40
+   }
+  },
+  {
+   "cx": -8,
+   "cz": 6,
+   "file": "chunk_-8_6.bin",
+   "center": [
+    -1200.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 1127,
+    "curbs": 644,
+    "markings_white": 1028,
+    "markings_yellow": 502
+   }
+  },
+  {
+   "cx": -8,
+   "cz": 7,
+   "file": "chunk_-8_7.bin",
+   "center": [
+    -1200.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 1327,
+    "curbs": 300
+   }
+  },
+  {
+   "cx": -8,
+   "cz": 12,
+   "file": "chunk_-8_12.bin",
+   "center": [
+    -1200.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 685,
+    "curbs": 8
+   }
+  },
+  {
+   "cx": -8,
+   "cz": 13,
+   "file": "chunk_-8_13.bin",
+   "center": [
+    -1200.0,
+    0.0,
+    2160.0
+   ],
+   "tris": {
+    "asphalt": 839,
+    "curbs": 408
+   }
+  },
+  {
+   "cx": -8,
+   "cz": 15,
+   "file": "chunk_-8_15.bin",
+   "center": [
+    -1200.0,
+    0.0,
+    2480.0
+   ],
+   "tris": {
+    "asphalt": 15,
+    "curbs": 34
+   }
+  },
+  {
+   "cx": -8,
+   "cz": 16,
+   "file": "chunk_-8_16.bin",
+   "center": [
+    -1200.0,
+    0.0,
+    2640.0
+   ],
+   "tris": {
+    "asphalt": 1345,
+    "curbs": 1238,
+    "markings_yellow": 1320
+   }
+  },
+  {
+   "cx": -7,
+   "cz": -14,
+   "file": "chunk_-7_-14.bin",
+   "center": [
+    -1040.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 491,
+    "curbs": 268,
+    "markings_white": 683,
+    "markings_yellow": 592
+   }
+  },
+  {
+   "cx": -7,
+   "cz": -9,
+   "file": "chunk_-7_-9.bin",
+   "center": [
+    -1040.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 4135,
+    "curbs": 1428,
+    "markings_white": 150,
+    "markings_yellow": 468,
+    "crosswalks": 614
+   }
+  },
+  {
+   "cx": -7,
+   "cz": -8,
+   "file": "chunk_-7_-8.bin",
+   "center": [
+    -1040.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 138
+   }
+  },
+  {
+   "cx": -7,
+   "cz": -6,
+   "file": "chunk_-7_-6.bin",
+   "center": [
+    -1040.0,
+    0.0,
+    -880.0
+   ],
+   "tris": {
+    "asphalt": 1243,
+    "curbs": 40
+   }
+  },
+  {
+   "cx": -7,
+   "cz": -5,
+   "file": "chunk_-7_-5.bin",
+   "center": [
+    -1040.0,
+    0.0,
+    -720.0
+   ],
+   "tris": {
+    "asphalt": 3703,
+    "curbs": 985
+   }
+  },
+  {
+   "cx": -7,
+   "cz": -4,
+   "file": "chunk_-7_-4.bin",
+   "center": [
+    -1040.0,
+    0.0,
+    -560.0
+   ],
+   "tris": {
+    "asphalt": 2387
+   }
+  },
+  {
+   "cx": -7,
+   "cz": -3,
+   "file": "chunk_-7_-3.bin",
+   "center": [
+    -1040.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 2486,
+    "curbs": 292,
+    "markings_white": 44,
+    "markings_yellow": 492,
+    "crosswalks": 272
+   }
+  },
+  {
+   "cx": -7,
+   "cz": -2,
+   "file": "chunk_-7_-2.bin",
+   "center": [
+    -1040.0,
+    0.0,
+    -240.0
+   ],
+   "tris": {
+    "asphalt": 732
+   }
+  },
+  {
+   "cx": -7,
+   "cz": -1,
+   "file": "chunk_-7_-1.bin",
+   "center": [
+    -1040.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 897,
+    "curbs": 324,
+    "markings_yellow": 536,
+    "crosswalks": 134
+   }
+  },
+  {
+   "cx": -7,
+   "cz": 0,
+   "file": "chunk_-7_0.bin",
+   "center": [
+    -1040.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 939,
+    "curbs": 288
+   }
+  },
+  {
+   "cx": -7,
+   "cz": 1,
+   "file": "chunk_-7_1.bin",
+   "center": [
+    -1040.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 867,
+    "curbs": 320,
+    "markings_white": 6,
+    "markings_yellow": 72,
+    "crosswalks": 139
+   }
+  },
+  {
+   "cx": -7,
+   "cz": 2,
+   "file": "chunk_-7_2.bin",
+   "center": [
+    -1040.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 2210,
+    "curbs": 728,
+    "markings_white": 546,
+    "markings_yellow": 502,
+    "crosswalks": 373
+   }
+  },
+  {
+   "cx": -7,
+   "cz": 3,
+   "file": "chunk_-7_3.bin",
+   "center": [
+    -1040.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 3175,
+    "curbs": 784,
+    "markings_yellow": 132
+   }
+  },
+  {
+   "cx": -7,
+   "cz": 4,
+   "file": "chunk_-7_4.bin",
+   "center": [
+    -1040.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 2428,
+    "curbs": 964,
+    "markings_yellow": 649,
+    "crosswalks": 61
+   }
+  },
+  {
+   "cx": -7,
+   "cz": 5,
+   "file": "chunk_-7_5.bin",
+   "center": [
+    -1040.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 775,
+    "curbs": 416
+   }
+  },
+  {
+   "cx": -7,
+   "cz": 6,
+   "file": "chunk_-7_6.bin",
+   "center": [
+    -1040.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 1054,
+    "curbs": 696,
+    "markings_white": 1137,
+    "markings_yellow": 527
+   }
+  },
+  {
+   "cx": -7,
+   "cz": 7,
+   "file": "chunk_-7_7.bin",
+   "center": [
+    -1040.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 2280,
+    "curbs": 700
+   }
+  },
+  {
+   "cx": -7,
+   "cz": 8,
+   "file": "chunk_-7_8.bin",
+   "center": [
+    -1040.0,
+    0.0,
+    1360.0
+   ],
+   "tris": {
+    "asphalt": 1498
+   }
+  },
+  {
+   "cx": -7,
+   "cz": 9,
+   "file": "chunk_-7_9.bin",
+   "center": [
+    -1040.0,
+    0.0,
+    1520.0
+   ],
+   "tris": {
+    "asphalt": 558
+   }
+  },
+  {
+   "cx": -7,
+   "cz": 10,
+   "file": "chunk_-7_10.bin",
+   "center": [
+    -1040.0,
+    0.0,
+    1680.0
+   ],
+   "tris": {
+    "asphalt": 686
+   }
+  },
+  {
+   "cx": -7,
+   "cz": 12,
+   "file": "chunk_-7_12.bin",
+   "center": [
+    -1040.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 1780,
+    "curbs": 452
+   }
+  },
+  {
+   "cx": -7,
+   "cz": 13,
+   "file": "chunk_-7_13.bin",
+   "center": [
+    -1040.0,
+    0.0,
+    2160.0
+   ],
+   "tris": {
+    "asphalt": 17,
+    "curbs": 4
+   }
+  },
+  {
+   "cx": -7,
+   "cz": 15,
+   "file": "chunk_-7_15.bin",
+   "center": [
+    -1040.0,
+    0.0,
+    2480.0
+   ],
+   "tris": {
+    "asphalt": 1328,
+    "curbs": 1404,
+    "markings_yellow": 1296
+   }
+  },
+  {
+   "cx": -7,
+   "cz": 16,
+   "file": "chunk_-7_16.bin",
+   "center": [
+    -1040.0,
+    0.0,
+    2640.0
+   ],
+   "tris": {
+    "asphalt": 37,
+    "curbs": 48,
+    "markings_yellow": 20
+   }
+  },
+  {
+   "cx": -6,
+   "cz": -16,
+   "file": "chunk_-6_-16.bin",
+   "center": [
+    -880.0,
+    0.0,
+    -2480.0
+   ],
+   "tris": {
+    "asphalt": 24,
+    "curbs": 15,
+    "markings_white": 8,
+    "markings_yellow": 6
+   }
+  },
+  {
+   "cx": -6,
+   "cz": -15,
+   "file": "chunk_-6_-15.bin",
+   "center": [
+    -880.0,
+    0.0,
+    -2320.0
+   ],
+   "tris": {
+    "asphalt": 982,
+    "curbs": 165,
+    "markings_white": 447,
+    "markings_yellow": 400
+   }
+  },
+  {
+   "cx": -6,
+   "cz": -14,
+   "file": "chunk_-6_-14.bin",
+   "center": [
+    -880.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 642,
+    "curbs": 396,
+    "markings_white": 592,
+    "markings_yellow": 498,
+    "crosswalks": 93
+   }
+  },
+  {
+   "cx": -6,
+   "cz": -13,
+   "file": "chunk_-6_-13.bin",
+   "center": [
+    -880.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 789,
+    "curbs": 396,
+    "markings_white": 4,
+    "crosswalks": 19
+   }
+  },
+  {
+   "cx": -6,
+   "cz": -12,
+   "file": "chunk_-6_-12.bin",
+   "center": [
+    -880.0,
+    0.0,
+    -1840.0
+   ],
+   "tris": {
+    "asphalt": 1423,
+    "curbs": 986
+   }
+  },
+  {
+   "cx": -6,
+   "cz": -11,
+   "file": "chunk_-6_-11.bin",
+   "center": [
+    -880.0,
+    0.0,
+    -1680.0
+   ],
+   "tris": {
+    "asphalt": 1112,
+    "curbs": 588
+   }
+  },
+  {
+   "cx": -6,
+   "cz": -10,
+   "file": "chunk_-6_-10.bin",
+   "center": [
+    -880.0,
+    0.0,
+    -1520.0
+   ],
+   "tris": {
+    "asphalt": 535,
+    "curbs": 372
+   }
+  },
+  {
+   "cx": -6,
+   "cz": -9,
+   "file": "chunk_-6_-9.bin",
+   "center": [
+    -880.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 2075,
+    "curbs": 1430,
+    "markings_white": 30,
+    "markings_yellow": 570,
+    "crosswalks": 195
+   }
+  },
+  {
+   "cx": -6,
+   "cz": -8,
+   "file": "chunk_-6_-8.bin",
+   "center": [
+    -880.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 520,
+    "curbs": 94,
+    "crosswalks": 17
+   }
+  },
+  {
+   "cx": -6,
+   "cz": -7,
+   "file": "chunk_-6_-7.bin",
+   "center": [
+    -880.0,
+    0.0,
+    -1040.0
+   ],
+   "tris": {
+    "asphalt": 5
+   }
+  },
+  {
+   "cx": -6,
+   "cz": -6,
+   "file": "chunk_-6_-6.bin",
+   "center": [
+    -880.0,
+    0.0,
+    -880.0
+   ],
+   "tris": {
+    "asphalt": 2439,
+    "curbs": 208
+   }
+  },
+  {
+   "cx": -6,
+   "cz": -5,
+   "file": "chunk_-6_-5.bin",
+   "center": [
+    -880.0,
+    0.0,
+    -720.0
+   ],
+   "tris": {
+    "asphalt": 2794,
+    "curbs": 343
+   }
+  },
+  {
+   "cx": -6,
+   "cz": -4,
+   "file": "chunk_-6_-4.bin",
+   "center": [
+    -880.0,
+    0.0,
+    -560.0
+   ],
+   "tris": {
+    "asphalt": 398
+   }
+  },
+  {
+   "cx": -6,
+   "cz": -3,
+   "file": "chunk_-6_-3.bin",
+   "center": [
+    -880.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 3790,
+    "curbs": 484,
+    "markings_white": 14,
+    "markings_yellow": 694,
+    "crosswalks": 90
+   }
+  },
+  {
+   "cx": -6,
+   "cz": -2,
+   "file": "chunk_-6_-2.bin",
+   "center": [
+    -880.0,
+    0.0,
+    -240.0
+   ],
+   "tris": {
+    "asphalt": 3063
+   }
+  },
+  {
+   "cx": -6,
+   "cz": -1,
+   "file": "chunk_-6_-1.bin",
+   "center": [
+    -880.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 1364,
+    "curbs": 184,
+    "markings_yellow": 567,
+    "crosswalks": 38
+   }
+  },
+  {
+   "cx": -6,
+   "cz": 0,
+   "file": "chunk_-6_0.bin",
+   "center": [
+    -880.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 917
+   }
+  },
+  {
+   "cx": -6,
+   "cz": 1,
+   "file": "chunk_-6_1.bin",
+   "center": [
+    -880.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 619,
+    "curbs": 260,
+    "markings_yellow": 613,
+    "crosswalks": 100
+   }
+  },
+  {
+   "cx": -6,
+   "cz": 2,
+   "file": "chunk_-6_2.bin",
+   "center": [
+    -880.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 580,
+    "curbs": 268,
+    "markings_white": 778,
+    "markings_yellow": 640
+   }
+  },
+  {
+   "cx": -6,
+   "cz": 3,
+   "file": "chunk_-6_3.bin",
+   "center": [
+    -880.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 1225,
+    "curbs": 552
+   }
+  },
+  {
+   "cx": -6,
+   "cz": 4,
+   "file": "chunk_-6_4.bin",
+   "center": [
+    -880.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 1847,
+    "curbs": 492,
+    "markings_yellow": 322,
+    "crosswalks": 62
+   }
+  },
+  {
+   "cx": -6,
+   "cz": 5,
+   "file": "chunk_-6_5.bin",
+   "center": [
+    -880.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 2886,
+    "curbs": 940,
+    "crosswalks": 90
+   }
+  },
+  {
+   "cx": -6,
+   "cz": 6,
+   "file": "chunk_-6_6.bin",
+   "center": [
+    -880.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 2292,
+    "curbs": 924,
+    "markings_white": 1059,
+    "markings_yellow": 782,
+    "crosswalks": 178
+   }
+  },
+  {
+   "cx": -6,
+   "cz": 7,
+   "file": "chunk_-6_7.bin",
+   "center": [
+    -880.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 1817,
+    "curbs": 1184,
+    "markings_white": 503,
+    "markings_yellow": 264,
+    "crosswalks": 289
+   }
+  },
+  {
+   "cx": -6,
+   "cz": 8,
+   "file": "chunk_-6_8.bin",
+   "center": [
+    -880.0,
+    0.0,
+    1360.0
+   ],
+   "tris": {
+    "asphalt": 1200
+   }
+  },
+  {
+   "cx": -6,
+   "cz": 10,
+   "file": "chunk_-6_10.bin",
+   "center": [
+    -880.0,
+    0.0,
+    1680.0
+   ],
+   "tris": {
+    "asphalt": 620
+   }
+  },
+  {
+   "cx": -6,
+   "cz": 11,
+   "file": "chunk_-6_11.bin",
+   "center": [
+    -880.0,
+    0.0,
+    1840.0
+   ],
+   "tris": {
+    "asphalt": 394
+   }
+  },
+  {
+   "cx": -6,
+   "cz": 12,
+   "file": "chunk_-6_12.bin",
+   "center": [
+    -880.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 1553,
+    "curbs": 420
+   }
+  },
+  {
+   "cx": -6,
+   "cz": 14,
+   "file": "chunk_-6_14.bin",
+   "center": [
+    -880.0,
+    0.0,
+    2320.0
+   ],
+   "tris": {
+    "asphalt": 693,
+    "curbs": 5,
+    "crosswalks": 10
+   }
+  },
+  {
+   "cx": -6,
+   "cz": 15,
+   "file": "chunk_-6_15.bin",
+   "center": [
+    -880.0,
+    0.0,
+    2480.0
+   ],
+   "tris": {
+    "asphalt": 1292,
+    "curbs": 1003,
+    "markings_white": 2,
+    "markings_yellow": 1244
+   }
+  },
+  {
+   "cx": -5,
+   "cz": -15,
+   "file": "chunk_-5_-15.bin",
+   "center": [
+    -720.0,
+    0.0,
+    -2320.0
+   ],
+   "tris": {
+    "asphalt": 3033,
+    "curbs": 572,
+    "markings_white": 730,
+    "markings_yellow": 372,
+    "crosswalks": 344
+   }
+  },
+  {
+   "cx": -5,
+   "cz": -14,
+   "file": "chunk_-5_-14.bin",
+   "center": [
+    -720.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 3038,
+    "curbs": 1153,
+    "markings_white": 1206,
+    "markings_yellow": 747,
+    "crosswalks": 931
+   }
+  },
+  {
+   "cx": -5,
+   "cz": -13,
+   "file": "chunk_-5_-13.bin",
+   "center": [
+    -720.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 1159,
+    "curbs": 551,
+    "markings_white": 10,
+    "crosswalks": 61
+   }
+  },
+  {
+   "cx": -5,
+   "cz": -12,
+   "file": "chunk_-5_-12.bin",
+   "center": [
+    -720.0,
+    0.0,
+    -1840.0
+   ],
+   "tris": {
+    "asphalt": 2509,
+    "curbs": 1676
+   }
+  },
+  {
+   "cx": -5,
+   "cz": -11,
+   "file": "chunk_-5_-11.bin",
+   "center": [
+    -720.0,
+    0.0,
+    -1680.0
+   ],
+   "tris": {
+    "asphalt": 1639,
+    "curbs": 960
+   }
+  },
+  {
+   "cx": -5,
+   "cz": -10,
+   "file": "chunk_-5_-10.bin",
+   "center": [
+    -720.0,
+    0.0,
+    -1520.0
+   ],
+   "tris": {
+    "asphalt": 1277,
+    "curbs": 776
+   }
+  },
+  {
+   "cx": -5,
+   "cz": -9,
+   "file": "chunk_-5_-9.bin",
+   "center": [
+    -720.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 1251,
+    "curbs": 492,
+    "markings_white": 2,
+    "markings_yellow": 580,
+    "crosswalks": 33
+   }
+  },
+  {
+   "cx": -5,
+   "cz": -8,
+   "file": "chunk_-5_-8.bin",
+   "center": [
+    -720.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 646,
+    "curbs": 128,
+    "markings_white": 4,
+    "crosswalks": 13
+   }
+  },
+  {
+   "cx": -5,
+   "cz": -6,
+   "file": "chunk_-5_-6.bin",
+   "center": [
+    -720.0,
+    0.0,
+    -880.0
+   ],
+   "tris": {
+    "asphalt": 2135,
+    "curbs": 568
+   }
+  },
+  {
+   "cx": -5,
+   "cz": -5,
+   "file": "chunk_-5_-5.bin",
+   "center": [
+    -720.0,
+    0.0,
+    -720.0
+   ],
+   "tris": {
+    "asphalt": 2829,
+    "curbs": 1327,
+    "crosswalks": 58
+   }
+  },
+  {
+   "cx": -5,
+   "cz": -4,
+   "file": "chunk_-5_-4.bin",
+   "center": [
+    -720.0,
+    0.0,
+    -560.0
+   ],
+   "tris": {
+    "asphalt": 1207,
+    "curbs": 129,
+    "crosswalks": 78
+   }
+  },
+  {
+   "cx": -5,
+   "cz": -3,
+   "file": "chunk_-5_-3.bin",
+   "center": [
+    -720.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 1945,
+    "curbs": 544,
+    "markings_white": 57,
+    "markings_yellow": 516,
+    "crosswalks": 232
+   }
+  },
+  {
+   "cx": -5,
+   "cz": -2,
+   "file": "chunk_-5_-2.bin",
+   "center": [
+    -720.0,
+    0.0,
+    -240.0
+   ],
+   "tris": {
+    "asphalt": 1639,
+    "curbs": 128,
+    "markings_yellow": 523
+   }
+  },
+  {
+   "cx": -5,
+   "cz": -1,
+   "file": "chunk_-5_-1.bin",
+   "center": [
+    -720.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 1873,
+    "curbs": 518,
+    "markings_yellow": 1302,
+    "crosswalks": 219
+   }
+  },
+  {
+   "cx": -5,
+   "cz": 0,
+   "file": "chunk_-5_0.bin",
+   "center": [
+    -720.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 2158,
+    "curbs": 280,
+    "markings_yellow": 686,
+    "crosswalks": 85
+   }
+  },
+  {
+   "cx": -5,
+   "cz": 1,
+   "file": "chunk_-5_1.bin",
+   "center": [
+    -720.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 2842,
+    "curbs": 572,
+    "markings_white": 10,
+    "markings_yellow": 955,
+    "crosswalks": 234
+   }
+  },
+  {
+   "cx": -5,
+   "cz": 2,
+   "file": "chunk_-5_2.bin",
+   "center": [
+    -720.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 2326,
+    "curbs": 464,
+    "markings_white": 468,
+    "markings_yellow": 871,
+    "crosswalks": 346
+   }
+  },
+  {
+   "cx": -5,
+   "cz": 3,
+   "file": "chunk_-5_3.bin",
+   "center": [
+    -720.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 1545,
+    "curbs": 652,
+    "markings_yellow": 483,
+    "crosswalks": 134
+   }
+  },
+  {
+   "cx": -5,
+   "cz": 4,
+   "file": "chunk_-5_4.bin",
+   "center": [
+    -720.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 4389,
+    "curbs": 2680,
+    "markings_white": 103,
+    "markings_yellow": 220,
+    "crosswalks": 519
+   }
+  },
+  {
+   "cx": -5,
+   "cz": 5,
+   "file": "chunk_-5_5.bin",
+   "center": [
+    -720.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 4363,
+    "curbs": 1112,
+    "markings_white": 1099,
+    "markings_yellow": 1142,
+    "crosswalks": 7
+   }
+  },
+  {
+   "cx": -5,
+   "cz": 6,
+   "file": "chunk_-5_6.bin",
+   "center": [
+    -720.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 2411,
+    "curbs": 936,
+    "markings_white": 1307,
+    "markings_yellow": 1166
+   }
+  },
+  {
+   "cx": -5,
+   "cz": 7,
+   "file": "chunk_-5_7.bin",
+   "center": [
+    -720.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 647,
+    "curbs": 539,
+    "markings_white": 791,
+    "markings_yellow": 402
+   }
+  },
+  {
+   "cx": -5,
+   "cz": 8,
+   "file": "chunk_-5_8.bin",
+   "center": [
+    -720.0,
+    0.0,
+    1360.0
+   ],
+   "tris": {
+    "asphalt": 436,
+    "curbs": 333,
+    "markings_white": 461,
+    "markings_yellow": 262
+   }
+  },
+  {
+   "cx": -5,
+   "cz": 9,
+   "file": "chunk_-5_9.bin",
+   "center": [
+    -720.0,
+    0.0,
+    1520.0
+   ],
+   "tris": {
+    "asphalt": 553,
+    "curbs": 404
+   }
+  },
+  {
+   "cx": -5,
+   "cz": 10,
+   "file": "chunk_-5_10.bin",
+   "center": [
+    -720.0,
+    0.0,
+    1680.0
+   ],
+   "tris": {
+    "asphalt": 194
+   }
+  },
+  {
+   "cx": -5,
+   "cz": 11,
+   "file": "chunk_-5_11.bin",
+   "center": [
+    -720.0,
+    0.0,
+    1840.0
+   ],
+   "tris": {
+    "asphalt": 107
+   }
+  },
+  {
+   "cx": -5,
+   "cz": 12,
+   "file": "chunk_-5_12.bin",
+   "center": [
+    -720.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 861,
+    "curbs": 424
+   }
+  },
+  {
+   "cx": -5,
+   "cz": 13,
+   "file": "chunk_-5_13.bin",
+   "center": [
+    -720.0,
+    0.0,
+    2160.0
+   ],
+   "tris": {
+    "asphalt": 305,
+    "curbs": 244,
+    "markings_white": 71,
+    "markings_yellow": 227
+   }
+  },
+  {
+   "cx": -5,
+   "cz": 14,
+   "file": "chunk_-5_14.bin",
+   "center": [
+    -720.0,
+    0.0,
+    2320.0
+   ],
+   "tris": {
+    "asphalt": 1607,
+    "curbs": 480,
+    "markings_white": 16,
+    "markings_yellow": 814,
+    "crosswalks": 185
+   }
+  },
+  {
+   "cx": -5,
+   "cz": 15,
+   "file": "chunk_-5_15.bin",
+   "center": [
+    -720.0,
+    0.0,
+    2480.0
+   ],
+   "tris": {
+    "asphalt": 756,
+    "markings_white": 2,
+    "crosswalks": 22
+   }
+  },
+  {
+   "cx": -5,
+   "cz": 16,
+   "file": "chunk_-5_16.bin",
+   "center": [
+    -720.0,
+    0.0,
+    2640.0
+   ],
+   "tris": {
+    "asphalt": 521
+   }
+  },
+  {
+   "cx": -4,
+   "cz": -15,
+   "file": "chunk_-4_-15.bin",
+   "center": [
+    -560.0,
+    0.0,
+    -2320.0
+   ],
+   "tris": {
+    "asphalt": 945,
+    "curbs": 304,
+    "crosswalks": 35
+   }
+  },
+  {
+   "cx": -4,
+   "cz": -14,
+   "file": "chunk_-4_-14.bin",
+   "center": [
+    -560.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 2518,
+    "curbs": 72,
+    "markings_white": 13,
+    "crosswalks": 130
+   }
+  },
+  {
+   "cx": -4,
+   "cz": -13,
+   "file": "chunk_-4_-13.bin",
+   "center": [
+    -560.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 3881,
+    "curbs": 996,
+    "markings_white": 465,
+    "markings_yellow": 497,
+    "crosswalks": 641
+   }
+  },
+  {
+   "cx": -4,
+   "cz": -12,
+   "file": "chunk_-4_-12.bin",
+   "center": [
+    -560.0,
+    0.0,
+    -1840.0
+   ],
+   "tris": {
+    "asphalt": 2094,
+    "curbs": 1058,
+    "markings_white": 878,
+    "markings_yellow": 512,
+    "crosswalks": 81
+   }
+  },
+  {
+   "cx": -4,
+   "cz": -11,
+   "file": "chunk_-4_-11.bin",
+   "center": [
+    -560.0,
+    0.0,
+    -1680.0
+   ],
+   "tris": {
+    "asphalt": 1193,
+    "curbs": 796
+   }
+  },
+  {
+   "cx": -4,
+   "cz": -10,
+   "file": "chunk_-4_-10.bin",
+   "center": [
+    -560.0,
+    0.0,
+    -1520.0
+   ],
+   "tris": {
+    "asphalt": 1051,
+    "curbs": 715
+   }
+  },
+  {
+   "cx": -4,
+   "cz": -9,
+   "file": "chunk_-4_-9.bin",
+   "center": [
+    -560.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 1545,
+    "curbs": 768,
+    "markings_white": 6,
+    "markings_yellow": 247,
+    "crosswalks": 46
+   }
+  },
+  {
+   "cx": -4,
+   "cz": -8,
+   "file": "chunk_-4_-8.bin",
+   "center": [
+    -560.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 672,
+    "curbs": 153,
+    "markings_white": 10,
+    "markings_yellow": 337,
+    "crosswalks": 58
+   }
+  },
+  {
+   "cx": -4,
+   "cz": -7,
+   "file": "chunk_-4_-7.bin",
+   "center": [
+    -560.0,
+    0.0,
+    -1040.0
+   ],
+   "tris": {
+    "asphalt": 1277,
+    "curbs": 288
+   }
+  },
+  {
+   "cx": -4,
+   "cz": -6,
+   "file": "chunk_-4_-6.bin",
+   "center": [
+    -560.0,
+    0.0,
+    -880.0
+   ],
+   "tris": {
+    "asphalt": 2591,
+    "curbs": 2560
+   }
+  },
+  {
+   "cx": -4,
+   "cz": -5,
+   "file": "chunk_-4_-5.bin",
+   "center": [
+    -560.0,
+    0.0,
+    -720.0
+   ],
+   "tris": {
+    "asphalt": 2519,
+    "curbs": 1436
+   }
+  },
+  {
+   "cx": -4,
+   "cz": -4,
+   "file": "chunk_-4_-4.bin",
+   "center": [
+    -560.0,
+    0.0,
+    -560.0
+   ],
+   "tris": {
+    "asphalt": 1962,
+    "curbs": 630,
+    "markings_white": 6,
+    "markings_yellow": 541,
+    "crosswalks": 50
+   }
+  },
+  {
+   "cx": -4,
+   "cz": -3,
+   "file": "chunk_-4_-3.bin",
+   "center": [
+    -560.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 1974,
+    "curbs": 532,
+    "markings_white": 32,
+    "markings_yellow": 1195,
+    "crosswalks": 320
+   }
+  },
+  {
+   "cx": -4,
+   "cz": -2,
+   "file": "chunk_-4_-2.bin",
+   "center": [
+    -560.0,
+    0.0,
+    -240.0
+   ],
+   "tris": {
+    "asphalt": 1552,
+    "curbs": 120,
+    "markings_yellow": 192,
+    "crosswalks": 36
+   }
+  },
+  {
+   "cx": -4,
+   "cz": -1,
+   "file": "chunk_-4_-1.bin",
+   "center": [
+    -560.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 366,
+    "curbs": 26,
+    "crosswalks": 26
+   }
+  },
+  {
+   "cx": -4,
+   "cz": 0,
+   "file": "chunk_-4_0.bin",
+   "center": [
+    -560.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 939
+   }
+  },
+  {
+   "cx": -4,
+   "cz": 1,
+   "file": "chunk_-4_1.bin",
+   "center": [
+    -560.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 2029,
+    "curbs": 228,
+    "markings_yellow": 639
+   }
+  },
+  {
+   "cx": -4,
+   "cz": 2,
+   "file": "chunk_-4_2.bin",
+   "center": [
+    -560.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 733,
+    "curbs": 344,
+    "markings_white": 781,
+    "markings_yellow": 628,
+    "crosswalks": 50
+   }
+  },
+  {
+   "cx": -4,
+   "cz": 3,
+   "file": "chunk_-4_3.bin",
+   "center": [
+    -560.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 238
+   }
+  },
+  {
+   "cx": -4,
+   "cz": 4,
+   "file": "chunk_-4_4.bin",
+   "center": [
+    -560.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 2153,
+    "curbs": 1149,
+    "markings_white": 845,
+    "markings_yellow": 883,
+    "crosswalks": 138
+   }
+  },
+  {
+   "cx": -4,
+   "cz": 5,
+   "file": "chunk_-4_5.bin",
+   "center": [
+    -560.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 2903,
+    "curbs": 947,
+    "markings_yellow": 1452
+   }
+  },
+  {
+   "cx": -4,
+   "cz": 6,
+   "file": "chunk_-4_6.bin",
+   "center": [
+    -560.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 595,
+    "curbs": 336,
+    "markings_yellow": 629
+   }
+  },
+  {
+   "cx": -4,
+   "cz": 7,
+   "file": "chunk_-4_7.bin",
+   "center": [
+    -560.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 1805,
+    "curbs": 756,
+    "markings_yellow": 958
+   }
+  },
+  {
+   "cx": -4,
+   "cz": 8,
+   "file": "chunk_-4_8.bin",
+   "center": [
+    -560.0,
+    0.0,
+    1360.0
+   ],
+   "tris": {
+    "asphalt": 785,
+    "curbs": 400,
+    "markings_white": 558,
+    "markings_yellow": 337
+   }
+  },
+  {
+   "cx": -4,
+   "cz": 9,
+   "file": "chunk_-4_9.bin",
+   "center": [
+    -560.0,
+    0.0,
+    1520.0
+   ],
+   "tris": {
+    "asphalt": 1132,
+    "curbs": 856,
+    "markings_white": 1089,
+    "markings_yellow": 494,
+    "crosswalks": 57
+   }
+  },
+  {
+   "cx": -4,
+   "cz": 10,
+   "file": "chunk_-4_10.bin",
+   "center": [
+    -560.0,
+    0.0,
+    1680.0
+   ],
+   "tris": {
+    "asphalt": 1205,
+    "curbs": 904,
+    "markings_white": 77,
+    "markings_yellow": 9,
+    "crosswalks": 58
+   }
+  },
+  {
+   "cx": -4,
+   "cz": 11,
+   "file": "chunk_-4_11.bin",
+   "center": [
+    -560.0,
+    0.0,
+    1840.0
+   ],
+   "tris": {
+    "asphalt": 946,
+    "curbs": 468
+   }
+  },
+  {
+   "cx": -4,
+   "cz": 12,
+   "file": "chunk_-4_12.bin",
+   "center": [
+    -560.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 1327,
+    "curbs": 596,
+    "markings_white": 405,
+    "markings_yellow": 128
+   }
+  },
+  {
+   "cx": -4,
+   "cz": 13,
+   "file": "chunk_-4_13.bin",
+   "center": [
+    -560.0,
+    0.0,
+    2160.0
+   ],
+   "tris": {
+    "asphalt": 2028,
+    "curbs": 1467,
+    "markings_white": 1000,
+    "markings_yellow": 981,
+    "crosswalks": 494
+   }
+  },
+  {
+   "cx": -4,
+   "cz": 14,
+   "file": "chunk_-4_14.bin",
+   "center": [
+    -560.0,
+    0.0,
+    2320.0
+   ],
+   "tris": {
+    "asphalt": 1081,
+    "curbs": 548,
+    "markings_white": 1162,
+    "markings_yellow": 549
+   }
+  },
+  {
+   "cx": -4,
+   "cz": 15,
+   "file": "chunk_-4_15.bin",
+   "center": [
+    -560.0,
+    0.0,
+    2480.0
+   ],
+   "tris": {
+    "asphalt": 905,
+    "curbs": 540,
+    "markings_white": 978,
+    "markings_yellow": 510
+   }
+  },
+  {
+   "cx": -4,
+   "cz": 16,
+   "file": "chunk_-4_16.bin",
+   "center": [
+    -560.0,
+    0.0,
+    2640.0
+   ],
+   "tris": {
+    "asphalt": 794,
+    "curbs": 316,
+    "markings_white": 669,
+    "markings_yellow": 438
+   }
+  },
+  {
+   "cx": -3,
+   "cz": -16,
+   "file": "chunk_-3_-16.bin",
+   "center": [
+    -400.0,
+    0.0,
+    -2480.0
+   ],
+   "tris": {
+    "asphalt": 7
+   }
+  },
+  {
+   "cx": -3,
+   "cz": -15,
+   "file": "chunk_-3_-15.bin",
+   "center": [
+    -400.0,
+    0.0,
+    -2320.0
+   ],
+   "tris": {
+    "asphalt": 1864,
+    "curbs": 1048
+   }
+  },
+  {
+   "cx": -3,
+   "cz": -14,
+   "file": "chunk_-3_-14.bin",
+   "center": [
+    -400.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 1432,
+    "curbs": 644,
+    "markings_white": 10,
+    "crosswalks": 58
+   }
+  },
+  {
+   "cx": -3,
+   "cz": -13,
+   "file": "chunk_-3_-13.bin",
+   "center": [
+    -400.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 1672,
+    "curbs": 996,
+    "markings_white": 20,
+    "markings_yellow": 608,
+    "crosswalks": 101
+   }
+  },
+  {
+   "cx": -3,
+   "cz": -12,
+   "file": "chunk_-3_-12.bin",
+   "center": [
+    -400.0,
+    0.0,
+    -1840.0
+   ],
+   "tris": {
+    "asphalt": 959,
+    "curbs": 628,
+    "markings_white": 175,
+    "markings_yellow": 114
+   }
+  },
+  {
+   "cx": -3,
+   "cz": -11,
+   "file": "chunk_-3_-11.bin",
+   "center": [
+    -400.0,
+    0.0,
+    -1680.0
+   ],
+   "tris": {
+    "asphalt": 2205,
+    "curbs": 1076,
+    "markings_white": 754,
+    "markings_yellow": 412,
+    "crosswalks": 365
+   }
+  },
+  {
+   "cx": -3,
+   "cz": -10,
+   "file": "chunk_-3_-10.bin",
+   "center": [
+    -400.0,
+    0.0,
+    -1520.0
+   ],
+   "tris": {
+    "asphalt": 1745,
+    "curbs": 837,
+    "markings_white": 931,
+    "markings_yellow": 528,
+    "crosswalks": 177
+   }
+  },
+  {
+   "cx": -3,
+   "cz": -9,
+   "file": "chunk_-3_-9.bin",
+   "center": [
+    -400.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 1096,
+    "curbs": 364,
+    "markings_white": 379,
+    "markings_yellow": 240,
+    "crosswalks": 44
+   }
+  },
+  {
+   "cx": -3,
+   "cz": -8,
+   "file": "chunk_-3_-8.bin",
+   "center": [
+    -400.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 4911,
+    "curbs": 883,
+    "markings_white": 40,
+    "markings_yellow": 899,
+    "crosswalks": 330
+   }
+  },
+  {
+   "cx": -3,
+   "cz": -7,
+   "file": "chunk_-3_-7.bin",
+   "center": [
+    -400.0,
+    0.0,
+    -1040.0
+   ],
+   "tris": {
+    "asphalt": 5217,
+    "curbs": 876,
+    "markings_white": 10,
+    "markings_yellow": 558,
+    "crosswalks": 140
+   }
+  },
+  {
+   "cx": -3,
+   "cz": -6,
+   "file": "chunk_-3_-6.bin",
+   "center": [
+    -400.0,
+    0.0,
+    -880.0
+   ],
+   "tris": {
+    "asphalt": 787,
+    "curbs": 670,
+    "markings_white": 4,
+    "crosswalks": 60
+   }
+  },
+  {
+   "cx": -3,
+   "cz": -5,
+   "file": "chunk_-3_-5.bin",
+   "center": [
+    -400.0,
+    0.0,
+    -720.0
+   ],
+   "tris": {
+    "asphalt": 2374,
+    "curbs": 396,
+    "crosswalks": 32
+   }
+  },
+  {
+   "cx": -3,
+   "cz": -4,
+   "file": "chunk_-3_-4.bin",
+   "center": [
+    -400.0,
+    0.0,
+    -560.0
+   ],
+   "tris": {
+    "asphalt": 2165,
+    "curbs": 576,
+    "markings_white": 8,
+    "crosswalks": 157
+   }
+  },
+  {
+   "cx": -3,
+   "cz": -3,
+   "file": "chunk_-3_-3.bin",
+   "center": [
+    -400.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 4523,
+    "curbs": 1332,
+    "markings_white": 99,
+    "markings_yellow": 922,
+    "crosswalks": 545
+   }
+  },
+  {
+   "cx": -3,
+   "cz": -2,
+   "file": "chunk_-3_-2.bin",
+   "center": [
+    -400.0,
+    0.0,
+    -240.0
+   ],
+   "tris": {
+    "asphalt": 3192,
+    "curbs": 808,
+    "markings_yellow": 691,
+    "crosswalks": 164
+   }
+  },
+  {
+   "cx": -3,
+   "cz": -1,
+   "file": "chunk_-3_-1.bin",
+   "center": [
+    -400.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 2555,
+    "curbs": 768,
+    "markings_yellow": 916,
+    "crosswalks": 205
+   }
+  },
+  {
+   "cx": -3,
+   "cz": 0,
+   "file": "chunk_-3_0.bin",
+   "center": [
+    -400.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 2739,
+    "curbs": 834,
+    "markings_yellow": 1065,
+    "crosswalks": 242
+   }
+  },
+  {
+   "cx": -3,
+   "cz": 1,
+   "file": "chunk_-3_1.bin",
+   "center": [
+    -400.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 3197,
+    "curbs": 794,
+    "markings_white": 38,
+    "markings_yellow": 901,
+    "crosswalks": 204
+   }
+  },
+  {
+   "cx": -3,
+   "cz": 2,
+   "file": "chunk_-3_2.bin",
+   "center": [
+    -400.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 2048,
+    "curbs": 1044,
+    "markings_white": 466,
+    "markings_yellow": 1062,
+    "crosswalks": 398
+   }
+  },
+  {
+   "cx": -3,
+   "cz": 3,
+   "file": "chunk_-3_3.bin",
+   "center": [
+    -400.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 2576,
+    "curbs": 302,
+    "markings_yellow": 616,
+    "crosswalks": 96
+   }
+  },
+  {
+   "cx": -3,
+   "cz": 4,
+   "file": "chunk_-3_4.bin",
+   "center": [
+    -400.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 3567,
+    "curbs": 1798,
+    "markings_white": 851,
+    "markings_yellow": 1100,
+    "crosswalks": 531
+   }
+  },
+  {
+   "cx": -3,
+   "cz": 5,
+   "file": "chunk_-3_5.bin",
+   "center": [
+    -400.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 1288,
+    "curbs": 32
+   }
+  },
+  {
+   "cx": -3,
+   "cz": 6,
+   "file": "chunk_-3_6.bin",
+   "center": [
+    -400.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 598
+   }
+  },
+  {
+   "cx": -3,
+   "cz": 7,
+   "file": "chunk_-3_7.bin",
+   "center": [
+    -400.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 2653,
+    "curbs": 232,
+    "markings_yellow": 537
+   }
+  },
+  {
+   "cx": -3,
+   "cz": 8,
+   "file": "chunk_-3_8.bin",
+   "center": [
+    -400.0,
+    0.0,
+    1360.0
+   ],
+   "tris": {
+    "asphalt": 1291
+   }
+  },
+  {
+   "cx": -3,
+   "cz": 9,
+   "file": "chunk_-3_9.bin",
+   "center": [
+    -400.0,
+    0.0,
+    1520.0
+   ],
+   "tris": {
+    "asphalt": 1153,
+    "curbs": 997,
+    "markings_white": 16,
+    "crosswalks": 64
+   }
+  },
+  {
+   "cx": -3,
+   "cz": 10,
+   "file": "chunk_-3_10.bin",
+   "center": [
+    -400.0,
+    0.0,
+    1680.0
+   ],
+   "tris": {
+    "asphalt": 942,
+    "curbs": 731,
+    "markings_white": 1051,
+    "markings_yellow": 417,
+    "crosswalks": 60
+   }
+  },
+  {
+   "cx": -3,
+   "cz": 11,
+   "file": "chunk_-3_11.bin",
+   "center": [
+    -400.0,
+    0.0,
+    1840.0
+   ],
+   "tris": {
+    "asphalt": 1190,
+    "curbs": 672,
+    "markings_white": 1190,
+    "markings_yellow": 514
+   }
+  },
+  {
+   "cx": -3,
+   "cz": 12,
+   "file": "chunk_-3_12.bin",
+   "center": [
+    -400.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 956,
+    "curbs": 404,
+    "markings_white": 802,
+    "markings_yellow": 504
+   }
+  },
+  {
+   "cx": -3,
+   "cz": 13,
+   "file": "chunk_-3_13.bin",
+   "center": [
+    -400.0,
+    0.0,
+    2160.0
+   ],
+   "tris": {
+    "asphalt": 933,
+    "curbs": 601,
+    "markings_white": 972,
+    "markings_yellow": 483,
+    "crosswalks": 334
+   }
+  },
+  {
+   "cx": -2,
+   "cz": -16,
+   "file": "chunk_-2_-16.bin",
+   "center": [
+    -240.0,
+    0.0,
+    -2480.0
+   ],
+   "tris": {
+    "asphalt": 6,
+    "curbs": 4
+   }
+  },
+  {
+   "cx": -2,
+   "cz": -15,
+   "file": "chunk_-2_-15.bin",
+   "center": [
+    -240.0,
+    0.0,
+    -2320.0
+   ],
+   "tris": {
+    "asphalt": 1786,
+    "curbs": 1116,
+    "crosswalks": 63
+   }
+  },
+  {
+   "cx": -2,
+   "cz": -14,
+   "file": "chunk_-2_-14.bin",
+   "center": [
+    -240.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 1828,
+    "curbs": 768
+   }
+  },
+  {
+   "cx": -2,
+   "cz": -13,
+   "file": "chunk_-2_-13.bin",
+   "center": [
+    -240.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 2098,
+    "curbs": 1049,
+    "markings_white": 33,
+    "markings_yellow": 536,
+    "crosswalks": 238
+   }
+  },
+  {
+   "cx": -2,
+   "cz": -12,
+   "file": "chunk_-2_-12.bin",
+   "center": [
+    -240.0,
+    0.0,
+    -1840.0
+   ],
+   "tris": {
+    "asphalt": 1215,
+    "curbs": 771
+   }
+  },
+  {
+   "cx": -2,
+   "cz": -11,
+   "file": "chunk_-2_-11.bin",
+   "center": [
+    -240.0,
+    0.0,
+    -1680.0
+   ],
+   "tris": {
+    "asphalt": 1875,
+    "curbs": 1000
+   }
+  },
+  {
+   "cx": -2,
+   "cz": -10,
+   "file": "chunk_-2_-10.bin",
+   "center": [
+    -240.0,
+    0.0,
+    -1520.0
+   ],
+   "tris": {
+    "asphalt": 1575,
+    "curbs": 1239
+   }
+  },
+  {
+   "cx": -2,
+   "cz": -9,
+   "file": "chunk_-2_-9.bin",
+   "center": [
+    -240.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 1268,
+    "curbs": 634,
+    "markings_white": 532,
+    "markings_yellow": 507,
+    "crosswalks": 303
+   }
+  },
+  {
+   "cx": -2,
+   "cz": -8,
+   "file": "chunk_-2_-8.bin",
+   "center": [
+    -240.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 1523,
+    "curbs": 540,
+    "markings_white": 1038,
+    "markings_yellow": 678,
+    "crosswalks": 82
+   }
+  },
+  {
+   "cx": -2,
+   "cz": -7,
+   "file": "chunk_-2_-7.bin",
+   "center": [
+    -240.0,
+    0.0,
+    -1040.0
+   ],
+   "tris": {
+    "asphalt": 714,
+    "curbs": 4,
+    "markings_white": 13,
+    "crosswalks": 4
+   }
+  },
+  {
+   "cx": -2,
+   "cz": -6,
+   "file": "chunk_-2_-6.bin",
+   "center": [
+    -240.0,
+    0.0,
+    -880.0
+   ],
+   "tris": {
+    "asphalt": 591
+   }
+  },
+  {
+   "cx": -2,
+   "cz": -5,
+   "file": "chunk_-2_-5.bin",
+   "center": [
+    -240.0,
+    0.0,
+    -720.0
+   ],
+   "tris": {
+    "asphalt": 1175,
+    "crosswalks": 24
+   }
+  },
+  {
+   "cx": -2,
+   "cz": -4,
+   "file": "chunk_-2_-4.bin",
+   "center": [
+    -240.0,
+    0.0,
+    -560.0
+   ],
+   "tris": {
+    "asphalt": 1319,
+    "curbs": 448,
+    "crosswalks": 72
+   }
+  },
+  {
+   "cx": -2,
+   "cz": -3,
+   "file": "chunk_-2_-3.bin",
+   "center": [
+    -240.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 3162,
+    "curbs": 784,
+    "markings_white": 47,
+    "markings_yellow": 876,
+    "crosswalks": 361
+   }
+  },
+  {
+   "cx": -2,
+   "cz": -2,
+   "file": "chunk_-2_-2.bin",
+   "center": [
+    -240.0,
+    0.0,
+    -240.0
+   ],
+   "tris": {
+    "asphalt": 3556,
+    "curbs": 372,
+    "markings_yellow": 716,
+    "crosswalks": 186
+   }
+  },
+  {
+   "cx": -2,
+   "cz": -1,
+   "file": "chunk_-2_-1.bin",
+   "center": [
+    -240.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 2709,
+    "curbs": 584,
+    "markings_white": 14,
+    "markings_yellow": 614,
+    "crosswalks": 154
+   }
+  },
+  {
+   "cx": -2,
+   "cz": 0,
+   "file": "chunk_-2_0.bin",
+   "center": [
+    -240.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 1895,
+    "curbs": 466,
+    "markings_yellow": 586,
+    "crosswalks": 171
+   }
+  },
+  {
+   "cx": -2,
+   "cz": 1,
+   "file": "chunk_-2_1.bin",
+   "center": [
+    -240.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 3065,
+    "curbs": 422,
+    "markings_white": 20,
+    "markings_yellow": 742,
+    "crosswalks": 138
+   }
+  },
+  {
+   "cx": -2,
+   "cz": 2,
+   "file": "chunk_-2_2.bin",
+   "center": [
+    -240.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 2162,
+    "curbs": 536,
+    "markings_white": 401,
+    "markings_yellow": 457,
+    "crosswalks": 426
+   }
+  },
+  {
+   "cx": -2,
+   "cz": 3,
+   "file": "chunk_-2_3.bin",
+   "center": [
+    -240.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 1165,
+    "curbs": 252,
+    "markings_yellow": 554,
+    "crosswalks": 64
+   }
+  },
+  {
+   "cx": -2,
+   "cz": 4,
+   "file": "chunk_-2_4.bin",
+   "center": [
+    -240.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 3153,
+    "curbs": 1409,
+    "markings_white": 871,
+    "markings_yellow": 953,
+    "crosswalks": 376
+   }
+  },
+  {
+   "cx": -2,
+   "cz": 5,
+   "file": "chunk_-2_5.bin",
+   "center": [
+    -240.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 1046
+   }
+  },
+  {
+   "cx": -2,
+   "cz": 6,
+   "file": "chunk_-2_6.bin",
+   "center": [
+    -240.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 1159
+   }
+  },
+  {
+   "cx": -2,
+   "cz": 7,
+   "file": "chunk_-2_7.bin",
+   "center": [
+    -240.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 2455,
+    "curbs": 295,
+    "markings_yellow": 404
+   }
+  },
+  {
+   "cx": -2,
+   "cz": 8,
+   "file": "chunk_-2_8.bin",
+   "center": [
+    -240.0,
+    0.0,
+    1360.0
+   ],
+   "tris": {
+    "asphalt": 2306,
+    "curbs": 709,
+    "markings_yellow": 101
+   }
+  },
+  {
+   "cx": -2,
+   "cz": 9,
+   "file": "chunk_-2_9.bin",
+   "center": [
+    -240.0,
+    0.0,
+    1520.0
+   ],
+   "tris": {
+    "asphalt": 1876,
+    "curbs": 68
+   }
+  },
+  {
+   "cx": -2,
+   "cz": 10,
+   "file": "chunk_-2_10.bin",
+   "center": [
+    -240.0,
+    0.0,
+    1680.0
+   ],
+   "tris": {
+    "asphalt": 918,
+    "curbs": 200
+   }
+  },
+  {
+   "cx": -2,
+   "cz": 11,
+   "file": "chunk_-2_11.bin",
+   "center": [
+    -240.0,
+    0.0,
+    1840.0
+   ],
+   "tris": {
+    "asphalt": 2204
+   }
+  },
+  {
+   "cx": -2,
+   "cz": 12,
+   "file": "chunk_-2_12.bin",
+   "center": [
+    -240.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 1542,
+    "curbs": 395,
+    "markings_white": 1213,
+    "markings_yellow": 528
+   }
+  },
+  {
+   "cx": -2,
+   "cz": 13,
+   "file": "chunk_-2_13.bin",
+   "center": [
+    -240.0,
+    0.0,
+    2160.0
+   ],
+   "tris": {
+    "asphalt": 216,
+    "curbs": 145,
+    "markings_white": 355,
+    "markings_yellow": 159
+   }
+  },
+  {
+   "cx": -1,
+   "cz": -16,
+   "file": "chunk_-1_-16.bin",
+   "center": [
+    -80.0,
+    0.0,
+    -2480.0
+   ],
+   "tris": {
+    "asphalt": 8,
+    "markings_yellow": 8
+   }
+  },
+  {
+   "cx": -1,
+   "cz": -15,
+   "file": "chunk_-1_-15.bin",
+   "center": [
+    -80.0,
+    0.0,
+    -2320.0
+   ],
+   "tris": {
+    "asphalt": 1617,
+    "curbs": 1320,
+    "markings_white": 22,
+    "markings_yellow": 567,
+    "crosswalks": 155
+   }
+  },
+  {
+   "cx": -1,
+   "cz": -14,
+   "file": "chunk_-1_-14.bin",
+   "center": [
+    -80.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 1544,
+    "curbs": 772,
+    "markings_white": 48,
+    "markings_yellow": 306,
+    "crosswalks": 338
+   }
+  },
+  {
+   "cx": -1,
+   "cz": -13,
+   "file": "chunk_-1_-13.bin",
+   "center": [
+    -80.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 2100,
+    "curbs": 1550,
+    "markings_white": 30,
+    "markings_yellow": 1001,
+    "crosswalks": 285
+   }
+  },
+  {
+   "cx": -1,
+   "cz": -12,
+   "file": "chunk_-1_-12.bin",
+   "center": [
+    -80.0,
+    0.0,
+    -1840.0
+   ],
+   "tris": {
+    "asphalt": 2316,
+    "curbs": 1282,
+    "markings_yellow": 576
+   }
+  },
+  {
+   "cx": -1,
+   "cz": -11,
+   "file": "chunk_-1_-11.bin",
+   "center": [
+    -80.0,
+    0.0,
+    -1680.0
+   ],
+   "tris": {
+    "asphalt": 2198,
+    "curbs": 1966,
+    "markings_yellow": 611
+   }
+  },
+  {
+   "cx": -1,
+   "cz": -10,
+   "file": "chunk_-1_-10.bin",
+   "center": [
+    -80.0,
+    0.0,
+    -1520.0
+   ],
+   "tris": {
+    "asphalt": 1927,
+    "curbs": 1041,
+    "markings_yellow": 666
+   }
+  },
+  {
+   "cx": -1,
+   "cz": -9,
+   "file": "chunk_-1_-9.bin",
+   "center": [
+    -80.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 2147,
+    "curbs": 1584,
+    "markings_yellow": 614
+   }
+  },
+  {
+   "cx": -1,
+   "cz": -8,
+   "file": "chunk_-1_-8.bin",
+   "center": [
+    -80.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 1679,
+    "curbs": 1580,
+    "markings_white": 61,
+    "markings_yellow": 20,
+    "crosswalks": 28
+   }
+  },
+  {
+   "cx": -1,
+   "cz": -7,
+   "file": "chunk_-1_-7.bin",
+   "center": [
+    -80.0,
+    0.0,
+    -1040.0
+   ],
+   "tris": {
+    "asphalt": 2737,
+    "curbs": 860,
+    "markings_white": 645,
+    "markings_yellow": 300,
+    "crosswalks": 478
+   }
+  },
+  {
+   "cx": -1,
+   "cz": -6,
+   "file": "chunk_-1_-6.bin",
+   "center": [
+    -80.0,
+    0.0,
+    -880.0
+   ],
+   "tris": {
+    "asphalt": 3139,
+    "curbs": 869,
+    "markings_white": 530,
+    "markings_yellow": 345,
+    "crosswalks": 360
+   }
+  },
+  {
+   "cx": -1,
+   "cz": -5,
+   "file": "chunk_-1_-5.bin",
+   "center": [
+    -80.0,
+    0.0,
+    -720.0
+   ],
+   "tris": {
+    "asphalt": 2740,
+    "curbs": 1120,
+    "markings_white": 200,
+    "markings_yellow": 71,
+    "crosswalks": 597
+   }
+  },
+  {
+   "cx": -1,
+   "cz": -4,
+   "file": "chunk_-1_-4.bin",
+   "center": [
+    -80.0,
+    0.0,
+    -560.0
+   ],
+   "tris": {
+    "asphalt": 3421,
+    "curbs": 824,
+    "markings_white": 895,
+    "markings_yellow": 370,
+    "crosswalks": 681
+   }
+  },
+  {
+   "cx": -1,
+   "cz": -3,
+   "file": "chunk_-1_-3.bin",
+   "center": [
+    -80.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 1307,
+    "curbs": 560,
+    "markings_white": 137,
+    "markings_yellow": 432,
+    "crosswalks": 382
+   }
+  },
+  {
+   "cx": -1,
+   "cz": -2,
+   "file": "chunk_-1_-2.bin",
+   "center": [
+    -80.0,
+    0.0,
+    -240.0
+   ],
+   "tris": {
+    "asphalt": 998,
+    "crosswalks": 90
+   }
+  },
+  {
+   "cx": -1,
+   "cz": -1,
+   "file": "chunk_-1_-1.bin",
+   "center": [
+    -80.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 2124,
+    "curbs": 48,
+    "markings_yellow": 128,
+    "crosswalks": 161
+   }
+  },
+  {
+   "cx": -1,
+   "cz": 0,
+   "file": "chunk_-1_0.bin",
+   "center": [
+    -80.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 456,
+    "curbs": 222
+   }
+  },
+  {
+   "cx": -1,
+   "cz": 1,
+   "file": "chunk_-1_1.bin",
+   "center": [
+    -80.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 782,
+    "curbs": 442
+   }
+  },
+  {
+   "cx": -1,
+   "cz": 2,
+   "file": "chunk_-1_2.bin",
+   "center": [
+    -80.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 1851,
+    "curbs": 960,
+    "markings_white": 540,
+    "markings_yellow": 664,
+    "crosswalks": 227
+   }
+  },
+  {
+   "cx": -1,
+   "cz": 3,
+   "file": "chunk_-1_3.bin",
+   "center": [
+    -80.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 2538,
+    "curbs": 1303,
+    "crosswalks": 78
+   }
+  },
+  {
+   "cx": -1,
+   "cz": 4,
+   "file": "chunk_-1_4.bin",
+   "center": [
+    -80.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 2999,
+    "curbs": 1136,
+    "markings_white": 741,
+    "markings_yellow": 579,
+    "crosswalks": 311
+   }
+  },
+  {
+   "cx": -1,
+   "cz": 5,
+   "file": "chunk_-1_5.bin",
+   "center": [
+    -80.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 1617
+   }
+  },
+  {
+   "cx": -1,
+   "cz": 6,
+   "file": "chunk_-1_6.bin",
+   "center": [
+    -80.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 1696
+   }
+  },
+  {
+   "cx": -1,
+   "cz": 7,
+   "file": "chunk_-1_7.bin",
+   "center": [
+    -80.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 2498,
+    "curbs": 452
+   }
+  },
+  {
+   "cx": -1,
+   "cz": 8,
+   "file": "chunk_-1_8.bin",
+   "center": [
+    -80.0,
+    0.0,
+    1360.0
+   ],
+   "tris": {
+    "asphalt": 1119,
+    "curbs": 376,
+    "markings_yellow": 575
+   }
+  },
+  {
+   "cx": -1,
+   "cz": 9,
+   "file": "chunk_-1_9.bin",
+   "center": [
+    -80.0,
+    0.0,
+    1520.0
+   ],
+   "tris": {
+    "asphalt": 1546,
+    "curbs": 340,
+    "markings_yellow": 757
+   }
+  },
+  {
+   "cx": -1,
+   "cz": 10,
+   "file": "chunk_-1_10.bin",
+   "center": [
+    -80.0,
+    0.0,
+    1680.0
+   ],
+   "tris": {
+    "asphalt": 402,
+    "curbs": 60,
+    "markings_yellow": 94
+   }
+  },
+  {
+   "cx": -1,
+   "cz": 11,
+   "file": "chunk_-1_11.bin",
+   "center": [
+    -80.0,
+    0.0,
+    1840.0
+   ],
+   "tris": {
+    "asphalt": 2329,
+    "curbs": 276,
+    "markings_white": 691,
+    "markings_yellow": 442,
+    "crosswalks": 483
+   }
+  },
+  {
+   "cx": -1,
+   "cz": 12,
+   "file": "chunk_-1_12.bin",
+   "center": [
+    -80.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 1421,
+    "curbs": 236,
+    "markings_white": 625,
+    "markings_yellow": 312,
+    "crosswalks": 187
+   }
+  },
+  {
+   "cx": -1,
+   "cz": 13,
+   "file": "chunk_-1_13.bin",
+   "center": [
+    -80.0,
+    0.0,
+    2160.0
+   ],
+   "tris": {
+    "asphalt": 688
+   }
+  },
+  {
+   "cx": -1,
+   "cz": 14,
+   "file": "chunk_-1_14.bin",
+   "center": [
+    -80.0,
+    0.0,
+    2320.0
+   ],
+   "tris": {
+    "asphalt": 935
+   }
+  },
+  {
+   "cx": -1,
+   "cz": 15,
+   "file": "chunk_-1_15.bin",
+   "center": [
+    -80.0,
+    0.0,
+    2480.0
+   ],
+   "tris": {
+    "asphalt": 834
+   }
+  },
+  {
+   "cx": 0,
+   "cz": -15,
+   "file": "chunk_0_-15.bin",
+   "center": [
+    80.0,
+    0.0,
+    -2320.0
+   ],
+   "tris": {
+    "asphalt": 1256,
+    "curbs": 832
+   }
+  },
+  {
+   "cx": 0,
+   "cz": -14,
+   "file": "chunk_0_-14.bin",
+   "center": [
+    80.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 2268,
+    "curbs": 1040
+   }
+  },
+  {
+   "cx": 0,
+   "cz": -13,
+   "file": "chunk_0_-13.bin",
+   "center": [
+    80.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 2296,
+    "curbs": 584,
+    "markings_white": 16,
+    "markings_yellow": 1039,
+    "crosswalks": 223
+   }
+  },
+  {
+   "cx": 0,
+   "cz": -12,
+   "file": "chunk_0_-12.bin",
+   "center": [
+    80.0,
+    0.0,
+    -1840.0
+   ],
+   "tris": {
+    "asphalt": 2839,
+    "curbs": 960,
+    "markings_white": 45,
+    "markings_yellow": 481,
+    "crosswalks": 422
+   }
+  },
+  {
+   "cx": 0,
+   "cz": -11,
+   "file": "chunk_0_-11.bin",
+   "center": [
+    80.0,
+    0.0,
+    -1680.0
+   ],
+   "tris": {
+    "asphalt": 2029,
+    "curbs": 1060,
+    "markings_white": 24,
+    "markings_yellow": 125,
+    "crosswalks": 140
+   }
+  },
+  {
+   "cx": 0,
+   "cz": -10,
+   "file": "chunk_0_-10.bin",
+   "center": [
+    80.0,
+    0.0,
+    -1520.0
+   ],
+   "tris": {
+    "asphalt": 3143,
+    "curbs": 1968
+   }
+  },
+  {
+   "cx": 0,
+   "cz": -9,
+   "file": "chunk_0_-9.bin",
+   "center": [
+    80.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 1809,
+    "curbs": 1108
+   }
+  },
+  {
+   "cx": 0,
+   "cz": -8,
+   "file": "chunk_0_-8.bin",
+   "center": [
+    80.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 2922,
+    "curbs": 2304
+   }
+  },
+  {
+   "cx": 0,
+   "cz": -7,
+   "file": "chunk_0_-7.bin",
+   "center": [
+    80.0,
+    0.0,
+    -1040.0
+   ],
+   "tris": {
+    "asphalt": 2571,
+    "curbs": 1748,
+    "crosswalks": 133
+   }
+  },
+  {
+   "cx": 0,
+   "cz": -6,
+   "file": "chunk_0_-6.bin",
+   "center": [
+    80.0,
+    0.0,
+    -880.0
+   ],
+   "tris": {
+    "asphalt": 2955,
+    "curbs": 2243
+   }
+  },
+  {
+   "cx": 0,
+   "cz": -5,
+   "file": "chunk_0_-5.bin",
+   "center": [
+    80.0,
+    0.0,
+    -720.0
+   ],
+   "tris": {
+    "asphalt": 4651,
+    "curbs": 1224,
+    "markings_white": 10,
+    "crosswalks": 85
+   }
+  },
+  {
+   "cx": 0,
+   "cz": -4,
+   "file": "chunk_0_-4.bin",
+   "center": [
+    80.0,
+    0.0,
+    -560.0
+   ],
+   "tris": {
+    "asphalt": 3828,
+    "curbs": 964,
+    "markings_white": 34,
+    "crosswalks": 86
+   }
+  },
+  {
+   "cx": 0,
+   "cz": -3,
+   "file": "chunk_0_-3.bin",
+   "center": [
+    80.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 4555,
+    "curbs": 1536,
+    "markings_white": 927,
+    "markings_yellow": 905,
+    "crosswalks": 607
+   }
+  },
+  {
+   "cx": 0,
+   "cz": -2,
+   "file": "chunk_0_-2.bin",
+   "center": [
+    80.0,
+    0.0,
+    -240.0
+   ],
+   "tris": {
+    "asphalt": 1011,
+    "curbs": 300,
+    "markings_white": 354,
+    "markings_yellow": 260,
+    "crosswalks": 184
+   }
+  },
+  {
+   "cx": 0,
+   "cz": -1,
+   "file": "chunk_0_-1.bin",
+   "center": [
+    80.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 62
+   }
+  },
+  {
+   "cx": 0,
+   "cz": 0,
+   "file": "chunk_0_0.bin",
+   "center": [
+    80.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 541,
+    "curbs": 48,
+    "crosswalks": 45
+   }
+  },
+  {
+   "cx": 0,
+   "cz": 1,
+   "file": "chunk_0_1.bin",
+   "center": [
+    80.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 874,
+    "curbs": 620,
+    "crosswalks": 16
+   }
+  },
+  {
+   "cx": 0,
+   "cz": 2,
+   "file": "chunk_0_2.bin",
+   "center": [
+    80.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 3950,
+    "curbs": 800,
+    "markings_white": 539,
+    "markings_yellow": 730,
+    "crosswalks": 324
+   }
+  },
+  {
+   "cx": 0,
+   "cz": 3,
+   "file": "chunk_0_3.bin",
+   "center": [
+    80.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 2937,
+    "curbs": 444,
+    "markings_yellow": 404,
+    "crosswalks": 209
+   }
+  },
+  {
+   "cx": 0,
+   "cz": 4,
+   "file": "chunk_0_4.bin",
+   "center": [
+    80.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 3498,
+    "curbs": 1086,
+    "markings_white": 564,
+    "markings_yellow": 793,
+    "crosswalks": 557
+   }
+  },
+  {
+   "cx": 0,
+   "cz": 5,
+   "file": "chunk_0_5.bin",
+   "center": [
+    80.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 1542,
+    "curbs": 618,
+    "markings_white": 338,
+    "markings_yellow": 187,
+    "crosswalks": 172
+   }
+  },
+  {
+   "cx": 0,
+   "cz": 6,
+   "file": "chunk_0_6.bin",
+   "center": [
+    80.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 1618
+   }
+  },
+  {
+   "cx": 0,
+   "cz": 7,
+   "file": "chunk_0_7.bin",
+   "center": [
+    80.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 1726,
+    "curbs": 228
+   }
+  },
+  {
+   "cx": 0,
+   "cz": 8,
+   "file": "chunk_0_8.bin",
+   "center": [
+    80.0,
+    0.0,
+    1360.0
+   ],
+   "tris": {
+    "asphalt": 1291
+   }
+  },
+  {
+   "cx": 0,
+   "cz": 9,
+   "file": "chunk_0_9.bin",
+   "center": [
+    80.0,
+    0.0,
+    1520.0
+   ],
+   "tris": {
+    "asphalt": 6
+   }
+  },
+  {
+   "cx": 0,
+   "cz": 10,
+   "file": "chunk_0_10.bin",
+   "center": [
+    80.0,
+    0.0,
+    1680.0
+   ],
+   "tris": {
+    "asphalt": 1580,
+    "curbs": 788,
+    "markings_white": 952,
+    "markings_yellow": 1188,
+    "crosswalks": 314
+   }
+  },
+  {
+   "cx": 0,
+   "cz": 11,
+   "file": "chunk_0_11.bin",
+   "center": [
+    80.0,
+    0.0,
+    1840.0
+   ],
+   "tris": {
+    "asphalt": 707,
+    "curbs": 256,
+    "markings_white": 768,
+    "markings_yellow": 542
+   }
+  },
+  {
+   "cx": 0,
+   "cz": 14,
+   "file": "chunk_0_14.bin",
+   "center": [
+    80.0,
+    0.0,
+    2320.0
+   ],
+   "tris": {
+    "asphalt": 567
+   }
+  },
+  {
+   "cx": 1,
+   "cz": -16,
+   "file": "chunk_1_-16.bin",
+   "center": [
+    240.0,
+    0.0,
+    -2480.0
+   ],
+   "tris": {
+    "asphalt": 15
+   }
+  },
+  {
+   "cx": 1,
+   "cz": -15,
+   "file": "chunk_1_-15.bin",
+   "center": [
+    240.0,
+    0.0,
+    -2320.0
+   ],
+   "tris": {
+    "asphalt": 1788,
+    "curbs": 1024
+   }
+  },
+  {
+   "cx": 1,
+   "cz": -14,
+   "file": "chunk_1_-14.bin",
+   "center": [
+    240.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 733,
+    "curbs": 864
+   }
+  },
+  {
+   "cx": 1,
+   "cz": -13,
+   "file": "chunk_1_-13.bin",
+   "center": [
+    240.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 1543,
+    "curbs": 773,
+    "markings_yellow": 858
+   }
+  },
+  {
+   "cx": 1,
+   "cz": -12,
+   "file": "chunk_1_-12.bin",
+   "center": [
+    240.0,
+    0.0,
+    -1840.0
+   ],
+   "tris": {
+    "asphalt": 2306,
+    "curbs": 1584
+   }
+  },
+  {
+   "cx": 1,
+   "cz": -11,
+   "file": "chunk_1_-11.bin",
+   "center": [
+    240.0,
+    0.0,
+    -1680.0
+   ],
+   "tris": {
+    "asphalt": 1617,
+    "curbs": 906,
+    "markings_white": 36,
+    "markings_yellow": 504,
+    "crosswalks": 222
+   }
+  },
+  {
+   "cx": 1,
+   "cz": -10,
+   "file": "chunk_1_-10.bin",
+   "center": [
+    240.0,
+    0.0,
+    -1520.0
+   ],
+   "tris": {
+    "asphalt": 1934,
+    "curbs": 989,
+    "markings_white": 28,
+    "markings_yellow": 740,
+    "crosswalks": 275
+   }
+  },
+  {
+   "cx": 1,
+   "cz": -9,
+   "file": "chunk_1_-9.bin",
+   "center": [
+    240.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 1419,
+    "curbs": 612,
+    "markings_white": 36,
+    "markings_yellow": 650,
+    "crosswalks": 305
+   }
+  },
+  {
+   "cx": 1,
+   "cz": -8,
+   "file": "chunk_1_-8.bin",
+   "center": [
+    240.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 2384,
+    "curbs": 1296,
+    "markings_white": 16,
+    "markings_yellow": 650,
+    "crosswalks": 111
+   }
+  },
+  {
+   "cx": 1,
+   "cz": -7,
+   "file": "chunk_1_-7.bin",
+   "center": [
+    240.0,
+    0.0,
+    -1040.0
+   ],
+   "tris": {
+    "asphalt": 2559,
+    "curbs": 832,
+    "markings_white": 40,
+    "markings_yellow": 358,
+    "crosswalks": 269
+   }
+  },
+  {
+   "cx": 1,
+   "cz": -6,
+   "file": "chunk_1_-6.bin",
+   "center": [
+    240.0,
+    0.0,
+    -880.0
+   ],
+   "tris": {
+    "asphalt": 2182,
+    "curbs": 376,
+    "markings_white": 36,
+    "markings_yellow": 582,
+    "crosswalks": 198
+   }
+  },
+  {
+   "cx": 1,
+   "cz": -5,
+   "file": "chunk_1_-5.bin",
+   "center": [
+    240.0,
+    0.0,
+    -720.0
+   ],
+   "tris": {
+    "asphalt": 3603,
+    "curbs": 1240,
+    "markings_white": 53,
+    "markings_yellow": 304,
+    "crosswalks": 358
+   }
+  },
+  {
+   "cx": 1,
+   "cz": -4,
+   "file": "chunk_1_-4.bin",
+   "center": [
+    240.0,
+    0.0,
+    -560.0
+   ],
+   "tris": {
+    "asphalt": 3467,
+    "curbs": 1008,
+    "markings_white": 36,
+    "markings_yellow": 239,
+    "crosswalks": 266
+   }
+  },
+  {
+   "cx": 1,
+   "cz": -3,
+   "file": "chunk_1_-3.bin",
+   "center": [
+    240.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 4531,
+    "curbs": 956,
+    "markings_white": 60,
+    "markings_yellow": 508,
+    "crosswalks": 461
+   }
+  },
+  {
+   "cx": 1,
+   "cz": -2,
+   "file": "chunk_1_-2.bin",
+   "center": [
+    240.0,
+    0.0,
+    -240.0
+   ],
+   "tris": {
+    "asphalt": 3746,
+    "curbs": 1148,
+    "markings_white": 599,
+    "markings_yellow": 435,
+    "crosswalks": 502
+   }
+  },
+  {
+   "cx": 1,
+   "cz": -1,
+   "file": "chunk_1_-1.bin",
+   "center": [
+    240.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 1528,
+    "curbs": 728,
+    "markings_white": 528,
+    "markings_yellow": 704,
+    "crosswalks": 269
+   }
+  },
+  {
+   "cx": 1,
+   "cz": 0,
+   "file": "chunk_1_0.bin",
+   "center": [
+    240.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 1368,
+    "curbs": 280,
+    "markings_yellow": 593,
+    "crosswalks": 87
+   }
+  },
+  {
+   "cx": 1,
+   "cz": 1,
+   "file": "chunk_1_1.bin",
+   "center": [
+    240.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 1603,
+    "curbs": 220,
+    "markings_yellow": 581,
+    "crosswalks": 86
+   }
+  },
+  {
+   "cx": 1,
+   "cz": 2,
+   "file": "chunk_1_2.bin",
+   "center": [
+    240.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 2003,
+    "curbs": 591,
+    "markings_white": 697,
+    "markings_yellow": 1024,
+    "crosswalks": 167
+   }
+  },
+  {
+   "cx": 1,
+   "cz": 3,
+   "file": "chunk_1_3.bin",
+   "center": [
+    240.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 4548,
+    "curbs": 494,
+    "markings_white": 18,
+    "markings_yellow": 819,
+    "crosswalks": 184
+   }
+  },
+  {
+   "cx": 1,
+   "cz": 4,
+   "file": "chunk_1_4.bin",
+   "center": [
+    240.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 3987,
+    "curbs": 608,
+    "markings_yellow": 1061,
+    "crosswalks": 107
+   }
+  },
+  {
+   "cx": 1,
+   "cz": 5,
+   "file": "chunk_1_5.bin",
+   "center": [
+    240.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 3088,
+    "curbs": 1900,
+    "markings_white": 940,
+    "markings_yellow": 828,
+    "crosswalks": 9
+   }
+  },
+  {
+   "cx": 1,
+   "cz": 6,
+   "file": "chunk_1_6.bin",
+   "center": [
+    240.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 3569,
+    "curbs": 580,
+    "markings_white": 340,
+    "markings_yellow": 264,
+    "crosswalks": 191
+   }
+  },
+  {
+   "cx": 1,
+   "cz": 7,
+   "file": "chunk_1_7.bin",
+   "center": [
+    240.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 2129,
+    "curbs": 876,
+    "markings_yellow": 364
+   }
+  },
+  {
+   "cx": 1,
+   "cz": 8,
+   "file": "chunk_1_8.bin",
+   "center": [
+    240.0,
+    0.0,
+    1360.0
+   ],
+   "tris": {
+    "asphalt": 440
+   }
+  },
+  {
+   "cx": 1,
+   "cz": 9,
+   "file": "chunk_1_9.bin",
+   "center": [
+    240.0,
+    0.0,
+    1520.0
+   ],
+   "tris": {
+    "asphalt": 1883,
+    "curbs": 520,
+    "markings_white": 1354,
+    "markings_yellow": 1057,
+    "crosswalks": 237
+   }
+  },
+  {
+   "cx": 1,
+   "cz": 10,
+   "file": "chunk_1_10.bin",
+   "center": [
+    240.0,
+    0.0,
+    1680.0
+   ],
+   "tris": {
+    "asphalt": 545,
+    "curbs": 140,
+    "markings_white": 584,
+    "markings_yellow": 471
+   }
+  },
+  {
+   "cx": 1,
+   "cz": 14,
+   "file": "chunk_1_14.bin",
+   "center": [
+    240.0,
+    0.0,
+    2320.0
+   ],
+   "tris": {
+    "asphalt": 12
+   }
+  },
+  {
+   "cx": 2,
+   "cz": -16,
+   "file": "chunk_2_-16.bin",
+   "center": [
+    400.0,
+    0.0,
+    -2480.0
+   ],
+   "tris": {
+    "asphalt": 14
+   }
+  },
+  {
+   "cx": 2,
+   "cz": -15,
+   "file": "chunk_2_-15.bin",
+   "center": [
+    400.0,
+    0.0,
+    -2320.0
+   ],
+   "tris": {
+    "asphalt": 2102,
+    "curbs": 1220
+   }
+  },
+  {
+   "cx": 2,
+   "cz": -14,
+   "file": "chunk_2_-14.bin",
+   "center": [
+    400.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 787,
+    "curbs": 924
+   }
+  },
+  {
+   "cx": 2,
+   "cz": -13,
+   "file": "chunk_2_-13.bin",
+   "center": [
+    400.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 2010,
+    "curbs": 1604,
+    "markings_yellow": 580
+   }
+  },
+  {
+   "cx": 2,
+   "cz": -12,
+   "file": "chunk_2_-12.bin",
+   "center": [
+    400.0,
+    0.0,
+    -1840.0
+   ],
+   "tris": {
+    "asphalt": 565,
+    "curbs": 682
+   }
+  },
+  {
+   "cx": 2,
+   "cz": -11,
+   "file": "chunk_2_-11.bin",
+   "center": [
+    400.0,
+    0.0,
+    -1680.0
+   ],
+   "tris": {
+    "asphalt": 1956,
+    "curbs": 22
+   }
+  },
+  {
+   "cx": 2,
+   "cz": -10,
+   "file": "chunk_2_-10.bin",
+   "center": [
+    400.0,
+    0.0,
+    -1520.0
+   ],
+   "tris": {
+    "asphalt": 2313,
+    "curbs": 380,
+    "markings_white": 10,
+    "markings_yellow": 546,
+    "crosswalks": 72
+   }
+  },
+  {
+   "cx": 2,
+   "cz": -9,
+   "file": "chunk_2_-9.bin",
+   "center": [
+    400.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 1705,
+    "curbs": 1100,
+    "markings_white": 22,
+    "markings_yellow": 92,
+    "crosswalks": 139
+   }
+  },
+  {
+   "cx": 2,
+   "cz": -8,
+   "file": "chunk_2_-8.bin",
+   "center": [
+    400.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 1696,
+    "curbs": 1012
+   }
+  },
+  {
+   "cx": 2,
+   "cz": -7,
+   "file": "chunk_2_-7.bin",
+   "center": [
+    400.0,
+    0.0,
+    -1040.0
+   ],
+   "tris": {
+    "asphalt": 1903,
+    "curbs": 980
+   }
+  },
+  {
+   "cx": 2,
+   "cz": -6,
+   "file": "chunk_2_-6.bin",
+   "center": [
+    400.0,
+    0.0,
+    -880.0
+   ],
+   "tris": {
+    "asphalt": 1449,
+    "curbs": 1240
+   }
+  },
+  {
+   "cx": 2,
+   "cz": -5,
+   "file": "chunk_2_-5.bin",
+   "center": [
+    400.0,
+    0.0,
+    -720.0
+   ],
+   "tris": {
+    "asphalt": 2034,
+    "curbs": 1424
+   }
+  },
+  {
+   "cx": 2,
+   "cz": -4,
+   "file": "chunk_2_-4.bin",
+   "center": [
+    400.0,
+    0.0,
+    -560.0
+   ],
+   "tris": {
+    "asphalt": 2381,
+    "curbs": 672
+   }
+  },
+  {
+   "cx": 2,
+   "cz": -3,
+   "file": "chunk_2_-3.bin",
+   "center": [
+    400.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 2570,
+    "curbs": 448,
+    "markings_white": 48,
+    "markings_yellow": 605,
+    "crosswalks": 240
+   }
+  },
+  {
+   "cx": 2,
+   "cz": -2,
+   "file": "chunk_2_-2.bin",
+   "center": [
+    400.0,
+    0.0,
+    -240.0
+   ],
+   "tris": {
+    "asphalt": 2692,
+    "curbs": 616
+   }
+  },
+  {
+   "cx": 2,
+   "cz": -1,
+   "file": "chunk_2_-1.bin",
+   "center": [
+    400.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 4188,
+    "curbs": 1408,
+    "markings_white": 361,
+    "markings_yellow": 159,
+    "crosswalks": 605
+   }
+  },
+  {
+   "cx": 2,
+   "cz": 0,
+   "file": "chunk_2_0.bin",
+   "center": [
+    400.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 2744,
+    "curbs": 540,
+    "markings_white": 316,
+    "markings_yellow": 185,
+    "crosswalks": 262
+   }
+  },
+  {
+   "cx": 2,
+   "cz": 1,
+   "file": "chunk_2_1.bin",
+   "center": [
+    400.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 3967,
+    "curbs": 572,
+    "crosswalks": 41
+   }
+  },
+  {
+   "cx": 2,
+   "cz": 2,
+   "file": "chunk_2_2.bin",
+   "center": [
+    400.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 3117,
+    "curbs": 601,
+    "markings_white": 377,
+    "markings_yellow": 286,
+    "crosswalks": 410
+   }
+  },
+  {
+   "cx": 2,
+   "cz": 3,
+   "file": "chunk_2_3.bin",
+   "center": [
+    400.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 4350,
+    "curbs": 642,
+    "markings_white": 2,
+    "markings_yellow": 346,
+    "crosswalks": 255
+   }
+  },
+  {
+   "cx": 2,
+   "cz": 4,
+   "file": "chunk_2_4.bin",
+   "center": [
+    400.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 2979,
+    "curbs": 661,
+    "markings_yellow": 408,
+    "crosswalks": 129
+   }
+  },
+  {
+   "cx": 2,
+   "cz": 5,
+   "file": "chunk_2_5.bin",
+   "center": [
+    400.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 2974,
+    "curbs": 428,
+    "markings_white": 6,
+    "markings_yellow": 1059,
+    "crosswalks": 15
+   }
+  },
+  {
+   "cx": 2,
+   "cz": 6,
+   "file": "chunk_2_6.bin",
+   "center": [
+    400.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 4070,
+    "curbs": 696,
+    "markings_white": 351,
+    "markings_yellow": 931,
+    "crosswalks": 442
+   }
+  },
+  {
+   "cx": 2,
+   "cz": 7,
+   "file": "chunk_2_7.bin",
+   "center": [
+    400.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 1626,
+    "curbs": 636,
+    "markings_white": 317,
+    "markings_yellow": 518,
+    "crosswalks": 28
+   }
+  },
+  {
+   "cx": 2,
+   "cz": 8,
+   "file": "chunk_2_8.bin",
+   "center": [
+    400.0,
+    0.0,
+    1360.0
+   ],
+   "tris": {
+    "asphalt": 1556,
+    "curbs": 536,
+    "markings_white": 1421,
+    "markings_yellow": 826,
+    "crosswalks": 180
+   }
+  },
+  {
+   "cx": 2,
+   "cz": 9,
+   "file": "chunk_2_9.bin",
+   "center": [
+    400.0,
+    0.0,
+    1520.0
+   ],
+   "tris": {
+    "asphalt": 245,
+    "curbs": 76,
+    "markings_white": 300,
+    "markings_yellow": 164
+   }
+  },
+  {
+   "cx": 3,
+   "cz": -16,
+   "file": "chunk_3_-16.bin",
+   "center": [
+    560.0,
+    0.0,
+    -2480.0
+   ],
+   "tris": {
+    "asphalt": 53,
+    "curbs": 10
+   }
+  },
+  {
+   "cx": 3,
+   "cz": -15,
+   "file": "chunk_3_-15.bin",
+   "center": [
+    560.0,
+    0.0,
+    -2320.0
+   ],
+   "tris": {
+    "asphalt": 2012,
+    "curbs": 1233
+   }
+  },
+  {
+   "cx": 3,
+   "cz": -14,
+   "file": "chunk_3_-14.bin",
+   "center": [
+    560.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 556,
+    "curbs": 674
+   }
+  },
+  {
+   "cx": 3,
+   "cz": -13,
+   "file": "chunk_3_-13.bin",
+   "center": [
+    560.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 979,
+    "curbs": 308,
+    "markings_yellow": 249
+   }
+  },
+  {
+   "cx": 3,
+   "cz": -12,
+   "file": "chunk_3_-12.bin",
+   "center": [
+    560.0,
+    0.0,
+    -1840.0
+   ],
+   "tris": {
+    "asphalt": 333
+   }
+  },
+  {
+   "cx": 3,
+   "cz": -11,
+   "file": "chunk_3_-11.bin",
+   "center": [
+    560.0,
+    0.0,
+    -1680.0
+   ],
+   "tris": {
+    "asphalt": 1041
+   }
+  },
+  {
+   "cx": 3,
+   "cz": -10,
+   "file": "chunk_3_-10.bin",
+   "center": [
+    560.0,
+    0.0,
+    -1520.0
+   ],
+   "tris": {
+    "asphalt": 3086
+   }
+  },
+  {
+   "cx": 3,
+   "cz": -9,
+   "file": "chunk_3_-9.bin",
+   "center": [
+    560.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 1952,
+    "curbs": 932,
+    "markings_white": 18,
+    "markings_yellow": 348,
+    "crosswalks": 151
+   }
+  },
+  {
+   "cx": 3,
+   "cz": -8,
+   "file": "chunk_3_-8.bin",
+   "center": [
+    560.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 1662,
+    "curbs": 1309,
+    "markings_white": 28,
+    "markings_yellow": 280,
+    "crosswalks": 238
+   }
+  },
+  {
+   "cx": 3,
+   "cz": -7,
+   "file": "chunk_3_-7.bin",
+   "center": [
+    560.0,
+    0.0,
+    -1040.0
+   ],
+   "tris": {
+    "asphalt": 3239,
+    "curbs": 2393
+   }
+  },
+  {
+   "cx": 3,
+   "cz": -6,
+   "file": "chunk_3_-6.bin",
+   "center": [
+    560.0,
+    0.0,
+    -880.0
+   ],
+   "tris": {
+    "asphalt": 2373,
+    "curbs": 1626,
+    "markings_yellow": 318
+   }
+  },
+  {
+   "cx": 3,
+   "cz": -5,
+   "file": "chunk_3_-5.bin",
+   "center": [
+    560.0,
+    0.0,
+    -720.0
+   ],
+   "tris": {
+    "asphalt": 2523,
+    "curbs": 1328,
+    "markings_yellow": 560
+   }
+  },
+  {
+   "cx": 3,
+   "cz": -4,
+   "file": "chunk_3_-4.bin",
+   "center": [
+    560.0,
+    0.0,
+    -560.0
+   ],
+   "tris": {
+    "asphalt": 1951,
+    "curbs": 716,
+    "markings_yellow": 629
+   }
+  },
+  {
+   "cx": 3,
+   "cz": -3,
+   "file": "chunk_3_-3.bin",
+   "center": [
+    560.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 3569,
+    "curbs": 784,
+    "markings_white": 12,
+    "markings_yellow": 811,
+    "crosswalks": 123
+   }
+  },
+  {
+   "cx": 3,
+   "cz": -2,
+   "file": "chunk_3_-2.bin",
+   "center": [
+    560.0,
+    0.0,
+    -240.0
+   ],
+   "tris": {
+    "asphalt": 3168,
+    "curbs": 952
+   }
+  },
+  {
+   "cx": 3,
+   "cz": -1,
+   "file": "chunk_3_-1.bin",
+   "center": [
+    560.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 3265,
+    "curbs": 1008,
+    "markings_white": 226,
+    "markings_yellow": 750,
+    "crosswalks": 82
+   }
+  },
+  {
+   "cx": 3,
+   "cz": 0,
+   "file": "chunk_3_0.bin",
+   "center": [
+    560.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 3075,
+    "curbs": 1208,
+    "markings_white": 264,
+    "markings_yellow": 747,
+    "crosswalks": 355
+   }
+  },
+  {
+   "cx": 3,
+   "cz": 1,
+   "file": "chunk_3_1.bin",
+   "center": [
+    560.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 4846,
+    "curbs": 1044,
+    "markings_yellow": 695,
+    "crosswalks": 337
+   }
+  },
+  {
+   "cx": 3,
+   "cz": 2,
+   "file": "chunk_3_2.bin",
+   "center": [
+    560.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 2891,
+    "curbs": 996,
+    "markings_white": 382,
+    "markings_yellow": 727,
+    "crosswalks": 586
+   }
+  },
+  {
+   "cx": 3,
+   "cz": 3,
+   "file": "chunk_3_3.bin",
+   "center": [
+    560.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 3333,
+    "curbs": 608,
+    "markings_white": 34,
+    "markings_yellow": 1109,
+    "crosswalks": 225
+   }
+  },
+  {
+   "cx": 3,
+   "cz": 4,
+   "file": "chunk_3_4.bin",
+   "center": [
+    560.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 3861,
+    "curbs": 475,
+    "markings_yellow": 667
+   }
+  },
+  {
+   "cx": 3,
+   "cz": 5,
+   "file": "chunk_3_5.bin",
+   "center": [
+    560.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 2998,
+    "curbs": 620,
+    "markings_yellow": 903
+   }
+  },
+  {
+   "cx": 3,
+   "cz": 6,
+   "file": "chunk_3_6.bin",
+   "center": [
+    560.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 5040,
+    "curbs": 2212,
+    "markings_white": 1216,
+    "markings_yellow": 1429,
+    "crosswalks": 629
+   }
+  },
+  {
+   "cx": 3,
+   "cz": 7,
+   "file": "chunk_3_7.bin",
+   "center": [
+    560.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 2887,
+    "curbs": 992,
+    "markings_white": 942,
+    "markings_yellow": 673,
+    "crosswalks": 328
+   }
+  },
+  {
+   "cx": 4,
+   "cz": -16,
+   "file": "chunk_4_-16.bin",
+   "center": [
+    720.0,
+    0.0,
+    -2480.0
+   ],
+   "tris": {
+    "asphalt": 16
+   }
+  },
+  {
+   "cx": 4,
+   "cz": -15,
+   "file": "chunk_4_-15.bin",
+   "center": [
+    720.0,
+    0.0,
+    -2320.0
+   ],
+   "tris": {
+    "asphalt": 856,
+    "curbs": 319
+   }
+  },
+  {
+   "cx": 4,
+   "cz": -14,
+   "file": "chunk_4_-14.bin",
+   "center": [
+    720.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 927,
+    "curbs": 440
+   }
+  },
+  {
+   "cx": 4,
+   "cz": -13,
+   "file": "chunk_4_-13.bin",
+   "center": [
+    720.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 165,
+    "curbs": 135
+   }
+  },
+  {
+   "cx": 4,
+   "cz": -11,
+   "file": "chunk_4_-11.bin",
+   "center": [
+    720.0,
+    0.0,
+    -1680.0
+   ],
+   "tris": {
+    "asphalt": 436
+   }
+  },
+  {
+   "cx": 4,
+   "cz": -10,
+   "file": "chunk_4_-10.bin",
+   "center": [
+    720.0,
+    0.0,
+    -1520.0
+   ],
+   "tris": {
+    "asphalt": 616
+   }
+  },
+  {
+   "cx": 4,
+   "cz": -9,
+   "file": "chunk_4_-9.bin",
+   "center": [
+    720.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 830,
+    "curbs": 1300
+   }
+  },
+  {
+   "cx": 4,
+   "cz": -8,
+   "file": "chunk_4_-8.bin",
+   "center": [
+    720.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 1272,
+    "curbs": 544,
+    "markings_yellow": 390
+   }
+  },
+  {
+   "cx": 4,
+   "cz": -7,
+   "file": "chunk_4_-7.bin",
+   "center": [
+    720.0,
+    0.0,
+    -1040.0
+   ],
+   "tris": {
+    "asphalt": 3284,
+    "curbs": 826,
+    "markings_white": 68,
+    "markings_yellow": 328,
+    "crosswalks": 455
+   }
+  },
+  {
+   "cx": 4,
+   "cz": -6,
+   "file": "chunk_4_-6.bin",
+   "center": [
+    720.0,
+    0.0,
+    -880.0
+   ],
+   "tris": {
+    "asphalt": 2787,
+    "curbs": 711,
+    "markings_white": 72,
+    "markings_yellow": 617,
+    "crosswalks": 417
+   }
+  },
+  {
+   "cx": 4,
+   "cz": -5,
+   "file": "chunk_4_-5.bin",
+   "center": [
+    720.0,
+    0.0,
+    -720.0
+   ],
+   "tris": {
+    "asphalt": 3514,
+    "curbs": 780,
+    "markings_white": 53,
+    "markings_yellow": 409,
+    "crosswalks": 380
+   }
+  },
+  {
+   "cx": 4,
+   "cz": -4,
+   "file": "chunk_4_-4.bin",
+   "center": [
+    720.0,
+    0.0,
+    -560.0
+   ],
+   "tris": {
+    "asphalt": 2048,
+    "curbs": 784,
+    "markings_white": 51,
+    "markings_yellow": 406,
+    "crosswalks": 300
+   }
+  },
+  {
+   "cx": 4,
+   "cz": -3,
+   "file": "chunk_4_-3.bin",
+   "center": [
+    720.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 2911,
+    "curbs": 596,
+    "markings_white": 96,
+    "markings_yellow": 917,
+    "crosswalks": 585
+   }
+  },
+  {
+   "cx": 4,
+   "cz": -2,
+   "file": "chunk_4_-2.bin",
+   "center": [
+    720.0,
+    0.0,
+    -240.0
+   ],
+   "tris": {
+    "asphalt": 2849,
+    "curbs": 784,
+    "markings_white": 36,
+    "markings_yellow": 373,
+    "crosswalks": 272
+   }
+  },
+  {
+   "cx": 4,
+   "cz": -1,
+   "file": "chunk_4_-1.bin",
+   "center": [
+    720.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 2737,
+    "curbs": 788,
+    "markings_white": 278,
+    "markings_yellow": 446,
+    "crosswalks": 335
+   }
+  },
+  {
+   "cx": 4,
+   "cz": 0,
+   "file": "chunk_4_0.bin",
+   "center": [
+    720.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 3352,
+    "curbs": 1116,
+    "markings_white": 768,
+    "markings_yellow": 803,
+    "crosswalks": 552
+   }
+  },
+  {
+   "cx": 4,
+   "cz": 1,
+   "file": "chunk_4_1.bin",
+   "center": [
+    720.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 3445,
+    "curbs": 740,
+    "markings_white": 49,
+    "markings_yellow": 288,
+    "crosswalks": 370
+   }
+  },
+  {
+   "cx": 4,
+   "cz": 2,
+   "file": "chunk_4_2.bin",
+   "center": [
+    720.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 5244,
+    "curbs": 556,
+    "markings_white": 82,
+    "markings_yellow": 168,
+    "crosswalks": 385
+   }
+  },
+  {
+   "cx": 4,
+   "cz": 3,
+   "file": "chunk_4_3.bin",
+   "center": [
+    720.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 4591,
+    "curbs": 1481,
+    "markings_white": 331,
+    "markings_yellow": 172,
+    "crosswalks": 280
+   }
+  },
+  {
+   "cx": 4,
+   "cz": 4,
+   "file": "chunk_4_4.bin",
+   "center": [
+    720.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 5370,
+    "curbs": 1260,
+    "markings_white": 796,
+    "markings_yellow": 1057,
+    "crosswalks": 731
+   }
+  },
+  {
+   "cx": 4,
+   "cz": 5,
+   "file": "chunk_4_5.bin",
+   "center": [
+    720.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 3039,
+    "curbs": 946,
+    "markings_white": 1231,
+    "markings_yellow": 1002,
+    "crosswalks": 322
+   }
+  },
+  {
+   "cx": 4,
+   "cz": 6,
+   "file": "chunk_4_6.bin",
+   "center": [
+    720.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 1752,
+    "curbs": 2432,
+    "markings_white": 521,
+    "markings_yellow": 368,
+    "crosswalks": 390
+   }
+  },
+  {
+   "cx": 4,
+   "cz": 7,
+   "file": "chunk_4_7.bin",
+   "center": [
+    720.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 1466
+   }
+  },
+  {
+   "cx": 4,
+   "cz": 14,
+   "file": "chunk_4_14.bin",
+   "center": [
+    720.0,
+    0.0,
+    2320.0
+   ],
+   "tris": {
+    "asphalt": 86
+   }
+  },
+  {
+   "cx": 4,
+   "cz": 15,
+   "file": "chunk_4_15.bin",
+   "center": [
+    720.0,
+    0.0,
+    2480.0
+   ],
+   "tris": {
+    "asphalt": 149,
+    "curbs": 142
+   }
+  },
+  {
+   "cx": 4,
+   "cz": 16,
+   "file": "chunk_4_16.bin",
+   "center": [
+    720.0,
+    0.0,
+    2640.0
+   ],
+   "tris": {
+    "asphalt": 803,
+    "curbs": 518
+   }
+  },
+  {
+   "cx": 5,
+   "cz": -16,
+   "file": "chunk_5_-16.bin",
+   "center": [
+    880.0,
+    0.0,
+    -2480.0
+   ],
+   "tris": {
+    "asphalt": 15
+   }
+  },
+  {
+   "cx": 5,
+   "cz": -15,
+   "file": "chunk_5_-15.bin",
+   "center": [
+    880.0,
+    0.0,
+    -2320.0
+   ],
+   "tris": {
+    "asphalt": 730,
+    "curbs": 576
+   }
+  },
+  {
+   "cx": 5,
+   "cz": -14,
+   "file": "chunk_5_-14.bin",
+   "center": [
+    880.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 190,
+    "curbs": 149
+   }
+  },
+  {
+   "cx": 5,
+   "cz": -13,
+   "file": "chunk_5_-13.bin",
+   "center": [
+    880.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 1863,
+    "curbs": 2208
+   }
+  },
+  {
+   "cx": 5,
+   "cz": -11,
+   "file": "chunk_5_-11.bin",
+   "center": [
+    880.0,
+    0.0,
+    -1680.0
+   ],
+   "tris": {
+    "asphalt": 50
+   }
+  },
+  {
+   "cx": 5,
+   "cz": -10,
+   "file": "chunk_5_-10.bin",
+   "center": [
+    880.0,
+    0.0,
+    -1520.0
+   ],
+   "tris": {
+    "asphalt": 662,
+    "bridge_struct": 6
+   }
+  },
+  {
+   "cx": 5,
+   "cz": -9,
+   "file": "chunk_5_-9.bin",
+   "center": [
+    880.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 530,
+    "crosswalks": 31,
+    "bridge_deck": 28,
+    "bridge_struct": 92
+   }
+  },
+  {
+   "cx": 5,
+   "cz": -8,
+   "file": "chunk_5_-8.bin",
+   "center": [
+    880.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 88
+   }
+  },
+  {
+   "cx": 5,
+   "cz": -7,
+   "file": "chunk_5_-7.bin",
+   "center": [
+    880.0,
+    0.0,
+    -1040.0
+   ],
+   "tris": {
+    "asphalt": 2071,
+    "curbs": 1084
+   }
+  },
+  {
+   "cx": 5,
+   "cz": -6,
+   "file": "chunk_5_-6.bin",
+   "center": [
+    880.0,
+    0.0,
+    -880.0
+   ],
+   "tris": {
+    "asphalt": 1620,
+    "curbs": 562
+   }
+  },
+  {
+   "cx": 5,
+   "cz": -5,
+   "file": "chunk_5_-5.bin",
+   "center": [
+    880.0,
+    0.0,
+    -720.0
+   ],
+   "tris": {
+    "asphalt": 2928,
+    "curbs": 925,
+    "markings_white": 27,
+    "markings_yellow": 312,
+    "crosswalks": 212
+   }
+  },
+  {
+   "cx": 5,
+   "cz": -4,
+   "file": "chunk_5_-4.bin",
+   "center": [
+    880.0,
+    0.0,
+    -560.0
+   ],
+   "tris": {
+    "asphalt": 3532,
+    "curbs": 1276,
+    "markings_white": 46,
+    "markings_yellow": 418,
+    "crosswalks": 282
+   }
+  },
+  {
+   "cx": 5,
+   "cz": -3,
+   "file": "chunk_5_-3.bin",
+   "center": [
+    880.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 2099,
+    "curbs": 748,
+    "markings_white": 32,
+    "markings_yellow": 536,
+    "crosswalks": 214
+   }
+  },
+  {
+   "cx": 5,
+   "cz": -2,
+   "file": "chunk_5_-2.bin",
+   "center": [
+    880.0,
+    0.0,
+    -240.0
+   ],
+   "tris": {
+    "asphalt": 2729,
+    "curbs": 908
+   }
+  },
+  {
+   "cx": 5,
+   "cz": -1,
+   "file": "chunk_5_-1.bin",
+   "center": [
+    880.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 3132,
+    "curbs": 1068
+   }
+  },
+  {
+   "cx": 5,
+   "cz": 0,
+   "file": "chunk_5_0.bin",
+   "center": [
+    880.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 3662,
+    "curbs": 2801,
+    "markings_white": 1215,
+    "markings_yellow": 1170,
+    "crosswalks": 49
+   }
+  },
+  {
+   "cx": 5,
+   "cz": 1,
+   "file": "chunk_5_1.bin",
+   "center": [
+    880.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 4087,
+    "curbs": 1503,
+    "markings_white": 252,
+    "markings_yellow": 212,
+    "crosswalks": 155
+   }
+  },
+  {
+   "cx": 5,
+   "cz": 2,
+   "file": "chunk_5_2.bin",
+   "center": [
+    880.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 4432,
+    "curbs": 1411,
+    "markings_white": 1115,
+    "markings_yellow": 739,
+    "crosswalks": 819
+   }
+  },
+  {
+   "cx": 5,
+   "cz": 3,
+   "file": "chunk_5_3.bin",
+   "center": [
+    880.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 4561,
+    "curbs": 2127,
+    "markings_white": 1141,
+    "markings_yellow": 806,
+    "crosswalks": 1516
+   }
+  },
+  {
+   "cx": 5,
+   "cz": 4,
+   "file": "chunk_5_4.bin",
+   "center": [
+    880.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 3402,
+    "curbs": 106,
+    "markings_white": 180,
+    "markings_yellow": 128
+   }
+  },
+  {
+   "cx": 5,
+   "cz": 5,
+   "file": "chunk_5_5.bin",
+   "center": [
+    880.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 568,
+    "curbs": 378,
+    "markings_white": 787,
+    "markings_yellow": 749
+   }
+  },
+  {
+   "cx": 5,
+   "cz": 6,
+   "file": "chunk_5_6.bin",
+   "center": [
+    880.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 941,
+    "curbs": 22,
+    "markings_white": 48,
+    "markings_yellow": 51
+   }
+  },
+  {
+   "cx": 5,
+   "cz": 7,
+   "file": "chunk_5_7.bin",
+   "center": [
+    880.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 699
+   }
+  },
+  {
+   "cx": 5,
+   "cz": 12,
+   "file": "chunk_5_12.bin",
+   "center": [
+    880.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 1641,
+    "curbs": 1484
+   }
+  },
+  {
+   "cx": 5,
+   "cz": 13,
+   "file": "chunk_5_13.bin",
+   "center": [
+    880.0,
+    0.0,
+    2160.0
+   ],
+   "tris": {
+    "asphalt": 1078,
+    "curbs": 1027
+   }
+  },
+  {
+   "cx": 5,
+   "cz": 14,
+   "file": "chunk_5_14.bin",
+   "center": [
+    880.0,
+    0.0,
+    2320.0
+   ],
+   "tris": {
+    "asphalt": 2172,
+    "curbs": 273
+   }
+  },
+  {
+   "cx": 5,
+   "cz": 15,
+   "file": "chunk_5_15.bin",
+   "center": [
+    880.0,
+    0.0,
+    2480.0
+   ],
+   "tris": {
+    "asphalt": 2586,
+    "curbs": 1364
+   }
+  },
+  {
+   "cx": 5,
+   "cz": 16,
+   "file": "chunk_5_16.bin",
+   "center": [
+    880.0,
+    0.0,
+    2640.0
+   ],
+   "tris": {
+    "asphalt": 1525,
+    "curbs": 2042
+   }
+  },
+  {
+   "cx": 6,
+   "cz": -16,
+   "file": "chunk_6_-16.bin",
+   "center": [
+    1040.0,
+    0.0,
+    -2480.0
+   ],
+   "tris": {
+    "asphalt": 9,
+    "curbs": 8
+   }
+  },
+  {
+   "cx": 6,
+   "cz": -15,
+   "file": "chunk_6_-15.bin",
+   "center": [
+    1040.0,
+    0.0,
+    -2320.0
+   ],
+   "tris": {
+    "asphalt": 398,
+    "curbs": 276
+   }
+  },
+  {
+   "cx": 6,
+   "cz": -14,
+   "file": "chunk_6_-14.bin",
+   "center": [
+    1040.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 1799,
+    "curbs": 1417
+   }
+  },
+  {
+   "cx": 6,
+   "cz": -13,
+   "file": "chunk_6_-13.bin",
+   "center": [
+    1040.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 425,
+    "curbs": 359
+   }
+  },
+  {
+   "cx": 6,
+   "cz": -12,
+   "file": "chunk_6_-12.bin",
+   "center": [
+    1040.0,
+    0.0,
+    -1840.0
+   ],
+   "tris": {
+    "asphalt": 1037,
+    "curbs": 988
+   }
+  },
+  {
+   "cx": 6,
+   "cz": -11,
+   "file": "chunk_6_-11.bin",
+   "center": [
+    1040.0,
+    0.0,
+    -1680.0
+   ],
+   "tris": {
+    "asphalt": 551,
+    "curbs": 851
+   }
+  },
+  {
+   "cx": 6,
+   "cz": -10,
+   "file": "chunk_6_-10.bin",
+   "center": [
+    1040.0,
+    0.0,
+    -1520.0
+   ],
+   "tris": {
+    "asphalt": 506,
+    "curbs": 305
+   }
+  },
+  {
+   "cx": 6,
+   "cz": -9,
+   "file": "chunk_6_-9.bin",
+   "center": [
+    1040.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 1248,
+    "bridge_deck": 20,
+    "bridge_struct": 70
+   }
+  },
+  {
+   "cx": 6,
+   "cz": -7,
+   "file": "chunk_6_-7.bin",
+   "center": [
+    1040.0,
+    0.0,
+    -1040.0
+   ],
+   "tris": {
+    "asphalt": 1811,
+    "curbs": 1096,
+    "markings_yellow": 436,
+    "crosswalks": 45
+   }
+  },
+  {
+   "cx": 6,
+   "cz": -6,
+   "file": "chunk_6_-6.bin",
+   "center": [
+    1040.0,
+    0.0,
+    -880.0
+   ],
+   "tris": {
+    "asphalt": 2588,
+    "curbs": 876,
+    "markings_yellow": 313
+   }
+  },
+  {
+   "cx": 6,
+   "cz": -5,
+   "file": "chunk_6_-5.bin",
+   "center": [
+    1040.0,
+    0.0,
+    -720.0
+   ],
+   "tris": {
+    "asphalt": 2153,
+    "curbs": 1060
+   }
+  },
+  {
+   "cx": 6,
+   "cz": -4,
+   "file": "chunk_6_-4.bin",
+   "center": [
+    1040.0,
+    0.0,
+    -560.0
+   ],
+   "tris": {
+    "asphalt": 2229,
+    "curbs": 1396
+   }
+  },
+  {
+   "cx": 6,
+   "cz": -3,
+   "file": "chunk_6_-3.bin",
+   "center": [
+    1040.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 2496,
+    "curbs": 800,
+    "markings_white": 10,
+    "markings_yellow": 968,
+    "crosswalks": 62
+   }
+  },
+  {
+   "cx": 6,
+   "cz": -2,
+   "file": "chunk_6_-2.bin",
+   "center": [
+    1040.0,
+    0.0,
+    -240.0
+   ],
+   "tris": {
+    "asphalt": 1894,
+    "curbs": 608,
+    "markings_white": 14,
+    "markings_yellow": 636,
+    "crosswalks": 92
+   }
+  },
+  {
+   "cx": 6,
+   "cz": -1,
+   "file": "chunk_6_-1.bin",
+   "center": [
+    1040.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 2697,
+    "curbs": 853,
+    "markings_white": 401,
+    "markings_yellow": 390,
+    "crosswalks": 650
+   }
+  },
+  {
+   "cx": 6,
+   "cz": 0,
+   "file": "chunk_6_0.bin",
+   "center": [
+    1040.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 3928,
+    "curbs": 2217,
+    "markings_white": 1706,
+    "markings_yellow": 1383,
+    "crosswalks": 517,
+    "bridge_deck": 134,
+    "bridge_struct": 478
+   }
+  },
+  {
+   "cx": 6,
+   "cz": 1,
+   "file": "chunk_6_1.bin",
+   "center": [
+    1040.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 3942,
+    "curbs": 2618,
+    "markings_white": 2210,
+    "markings_yellow": 1816,
+    "crosswalks": 729,
+    "bridge_deck": 106,
+    "bridge_struct": 362
+   }
+  },
+  {
+   "cx": 6,
+   "cz": 2,
+   "file": "chunk_6_2.bin",
+   "center": [
+    1040.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 3080,
+    "curbs": 152,
+    "markings_white": 137,
+    "markings_yellow": 89
+   }
+  },
+  {
+   "cx": 6,
+   "cz": 3,
+   "file": "chunk_6_3.bin",
+   "center": [
+    1040.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 4977,
+    "curbs": 1156,
+    "crosswalks": 204
+   }
+  },
+  {
+   "cx": 6,
+   "cz": 4,
+   "file": "chunk_6_4.bin",
+   "center": [
+    1040.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 4284,
+    "curbs": 1116,
+    "markings_white": 881,
+    "markings_yellow": 643,
+    "crosswalks": 533
+   }
+  },
+  {
+   "cx": 6,
+   "cz": 5,
+   "file": "chunk_6_5.bin",
+   "center": [
+    1040.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 2269,
+    "curbs": 680,
+    "markings_white": 745,
+    "markings_yellow": 630,
+    "crosswalks": 258
+   }
+  },
+  {
+   "cx": 6,
+   "cz": 10,
+   "file": "chunk_6_10.bin",
+   "center": [
+    1040.0,
+    0.0,
+    1680.0
+   ],
+   "tris": {
+    "asphalt": 26,
+    "curbs": 8
+   }
+  },
+  {
+   "cx": 6,
+   "cz": 11,
+   "file": "chunk_6_11.bin",
+   "center": [
+    1040.0,
+    0.0,
+    1840.0
+   ],
+   "tris": {
+    "asphalt": 1569,
+    "curbs": 724
+   }
+  },
+  {
+   "cx": 6,
+   "cz": 12,
+   "file": "chunk_6_12.bin",
+   "center": [
+    1040.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 2809,
+    "curbs": 2220
+   }
+  },
+  {
+   "cx": 6,
+   "cz": 13,
+   "file": "chunk_6_13.bin",
+   "center": [
+    1040.0,
+    0.0,
+    2160.0
+   ],
+   "tris": {
+    "asphalt": 3808,
+    "curbs": 2142
+   }
+  },
+  {
+   "cx": 6,
+   "cz": 14,
+   "file": "chunk_6_14.bin",
+   "center": [
+    1040.0,
+    0.0,
+    2320.0
+   ],
+   "tris": {
+    "asphalt": 4241,
+    "curbs": 2583
+   }
+  },
+  {
+   "cx": 6,
+   "cz": 15,
+   "file": "chunk_6_15.bin",
+   "center": [
+    1040.0,
+    0.0,
+    2480.0
+   ],
+   "tris": {
+    "asphalt": 3419,
+    "curbs": 3694
+   }
+  },
+  {
+   "cx": 6,
+   "cz": 16,
+   "file": "chunk_6_16.bin",
+   "center": [
+    1040.0,
+    0.0,
+    2640.0
+   ],
+   "tris": {
+    "asphalt": 974,
+    "curbs": 923
+   }
+  },
+  {
+   "cx": 7,
+   "cz": -16,
+   "file": "chunk_7_-16.bin",
+   "center": [
+    1200.0,
+    0.0,
+    -2480.0
+   ],
+   "tris": {
+    "asphalt": 9,
+    "curbs": 8,
+    "markings_white": 6,
+    "markings_yellow": 8
+   }
+  },
+  {
+   "cx": 7,
+   "cz": -15,
+   "file": "chunk_7_-15.bin",
+   "center": [
+    1200.0,
+    0.0,
+    -2320.0
+   ],
+   "tris": {
+    "asphalt": 1332,
+    "curbs": 940,
+    "markings_white": 727,
+    "markings_yellow": 592,
+    "crosswalks": 160
+   }
+  },
+  {
+   "cx": 7,
+   "cz": -14,
+   "file": "chunk_7_-14.bin",
+   "center": [
+    1200.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 1611,
+    "curbs": 1048,
+    "markings_white": 580,
+    "markings_yellow": 451,
+    "crosswalks": 217
+   }
+  },
+  {
+   "cx": 7,
+   "cz": -13,
+   "file": "chunk_7_-13.bin",
+   "center": [
+    1200.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 2081,
+    "curbs": 1200,
+    "markings_white": 695,
+    "markings_yellow": 491,
+    "crosswalks": 284
+   }
+  },
+  {
+   "cx": 7,
+   "cz": -12,
+   "file": "chunk_7_-12.bin",
+   "center": [
+    1200.0,
+    0.0,
+    -1840.0
+   ],
+   "tris": {
+    "asphalt": 2111,
+    "curbs": 1356,
+    "markings_white": 471,
+    "markings_yellow": 292,
+    "crosswalks": 292
+   }
+  },
+  {
+   "cx": 7,
+   "cz": -11,
+   "file": "chunk_7_-11.bin",
+   "center": [
+    1200.0,
+    0.0,
+    -1680.0
+   ],
+   "tris": {
+    "asphalt": 1810,
+    "curbs": 1160,
+    "markings_white": 819,
+    "markings_yellow": 668
+   }
+  },
+  {
+   "cx": 7,
+   "cz": -10,
+   "file": "chunk_7_-10.bin",
+   "center": [
+    1200.0,
+    0.0,
+    -1520.0
+   ],
+   "tris": {
+    "asphalt": 1387,
+    "curbs": 652,
+    "markings_white": 620,
+    "markings_yellow": 498,
+    "crosswalks": 184
+   }
+  },
+  {
+   "cx": 7,
+   "cz": -9,
+   "file": "chunk_7_-9.bin",
+   "center": [
+    1200.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 1320,
+    "curbs": 244,
+    "markings_white": 685,
+    "markings_yellow": 583,
+    "crosswalks": 168
+   }
+  },
+  {
+   "cx": 7,
+   "cz": -8,
+   "file": "chunk_7_-8.bin",
+   "center": [
+    1200.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 1679,
+    "curbs": 300,
+    "markings_white": 742,
+    "markings_yellow": 590,
+    "crosswalks": 116
+   }
+  },
+  {
+   "cx": 7,
+   "cz": -7,
+   "file": "chunk_7_-7.bin",
+   "center": [
+    1200.0,
+    0.0,
+    -1040.0
+   ],
+   "tris": {
+    "asphalt": 1639,
+    "curbs": 508,
+    "markings_white": 558,
+    "markings_yellow": 387,
+    "crosswalks": 351
+   }
+  },
+  {
+   "cx": 7,
+   "cz": -6,
+   "file": "chunk_7_-6.bin",
+   "center": [
+    1200.0,
+    0.0,
+    -880.0
+   ],
+   "tris": {
+    "asphalt": 595,
+    "curbs": 316,
+    "markings_white": 498,
+    "markings_yellow": 408
+   }
+  },
+  {
+   "cx": 7,
+   "cz": -5,
+   "file": "chunk_7_-5.bin",
+   "center": [
+    1200.0,
+    0.0,
+    -720.0
+   ],
+   "tris": {
+    "asphalt": 1220,
+    "curbs": 1464
+   }
+  },
+  {
+   "cx": 7,
+   "cz": -4,
+   "file": "chunk_7_-4.bin",
+   "center": [
+    1200.0,
+    0.0,
+    -560.0
+   ],
+   "tris": {
+    "asphalt": 2030,
+    "curbs": 1404,
+    "markings_white": 364,
+    "markings_yellow": 282,
+    "crosswalks": 106
+   }
+  },
+  {
+   "cx": 7,
+   "cz": -3,
+   "file": "chunk_7_-3.bin",
+   "center": [
+    1200.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 2297,
+    "curbs": 660,
+    "markings_white": 929,
+    "markings_yellow": 840,
+    "crosswalks": 112
+   }
+  },
+  {
+   "cx": 7,
+   "cz": -2,
+   "file": "chunk_7_-2.bin",
+   "center": [
+    1200.0,
+    0.0,
+    -240.0
+   ],
+   "tris": {
+    "asphalt": 2599,
+    "curbs": 756,
+    "markings_white": 813,
+    "markings_yellow": 596,
+    "crosswalks": 220
+   }
+  },
+  {
+   "cx": 7,
+   "cz": -1,
+   "file": "chunk_7_-1.bin",
+   "center": [
+    1200.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 2493,
+    "curbs": 303,
+    "markings_white": 310,
+    "markings_yellow": 174,
+    "crosswalks": 181
+   }
+  },
+  {
+   "cx": 7,
+   "cz": 0,
+   "file": "chunk_7_0.bin",
+   "center": [
+    1200.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 1224,
+    "curbs": 1720,
+    "markings_white": 812,
+    "markings_yellow": 700,
+    "crosswalks": 101
+   }
+  },
+  {
+   "cx": 7,
+   "cz": 1,
+   "file": "chunk_7_1.bin",
+   "center": [
+    1200.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 3584,
+    "curbs": 2138,
+    "markings_white": 1614,
+    "markings_yellow": 1425,
+    "crosswalks": 161
+   }
+  },
+  {
+   "cx": 7,
+   "cz": 2,
+   "file": "chunk_7_2.bin",
+   "center": [
+    1200.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 2837
+   }
+  },
+  {
+   "cx": 7,
+   "cz": 3,
+   "file": "chunk_7_3.bin",
+   "center": [
+    1200.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 4401,
+    "curbs": 368,
+    "markings_yellow": 160,
+    "crosswalks": 90
+   }
+  },
+  {
+   "cx": 7,
+   "cz": 4,
+   "file": "chunk_7_4.bin",
+   "center": [
+    1200.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 2995,
+    "curbs": 1041,
+    "markings_white": 150,
+    "markings_yellow": 708,
+    "crosswalks": 109
+   }
+  },
+  {
+   "cx": 7,
+   "cz": 5,
+   "file": "chunk_7_5.bin",
+   "center": [
+    1200.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 2466,
+    "curbs": 2575,
+    "markings_white": 579,
+    "markings_yellow": 395,
+    "crosswalks": 540,
+    "bridge_deck": 280,
+    "bridge_struct": 979
+   }
+  },
+  {
+   "cx": 7,
+   "cz": 6,
+   "file": "chunk_7_6.bin",
+   "center": [
+    1200.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "bridge_deck": 63,
+    "bridge_struct": 220
+   }
+  },
+  {
+   "cx": 7,
+   "cz": 9,
+   "file": "chunk_7_9.bin",
+   "center": [
+    1200.0,
+    0.0,
+    1520.0
+   ],
+   "tris": {
+    "asphalt": 715,
+    "curbs": 425
+   }
+  },
+  {
+   "cx": 7,
+   "cz": 10,
+   "file": "chunk_7_10.bin",
+   "center": [
+    1200.0,
+    0.0,
+    1680.0
+   ],
+   "tris": {
+    "asphalt": 2741,
+    "curbs": 1401
+   }
+  },
+  {
+   "cx": 7,
+   "cz": 11,
+   "file": "chunk_7_11.bin",
+   "center": [
+    1200.0,
+    0.0,
+    1840.0
+   ],
+   "tris": {
+    "asphalt": 3527,
+    "curbs": 1592
+   }
+  },
+  {
+   "cx": 7,
+   "cz": 12,
+   "file": "chunk_7_12.bin",
+   "center": [
+    1200.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 4285,
+    "curbs": 1479,
+    "crosswalks": 60
+   }
+  },
+  {
+   "cx": 7,
+   "cz": 13,
+   "file": "chunk_7_13.bin",
+   "center": [
+    1200.0,
+    0.0,
+    2160.0
+   ],
+   "tris": {
+    "asphalt": 3533,
+    "curbs": 2591
+   }
+  },
+  {
+   "cx": 7,
+   "cz": 14,
+   "file": "chunk_7_14.bin",
+   "center": [
+    1200.0,
+    0.0,
+    2320.0
+   ],
+   "tris": {
+    "asphalt": 3979,
+    "curbs": 4088
+   }
+  },
+  {
+   "cx": 7,
+   "cz": 15,
+   "file": "chunk_7_15.bin",
+   "center": [
+    1200.0,
+    0.0,
+    2480.0
+   ],
+   "tris": {
+    "asphalt": 3592,
+    "curbs": 1797
+   }
+  },
+  {
+   "cx": 7,
+   "cz": 16,
+   "file": "chunk_7_16.bin",
+   "center": [
+    1200.0,
+    0.0,
+    2640.0
+   ],
+   "tris": {
+    "asphalt": 1607,
+    "curbs": 1292
+   }
+  },
+  {
+   "cx": 8,
+   "cz": -13,
+   "file": "chunk_8_-13.bin",
+   "center": [
+    1360.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 565
+   }
+  },
+  {
+   "cx": 8,
+   "cz": -12,
+   "file": "chunk_8_-12.bin",
+   "center": [
+    1360.0,
+    0.0,
+    -1840.0
+   ],
+   "tris": {
+    "asphalt": 179
+   }
+  },
+  {
+   "cx": 8,
+   "cz": -11,
+   "file": "chunk_8_-11.bin",
+   "center": [
+    1360.0,
+    0.0,
+    -1680.0
+   ],
+   "tris": {
+    "asphalt": 667
+   }
+  },
+  {
+   "cx": 8,
+   "cz": -10,
+   "file": "chunk_8_-10.bin",
+   "center": [
+    1360.0,
+    0.0,
+    -1520.0
+   ],
+   "tris": {
+    "asphalt": 1222,
+    "curbs": 80,
+    "markings_white": 190,
+    "markings_yellow": 43,
+    "crosswalks": 92
+   }
+  },
+  {
+   "cx": 8,
+   "cz": -9,
+   "file": "chunk_8_-9.bin",
+   "center": [
+    1360.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 2428,
+    "curbs": 921,
+    "markings_white": 704,
+    "markings_yellow": 668,
+    "crosswalks": 183
+   }
+  },
+  {
+   "cx": 8,
+   "cz": -8,
+   "file": "chunk_8_-8.bin",
+   "center": [
+    1360.0,
+    0.0,
+    -1200.0
+   ],
+   "tris": {
+    "asphalt": 1468,
+    "curbs": 712,
+    "markings_white": 911,
+    "markings_yellow": 684
+   }
+  },
+  {
+   "cx": 8,
+   "cz": -7,
+   "file": "chunk_8_-7.bin",
+   "center": [
+    1360.0,
+    0.0,
+    -1040.0
+   ],
+   "tris": {
+    "asphalt": 3038,
+    "curbs": 1952,
+    "markings_white": 572,
+    "markings_yellow": 428,
+    "crosswalks": 267
+   }
+  },
+  {
+   "cx": 8,
+   "cz": -6,
+   "file": "chunk_8_-6.bin",
+   "center": [
+    1360.0,
+    0.0,
+    -880.0
+   ],
+   "tris": {
+    "asphalt": 1740,
+    "curbs": 1075,
+    "markings_white": 1253,
+    "markings_yellow": 1079,
+    "crosswalks": 178
+   }
+  },
+  {
+   "cx": 8,
+   "cz": -5,
+   "file": "chunk_8_-5.bin",
+   "center": [
+    1360.0,
+    0.0,
+    -720.0
+   ],
+   "tris": {
+    "asphalt": 800,
+    "curbs": 405,
+    "markings_white": 916,
+    "markings_yellow": 725,
+    "crosswalks": 50
+   }
+  },
+  {
+   "cx": 8,
+   "cz": -4,
+   "file": "chunk_8_-4.bin",
+   "center": [
+    1360.0,
+    0.0,
+    -560.0
+   ],
+   "tris": {
+    "asphalt": 1699,
+    "curbs": 156,
+    "markings_white": 481,
+    "markings_yellow": 386
+   }
+  },
+  {
+   "cx": 8,
+   "cz": -3,
+   "file": "chunk_8_-3.bin",
+   "center": [
+    1360.0,
+    0.0,
+    -400.0
+   ],
+   "tris": {
+    "asphalt": 173
+   }
+  },
+  {
+   "cx": 8,
+   "cz": -1,
+   "file": "chunk_8_-1.bin",
+   "center": [
+    1360.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 922
+   }
+  },
+  {
+   "cx": 8,
+   "cz": 1,
+   "file": "chunk_8_1.bin",
+   "center": [
+    1360.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 462,
+    "curbs": 192,
+    "markings_white": 177,
+    "markings_yellow": 138,
+    "crosswalks": 66,
+    "bridge_deck": 500,
+    "bridge_struct": 1750
+   }
+  },
+  {
+   "cx": 8,
+   "cz": 2,
+   "file": "chunk_8_2.bin",
+   "center": [
+    1360.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 1312
+   }
+  },
+  {
+   "cx": 8,
+   "cz": 3,
+   "file": "chunk_8_3.bin",
+   "center": [
+    1360.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 3123,
+    "curbs": 928
+   }
+  },
+  {
+   "cx": 8,
+   "cz": 5,
+   "file": "chunk_8_5.bin",
+   "center": [
+    1360.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "bridge_deck": 22,
+    "bridge_struct": 79
+   }
+  },
+  {
+   "cx": 8,
+   "cz": 6,
+   "file": "chunk_8_6.bin",
+   "center": [
+    1360.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "bridge_deck": 719,
+    "bridge_struct": 2520
+   }
+  },
+  {
+   "cx": 8,
+   "cz": 8,
+   "file": "chunk_8_8.bin",
+   "center": [
+    1360.0,
+    0.0,
+    1360.0
+   ],
+   "tris": {
+    "asphalt": 1231,
+    "curbs": 668
+   }
+  },
+  {
+   "cx": 8,
+   "cz": 9,
+   "file": "chunk_8_9.bin",
+   "center": [
+    1360.0,
+    0.0,
+    1520.0
+   ],
+   "tris": {
+    "asphalt": 3956,
+    "curbs": 1416
+   }
+  },
+  {
+   "cx": 8,
+   "cz": 10,
+   "file": "chunk_8_10.bin",
+   "center": [
+    1360.0,
+    0.0,
+    1680.0
+   ],
+   "tris": {
+    "asphalt": 3731,
+    "curbs": 1874
+   }
+  },
+  {
+   "cx": 8,
+   "cz": 11,
+   "file": "chunk_8_11.bin",
+   "center": [
+    1360.0,
+    0.0,
+    1840.0
+   ],
+   "tris": {
+    "asphalt": 3266,
+    "curbs": 1375
+   }
+  },
+  {
+   "cx": 8,
+   "cz": 12,
+   "file": "chunk_8_12.bin",
+   "center": [
+    1360.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 2189,
+    "curbs": 1600
+   }
+  },
+  {
+   "cx": 8,
+   "cz": 13,
+   "file": "chunk_8_13.bin",
+   "center": [
+    1360.0,
+    0.0,
+    2160.0
+   ],
+   "tris": {
+    "asphalt": 2896,
+    "curbs": 2122
+   }
+  },
+  {
+   "cx": 8,
+   "cz": 14,
+   "file": "chunk_8_14.bin",
+   "center": [
+    1360.0,
+    0.0,
+    2320.0
+   ],
+   "tris": {
+    "asphalt": 3372,
+    "curbs": 1105
+   }
+  },
+  {
+   "cx": 8,
+   "cz": 15,
+   "file": "chunk_8_15.bin",
+   "center": [
+    1360.0,
+    0.0,
+    2480.0
+   ],
+   "tris": {
+    "asphalt": 2043,
+    "curbs": 955
+   }
+  },
+  {
+   "cx": 8,
+   "cz": 16,
+   "file": "chunk_8_16.bin",
+   "center": [
+    1360.0,
+    0.0,
+    2640.0
+   ],
+   "tris": {
+    "asphalt": 1573,
+    "curbs": 1113
+   }
+  },
+  {
+   "cx": 9,
+   "cz": -16,
+   "file": "chunk_9_-16.bin",
+   "center": [
+    1520.0,
+    0.0,
+    -2480.0
+   ],
+   "tris": {
+    "asphalt": 11,
+    "markings_white": 4,
+    "markings_yellow": 4
+   }
+  },
+  {
+   "cx": 9,
+   "cz": -15,
+   "file": "chunk_9_-15.bin",
+   "center": [
+    1520.0,
+    0.0,
+    -2320.0
+   ],
+   "tris": {
+    "asphalt": 719,
+    "curbs": 392,
+    "markings_white": 887,
+    "markings_yellow": 714
+   }
+  },
+  {
+   "cx": 9,
+   "cz": -14,
+   "file": "chunk_9_-14.bin",
+   "center": [
+    1520.0,
+    0.0,
+    -2160.0
+   ],
+   "tris": {
+    "asphalt": 798,
+    "curbs": 316,
+    "markings_white": 926,
+    "markings_yellow": 690
+   }
+  },
+  {
+   "cx": 9,
+   "cz": -13,
+   "file": "chunk_9_-13.bin",
+   "center": [
+    1520.0,
+    0.0,
+    -2000.0
+   ],
+   "tris": {
+    "asphalt": 1281,
+    "curbs": 268,
+    "markings_white": 601,
+    "markings_yellow": 446,
+    "crosswalks": 244
+   }
+  },
+  {
+   "cx": 9,
+   "cz": -12,
+   "file": "chunk_9_-12.bin",
+   "center": [
+    1520.0,
+    0.0,
+    -1840.0
+   ],
+   "tris": {
+    "asphalt": 984,
+    "curbs": 352,
+    "markings_white": 766,
+    "markings_yellow": 594,
+    "crosswalks": 131
+   }
+  },
+  {
+   "cx": 9,
+   "cz": -11,
+   "file": "chunk_9_-11.bin",
+   "center": [
+    1520.0,
+    0.0,
+    -1680.0
+   ],
+   "tris": {
+    "asphalt": 972,
+    "curbs": 276,
+    "markings_white": 730,
+    "markings_yellow": 503,
+    "crosswalks": 211
+   }
+  },
+  {
+   "cx": 9,
+   "cz": -10,
+   "file": "chunk_9_-10.bin",
+   "center": [
+    1520.0,
+    0.0,
+    -1520.0
+   ],
+   "tris": {
+    "asphalt": 618,
+    "curbs": 228,
+    "markings_white": 475,
+    "markings_yellow": 471,
+    "crosswalks": 177
+   }
+  },
+  {
+   "cx": 9,
+   "cz": -9,
+   "file": "chunk_9_-9.bin",
+   "center": [
+    1520.0,
+    0.0,
+    -1360.0
+   ],
+   "tris": {
+    "asphalt": 138,
+    "curbs": 39,
+    "markings_white": 81,
+    "crosswalks": 52
+   }
+  },
+  {
+   "cx": 9,
+   "cz": -7,
+   "file": "chunk_9_-7.bin",
+   "center": [
+    1520.0,
+    0.0,
+    -1040.0
+   ],
+   "tris": {
+    "asphalt": 283
+   }
+  },
+  {
+   "cx": 9,
+   "cz": -6,
+   "file": "chunk_9_-6.bin",
+   "center": [
+    1520.0,
+    0.0,
+    -880.0
+   ],
+   "tris": {
+    "asphalt": 16
+   }
+  },
+  {
+   "cx": 9,
+   "cz": 1,
+   "file": "chunk_9_1.bin",
+   "center": [
+    1520.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "bridge_deck": 588,
+    "bridge_struct": 2058
+   }
+  },
+  {
+   "cx": 9,
+   "cz": 5,
+   "file": "chunk_9_5.bin",
+   "center": [
+    1520.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 815,
+    "curbs": 540,
+    "crosswalks": 111
+   }
+  },
+  {
+   "cx": 9,
+   "cz": 6,
+   "file": "chunk_9_6.bin",
+   "center": [
+    1520.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 1249,
+    "curbs": 904,
+    "markings_white": 204,
+    "markings_yellow": 156,
+    "crosswalks": 337,
+    "bridge_deck": 444,
+    "bridge_struct": 1550
+   }
+  },
+  {
+   "cx": 9,
+   "cz": 7,
+   "file": "chunk_9_7.bin",
+   "center": [
+    1520.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 761,
+    "curbs": 420,
+    "markings_white": 6,
+    "crosswalks": 46
+   }
+  },
+  {
+   "cx": 9,
+   "cz": 8,
+   "file": "chunk_9_8.bin",
+   "center": [
+    1520.0,
+    0.0,
+    1360.0
+   ],
+   "tris": {
+    "asphalt": 1834,
+    "curbs": 876
+   }
+  },
+  {
+   "cx": 9,
+   "cz": 9,
+   "file": "chunk_9_9.bin",
+   "center": [
+    1520.0,
+    0.0,
+    1520.0
+   ],
+   "tris": {
+    "asphalt": 2389,
+    "curbs": 1956
+   }
+  },
+  {
+   "cx": 9,
+   "cz": 10,
+   "file": "chunk_9_10.bin",
+   "center": [
+    1520.0,
+    0.0,
+    1680.0
+   ],
+   "tris": {
+    "asphalt": 1390,
+    "curbs": 1076
+   }
+  },
+  {
+   "cx": 9,
+   "cz": 11,
+   "file": "chunk_9_11.bin",
+   "center": [
+    1520.0,
+    0.0,
+    1840.0
+   ],
+   "tris": {
+    "asphalt": 1675,
+    "curbs": 1555
+   }
+  },
+  {
+   "cx": 9,
+   "cz": 12,
+   "file": "chunk_9_12.bin",
+   "center": [
+    1520.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 2695,
+    "curbs": 1290,
+    "crosswalks": 67
+   }
+  },
+  {
+   "cx": 9,
+   "cz": 13,
+   "file": "chunk_9_13.bin",
+   "center": [
+    1520.0,
+    0.0,
+    2160.0
+   ],
+   "tris": {
+    "asphalt": 2745,
+    "curbs": 2098
+   }
+  },
+  {
+   "cx": 9,
+   "cz": 14,
+   "file": "chunk_9_14.bin",
+   "center": [
+    1520.0,
+    0.0,
+    2320.0
+   ],
+   "tris": {
+    "asphalt": 1499,
+    "curbs": 804
+   }
+  },
+  {
+   "cx": 9,
+   "cz": 15,
+   "file": "chunk_9_15.bin",
+   "center": [
+    1520.0,
+    0.0,
+    2480.0
+   ],
+   "tris": {
+    "asphalt": 2778,
+    "curbs": 1851
+   }
+  },
+  {
+   "cx": 9,
+   "cz": 16,
+   "file": "chunk_9_16.bin",
+   "center": [
+    1520.0,
+    0.0,
+    2640.0
+   ],
+   "tris": {
+    "asphalt": 1309,
+    "curbs": 933
+   }
+  },
+  {
+   "cx": 10,
+   "cz": 0,
+   "file": "chunk_10_0.bin",
+   "center": [
+    1680.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 52,
+    "curbs": 24,
+    "markings_white": 66,
+    "markings_yellow": 32
+   }
+  },
+  {
+   "cx": 10,
+   "cz": 1,
+   "file": "chunk_10_1.bin",
+   "center": [
+    1680.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 3154,
+    "curbs": 2757,
+    "markings_white": 1094,
+    "markings_yellow": 883,
+    "crosswalks": 310,
+    "bridge_deck": 584,
+    "bridge_struct": 2007
+   }
+  },
+  {
+   "cx": 10,
+   "cz": 2,
+   "file": "chunk_10_2.bin",
+   "center": [
+    1680.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 1671,
+    "curbs": 1484,
+    "markings_white": 32,
+    "crosswalks": 169,
+    "bridge_deck": 80,
+    "bridge_struct": 277
+   }
+  },
+  {
+   "cx": 10,
+   "cz": 3,
+   "file": "chunk_10_3.bin",
+   "center": [
+    1680.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 1194,
+    "curbs": 836,
+    "markings_white": 46,
+    "markings_yellow": 376,
+    "crosswalks": 275
+   }
+  },
+  {
+   "cx": 10,
+   "cz": 4,
+   "file": "chunk_10_4.bin",
+   "center": [
+    1680.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 943,
+    "curbs": 668,
+    "markings_white": 28,
+    "markings_yellow": 320,
+    "crosswalks": 153
+   }
+  },
+  {
+   "cx": 10,
+   "cz": 5,
+   "file": "chunk_10_5.bin",
+   "center": [
+    1680.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 2049,
+    "curbs": 1300,
+    "markings_white": 64,
+    "markings_yellow": 456,
+    "crosswalks": 406
+   }
+  },
+  {
+   "cx": 10,
+   "cz": 6,
+   "file": "chunk_10_6.bin",
+   "center": [
+    1680.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 2050,
+    "curbs": 1240,
+    "markings_white": 880,
+    "markings_yellow": 986,
+    "crosswalks": 335
+   }
+  },
+  {
+   "cx": 10,
+   "cz": 7,
+   "file": "chunk_10_7.bin",
+   "center": [
+    1680.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 1542,
+    "curbs": 916,
+    "markings_white": 50,
+    "markings_yellow": 662,
+    "crosswalks": 338
+   }
+  },
+  {
+   "cx": 10,
+   "cz": 8,
+   "file": "chunk_10_8.bin",
+   "center": [
+    1680.0,
+    0.0,
+    1360.0
+   ],
+   "tris": {
+    "asphalt": 1192,
+    "curbs": 596,
+    "markings_yellow": 804
+   }
+  },
+  {
+   "cx": 10,
+   "cz": 9,
+   "file": "chunk_10_9.bin",
+   "center": [
+    1680.0,
+    0.0,
+    1520.0
+   ],
+   "tris": {
+    "asphalt": 1339,
+    "curbs": 772,
+    "markings_yellow": 548
+   }
+  },
+  {
+   "cx": 10,
+   "cz": 10,
+   "file": "chunk_10_10.bin",
+   "center": [
+    1680.0,
+    0.0,
+    1680.0
+   ],
+   "tris": {
+    "asphalt": 1463,
+    "curbs": 808,
+    "markings_yellow": 517
+   }
+  },
+  {
+   "cx": 10,
+   "cz": 11,
+   "file": "chunk_10_11.bin",
+   "center": [
+    1680.0,
+    0.0,
+    1840.0
+   ],
+   "tris": {
+    "asphalt": 1262,
+    "curbs": 744,
+    "markings_yellow": 779,
+    "crosswalks": 57
+   }
+  },
+  {
+   "cx": 10,
+   "cz": 12,
+   "file": "chunk_10_12.bin",
+   "center": [
+    1680.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 1288,
+    "curbs": 840,
+    "markings_yellow": 450,
+    "crosswalks": 130
+   }
+  },
+  {
+   "cx": 10,
+   "cz": 14,
+   "file": "chunk_10_14.bin",
+   "center": [
+    1680.0,
+    0.0,
+    2320.0
+   ],
+   "tris": {
+    "asphalt": 1146,
+    "curbs": 632,
+    "markings_yellow": 520
+   }
+  },
+  {
+   "cx": 10,
+   "cz": 15,
+   "file": "chunk_10_15.bin",
+   "center": [
+    1680.0,
+    0.0,
+    2480.0
+   ],
+   "tris": {
+    "asphalt": 2043,
+    "curbs": 1347,
+    "markings_yellow": 497
+   }
+  },
+  {
+   "cx": 10,
+   "cz": 16,
+   "file": "chunk_10_16.bin",
+   "center": [
+    1680.0,
+    0.0,
+    2640.0
+   ],
+   "tris": {
+    "asphalt": 1101,
+    "curbs": 837,
+    "markings_yellow": 276
+   }
+  },
+  {
+   "cx": 11,
+   "cz": -1,
+   "file": "chunk_11_-1.bin",
+   "center": [
+    1840.0,
+    0.0,
+    -80.0
+   ],
+   "tris": {
+    "asphalt": 1004,
+    "curbs": 464,
+    "markings_white": 998,
+    "markings_yellow": 947
+   }
+  },
+  {
+   "cx": 11,
+   "cz": 0,
+   "file": "chunk_11_0.bin",
+   "center": [
+    1840.0,
+    0.0,
+    80.0
+   ],
+   "tris": {
+    "asphalt": 2661,
+    "curbs": 2000,
+    "markings_white": 1200,
+    "markings_yellow": 855,
+    "crosswalks": 119
+   }
+  },
+  {
+   "cx": 11,
+   "cz": 1,
+   "file": "chunk_11_1.bin",
+   "center": [
+    1840.0,
+    0.0,
+    240.0
+   ],
+   "tris": {
+    "asphalt": 2889,
+    "curbs": 2627,
+    "markings_white": 519,
+    "markings_yellow": 460,
+    "crosswalks": 416,
+    "bridge_deck": 320,
+    "bridge_struct": 1160
+   }
+  },
+  {
+   "cx": 11,
+   "cz": 2,
+   "file": "chunk_11_2.bin",
+   "center": [
+    1840.0,
+    0.0,
+    400.0
+   ],
+   "tris": {
+    "asphalt": 1703,
+    "curbs": 1268,
+    "markings_white": 42,
+    "markings_yellow": 332,
+    "crosswalks": 380
+   }
+  },
+  {
+   "cx": 11,
+   "cz": 3,
+   "file": "chunk_11_3.bin",
+   "center": [
+    1840.0,
+    0.0,
+    560.0
+   ],
+   "tris": {
+    "asphalt": 2307,
+    "curbs": 1732,
+    "markings_white": 45,
+    "markings_yellow": 348,
+    "crosswalks": 514
+   }
+  },
+  {
+   "cx": 11,
+   "cz": 4,
+   "file": "chunk_11_4.bin",
+   "center": [
+    1840.0,
+    0.0,
+    720.0
+   ],
+   "tris": {
+    "asphalt": 1800,
+    "curbs": 1362,
+    "markings_white": 41,
+    "markings_yellow": 452,
+    "crosswalks": 399
+   }
+  },
+  {
+   "cx": 11,
+   "cz": 5,
+   "file": "chunk_11_5.bin",
+   "center": [
+    1840.0,
+    0.0,
+    880.0
+   ],
+   "tris": {
+    "asphalt": 2075,
+    "curbs": 1646,
+    "markings_white": 47,
+    "markings_yellow": 464,
+    "crosswalks": 546
+   }
+  },
+  {
+   "cx": 11,
+   "cz": 6,
+   "file": "chunk_11_6.bin",
+   "center": [
+    1840.0,
+    0.0,
+    1040.0
+   ],
+   "tris": {
+    "asphalt": 2333,
+    "curbs": 1666,
+    "markings_white": 588,
+    "markings_yellow": 810,
+    "crosswalks": 599
+   }
+  },
+  {
+   "cx": 11,
+   "cz": 7,
+   "file": "chunk_11_7.bin",
+   "center": [
+    1840.0,
+    0.0,
+    1200.0
+   ],
+   "tris": {
+    "asphalt": 1652,
+    "curbs": 1222,
+    "markings_white": 581,
+    "markings_yellow": 500,
+    "crosswalks": 329
+   }
+  },
+  {
+   "cx": 11,
+   "cz": 8,
+   "file": "chunk_11_8.bin",
+   "center": [
+    1840.0,
+    0.0,
+    1360.0
+   ],
+   "tris": {
+    "asphalt": 1120,
+    "curbs": 424,
+    "markings_white": 737,
+    "markings_yellow": 693
+   }
+  },
+  {
+   "cx": 11,
+   "cz": 9,
+   "file": "chunk_11_9.bin",
+   "center": [
+    1840.0,
+    0.0,
+    1520.0
+   ],
+   "tris": {
+    "asphalt": 2315,
+    "curbs": 1376,
+    "markings_white": 644,
+    "markings_yellow": 570,
+    "crosswalks": 325
+   }
+  },
+  {
+   "cx": 11,
+   "cz": 10,
+   "file": "chunk_11_10.bin",
+   "center": [
+    1840.0,
+    0.0,
+    1680.0
+   ],
+   "tris": {
+    "asphalt": 1452,
+    "curbs": 1004,
+    "markings_white": 622,
+    "markings_yellow": 670,
+    "crosswalks": 240
+   }
+  },
+  {
+   "cx": 11,
+   "cz": 11,
+   "file": "chunk_11_11.bin",
+   "center": [
+    1840.0,
+    0.0,
+    1840.0
+   ],
+   "tris": {
+    "asphalt": 725,
+    "curbs": 365,
+    "markings_white": 755,
+    "markings_yellow": 702,
+    "crosswalks": 48
+   }
+  },
+  {
+   "cx": 11,
+   "cz": 12,
+   "file": "chunk_11_12.bin",
+   "center": [
+    1840.0,
+    0.0,
+    2000.0
+   ],
+   "tris": {
+    "asphalt": 1722,
+    "curbs": 991,
+    "markings_white": 486,
+    "markings_yellow": 851,
+    "crosswalks": 215
+   }
+  },
+  {
+   "cx": 11,
+   "cz": 13,
+   "file": "chunk_11_13.bin",
+   "center": [
+    1840.0,
+    0.0,
+    2160.0
+   ],
+   "tris": {
+    "asphalt": 575,
+    "curbs": 288,
+    "markings_white": 633,
+    "markings_yellow": 608,
+    "crosswalks": 46
+   }
+  },
+  {
+   "cx": 11,
+   "cz": 14,
+   "file": "chunk_11_14.bin",
+   "center": [
+    1840.0,
+    0.0,
+    2320.0
+   ],
+   "tris": {
+    "asphalt": 1983,
+    "curbs": 1316,
+    "markings_white": 466,
+    "markings_yellow": 356,
+    "crosswalks": 344
+   }
+  },
+  {
+   "cx": 11,
+   "cz": 15,
+   "file": "chunk_11_15.bin",
+   "center": [
+    1840.0,
+    0.0,
+    2480.0
+   ],
+   "tris": {
+    "asphalt": 1622,
+    "curbs": 1172,
+    "markings_white": 548,
+    "markings_yellow": 398,
+    "crosswalks": 312
+   }
+  },
+  {
+   "cx": 11,
+   "cz": 16,
+   "file": "chunk_11_16.bin",
+   "center": [
+    1840.0,
+    0.0,
+    2640.0
+   ],
+   "tris": {
+    "asphalt": 1074,
+    "curbs": 704,
+    "markings_white": 399,
+    "markings_yellow": 252,
+    "crosswalks": 210
+   }
+  }
+ ],
+ "tris": {
+  "asphalt": 1203427,
+  "curbs": 482024,
+  "markings_white": 148357,
+  "markings_yellow": 226506,
+  "crosswalks": 69348,
+  "bridge_deck": 4796,
+  "bridge_struct": 16786
+ },
+ "stats": {
+  "chains": 3511,
+  "junctions": 1868,
+  "crosswalks": 1795,
+  "surface_area_m2": 1866181.4870355676,
+  "tri_area_m2": 1866181.486975946,
+  "degree_hist": {
+   "1": 576,
+   "2": 7858,
+   "3": 1675,
+   "4": 335,
+   "5": 5
+  },
+  "snap": {}
+ },
+ "source": "OpenStreetMap contributors (ODbL 1.0)"
+}

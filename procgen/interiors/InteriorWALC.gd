@@ -24,8 +24,6 @@ const OUTER_SLAB_RECT: Rect2 = Rect2(-22.00, -34.00, 46.00, 71.00)
 const ROTUNDA_VOID_RECT: Rect2 = Rect2(-11.00, -11.00, 22.00, 22.00)
 const OCULUS_VOID_RECT: Rect2 = Rect2(-6.50, -6.50, 13.00, 13.00)
 
-const SCENE_BOILERKEY_DOOR: String = "res://entities/interactables/BoilerKeyDoor.tscn"
-const SCENE_BRIGHTSPACE_LOG: String = "res://entities/interactables/BrightspaceAudioLog.tscn"
 const SCENE_HACKABLE_TERMINAL: String = "res://entities/interactables/HackableTerminal.tscn"
 
 const SOCKET_PORTAL_WEST: StringName = &"Portal_West_Colonnade"
@@ -215,57 +213,6 @@ static func mount_interactables(interior_root: Node3D) -> Array[Node3D]:
 		interactables_parent.name = "Interactables"
 		interior_root.add_child(interactables_parent)
 
-	# 1. BoilerKeyDoor at Sockets/Socket_Door_WALC_WeightVault
-	var existing_door: Node3D = _find_mounted_interactable(
-		interactables_parent,
-		"Door_WALC_WeightVault",
-		&"door_id",
-		VAULT_DOOR_ID
-	)
-	if is_instance_valid(existing_door) and existing_door is Node3D:
-		mounted.append(existing_door)
-	elif is_instance_valid(sockets_node) and sockets_node is Node3D:
-		var raw_door_mk: Node = sockets_node.get_node_or_null("Socket_Door_WALC_WeightVault")
-		if is_instance_valid(raw_door_mk) and raw_door_mk is Marker3D:
-			var door_scene: PackedScene = _load_packed_scene(SCENE_BOILERKEY_DOOR)
-			if is_instance_valid(door_scene) and door_scene is PackedScene:
-				var door_var: Node = door_scene.instantiate()
-				if is_instance_valid(door_var) and door_var is Node3D:
-					var door_inst: Node3D = door_var as Node3D
-					door_inst.name = "Door_WALC_WeightVault"
-					door_inst.set(&"is_tunnel_hatch", false)
-					door_inst.set(&"door_id", VAULT_DOOR_ID)
-					door_inst.set(&"door_label", VAULT_DOOR_LABEL)
-					door_inst.set(&"open_slide_distance", 2.85)
-					InteriorKitScript.mount_boilerkey_door(
-						door_inst,
-						raw_door_mk as Marker3D,
-						interactables_parent
-					)
-					mounted.append(door_inst)
-
-	# 2. BrightspaceAudioLog at Sockets/Socket_Log_BS01
-	var existing_log: Node3D = _find_mounted_interactable(
-		interactables_parent,
-		"AudioLog_BS01",
-		&"log_id",
-		READING_LOG_ID
-	)
-	if is_instance_valid(existing_log) and existing_log is Node3D:
-		mounted.append(existing_log)
-	elif is_instance_valid(sockets_node) and sockets_node is Node3D:
-		var raw_log_mk: Node = sockets_node.get_node_or_null("Socket_Log_BS01")
-		if is_instance_valid(raw_log_mk) and raw_log_mk is Marker3D:
-			var log_scene: PackedScene = _load_packed_scene(SCENE_BRIGHTSPACE_LOG)
-			if is_instance_valid(log_scene) and log_scene is PackedScene:
-				var log_var: Node = log_scene.instantiate()
-				if is_instance_valid(log_var) and log_var is Node3D:
-					var log_inst: Node3D = log_var as Node3D
-					log_inst.name = "AudioLog_BS01"
-					log_inst.set(&"log_id", READING_LOG_ID)
-					interactables_parent.add_child(log_inst)
-					_align_node_to_socket(log_inst, raw_log_mk as Marker3D, interactables_parent)
-					mounted.append(log_inst)
 
 	# 3. HackableTerminal at Sockets/Socket_WALC_WeightVaultTerminal
 	var existing_term: Node3D = _find_mounted_interactable(

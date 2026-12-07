@@ -295,7 +295,18 @@ func _acquire_slot(pool: Array[Dictionary], requested_priority: int, now_ms: int
 	return victim
 
 
+## Legacy bus names -> BOILER DOWN buses (compat buses may still exist; the new ones are preferred).
+const LEGACY_BUS_MAP: Dictionary = {
+	&"Music_Synthwave": &"Music",
+	&"Voice_Aurelius": &"Voice_PA",
+}
+
+
 func _resolve_valid_bus(bus_name: StringName) -> StringName:
+	if LEGACY_BUS_MAP.has(bus_name):
+		var preferred: StringName = LEGACY_BUS_MAP[bus_name]
+		if AudioServer.get_bus_index(preferred) >= 0:
+			return preferred
 	if bus_name != &"" and AudioServer.get_bus_index(bus_name) >= 0:
 		return bus_name
 	if AudioServer.get_bus_index(DEFAULT_BUS) >= 0:

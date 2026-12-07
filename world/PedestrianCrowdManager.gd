@@ -1,499 +1,1408 @@
 class_name PedestrianCrowdManager
 extends Node3D
-## GPU-Instanced Purdue Student Crowd Manager (Milestone M_DENSITY).
-## Renders a bounded pool of 232 sculpted hooded raincoat, umbrella, and jacket
-## Purdue students (HARD_MAX_CROWD = 256) via 3 always-populated variant
-## MultiMeshInstance3Ds plus a shared ground-locked contact-shadow
-## MultiMeshInstance3D (Child 0 is ALWAYS StudentCrowdRaincoatMMI with 104
-## moving agents, >= 36 and <= 256, for E2E compatibility).
-## Uses zero-allocation Packed*Array SoA simulation buffers, direct inline trig
-## transform packing, non-headless camera-distance stagger & non-singular 1e-4
-## micro-scale GPU culling (strictly bypassed on headless), wet-fabric &
-## analytical wrap-SSS skin shaders (never subsurf_scatter_enabled), upright
-## stride kinematics, dynamic CampusInfillBuilder exclusion sync, 4 Resonance
-## Coupler exclusions, 54m Boss-Arena evacuation, and an 8m Professor Witt guard.
+## BOILER DOWN — student civilian crowd (client-local cosmetic simulation, no RPCs).
+##
+## Students walk a campus walk graph (Map's CampusPathGraph when present, else OSM walkways + generated
+## sidewalks — see entities/npcs/crowd/WalkGraph.gd) between academic buildings and residence halls.
+## They sense the synced enemies (group "enemies") and gunfire/explosions locally: flee along the graph away
+## from the threat, cower when cornered, cheer when a sector is liberated, and thank players afterwards.
+##
+## Perf: structure-of-arrays simulation, staggered decisions, A* budget per frame, no physics bodies.
+## Near LOD = pooled StudentRig instances (<= 24 within ~35 m of the camera), mid LOD = MultiMesh flipbook
+## (StudentAppearance.build_lod_mesh) to ~150 m, culled beyond. Capsule MultiMesh fallback when the visual
+## module is missing. Heights from a guarded world height method, else cached physics rays, else y=0.
+##
+## API (life_mount / tests):
+##   setup(world:Node3D, opts:={})   opts: seed:int, max_agents:int, focus_provider:Callable, render:bool,
+##                                         graph:RefCounted (pre-built WalkGraph), auto_process:bool
+##   set_max_agents(n), get_agent_count(), get_agent_snapshot() -> Array[Dictionary]
+##   trigger_panic(origin, radius), notify_sector_state(id, state), set_focus_positions(points)
+##   step_simulation(delta)  (manual stepping for headless tests)
 
-# ==============================================================================
-# 1. Constants & Agent State Enum
-# ==============================================================================
-enum AgentState {
-	WALK = 0,
-	IDLE = 1,
-	FLEE = 2,
-	DETAINED = 3,
+signal civilian_reaction(kind: StringName, pos: Vector3)
+
+const WalkGraphScript: Script = preload("res://entities/npcs/crowd/WalkGraph.gd")
+const SectorFallback: Script = preload("res://entities/npcs/crowd/SectorFallback.gd")
+const CivilianLines: Script = preload("res://entities/npcs/crowd/CivilianLines.gd")
+const STUDENT_APPEARANCE_PATH: String = "res://entities/npcs/visual/StudentAppearance.gd"
+const OSM_LOADER_PATH: String = "res://world/osm/OsmCampusLoader.gd"
+
+const ST_WALK: int = 0
+const ST_IDLE: int = 1
+const ST_FLEE: int = 2
+const ST_COWER: int = 3
+const ST_CHEER: int = 4
+const ST_EVAC: int = 5
+const ST_DORMANT: int = 6
+const ST_SIT: int = 7      # on a bench seat (or a synthetic seat -> sit_ground)
+const ST_LAWN: int = 8     # sitting / lying on a lawn
+const ST_CHAT: int = 9     # standing in a chat circle
+const STATE_NAMES: Array[StringName] = [&"walk", &"idle", &"flee", &"cower", &"cheer", &"evacuate", &"dormant", &"sit", &"lawn", &"chat"]
+const SocialSpots: Script = preload("res://entities/npcs/crowd/CrowdSocialSpots.gd")
+const PathWorkerScript: Script = preload("res://entities/npcs/crowd/CrowdPathWorker.gd")
+const RigBuilderScript: Script = preload("res://entities/npcs/crowd/CrowdRigBuilder.gd")
+const SIT_BENCH_R: float = 24.0        # free bench search radius on arrival
+const SIT_PASS_R: float = 9.0          # passing a free bench mid-walk
+const LAWN_R: float = 28.0
+const SOCIAL_PASS_P: float = 0.0015    # per decide tick while walking solo
+const SOC_APPROACH_SPEED: float = 1.1
+const OFF_RETURN_SPEED: float = 1.2    # m/s an off-path agent drifts back onto its walkway
+const GROUP_P: float = 0.26            # chance a new solo walker brings 1-3 friends
+const SEED_SOCIAL_P: float = 0.12      # initial population already seated on benches / lawns
+const GROUP_CHAT_PASS_P: float = 0.0015 # per decide tick: a walking group stops for a quick chat (~every 45 s)
+const GROUP_SPEED: float = 1.25        # groups stroll
+const LOD_POSES: Array[StringName] = [&"sit_bench", &"sit_ground", &"lie_lawn"]
+const BENCH_RESCANS: Array[float] = [5.0, 15.0, 40.0]
+
+const MOUNT_NONE: int = 0
+const MOUNT_BIKE: int = 1
+const MOUNT_SCOOTER: int = 2
+const MOUNT_BOARD: int = 3
+
+const PRESET_BUDGET: Dictionary = {"low": 60, "medium": 140, "med": 140, "auto": 140, "high": 260, "ultra": 400}
+const HARD_MAX_AGENTS: int = 512
+
+const THREAT_R: float = 25.0
+const CALM_R: float = 34.0
+const CORNER_R: float = 11.0
+const BUBBLE_R: float = 170.0
+const DESPAWN_R: float = 215.0
+const NEAR_R: float = 35.0
+const NEAR_MAX: int = 24
+const MID_R: float = 150.0
+const DECIDE_DIV: int = 4
+const PATHS_PER_FRAME: int = 3
+const RIG_BUILDS_PER_FRAME: int = 1   # synchronous fallback only (no WorkerThreadPool / rig_async = false)
+const RIG_ASYNC_MAX: int = 3          # rig meshes built on worker threads at once
+const RIG_ATTACH_PER_FRAME: int = 1   # finished rigs added to the tree per frame (main thread)
+const BENCH_SCAN_NODES: int = 300     # scene nodes visited per frame by the incremental bench scan
+const RIG_CACHE_MAX: int = 40
+const RIG_FULL_R: float = 22.0         # near rigs on screen closer than this animate at full rate
+const RIG_ONSCREEN_DOT: float = 0.45   # cos of the half-angle treated as on screen (generous vs the FOV)
+const AABB_SLACK: float = 30.0
+const HEIGHT_RAYS_PER_TICK: int = 48
+const TRIP_MIN: float = 50.0
+const TRIP_MAX: float = 420.0
+const LAT_MAX: float = 0.9
+const LAT_TIGHT: float = 0.3
+
+const DENSITY_UNKNOWN: float = 0.75
+const DENSITY_LOCKED: float = 0.4      # occupied sectors still read as inhabited (students hurry / hide at doors)
+const DENSITY_CONTESTED: float = 0.65
+const LOCKED_INSIDE_P: float = 0.3      # chance a door-huddler in a locked sector goes inside after a cower bout
+const LOCKED_STAY_P: float = 0.5        # chance a door-huddler in a locked sector keeps hiding after a cower bout
+const DENSITY_LIBERATED: float = 1.0
+## Safe zones (HUB + Rest Stops): at least SAFE_MIN agents within SAFE_R regardless of sector state.
+const HUB_POS := Vector3(0.0, 0.0, 10.0)
+const SAFE_R: float = 120.0
+const SAFE_MIN: int = 25
+const SAFE_DENSITY: float = 0.9
+const REST_STOPS_JSON := "res://data/reststops/stops.json"
+## Time-sliced A*: one shared expansion budget per frame; long searches resume next frame.
+const PATH_BUDGET_PER_FRAME: int = 300   # ~0.9 ms at ~3 us/expansion (was 3000 = up to 12 ms spikes); count-based, so deterministic
+const PATH_MAX_EXPAND: int = 6000
+const ASTAR_INFLIGHT_MAX: int = 4     # worker-thread A* searches in flight at once
+const BUBBLE_MAX_PER_FRAME: int = 8     # bubble slots (spawn / despawn checks) worked off per frame
+const LOCKED_HURRY: float = 1.4
+const PANIC_MAX: int = 24
+## CPU LOD (map_to_all_cpu_budget.md): movement full rate < TIER0_R, 1/4 rate < TIER1_R, 1/8 beyond.
+const TIER0_R: float = 30.0
+const TIER1_R: float = 80.0
+
+const BARK_COOLDOWN: Dictionary = {
+	&"civ_flee": 7.0, &"civ_cower": 8.0, &"civ_cheer": 2.5, &"civ_grateful": 14.0, &"civ_idle": 28.0,
 }
+const BARK_HEAR_R: float = 45.0
 
-const DEFAULT_CROWD_COUNT: int = 380
-const HARD_MAX_CROWD: int = 512
-const CAMPUS_CLAMP_XZ: float = 392.0
+# --- configuration / environment ---
+var _world: Node3D = null
+var _setup_done: bool = false
+var _render_enabled: bool = true
+var _seed: int = 1337
+var _rng := RandomNumberGenerator.new()
+var _graph: RefCounted = null
+var _max_agents: int = 140
+var _focus_provider: Callable = Callable()
+var _focus: PackedVector3Array = PackedVector3Array()
+var _focus_explicit: bool = false
+var _focus_timer: float = 0.0
+var _frame: int = 0
+var _time: float = 0.0
 
-const WALK_SPEED_MIN: float = 1.25
-const WALK_SPEED_MAX: float = 1.55
-const FLEE_SPEED_MIN: float = 5.4
-const FLEE_SPEED_MAX: float = 6.4
+# --- SoA agent arrays ---
+var _n: int = 0
+var _px := PackedFloat32Array()
+var _py := PackedFloat32Array()
+var _pz := PackedFloat32Array()
+var _yaw := PackedFloat32Array()
+var _seg_a := PackedInt32Array()
+var _seg_b := PackedInt32Array()
+var _seg_t := PackedFloat32Array()
+var _seg_len := PackedFloat32Array()
+var _lat := PackedFloat32Array()
+var _state := PackedByteArray()
+var _timer := PackedFloat32Array()
+var _speed := PackedFloat32Array()
+var _walk_speed := PackedFloat32Array()
+var _path: Array[PackedInt32Array] = []
+var _path_i := PackedInt32Array()
+var _dest := PackedInt32Array()
+var _need_plan := PackedByteArray()
+var _agent_seed := PackedInt32Array()
+var _variant := PackedInt32Array()
+var _mount := PackedByteArray()
+var _phase := PackedFloat32Array()
+var _sector := PackedInt32Array()
+var _flee_x := PackedFloat32Array()
+var _flee_z := PackedFloat32Array()
+var _keep := PackedFloat32Array()     # density lottery ticket per slot (0..1)
+var _idle_kind := PackedByteArray()   # 0 idle, 1 phone, 2 wave/chat (sit/lawn: pose variant)
+# social: groups, seats, lawns, chat circles
+var _grp_lead := PackedInt32Array()     # -1 solo, == i leader, else index of the leader
+var _grp_id := PackedInt32Array()       # group id (0 = none); followers must match their leader's id
+var _grp_back := PackedFloat32Array()   # follower distance behind the leader along the segment
+var _soc_x := PackedFloat32Array()      # social target (seat / lawn spot / circle slot)
+var _soc_z := PackedFloat32Array()
+var _soc_y := PackedFloat32Array()
+var _soc_yaw := PackedFloat32Array()
+var _soc_ref := PackedInt32Array()      # seat index while ST_SIT, else -1
+var _soc_resume := PackedByteArray()    # social state to go back to after a liberation cheer (0 = none)
+var _soc_phase := PackedByteArray()     # 0 walking over, 1 settled
+var _off_x := PackedFloat32Array()      # off-path offset that fades out while walking back onto the path
+var _off_z := PackedFloat32Array()
+var _offg := PackedByteArray()          # 1 = agent is off its segment; capture the offset at next placement
+var _spots = null                       # CrowdSocialSpots instance (untyped: dynamic calls)
+var _grp_lat := PackedFloat32Array()    # follower lateral offset relative to the leader (m, scaled by path room)
+var _grp_rank := PackedByteArray()      # follower rank 1..3 (spacing on tight paths)
+var _ground_fn: bool = false            # _osm_ls has get_ground_height
+var _lod_frames: int = 2                # LOD frames per variant (2 walk; 5 = walk + sit_bench/sit_ground/lie)
+var _osm_ls: Script = null
+var _bench_scan_i: int = 0
+var _bench_scan_t: float = 0.0
+var _next_grp_id: int = 1
+var _pose_lod: bool = false             # appearance provides build_lod_pose_mesh(variant, pose)
 
-const FOUNTAIN_CENTER := Vector2(35.0, -175.0)
-const FOUNTAIN_EXCLUSION_R: float = 24.8
-const BELL_TOWER_EXCLUSION_R: float = 12.0
-const BOSS_ARENA_EVAC_R: float = 54.0
-const BOSS_ARENA_EVAC_TARGET_R: float = 58.0
-const WITT_HUB_CENTER := Vector2(141.0, -149.2)
-const WITT_HUB_EXCLUSION_R: float = 8.0
-const RESONANCE_COUPLER_CENTERS: Array[Vector2] = [
-	Vector2(-28.0, -28.0),
-	Vector2(28.0, -28.0),
-	Vector2(-28.0, 28.0),
-	Vector2(28.0, 28.0),
-]
-const RESONANCE_COUPLER_EXCLUSION_R: float = 3.2
-const RECENT_SHOT_WINDOW_SEC: float = 8.0
+# --- graph-side caches ---
+var _node_amp := PackedFloat32Array()  # lateral amplitude per node (-1 = unknown)
+var _node_h_state := PackedByteArray() # 0 unknown, 1 resolved, 2 queued
+var _height_queue := PackedInt32Array()
+var _height_mode: int = 0              # 0 none/flat, 1 world method, 2 physics ray
+var _height_method: StringName = &""
+var _height_arg_kind: int = 0          # 0 Vector3, 1 Vector2, 2 (x, z)
+var _comp_pois: Dictionary = {}        # comp id -> PackedInt32Array of poi node ids
+var _poi_nodes := PackedInt32Array()
+var _poi_kind := PackedByteArray()     # 0 academic, 1 residence
+var _plan_queue := PackedInt32Array()
 
-const MATERIAL_LIBRARY_PATH: String = "res://materials/MaterialLibrary.gd"
-const INFILL_BUILDER_PATH: String = "res://procgen/CampusInfillBuilder.gd"
-const VARIANT_RAINCOAT_ASSET_ID: StringName = &"npc_pedestrian_raincoat"
-const VARIANT_UMBRELLA_ASSET_ID: StringName = &"npc_pedestrian_umbrella"
-const VARIANT_JACKET_ASSET_ID: StringName = &"npc_pedestrian_jacket_backpack"
-const SHADOW_QUAD_SIZE := Vector2(0.95, 0.95)
-const SHADOW_CUSTOM_DATA := Color(0.66, 1.0, 0.58, 0.0)
-const SHADOW_GROUND_LIFT_Y: float = 0.008
+# --- sectors / threats ---
+var _sector_ids: Array[StringName] = []
+var _sector_state: Dictionary = {}      # StringName -> StringName
+var _defs_live: bool = false
+var _defs: Array = []
+var _poly_defs: Array = []             # [{id, polygon, aabb:Rect2}] from SectorDefs (authoritative shapes)
+var _defs_timer: float = 0.0
+var _enemy_pos := PackedVector3Array()
+var _enemy_timer: float = 0.0
+var _panic_pts: Array[Vector4] = []     # (x, z, radius, ttl)
+var _player_pos := PackedVector3Array()
+var _respawn_timer: float = 0.0
+var _wake_boost: float = 0.0
 
-# Non-headless GPU LOD & dense visible_instance_count culling thresholds (strictly bypassed on headless).
-const LOD_FULL_EULER_DIST_SQ: float = 75.0 * 75.0
-const LOD_NEAR_SIM_DIST_SQ: float = 75.0 * 75.0
-const LOD_CULL_DIST_SQ: float = 165.0 * 165.0
-const LOD_SHADOW_CULL_DIST_SQ: float = 82.0 * 82.0
-const LOD_CAM_JUMP_DIST_SQ: float = 25.0 * 25.0
-const MICRO_CULL_SCALE: float = 0.0001
+# --- barks ---
+var _bark_next: Dictionary = {}
+var _bark_counts: Dictionary = {}
+var _last_bark: Dictionary = {}
+var _last_line_idx: Dictionary = {}
+var _cheer_bark_queue: Array[Vector3] = []
+var _cheer_bark_timer: float = 0.0
 
-# Spawn-only camera/vantage & vehicle comfort clearances.
-const VP01_CAM_XZ := Vector2(-34.0, 52.0)
-const VP01_CLEAR_R_SQ: float = 8.0 * 8.0
-const VP02_CAM_XZ := Vector2(-42.0, 285.0)
-const VP02_CLEAR_R_SQ: float = 14.0 * 14.0
-const VP03_CAM_XZ := Vector2(22.0, -114.0)
-const VP03_CLEAR_R_SQ: float = 12.0 * 12.0
-const VP03_WEDGE_RECT := Rect2(4.0, -146.0, 22.0, 32.0)
-const VP04_PLAYER_XZ := Vector2(36.0, 42.0)
-const VP04_CLEAR_R_SQ: float = 7.5 * 7.5
-const VP08_MAYA_XZ := Vector2(142.45, -151.18)
-const VP08_CLEAR_R_SQ: float = 10.0 * 10.0
-const VP08_CORRIDOR_DIR := Vector2(-0.651289, 0.758830)
-const VP08_CORRIDOR_MAX_T: float = 38.0
-const VP08_CORRIDOR_HALF_W: float = 6.5
-const SCOOTER_SPAWN_XZ := Vector2(145.0, -138.0)
-const SCOOTER_CLEAR_R_SQ: float = 4.0 * 4.0
-const SPECIAL_SPAWN_XZ := Vector2(160.0, 204.0)
-const SPECIAL_CLEAR_R_SQ: float = 5.5 * 5.5
-
-# Lifted Midwest blue-hour dusk outerwear palettes with subtle Purdue Old Gold & Campus Cream accents
-# (sRGB; converted via srgb_to_linear() for MultiMesh buffer so student silhouettes read cleanly at dusk!).
-const RAINCOAT_COLORS: Array[Color] = [
-	Color(0.24, 0.27, 0.32, 1.0),  # Storm Slate
-	Color(0.20, 0.29, 0.42, 1.0),  # Collegiate Cobalt Navy
-	Color(0.68, 0.56, 0.34, 1.0),  # Purdue Old Gold
-	Color(0.76, 0.72, 0.64, 1.0),  # Campus Cream
-	Color(0.26, 0.35, 0.26, 1.0),  # Wet Sage Olive
-	Color(0.38, 0.17, 0.19, 1.0),  # Collegiate Burgundy
-	Color(0.56, 0.46, 0.30, 1.0),  # Warm Ochre Khaki
-	Color(0.38, 0.36, 0.34, 1.0),  # Warm Stone Taupe
-]
-const UMBRELLA_COLORS: Array[Color] = [
-	Color(0.70, 0.58, 0.36, 1.0),  # Purdue Old Gold
-	Color(0.78, 0.74, 0.67, 1.0),  # Campus Cream
-	Color(0.22, 0.32, 0.46, 1.0),  # Deep Collegiate Blue
-	Color(0.42, 0.18, 0.20, 1.0),  # Rich Crimson Burgundy
-	Color(0.34, 0.38, 0.44, 1.0),  # Rain Slate
-	Color(0.26, 0.36, 0.30, 1.0),  # Campus Pine
-]
-const JACKET_COLORS: Array[Color] = [
-	Color(0.66, 0.55, 0.34, 1.0),  # Purdue Old Gold
-	Color(0.75, 0.71, 0.63, 1.0),  # Campus Cream
-	Color(0.22, 0.30, 0.44, 1.0),  # Boiler Navy
-	Color(0.28, 0.32, 0.36, 1.0),  # Charcoal Heather
-	Color(0.29, 0.37, 0.28, 1.0),  # Campus Olive
-	Color(0.40, 0.18, 0.20, 1.0),  # Oxblood Jacket
-]
-const PURDUE_JACKET_COLORS: Array[Color] = RAINCOAT_COLORS
-
-# 12 synchronized landmark exclusion rects matching PropBuilder.gd.
-const LANDMARK_EXCLUSIONS: Array[Rect2] = [
-	Rect2(-287.0, -91.0, 80.0, 60.0),   # Lawson CS
-	Rect2(183.0, -175.0, 69.0, 72.0),   # MSEE / Knoy / BIDC
-	Rect2(85.0, 213.0, 156.0, 52.0),    # PMU / Stewart
-	Rect2(-312.0, 300.0, 74.0, 48.0),   # Birck Nanotech
-	Rect2(-330.0, 265.0, 20.0, 40.0),   # State St Checkpoint
-	Rect2(122.0, -180.0, 46.0, 40.0),   # BHEE
-	Rect2(-128.0, 120.0, 46.0, 50.0),   # MATH
-	Rect2(-162.0, -78.0, 59.0, 46.0),   # Elliott Hall
-	Rect2(-239.0, -312.0, 46.0, 52.0),  # Armory
-	Rect2(357.0, 268.0, 16.0, 34.0),    # Wabash Barricade
-	Rect2(72.0, 14.0, 66.0, 82.0),      # WALC
-	Rect2(-60.0, -152.0, 70.0, 38.0),   # Hovde Hall
-]
-
-const MEMORIAL_MALL_GRASS := Rect2(-80.0, 55.0, 125.0, 130.0)
-
-static var _math_geo_script: Script = null
-static var _cached_student_mesh: ArrayMesh = null
-static var _infill_builder_script: Script = null
-
-# ==============================================================================
-# 2. Public State Properties (Zero Method-Name Collisions)
-# ==============================================================================
-var panic_active: bool = false
-var flee_active: bool = false
-var crowd_state: StringName = &"calm"
-
-# ==============================================================================
-# 3. SoA Simulation Buffers & Scene Nodes
-# ==============================================================================
-var _mmi: MultiMeshInstance3D = null  # Alias of Child 0 (_mmi_raincoat)
-var _mmi_raincoat: MultiMeshInstance3D = null
-var _mmi_umbrella: MultiMeshInstance3D = null
-var _mmi_jacket: MultiMeshInstance3D = null
-var _mmi_shadow: MultiMeshInstance3D = null
-var _crowd_count: int = DEFAULT_CROWD_COUNT
-var _count_raincoat: int = 160
-var _count_umbrella: int = 120
-var _count_jacket: int = 100
-var _zones: Array[Dictionary] = []
-var _infill_exclusions: Array[Rect2] = []
-var _infill_q00: Array[Rect2] = []
-var _infill_q10: Array[Rect2] = []
-var _infill_q01: Array[Rect2] = []
-var _infill_q11: Array[Rect2] = []
-var _infill_exclusions_loaded: bool = false
-
-var _positions := PackedVector3Array()
-var _velocities := PackedVector3Array()
-var _targets := PackedVector3Array()
-var _yaws := PackedFloat32Array()
-var _walk_speeds := PackedFloat32Array()
-var _flee_speeds := PackedFloat32Array()
-var _phases := PackedFloat32Array()
-var _heights := PackedFloat32Array()
-var _state_timers := PackedFloat32Array()
-var _states := PackedInt32Array()
-var _zone_ids := PackedInt32Array()
-var _seed_angles := PackedFloat32Array()
-var _ground_ys := PackedFloat32Array()
-var _jacket_colors := PackedColorArray()
-var _cam_dist_sq := PackedFloat32Array()
-var _dirty_mask := PackedByteArray()
-var _was_micro_culled := PackedByteArray()
-var _was_shadow_culled := PackedByteArray()
-var _mm_buf_raincoat := PackedFloat32Array()
-var _mm_buf_umbrella := PackedFloat32Array()
-var _mm_buf_jacket := PackedFloat32Array()
-var _mm_buf_shadow := PackedFloat32Array()
-
-var _sim_clock_sec: float = 0.0
-var _sim_tick: int = 0
-var _last_cam_pos: Vector3 = Vector3.ZERO
-var _has_last_cam_pos: bool = false
-var _panic_timer: float = 0.0
-var _current_heat_stars: int = 0
-var _boss_arena_evac_active: bool = false
-var _last_threat_origin: Vector3 = Vector3.ZERO
-var _last_shot_time_sec: float = -100.0
-var _initialized: bool = false
-var _signals_connected: bool = false
+# --- rendering ---
+var _appearance: Script = null
+var _node_y := PackedFloat32Array()       # manager-owned per-node ground height (avoids COW on graph)
+var _lod_variants: int = 1
+var _mm: Array[MultiMeshInstance3D] = []
+var _mm_buf: Array[PackedFloat32Array] = []
+var _mm_count := PackedInt32Array()
+var _mm_prev_count := PackedInt32Array()
+var _mm_stride: int = 12
+var _fallback_visual: bool = false
+var _rig_root: Node3D = null
+var _rig_cache: Dictionary = {}         # agent seed -> Node3D
+var _bubble_start: int = 0
+var _bubble_k: int = 0
+var _bubble_pending: int = 0
+var _rig_jobs: Dictionary = {}          # agent seed -> [WorkerThreadPool task id, out Array]
+var rig_async: bool = true              # build rig meshes on worker threads (main thread only attaches)
+var _rig_last_used: Dictionary = {}     # agent seed -> frame
+var _rig_anim: Dictionary = {}          # agent seed -> StringName
+var _near_agents := PackedInt32Array()
+var _near_flag := PackedByteArray()     # 1 = agent drawn as a near rig this frame
+var _cand_d := PackedFloat32Array()
+var _cand_i := PackedInt32Array()
+var _vis_idx := PackedInt32Array()
+var _vis_bucket := PackedInt32Array()
+var _sorted_idx := PackedInt32Array()
+var _bucket_off := PackedInt32Array()
+var _bucket_fill := PackedInt32Array()
+var _mid_skip: bool = false
+var _near_changed: bool = true
+var _aabb_centre := Vector3(1e9, 0.0, 1e9)
+var _aabb_dirty: bool = true
+var _rig_spd: Dictionary = {}           # agent seed -> last speed sent to set_anim
+var _rig_lod: Dictionary = {}           # agent seed -> anim LOD tier sent to set_anim_lod
+var _rig_has_set_anim: bool = false
+var _rig_has_tick: bool = false
+var _rig_has_lod: bool = false
+var _cam_pos: Vector3 = Vector3.ZERO
+var _shadows: bool = false
+var _bus_connected: bool = false
+var _job: RefCounted = null          # WalkGraph PathJob (resumable A*)
+var _job_agent: int = -1
+var astar_async: bool = true            # A* on WorkerThreadPool; results applied on the main thread in request order
+var _ajobs: Array = []                  # in flight, request order: [task id, CrowdPathWorker, agent, from, dest]
+var _ajob_pool: Array = []              # idle CrowdPathWorker objects (scratch sized on the main thread)
+var _rig_split: bool = false            # worker builds the body mesh only; nodes are assembled on the main thread
+var _job_from: int = -1
+var _job_dest: int = -1
+var _path_budget_used: int = 0       # expansions spent in the last plan pass (stats/tests)
+var _safe_pts := PackedVector3Array()
+var _safe_loaded: bool = false
+# Cinematic pause (set_cinematic_pause) + safety-net poll of group "cinematic_playing".
+const CINE_POLL_S: float = 0.5
+var _cine_on: bool = false
+var _cine_frozen: bool = false
+var _cine_centre: Vector3 = Vector3.INF
+var _cine_r: float = 60.0
+var _cine_group_active: bool = false
+var _cine_poll_t: float = 0.0
+var _cine_prev_visible: bool = true
+var _cine_cleared: int = 0            # agents removed from the stage, re-seated on release
+var _cine_last_centre: Vector3 = Vector3.INF
+var _cine_last_r: float = 60.0
+# CPU budget accounting (get_perf_stats / reset_perf_stats; docs/pve/requests/map_to_all_cpu_budget.md).
+var _perf_frames: int = 0
+var _perf_sim_us: int = 0
+var _perf_render_us: int = 0
+var _perf_max_us: int = 0
+var last_frame_us: int = 0              # crowd cost of the last closed frame (perf probes sample it)
+var _perf_astar: int = 0          # A* searches started (sliced jobs + bounded find_path)
+var _perf_astar_cached: int = 0   # requests served from the path cache
+var _perf_t0_ms: int = 0
+var _perf_ticked: int = 0         # agents simulated this frame (tier staggering)
+var _perf_ticked_sum: int = 0
+var _tier := PackedByteArray()      # 0 full rate (< TIER0_R), 1 quarter rate (< TIER1_R), 2 far (1/8 rate, MultiMesh only)
+var _acc := PackedFloat32Array()    # sim time owed to a staggered agent since its last tick
+## CPU LOD (think / move staggering by distance). Tests may switch it off to compare against full-rate simulation.
+var cpu_lod: bool = true
+var _dec_mult: int = 1               # decide period multiplier of the agent being decided (1/2/4)
+var _perf_sec := PackedInt64Array([0, 0, 0, 0, 0, 0, 0, 0])  # usec: decide, move, A*, spawn, -, -, rigs, mid
+# Frame-spike attribution: usec per section for the current frame (external calls between frames - sector events,
+# panics, physics-ray heights - land in the next frame). Frames costing > SPIKE_US are logged with a breakdown.
+const SPIKE_US: int = 2000
+const SPIKE_LOG_MAX: int = 200
+const FS_NAMES: Array[String] = ["decide", "move", "astar", "spawn", "safe_top_up", "threats", "focus", "sector_defs",
+	"bench_rescan", "panic_cheer", "rig_create", "rig_update", "mid", "events", "heights", "other"]
+enum { FS_DECIDE, FS_MOVE, FS_ASTAR, FS_SPAWN, FS_SAFE, FS_THREATS, FS_FOCUS, FS_DEFS, FS_BENCH, FS_PANIC,
+	FS_RIG_CREATE, FS_RIG_UPDATE, FS_MID, FS_EVENTS, FS_HEIGHTS, FS_OTHER }
+var _fs := PackedInt64Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+var _fs_max := PackedInt64Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+var _spike_log: Array[Dictionary] = []
+var _spike_count: int = 0
+var _setup_us: int = 0
 
 
-# ==============================================================================
-# 4. Lifecycle & EventBus Wiring
-# ==============================================================================
+# ================================================================================================
+# Lifecycle
+# ================================================================================================
 
 func _enter_tree() -> void:
-	if _initialized:
-		_ensure_infill_exclusions()
-		_connect_event_bus()
+	# Connect here (not only in _ready) so a crowd removed and re-added to the tree reconnects.
+	_connect_event_bus()
 
 
 func _ready() -> void:
-	_ensure_initialized()
+	add_to_group(&"pedestrian_crowd_manager")
+	add_to_group(&"crowd_manager")
 	_connect_event_bus()
+	if not _setup_done:
+		# Legacy path (scene placed us without calling setup) — set up against the parent next frame.
+		call_deferred(&"_auto_setup")
+
+
+func _auto_setup() -> void:
+	if _setup_done or not is_inside_tree():
+		return
+	var w: Node = get_parent()
+	while w != null and not (w is Node3D):
+		w = w.get_parent()
+	setup(w as Node3D, {})
 
 
 func _exit_tree() -> void:
 	_disconnect_event_bus()
-	clear_cache()
-	_infill_exclusions.clear()
-	_infill_q00.clear()
-	_infill_q10.clear()
-	_infill_q01.clear()
-	_infill_q11.clear()
-	_infill_exclusions_loaded = false
+	_drain_rig_jobs()
+	_drain_astar_jobs()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		_drain_rig_jobs()
+		_drain_astar_jobs()
+
+
+## Wait for in-flight worker A* searches. Their agents are re-queued (results are not applied here).
+func _drain_astar_jobs() -> void:
+	for e: Array in _ajobs:
+		WorkerThreadPool.wait_for_task_completion(int(e[0]))
+		_ajob_pool.append(e[1])
+		var a: int = int(e[2])
+		if a < _n and a < _need_plan.size() and _need_plan[a] == 2:
+			_need_plan[a] = 1
+			_plan_queue.append(a)
+	_ajobs.clear()
+
+
+## Wait for worker-thread rig builds and free their (never attached) results.
+func _drain_rig_jobs() -> void:
+	for s: Variant in _rig_jobs.keys():
+		var job: Array = _rig_jobs[s]
+		WorkerThreadPool.wait_for_task_completion(int(job[0]))
+		var out: Array = job[1]
+		if not out.is_empty() and out[0] is Node:
+			(out[0] as Node).free()
+	_rig_jobs.clear()
+
+
+func _connect_chunk_streamer() -> void:
+	if _world == null or not is_instance_valid(_world) or not _world.has_method(&"get_chunk_streamer"):
+		return
+	var cs: Variant = _world.call(&"get_chunk_streamer")
+	if not (cs is Object) or not is_instance_valid(cs) or not (cs as Object).has_signal(&"chunk_loaded"):
+		return
+	var cb := Callable(self, &"_on_chunk_loaded")
+	if not (cs as Object).is_connected(&"chunk_loaded", cb):
+		(cs as Object).connect(&"chunk_loaded", cb)
+
+
+## A streamed-in chunk may bring bench props: scan just that chunk, sliced over frames.
+func _on_chunk_loaded(_chunk: Vector2i, chunk_root: Node3D) -> void:
+	if _spots != null and _spots.has_method(&"scan_async_add"):
+		_spots.call(&"scan_async_add", chunk_root, self, false)
 
 
 static func clear_cache() -> void:
-	_cached_student_mesh = null
-	_math_geo_script = null
-	_infill_builder_script = null
+	WalkGraphScript.call(&"clear_shared")
+
+
+func setup(world: Node3D, opts: Dictionary = {}) -> void:
+	var tsu: int = Time.get_ticks_usec()
+	_setup_impl(world, opts)
+	# Warm-up at mount time so the first frames don't pay for it: worker A* scratch (big per-node arrays) and the
+	# first full mid-LOD MultiMesh fill (instance buffers are already allocated at max_agents in _init_render).
+	if astar_async and _graph != null and _ajob_pool.is_empty() and _graph.has_method(&"node_count"):
+		var nn0: int = int(_graph.call(&"node_count"))
+		for _k: int in range(ASTAR_INFLIGHT_MAX):
+			var pw: RefCounted = PathWorkerScript.new()
+			pw.call(&"prepare", nn0)
+			_ajob_pool.append(pw)
+	if _render_enabled and is_inside_tree() and not _mm.is_empty() and _n > 0:
+		_update_render(0.0)
+	_setup_us = Time.get_ticks_usec() - tsu
+	_fs.fill(0)   # mount-time work is reported as setup_ms, not as a frame spike
+	_connect_chunk_streamer()
+
+
+func _setup_impl(world: Node3D, opts: Dictionary) -> void:
+	_drain_astar_jobs()   # never swap the graph under running searches
+	_ajob_pool.clear()
+	_world = world
+	_seed = int(opts.get("seed", _seed))
+	_rng.seed = hash([_seed, "crowd"])
+	_render_enabled = bool(opts.get("render", not _is_headless()))
+	var fp: Variant = opts.get("focus_provider", null)
+	if fp is Callable and (fp as Callable).is_valid():
+		_focus_provider = fp
+	var g: Variant = opts.get("graph", null)
+	if g is RefCounted:
+		_graph = g
+	else:
+		_graph = WalkGraphScript.call(&"get_shared")
+	if _graph == null or not bool(_graph.call(&"is_valid")):
+		push_warning("PedestrianCrowdManager: no walk graph; crowd disabled")
+		_setup_done = true
+		return
+	var n_nodes: int = int(_graph.call(&"node_count"))
+	# All crowd visuals are written in world space.
+	top_level = true
+	if is_inside_tree():
+		global_transform = Transform3D.IDENTITY
+	else:
+		transform = Transform3D.IDENTITY
+	_load_appearance()
+	var gnodes: PackedVector3Array = _graph.get(&"nodes")
+	_node_y.resize(n_nodes)
+	for k in n_nodes:
+		_node_y[k] = gnodes[k].y
+	_node_amp.resize(n_nodes)
+	_node_amp.fill(-1.0)
+	_node_h_state.resize(n_nodes)
+	_node_h_state.fill(0)
+	if str(opts.get("ground", "auto")) == "flat":
+		_height_mode = 0
+		_node_h_state.fill(1)
+	else:
+		_detect_height_mode()
+	_index_pois()
+	_init_social()
+	_refresh_sector_defs()
+	_shadows = _preset_name() in ["high", "ultra"]
+	var budget: int = int(opts.get("max_agents", opts.get("max_count", -1)))
+	if budget <= 0:
+		budget = _budget_from_settings()
+	_setup_done = true
+	if _render_enabled:
+		_init_render()
+	_update_focus(true)
+	set_max_agents(budget)
+
+
+func _is_headless() -> bool:
+	return DisplayServer.get_name() == "headless"
 
 
 func _process(delta: float) -> void:
-	if not is_finite(delta) or delta <= 0.0:
+	if not _setup_done or _graph == null or _n == 0:
 		return
-
-
-func _physics_process(delta: float) -> void:
+	var t0: int = Time.get_ticks_usec()
 	step_simulation(delta)
+	var t1: int = Time.get_ticks_usec()
+	if _render_enabled:
+		_update_render(delta)
+	var t2: int = Time.get_ticks_usec()
+	_perf_frames += 1
+	_perf_sim_us += t1 - t0
+	_perf_render_us += t2 - t1
+	_perf_ticked_sum += _perf_ticked
+	_close_frame(t2 - t0)
 
 
-func _ensure_initialized() -> void:
-	if _initialized:
-		return
-	_initialized = true
-	_ensure_infill_exclusions()
-	_build_walkable_zones()
-	_ensure_multimesh_node()
-	spawn_crowds()
+## Per-frame spike bookkeeping: 'other' = in-frame time not covered by a section; external (between-frame) work is added.
+func _close_frame(in_frame_us: int) -> void:
+	var known: int = 0
+	for k: int in range(FS_EVENTS):
+		known += _fs[k]
+	_fs[FS_OTHER] += maxi(0, in_frame_us - known)
+	var total: int = in_frame_us + _fs[FS_EVENTS] + _fs[FS_HEIGHTS]
+	_perf_max_us = maxi(_perf_max_us, total)
+	last_frame_us = total
+	for k2: int in range(_fs.size()):
+		if _fs[k2] > _fs_max[k2]:
+			_fs_max[k2] = _fs[k2]
+	if total > SPIKE_US:
+		_spike_count += 1
+		if _spike_log.size() < SPIKE_LOG_MAX:
+			var sec: Dictionary = {}
+			for k3: int in range(_fs.size()):
+				if _fs[k3] >= 100:
+					sec[FS_NAMES[k3]] = snappedf(float(_fs[k3]) / 1000.0, 0.01)
+			_spike_log.append({"frame": _frame, "ms": snappedf(float(total) / 1000.0, 0.01), "sections": sec,
+				"agents": get_agent_count(), "rigs": _rig_cache.size(), "queue": _plan_queue.size(), "astar_exp": _path_budget_used})
+	_fs.fill(0)
 
 
-func _ensure_infill_exclusions() -> void:
-	if _infill_exclusions_loaded:
-		return
-	_infill_exclusions_loaded = true
-	_infill_exclusions.clear()
-	_infill_q00.clear()
-	_infill_q10.clear()
-	_infill_q01.clear()
-	_infill_q11.clear()
-	if _infill_builder_script == null and ResourceLoader.exists(INFILL_BUILDER_PATH):
-		var res: Resource = load(INFILL_BUILDER_PATH)
-		if res is Script:
-			_infill_builder_script = res as Script
-	if _infill_builder_script != null and _infill_builder_script.has_method(&"get_infill_exclusion_rects"):
-		var rects_var: Variant = _infill_builder_script.call(&"get_infill_exclusion_rects")
-		if rects_var is Array:
-			for item: Variant in (rects_var as Array):
-				if item is Rect2:
-					var rect: Rect2 = item as Rect2
-					_infill_exclusions.append(rect)
-					var has_nx: bool = rect.position.x <= 0.0
-					var has_px: bool = rect.end.x >= 0.0
-					var has_nz: bool = rect.position.y <= 0.0
-					var has_pz: bool = rect.end.y >= 0.0
-					if has_nx and has_nz:
-						_infill_q00.append(rect)
-					if has_px and has_nz:
-						_infill_q10.append(rect)
-					if has_nx and has_pz:
-						_infill_q01.append(rect)
-					if has_px and has_pz:
-						_infill_q11.append(rect)
+## Logged frames above SPIKE_US since reset_perf_stats(): [{frame, ms, sections:{name: ms}, agents, rigs, queue}].
+func get_spike_log() -> Array[Dictionary]:
+	return _spike_log.duplicate()
 
 
-func _connect_event_bus() -> void:
-	if _signals_connected or not is_inside_tree():
-		return
-	var bus: Node = get_node_or_null("/root/EventBus")
-	if bus == null:
-		return
-	if bus.has_signal(&"weapon_fired") and not bus.is_connected(&"weapon_fired", _on_weapon_fired):
-		bus.connect(&"weapon_fired", _on_weapon_fired)
-	if bus.has_signal(&"emp_detonated") and not bus.is_connected(&"emp_detonated", _on_emp_detonated):
-		bus.connect(&"emp_detonated", _on_emp_detonated)
-	if bus.has_signal(&"heat_level_changed") and not bus.is_connected(&"heat_level_changed", _on_heat_level_changed):
-		bus.connect(&"heat_level_changed", _on_heat_level_changed)
-	if bus.has_signal(&"boss_health_changed") and not bus.is_connected(&"boss_health_changed", _on_boss_health_changed):
-		bus.connect(&"boss_health_changed", _on_boss_health_changed)
-	var gs: Node = get_node_or_null("/root/GameState")
-	if gs != null and "heat_stars" in gs:
-		var init_stars: int = int(gs.get("heat_stars"))
-		if init_stars > 0:
-			_on_heat_level_changed(init_stars, 0.0)
-		elif _current_heat_stars > 0:
-			_current_heat_stars = 0
-			if panic_active:
-				calm_crowds()
-	_signals_connected = true
+## Worst single-frame cost per section (ms) since reset_perf_stats().
+func get_section_max_ms() -> Dictionary:
+	var d: Dictionary = {}
+	for k: int in range(_fs_max.size()):
+		d[FS_NAMES[k]] = snappedf(float(_fs_max[k]) / 1000.0, 0.01)
+	return d
 
 
-func _disconnect_event_bus() -> void:
-	if not _signals_connected:
-		return
-	var bus: Node = get_node_or_null("/root/EventBus") if is_inside_tree() else null
-	if bus != null:
-		if bus.has_signal(&"weapon_fired") and bus.is_connected(&"weapon_fired", _on_weapon_fired):
-			bus.disconnect(&"weapon_fired", _on_weapon_fired)
-		if bus.has_signal(&"emp_detonated") and bus.is_connected(&"emp_detonated", _on_emp_detonated):
-			bus.disconnect(&"emp_detonated", _on_emp_detonated)
-		if bus.has_signal(&"heat_level_changed") and bus.is_connected(&"heat_level_changed", _on_heat_level_changed):
-			bus.disconnect(&"heat_level_changed", _on_heat_level_changed)
-		if bus.has_signal(&"boss_health_changed") and bus.is_connected(&"boss_health_changed", _on_boss_health_changed):
-			bus.disconnect(&"boss_health_changed", _on_boss_health_changed)
-	_signals_connected = false
+## CPU cost of the crowd since the last reset_perf_stats() (only real frames through _process).
+func get_perf_stats() -> Dictionary:
+	var f: int = maxi(_perf_frames, 1)
+	var secs: float = maxf(0.001, float(Time.get_ticks_msec() - _perf_t0_ms) / 1000.0)
+	var t0n: int = 0
+	var t1n: int = 0
+	var t2n: int = 0
+	var active: int = 0
+	for i: int in range(_n):
+		if _state[i] == ST_DORMANT:
+			continue
+		active += 1
+		match int(_tier[i]) if i < _tier.size() else 0:
+			0:
+				t0n += 1
+			1:
+				t1n += 1
+			_:
+				t2n += 1
+	var mid: int = 0
+	for k: int in range(_mm_prev_count.size()):
+		mid += _mm_prev_count[k]
+	var counts: Dictionary = get_state_counts()
+	return {
+		"frames": _perf_frames,
+		"avg_ms": float(_perf_sim_us + _perf_render_us) / 1000.0 / f,
+		"sim_ms": float(_perf_sim_us) / 1000.0 / f,
+		"render_ms": float(_perf_render_us) / 1000.0 / f,
+		"max_ms": float(_perf_max_us) / 1000.0,
+		"spikes": _spike_count,
+		"setup_ms": float(_setup_us) / 1000.0,
+		"agents": active,
+		"tier_full": t0n, "tier_quarter": t1n, "tier_far": t2n,
+		"ticked_per_frame": float(_perf_ticked_sum) / f,
+		"near_rigs": _near_agents.size(),
+		"mid_instances": mid,
+		"astar_calls": _perf_astar,
+		"astar_per_s": float(_perf_astar) / secs,
+		"astar_cached": _perf_astar_cached,
+		"plan_queue": _plan_queue.size(),
+		"sit": int(counts.get(&"sit", 0)), "lawn": int(counts.get(&"lawn", 0)), "chat": int(counts.get(&"chat", 0)),
+		"render": _render_enabled,
+		"sec_ms": {
+			"decide": float(_perf_sec[0]) / 1000.0 / f, "move": float(_perf_sec[1]) / 1000.0 / f,
+			"astar": float(_perf_sec[2]) / 1000.0 / f, "spawn": float(_perf_sec[3]) / 1000.0 / f,
+			"rigs": float(_perf_sec[6]) / 1000.0 / f, "mid": float(_perf_sec[7]) / 1000.0 / f,
+		},
+	}
 
 
-# ==============================================================================
-# 5. Public API
-# ==============================================================================
-
-func _compute_variant_counts(n: int) -> void:
-	if n <= 0:
-		_count_raincoat = 0
-		_count_umbrella = 0
-		_count_jacket = 0
-		return
-	if n == DEFAULT_CROWD_COUNT:
-		# 160 + 120 + 100 = 380; keeps Child 0 StudentCrowdRaincoatMMI strictly in [36, 256] for E2E lock!
-		_count_raincoat = 160
-		_count_umbrella = 120
-		_count_jacket = 100
-		return
-	_count_umbrella = int(floor(float(n) * 0.315))
-	_count_jacket = int(floor(float(n) * 0.265))
-	_count_raincoat = n - _count_umbrella - _count_jacket
-	# Enforce Child 0 (StudentCrowdRaincoatMMI) <= 256 E2E bound even for larger dynamic caps.
-	if _count_raincoat > 256:
-		var overflow: int = _count_raincoat - 256
-		_count_raincoat = 256
-		var add_u: int = (overflow + 1) >> 1
-		_count_umbrella += add_u
-		_count_jacket += (overflow - add_u)
-	if _count_raincoat <= 0:
-		_count_raincoat = mini(n, 256)
-		_count_umbrella = maxi(0, n - _count_raincoat)
-		_count_jacket = 0
+func reset_perf_stats() -> void:
+	_perf_sec.fill(0)
+	_perf_frames = 0
+	_perf_sim_us = 0
+	_perf_render_us = 0
+	_perf_max_us = 0
+	_perf_astar = 0
+	_perf_astar_cached = 0
+	_perf_ticked_sum = 0
+	_perf_t0_ms = Time.get_ticks_msec()
+	_fs_max.fill(0)
+	_spike_log.clear()
+	_spike_count = 0
 
 
-func spawn_crowds() -> void:
-	if not _initialized:
-		_ensure_initialized()
-		return
-	_ensure_infill_exclusions()
-	_ensure_multimesh_node()
-	var n: int = clampi(_crowd_count, 0, HARD_MAX_CROWD)
-	_crowd_count = n
-	_compute_variant_counts(n)
-	_resize_soa(n)
+func _physics_process(_delta: float) -> void:
+	if _setup_done and _height_mode == 2 and not _height_queue.is_empty():
+		var th: int = Time.get_ticks_usec()
+		_resolve_heights_by_ray()
+		_fs[FS_HEIGHTS] += Time.get_ticks_usec() - th
 
-	panic_active = false
-	flee_active = false
-	crowd_state = &"calm"
-	_panic_timer = 0.0
-	_boss_arena_evac_active = false
-	_sim_tick = 0
-	_has_last_cam_pos = false
 
-	if _mmi_raincoat != null and _mmi_raincoat.multimesh != null:
-		_mmi_raincoat.multimesh.instance_count = _count_raincoat
-	if _mmi_umbrella != null and _mmi_umbrella.multimesh != null:
-		_mmi_umbrella.multimesh.instance_count = _count_umbrella
-	if _mmi_jacket != null and _mmi_jacket.multimesh != null:
-		_mmi_jacket.multimesh.instance_count = _count_jacket
-	if _mmi_shadow != null and _mmi_shadow.multimesh != null:
-		_mmi_shadow.multimesh.instance_count = n
-	if n == 0:
-		return
+# ================================================================================================
+# Public API
+# ================================================================================================
 
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 18692026
-	var is_headless: bool = (DisplayServer.get_name() == "headless")
-
-	var zone_assignments: PackedInt32Array = _build_zone_assignments(n)
-	var u_start: int = _count_raincoat
-	var j_start: int = _count_raincoat + _count_umbrella
-	for i: int in range(n):
-		var z_id: int = zone_assignments[i]
-		_zone_ids[i] = z_id
-		var spawn_pt: Vector3 = _sample_point_in_zone(z_id, i, rng)
-		var target_pt: Vector3 = _sample_target_in_zone(z_id, spawn_pt, rng)
-		var to_t: Vector3 = target_pt - spawn_pt
-		to_t.y = 0.0
-		var walk_spd: float = rng.randf_range(WALK_SPEED_MIN, WALK_SPEED_MAX)
-		var flee_spd: float = rng.randf_range(FLEE_SPEED_MIN, FLEE_SPEED_MAX)
-		var dir: Vector3 = to_t.normalized() if to_t.length_squared() > 1e-4 else Vector3(cos(float(i)), 0.0, sin(float(i)))
-
-		_positions[i] = spawn_pt
-		_targets[i] = target_pt
-		_velocities[i] = dir * walk_spd
-		_yaws[i] = atan2(-dir.x, -dir.z)
-		_walk_speeds[i] = walk_spd
-		_flee_speeds[i] = flee_spd
-		_phases[i] = rng.randf_range(0.0, TAU)
-		_heights[i] = rng.randf_range(0.95, 1.06)
-		_state_timers[i] = 0.0
-		_states[i] = AgentState.WALK
-		_seed_angles[i] = fposmod(float(i) * 2.3999632 + 0.31, TAU)
-		_ground_ys[i] = spawn_pt.y
-		_cam_dist_sq[i] = 0.0
-		_dirty_mask[i] = 1
-		_was_micro_culled[i] = 0
-		_was_shadow_culled[i] = 0
-
-		var tint_col: Color
-		if i < u_start:
-			tint_col = RAINCOAT_COLORS[i % RAINCOAT_COLORS.size()]
-			if is_headless and _mmi_raincoat != null and _mmi_raincoat.multimesh != null:
-				_mmi_raincoat.multimesh.set_instance_color(i, tint_col.srgb_to_linear())
-		elif i < j_start:
-			var ui: int = i - u_start
-			tint_col = UMBRELLA_COLORS[ui % UMBRELLA_COLORS.size()]
-			if is_headless and _mmi_umbrella != null and _mmi_umbrella.multimesh != null:
-				_mmi_umbrella.multimesh.set_instance_color(ui, tint_col.srgb_to_linear())
+## Cinematic pause (request docs/pve/requests/cinematics_to_life_pause_during_intro.md).
+## on + finite centre: agents inside `radius` despawn, no spawns/paths into it, barks + reactions muted,
+## far crowds keep running. on + Vector3.INF: whole crowd frozen and hidden. off: everything restored.
+func set_cinematic_pause(on: bool, centre: Vector3 = Vector3.INF, radius: float = 60.0) -> void:
+	if on:
+		if not _cine_on:
+			_cine_prev_visible = visible
+		_cine_on = true
+		_cine_centre = centre
+		_cine_r = maxf(radius, 1.0)
+		_cine_frozen = not centre.is_finite()
+		if not _cine_frozen:
+			_cine_last_centre = centre
+			_cine_last_r = _cine_r
+		if _cine_frozen:
+			visible = false
 		else:
-			var ji: int = i - j_start
-			tint_col = JACKET_COLORS[ji % JACKET_COLORS.size()]
-			if is_headless and _mmi_jacket != null and _mmi_jacket.multimesh != null:
-				_mmi_jacket.multimesh.set_instance_color(ji, tint_col.srgb_to_linear())
-		_jacket_colors[i] = tint_col.srgb_to_linear()
+			visible = _cine_prev_visible
+			for i: int in range(_n):
+				if _state[i] != ST_DORMANT and _in_cine_zone(Vector3(_px[i], 0.0, _pz[i])):
+					_make_dormant(i)
+					_cine_cleared += 1
+				elif _state[i] != ST_DORMANT and _dest[i] >= 0 and _in_cine_zone(_graph_node(_dest[i])):
+					_path[i] = PackedInt32Array()
+					_path_i[i] = 0
+			if _render_enabled:
+				_update_render(0.0)
+	else:
+		var was: bool = _cine_on
+		_cine_on = false
+		_cine_frozen = false
+		_cine_centre = Vector3.INF
+		if was:
+			visible = _cine_prev_visible
+			_wake_boost = 3.0   # refill the cleared area quickly
+			_cine_reseat()
 
-	_update_multimesh_transforms()
+
+## On release, put back roughly the students the stage zone lost (so it doesn't sit empty for a minute).
+## Uses dormant slots first, then recycles the active agents farthest from every focus point.
+func _cine_reseat() -> void:
+	var n_back: int = mini(_cine_cleared, 48)
+	var c: Vector3 = _cine_last_centre
+	var r: float = _cine_last_r
+	_cine_cleared = 0
+	_cine_last_centre = Vector3.INF
+	if n_back <= 0 or not c.is_finite() or _graph == null or _n <= 0:
+		return
+	var nodes: PackedVector3Array = _graph.get(&"nodes")
+	var adj: Array = _graph.get(&"adj")
+	var order: Array[int] = []
+	var far: Array = []
+	for i: int in range(_n):
+		if _state[i] == ST_DORMANT:
+			order.append(i)
+		else:
+			var p := Vector3(_px[i], 0.0, _pz[i])
+			if Vector2(p.x - c.x, p.z - c.z).length() > r:
+				far.append([_min_focus_dist(p), i])
+	far.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	for e: Array in far:
+		order.append(int(e[1]))
+	var placed: int = 0
+	for i: int in order:
+		if placed >= n_back:
+			break
+		var node: int = -1
+		for _k: int in range(8):
+			var ang: float = _rng.randf() * TAU
+			var rad: float = sqrt(_rng.randf()) * r * 0.95
+			var cand: int = int(_graph.call(&"nearest_node", Vector3(c.x + cos(ang) * rad, 0.0, c.z + sin(ang) * rad), 20.0))
+			if cand >= 0 and not (adj[cand] as PackedInt32Array).is_empty() and Vector2(nodes[cand].x - c.x, nodes[cand].z - c.z).length() < r:
+				node = cand
+				break
+		if node < 0:
+			continue
+		if _state[i] != ST_DORMANT:
+			_make_dormant(i)
+		_sector[i] = _sector_index_at(nodes[node])
+		_spawn_at_node(i, node, true)
+		placed += 1
 
 
+func is_cinematic_paused() -> bool:
+	return _cine_on
+
+
+func _cine_suppressed() -> bool:
+	return _cine_on or _cine_group_active
+
+
+func _cine_zone_active() -> bool:
+	return _cine_on and not _cine_frozen and _cine_centre.is_finite()
+
+
+func _in_cine_zone(p: Vector3) -> bool:
+	if not _cine_zone_active():
+		return false
+	var dx: float = p.x - _cine_centre.x
+	var dz: float = p.z - _cine_centre.z
+	return dx * dx + dz * dz < _cine_r * _cine_r
+
+
+func _graph_node(n: int) -> Vector3:
+	var nodes: PackedVector3Array = _graph.get(&"nodes")
+	return nodes[n] if n >= 0 and n < nodes.size() else Vector3.INF
+
+
+func _emit_reaction(kind: StringName, pos: Vector3) -> void:
+	if _cine_suppressed():
+		return
+	civilian_reaction.emit(kind, pos)
+
+
+# ================================================================================================
+# Social life: walking groups, chat circles, bench sitting, lawn sitting / lying
+# ================================================================================================
+
+func _init_social() -> void:
+	_spots = null
+	_osm_ls = null
+	_ground_fn = false
+	if ResourceLoader.exists(OSM_LOADER_PATH):
+		var ls: Variant = load(OSM_LOADER_PATH)
+		if ls is Script:
+			_osm_ls = ls
+			_ground_fn = _has_static(_osm_ls, "get_ground_height")
+	_spots = SocialSpots.new()
+	_spots.setup(_graph, _osm_ls)
+	if _world != null and is_instance_valid(_world):
+		_spots.scan_world_benches(_world)
+	_spots.build_synthetic_seats(_poi_nodes)
+	_bench_scan_i = 0
+	_bench_scan_t = 0.0
+
+
+## Re-scan the world for bench props (they stream in with map chunks). Returns new bench seats.
+func rescan_benches() -> int:
+	if _spots == null or _world == null or not is_instance_valid(_world):
+		return 0
+	return int(_spots.scan_world_benches(_world))
+
+
+## Queue a whole-world bench rescan that runs time-sliced (BENCH_SCAN_US per frame) from step_simulation.
+func rescan_benches_async() -> void:
+	if _spots == null or _world == null or not is_instance_valid(_world):
+		return
+	if _spots.has_method(&"scan_async_add"):
+		_spots.call(&"scan_async_add", _world, self, true)
+	else:
+		rescan_benches()
+
+
+func is_bench_scan_running() -> bool:
+	return _spots != null and _spots.has_method(&"scan_async_running") and bool(_spots.call(&"scan_async_running"))
+
+
+func get_social_spots() -> RefCounted:
+	return _spots
+
+
+func get_social_stats() -> Dictionary:
+	var sit: int = 0
+	var lawn: int = 0
+	var chat: int = 0
+	var groups: int = 0
+	var followers: int = 0
+	for i: int in range(_n):
+		var st: int = _state[i]
+		if st == ST_DORMANT:
+			continue
+		match st:
+			ST_SIT:
+				sit += 1
+			ST_LAWN:
+				lawn += 1
+			ST_CHAT:
+				chat += 1
+		if _grp_lead[i] == i:
+			groups += 1
+		elif _grp_lead[i] >= 0:
+			followers += 1
+	var d: Dictionary = {"sit": sit, "lawn": lawn, "chat": chat, "groups": groups, "followers": followers,
+		"bench_seats": 0, "synthetic_seats": 0, "seats": 0, "lawns": 0}
+	if _spots != null:
+		d["bench_seats"] = int(_spots.bench_seats)
+		d["synthetic_seats"] = int(_spots.synthetic_seats)
+		d["seats"] = int(_spots.seat_count())
+		d["lawns"] = int(_spots.lawn_count())
+	return d
+
+
+func _ground_y(x: float, z: float, fallback: float) -> float:
+	if _ground_fn and _height_mode != 0:
+		var v: Variant = _osm_ls.call(&"get_ground_height", Vector2(x, z))
+		if typeof(v) == TYPE_FLOAT or typeof(v) == TYPE_INT:
+			return float(v)
+	return fallback
+
+
+## Fade the off-path offset (agent drifting back onto its walkway after a bench / lawn / chat).
+func _decay_offset(i: int, delta: float) -> void:
+	var ox: float = _off_x[i]
+	var oz: float = _off_z[i]
+	if ox == 0.0 and oz == 0.0:
+		return
+	var l: float = sqrt(ox * ox + oz * oz)
+	var gl: int = _grp_lead[i]
+	var step: float = maxf(OFF_RETURN_SPEED, (1.0 if gl >= 0 and gl != i else 0.7) * _speed[i]) * delta
+	if l <= step:
+		_off_x[i] = 0.0
+		_off_z[i] = 0.0
+	else:
+		var k: float = (l - step) / l
+		_off_x[i] = ox * k
+		_off_z[i] = oz * k
+
+
+func _soc_blocked(xz: Vector2, margin: float) -> bool:
+	return _spots != null and bool(_spots._blocked(xz, margin))
+
+
+func _leave_group(i: int) -> void:
+	_grp_lead[i] = -1
+	_grp_id[i] = 0
+	_offg[i] = 1
+
+
+func _follow_ok(i: int) -> bool:
+	var L: int = _grp_lead[i]
+	return L >= 0 and L < _n and L != i and _grp_lead[L] == L and _grp_id[L] == _grp_id[i] and _state[L] != ST_DORMANT
+
+
+## Formation spot behind / beside the leader (lateral offsets shrink on narrow paths, spacing grows).
+func _follow_place(i: int, L: int, delta: float, nodes: PackedVector3Array) -> void:
+	_seg_a[i] = _seg_a[L]
+	_seg_b[i] = _seg_b[L]
+	_seg_len[i] = _seg_len[L]
+	_seg_t[i] = _seg_t[L]
+	var u: float = clampf(_seg_t[L] / maxf(_seg_len[L], 0.001), 0.0, 1.0)
+	var amp: float = lerpf(_amp(_seg_a[L]), _amp(_seg_b[L]), u)
+	var fx: float = -sin(_yaw[L])
+	var fz: float = -cos(_yaw[L])
+	var back: float = _grp_back[i] + (1.0 - amp) * 0.95 * float(mini(_grp_rank[i], 2))
+	var lat: float = _grp_lat[i] * amp
+	var bx: float = _px[L] - _off_x[L]
+	var bz: float = _pz[L] - _off_z[L]
+	# right-hand perpendicular of the travel direction, same convention as _place_on_segment
+	var tx: float = bx - fx * back - fz * lat
+	var tz: float = bz - fz * back + fx * lat
+	if _offg[i] != 0:
+		_offg[i] = 0
+		_off_x[i] = _px[i] - tx
+		_off_z[i] = _pz[i] - tz
+	_decay_offset(i, delta)
+	_px[i] = tx + _off_x[i]
+	_pz[i] = tz + _off_z[i]
+	_py[i] = _py[L]
+	if _off_x[i] * _off_x[i] + _off_z[i] * _off_z[i] > 0.25:
+		_py[i] = _ground_y(_px[i], _pz[i], _py[L])
+	_yaw[i] = lerp_angle(_yaw[i], _yaw[L], clampf(delta * 8.0, 0.0, 1.0))
+	_phase[i] = fmod(_phase[i] + _speed[i] * delta / 2.4, 1.0)
+
+
+## Group follower tick. Returns true when handled (skip the normal state match).
+func _tick_follower(i: int, st: int, delta: float, nodes: PackedVector3Array) -> bool:
+	if not _follow_ok(i):
+		_leave_group(i)
+		if st == ST_WALK or st == ST_IDLE or st == ST_CHAT:
+			_soc_phase[i] = 0
+			_resume_trip(i)
+		return false
+	var L: int = _grp_lead[i]
+	var ls: int = _state[L]
+	match st:
+		ST_WALK, ST_IDLE:
+			if ls == ST_WALK:
+				_state[i] = ST_WALK
+				_speed[i] = _speed[L]
+				_follow_place(i, L, delta, nodes)
+			elif ls == ST_IDLE or ls == ST_CHAT or ls == ST_CHEER:
+				_state[i] = ST_IDLE
+				_speed[i] = 0.0
+				_timer[i] = 999.0
+			else:
+				# leader fled / cowers / evacuates: everyone for themselves
+				_leave_group(i)
+				_resume_trip(i)
+				return false
+			return true
+		ST_CHAT:
+			if ls != ST_CHAT and not (ls == ST_CHEER and _soc_resume[L] == ST_CHAT):
+				_state[i] = ST_WALK
+				_soc_phase[i] = 0
+				_offg[i] = 1
+				_speed[i] = _speed[L]
+				return true
+			_tick_social_move(i, delta)
+			return true
+		ST_CHEER:
+			if _timer[i] <= 0.0 and not _end_cheer(i):
+				_state[i] = ST_WALK
+				_offg[i] = 1
+			return true
+	_leave_group(i)
+	return false
+
+
+## Bring 1-3 friends along (dormant slots join in formation). Returns the number recruited.
+func _recruit_group(i: int) -> int:
+	if _mount[i] != MOUNT_NONE or _grp_lead[i] >= 0 or _n < 2:
+		return 0
+	var r: float = _rng.randf()
+	var want: int = 1 if r < 0.5 else (2 if r < 0.85 else 3)
+	var s: float = 1.0 if _lat[i] >= 0.0 else -1.0
+	var lats: Array[float] = [-s * 0.8, -s * 0.8, s * 0.1]
+	var backs: Array[float] = [0.1, 1.2, 1.3]
+	var gid: int = _next_grp_id
+	var nodes: PackedVector3Array = _graph.get(&"nodes")
+	var got: int = 0
+	var start: int = _rng.randi_range(0, _n - 1)
+	for k: int in range(_n):
+		if got >= want:
+			break
+		var j: int = (start + k) % _n
+		if j == i or _state[j] != ST_DORMANT or _mount[j] != MOUNT_NONE:
+			continue
+		if got == 0:
+			_lat[i] = s * 0.45
+			_next_grp_id += 1
+			_grp_lead[i] = i
+			_grp_id[i] = gid
+		_grp_lead[j] = i
+		_grp_id[j] = gid
+		_grp_rank[j] = got + 1
+		_grp_lat[j] = lats[got]
+		_grp_back[j] = backs[got]
+		_path[j] = PackedInt32Array()
+		_path_i[j] = 0
+		_need_plan[j] = 0
+		_sector[j] = _sector[i]
+		_soc_ref[j] = -1
+		_soc_phase[j] = 0
+		_off_x[j] = 0.0
+		_off_z[j] = 0.0
+		_offg[j] = 0
+		_idle_kind[j] = 0
+		_yaw[j] = _yaw[i]
+		_state[j] = ST_WALK if _state[i] == ST_WALK else ST_IDLE
+		_timer[j] = 999.0
+		got += 1
+	if got > 0:
+		if _state[i] == ST_WALK:
+			_speed[i] = minf(_speed[i], GROUP_SPEED)
+			_place_on_segment(i, nodes)
+		for j2: int in range(_n):
+			if j2 != i and _grp_lead[j2] == i and _grp_id[j2] == gid:
+				_speed[j2] = _speed[i]
+				_follow_place(j2, i, 0.0, nodes)
+	return got
+
+
+## Stop and chat in a circle facing each other (leader + followers that are walking / standing).
+func _start_group_chat(i: int, dur: float) -> bool:
+	if _grp_lead[i] != i:
+		return false
+	var members: Array[int] = [i]
+	for j: int in range(_n):
+		if j != i and _grp_lead[j] == i and _grp_id[j] == _grp_id[i] and (_state[j] == ST_WALK or _state[j] == ST_IDLE):
+			members.append(j)
+	var n: int = members.size()
+	if n < 2:
+		return false
+	var r: float = 0.35 + 0.12 * float(n)   # neighbours ~1.0-1.2 m apart (2 -> 0.59 m, 4 -> 0.83 m radius)
+	var fx: float = -sin(_yaw[i])
+	var fz: float = -cos(_yaw[i])
+	var here := Vector2(_px[i], _pz[i])
+	var cands: Array[Vector2] = [here + Vector2(fx, fz) * 0.6, here - Vector2(fx, fz) * 0.9, here]
+	var centre := Vector2.INF
+	for c: Vector2 in cands:
+		var ok: bool = not _soc_blocked(c, 0.4)
+		for k: int in range(6):
+			if not ok:
+				break
+			var a: float = TAU * float(k) / 6.0
+			if _soc_blocked(c + Vector2(cos(a), sin(a)) * (r + 0.3), 0.3):
+				ok = false
+		if ok and _cine_zone_active() and _in_cine_zone(Vector3(c.x, 0.0, c.y)):
+			ok = false
+		if ok:
+			centre = c
+			break
+	if not centre.is_finite():
+		return false
+	var a0: float = _rng.randf() * TAU
+	for m: int in range(n):
+		var j: int = members[m]
+		var ang: float = a0 + TAU * float(m) / float(n)
+		var sx: float = centre.x + cos(ang) * r
+		var sz: float = centre.y + sin(ang) * r
+		_state[j] = ST_CHAT
+		_soc_x[j] = sx
+		_soc_z[j] = sz
+		_soc_y[j] = _ground_y(sx, sz, _py[j])
+		_soc_yaw[j] = atan2(-(centre.x - sx), -(centre.y - sz))
+		_soc_phase[j] = 0
+		_soc_ref[j] = -1
+		_offg[j] = 1
+		_speed[j] = 0.0
+		_need_plan[j] = 0
+		_timer[j] = dur
+		_idle_kind[j] = 0
+	return true
+
+
+## Walk (straight line, cleared at start) to the social target. Bench sitters stop in front of the seat,
+## then back into it (phase 2). Returns true once settled (phase 1).
+func _tick_social_move(i: int, delta: float) -> bool:
+	var ph: int = _soc_phase[i]
+	if ph == 1:
+		_speed[i] = 0.0
+		return true
+	var bench: bool = _state[i] == ST_SIT and _idle_kind[i] == 0
+	var tx: float = _soc_x[i]
+	var tz: float = _soc_z[i]
+	if ph == 0 and bench:
+		tx += -sin(_soc_yaw[i]) * 0.6
+		tz += -cos(_soc_yaw[i]) * 0.6
+	var dx: float = tx - _px[i]
+	var dz: float = tz - _pz[i]
+	var d: float = sqrt(dx * dx + dz * dz)
+	var spd: float = SOC_APPROACH_SPEED if ph == 0 else 0.8
+	var step: float = spd * delta
+	if d <= step or d < 0.02:
+		_px[i] = tx
+		_pz[i] = tz
+		if ph == 0 and bench:
+			_soc_phase[i] = 2
+			_speed[i] = 0.0
+			return false
+		_px[i] = _soc_x[i]
+		_pz[i] = _soc_z[i]
+		_py[i] = _soc_y[i]
+		_yaw[i] = _soc_yaw[i]
+		_soc_phase[i] = 1
+		_speed[i] = 0.0
+		return true
+	_px[i] += dx / d * step
+	_pz[i] += dz / d * step
+	if ph == 0:
+		_yaw[i] = lerp_angle(_yaw[i], atan2(-dx, -dz), clampf(delta * 8.0, 0.0, 1.0))
+		_speed[i] = spd
+		_phase[i] = fmod(_phase[i] + step / 2.4, 1.0)
+		_py[i] = _ground_y(_px[i], _pz[i], lerpf(_py[i], _soc_y[i], clampf(step / d, 0.0, 1.0)))
+	else:
+		# turning round and sitting back onto the seat
+		_yaw[i] = lerp_angle(_yaw[i], _soc_yaw[i], clampf(delta * 10.0, 0.0, 1.0))
+		_speed[i] = 0.0
+		_py[i] = lerpf(_py[i], _soc_y[i], clampf(step / d, 0.0, 1.0))
+	return false
+
+
+func _tick_seated(i: int, delta: float) -> void:
+	if _soc_phase[i] != 1:
+		_timer[i] += delta   # the sitting time starts once seated
+		_tick_social_move(i, delta)
+		return
+	_speed[i] = 0.0
+	if _timer[i] <= 0.0:
+		_end_social_if(i)
+		if _sector_state_by_index(_sector[i]) != &"locked" and _rng.randf() < 0.25:
+			_make_dormant(i)   # off to class
+			return
+		_resume_trip(i)
+
+
+func _tick_chat(i: int, delta: float) -> void:
+	_tick_social_move(i, delta)
+	if _timer[i] > 0.0:
+		return
+	if _grp_lead[i] == i or _grp_lead[i] < 0:
+		# leader ends the chat; followers notice and fall in behind
+		_soc_phase[i] = 0
+		_offg[i] = 1
+		_resume_trip(i)
+
+
+## Maybe sit on a free bench or the lawn. arrival=true at a destination door, false while passing by.
+func _try_start_social(i: int, arrival: bool) -> bool:
+	if _spots == null or _mount[i] != MOUNT_NONE or _grp_lead[i] >= 0:
+		return false
+	if _is_locked_unsafe(i):
+		return false
+	var p := Vector3(_px[i], _py[i], _pz[i])
+	var here := Vector2(p.x, p.z)
+	var lib: bool = _sector_state_by_index(_sector[i]) == &"liberated"
+	if _sector[i] < 0:
+		return false   # off-campus: students just pass through
+	if _rng.randf() < (0.30 if arrival else 0.5):
+		var allow_syn: bool = int(_spots.bench_seats) == 0
+		var s: int = int(_spots.find_free_seat(p, SIT_BENCH_R if arrival else SIT_PASS_R, allow_syn))
+		if s >= 0:
+			var sp: Vector3 = _spots.seat_pos[s]
+			if not _in_cine_zone(sp) and bool(_spots.line_clear(here, Vector2(sp.x, sp.z))):
+				_start_sit(i, s)
+				return true
+	var lp: float = 0.16 if arrival else 0.25
+	if lib:
+		lp *= 1.8
+	if _sector[i] < 0:
+		return false   # off-campus yards: no
+	if _spots.near_mall(p):
+		lp *= 1.8
+	if _rng.randf() < lp:
+		var spot: Dictionary = _spots.sample_lawn(p, LAWN_R if arrival else 16.0, _rng, 6)
+		if not spot.is_empty():
+			var lpos: Vector3 = spot["pos"]
+			if not _in_cine_zone(lpos) and bool(_spots.line_clear(here, Vector2(lpos.x, lpos.z))):
+				_start_lawn(i, lpos)
+				return true
+	return false
+
+
+func _start_sit(i: int, s: int) -> void:
+	_spots.occupy(s, i)
+	var sp: Vector3 = _spots.seat_pos[s]
+	_state[i] = ST_SIT
+	_soc_ref[i] = s
+	_soc_x[i] = sp.x
+	_soc_z[i] = sp.z
+	_soc_y[i] = sp.y
+	_soc_yaw[i] = float(_spots.seat_yaw[s])
+	_soc_phase[i] = 0
+	_idle_kind[i] = int(_spots.seat_kind[s])   # 0 bench -> sit_bench, 1 synthetic -> sit_ground
+	_timer[i] = _rng.randf_range(20.0, 60.0)
+	_speed[i] = SOC_APPROACH_SPEED
+	_need_plan[i] = 0
+	_path[i] = PackedInt32Array()
+	_path_i[i] = 0
+
+
+func _start_lawn(i: int, pos: Vector3) -> void:
+	_state[i] = ST_LAWN
+	_soc_ref[i] = -1
+	_soc_x[i] = pos.x
+	_soc_z[i] = pos.z
+	_soc_y[i] = pos.y
+	_soc_yaw[i] = _rng.randf() * TAU
+	_soc_phase[i] = 0
+	var lie: bool = _rng.randf() < 0.35
+	_idle_kind[i] = 1 if lie else 0
+	_timer[i] = _rng.randf_range(30.0, 80.0) if lie else _rng.randf_range(20.0, 60.0)
+	_speed[i] = SOC_APPROACH_SPEED
+	_need_plan[i] = 0
+	_path[i] = PackedInt32Array()
+	_path_i[i] = 0
+
+
+## Leave a bench / lawn / chat circle (free the seat; drift back onto the walkway when walking on).
+func _end_social_if(i: int) -> void:
+	var st: int = _state[i]
+	var resuming: bool = _soc_resume[i] != 0
+	_soc_resume[i] = 0
+	if st != ST_SIT and st != ST_LAWN and st != ST_CHAT and not resuming:
+		return
+	if _soc_ref[i] >= 0 and _spots != null:
+		_spots.release_seat(_soc_ref[i], i)
+	_soc_ref[i] = -1
+	_soc_phase[i] = 0
+	_offg[i] = 1
+
+
+## Initial population: start already seated (bench / lawn) near the spawn point.
+func _seed_social(i: int) -> bool:
+	if _spots == null or _is_locked_unsafe(i):
+		return false
+	var p := Vector3(_px[i], _py[i], _pz[i])
+	if _sector[i] < 0:
+		return false   # off-campus: students just pass through
+	var here := Vector2(p.x, p.z)
+	if _rng.randf() < 0.5:
+		var s: int = int(_spots.find_free_seat(p, 45.0, int(_spots.bench_seats) == 0))
+		if s >= 0 and not _in_cine_zone(_spots.seat_pos[s]) and bool(_spots.line_clear(here, Vector2(_spots.seat_pos[s].x, _spots.seat_pos[s].z))):
+			_start_sit(i, s)
+			_settle_now(i)
+			return true
+	var spot: Dictionary = _spots.sample_lawn(p, 45.0, _rng, 6)
+	if not spot.is_empty() and not _in_cine_zone(spot["pos"]) and bool(_spots.line_clear(here, Vector2(spot["pos"].x, spot["pos"].z))):
+		_start_lawn(i, spot["pos"])
+		_settle_now(i)
+		return true
+	return false
+
+
+func _settle_now(i: int) -> void:
+	_px[i] = _soc_x[i]
+	_pz[i] = _soc_z[i]
+	_py[i] = _soc_y[i]
+	_yaw[i] = _soc_yaw[i]
+	_soc_phase[i] = 1
+	_speed[i] = 0.0
+	_timer[i] *= _rng.randf_range(0.25, 1.0)
+
+
+## Cheer over: sitters / loungers / chatters go back to what they were doing (unless it is no longer calm).
+func _end_cheer(i: int) -> bool:
+	var rs: int = _soc_resume[i]
+	var st_name: StringName = _sector_state_by_index(_sector[i])
+	if rs == 0:
+		# After a liberation cheer the mood is good: friends huddle up to chat, others sit down for a bit.
+		if st_name != &"liberated" or _mount[i] != MOUNT_NONE:
+			return false
+		if _grp_lead[i] == i:
+			return _rng.randf() < 0.75 and _start_group_chat(i, _rng.randf_range(10.0, 25.0))
+		if _grp_lead[i] < 0 and _rng.randf() < 0.6:
+			return _try_start_social(i, true)
+		return false
+	if st_name == &"contested" or _is_locked_unsafe(i):
+		_end_social_if(i)
+		return false
+	_soc_resume[i] = 0
+	_state[i] = rs
+	match rs:
+		ST_SIT:
+			_timer[i] = _rng.randf_range(15.0, 40.0)
+		ST_LAWN:
+			_timer[i] = _rng.randf_range(20.0, 50.0)
+		_:
+			_timer[i] = _rng.randf_range(8.0, 20.0)
+	_speed[i] = 0.0
+	return true
+
+
+func _lod_pose_frame(i: int) -> int:
+	if _soc_phase[i] == 0 or (_state[i] != ST_SIT and _state[i] != ST_LAWN):
+		return 0
+	if _state[i] == ST_SIT:
+		return 2 if _idle_kind[i] == 0 else 3
+	return 4 if _idle_kind[i] == 1 else 3
+
+
+func set_max_agents(n: int) -> void:
+	var te: int = Time.get_ticks_usec()
+	_set_max_agents_impl(n)
+	_fs[FS_EVENTS] += Time.get_ticks_usec() - te
+
+
+func _set_max_agents_impl(n: int) -> void:
+	n = clampi(n, 0, HARD_MAX_AGENTS)
+	if _graph == null:
+		_max_agents = n
+		return
+	var old: int = _n
+	_max_agents = n
+	_resize_arrays(n)
+	for i: int in range(old, n):
+		_init_slot(i)
+		_try_spawn(i, true)
+	if _render_enabled:
+		_ensure_render_capacity()
+
+
+func get_max_agents() -> int:
+	return _max_agents
+
+
+func get_agent_count() -> int:
+	var c: int = 0
+	for i: int in range(_n):
+		if _state[i] != ST_DORMANT:
+			c += 1
+	return c
+
+
+func get_agent_snapshot() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for i: int in range(_n):
+		if _state[i] == ST_DORMANT:
+			continue
+		out.append({
+			"pos": Vector3(_px[i], _py[i], _pz[i]),
+			"state": STATE_NAMES[_state[i]],
+			"seed": _agent_seed[i],
+			"profile_seed": _agent_seed[i],
+			"mount": _mount[i],
+			"sector": _sector_ids[_sector[i]] if _sector[i] >= 0 and _sector[i] < _sector_ids.size() else &"",
+			"index": i,
+			"yaw": _yaw[i],
+			"group": _grp_id[i],
+			"lead": _grp_lead[i],
+			"seat": _soc_ref[i],
+			"settled": _soc_phase[i] == 1,
+			"pose": _anim_for(i),
+		})
+	return out
+
+
+func trigger_panic(origin: Vector3, radius: float = 30.0) -> void:
+	var te: int = Time.get_ticks_usec()
+	_trigger_panic_impl(origin, radius)
+	_fs[FS_EVENTS] += Time.get_ticks_usec() - te
+
+
+func _trigger_panic_impl(origin: Vector3, radius: float) -> void:
+	_add_panic_point(origin, maxf(radius, 4.0), 6.0)
+	# Immediate reaction for everyone in range (do not wait for the staggered pass).
+	for i: int in range(_n):
+		var st: int = _state[i]
+		if st == ST_DORMANT or st == ST_FLEE or st == ST_COWER:
+			continue
+		var dx: float = _px[i] - origin.x
+		var dz: float = _pz[i] - origin.z
+		if dx * dx + dz * dz <= radius * radius:
+			_start_flee(i, origin)
+
+
+func calm_crowds() -> void:
+	_panic_pts.clear()
+	for i: int in range(_n):
+		if _state[i] == ST_FLEE or _state[i] == ST_COWER:
+			_resume_trip(i)
+
+
+func notify_sector_state(sector_id: Variant, state: Variant) -> void:
+	var te: int = Time.get_ticks_usec()
+	_notify_sector_state_impl(sector_id, state)
+	_fs[FS_EVENTS] += Time.get_ticks_usec() - te
+
+
+func _notify_sector_state_impl(sector_id: Variant, state: Variant) -> void:
+	var sid := StringName(str(sector_id))
+	var st := StringName(str(state))
+	var prev: StringName = _sector_state.get(sid, &"")
+	_sector_state[sid] = st
+	if not _sector_ids.has(sid):
+		_sector_ids.append(sid)
+	var sidx: int = _sector_ids.find(sid)
+	if st == &"liberated" and prev != &"liberated":
+		_on_sector_liberated(sidx)
+	elif st == &"contested":
+		for i: int in range(_n):
+			var s0: int = _state[i]
+			if _sector[i] == sidx and (s0 == ST_WALK or s0 == ST_IDLE or s0 == ST_SIT or s0 == ST_LAWN or s0 == ST_CHAT):
+				if _grp_lead[i] >= 0:
+					_leave_group(i)
+				_start_evac(i)
+	_wake_boost = 3.0
+
+
+func set_focus_positions(points: PackedVector3Array) -> void:
+	_focus = points
+	_focus_explicit = points.size() > 0
+
+
+func get_sector_state(sector_id: StringName) -> StringName:
+	return _sector_state.get(sector_id, &"")
+
+
+func get_walk_graph() -> RefCounted:
+	return _graph
+
+
+func get_bark_counts() -> Dictionary:
+	return _bark_counts.duplicate()
+
+
+func get_last_bark() -> Dictionary:
+	return _last_bark.duplicate()
+
+
+func get_state_counts() -> Dictionary:
+	var d: Dictionary = {}
+	for i: int in range(_n):
+		var k: StringName = STATE_NAMES[_state[i]]
+		d[k] = int(d.get(k, 0)) + 1
+	return d
+
+
+func get_render_stats() -> Dictionary:
+	var mid: int = 0
+	for c: int in _mm_count:
+		mid += c
+	return {"near": _near_agents.size(), "mid": mid, "fallback": _fallback_visual, "variants": _lod_variants}
+
+
+# --- legacy shims (old MainWorld / CampusDirector callers) ---
 func get_crowd_count() -> int:
-	return _crowd_count
+	return get_agent_count()
 
 
 func set_crowd_count(count: int) -> void:
-	var clamped: int = clampi(count, 0, HARD_MAX_CROWD)
-	if clamped == _crowd_count and _initialized:
-		return
-	_crowd_count = clamped
-	if _initialized:
-		spawn_crowds()
+	set_max_agents(count)
 
 
-func get_panic_state() -> StringName:
-	return crowd_state
-
-
-func get_crowd_state() -> StringName:
-	return crowd_state
-
-
-func is_fleeing() -> bool:
-	return flee_active
-
-
-func is_panicking() -> bool:
-	return panic_active
-
-
-func is_panic_active() -> bool:
-	return panic_active
-
-
-func is_crowd_panicking() -> bool:
-	return panic_active
-
-
-func get_detained_count() -> int:
-	var total: int = 0
-	for i: int in range(_crowd_count):
-		if _states[i] == AgentState.DETAINED:
-			total += 1
-	return total
+func spawn_crowds() -> void:
+	if not _setup_done:
+		_auto_setup()
 
 
 func get_pedestrian_positions() -> Array[Vector3]:
 	var out: Array[Vector3] = []
-	out.resize(_crowd_count)
-	for i: int in range(_crowd_count):
-		out[i] = _positions[i]
+	for i: int in range(_n):
+		if _state[i] != ST_DORMANT:
+			out.append(Vector3(_px[i], _py[i], _pz[i]))
 	return out
 
 
@@ -501,1652 +1410,2128 @@ func get_crowd_positions() -> Array[Vector3]:
 	return get_pedestrian_positions()
 
 
-func trigger_panic(origin: Vector3, radius: float = 40.0) -> void:
-	if not _initialized:
-		_ensure_initialized()
-	if _crowd_count <= 0:
-		return
-	if not origin.is_finite() or not is_finite(radius) or radius <= 0.0:
-		return
-
-	_last_threat_origin = origin
-	_last_shot_time_sec = _sim_clock_sec
-	_panic_timer = maxf(_panic_timer, 12.0)
-	panic_active = true
-	flee_active = true
-	crowd_state = &"panic_detained" if _current_heat_stars >= 4 else &"fleeing"
-
-	var evac_active: bool = (_current_heat_stars >= 4 or _boss_arena_evac_active)
-	var evac_r_sq: float = BOSS_ARENA_EVAC_R * BOSS_ARENA_EVAC_R
-	if evac_active:
-		_evacuate_boss_arena_agents()
-
-	var r_sq: float = radius * radius
-	var campus_wide: bool = radius >= 600.0
-	for i: int in range(_crowd_count):
-		var pos: Vector3 = _positions[i]
-		var dx: float = pos.x - origin.x
-		var dz: float = pos.z - origin.z
-		var dist_sq: float = dx * dx + dz * dz
-		if campus_wide or dist_sq <= r_sq:
-			var inside_arena: bool = (pos.x * pos.x + pos.z * pos.z) < evac_r_sq
-			if _current_heat_stars >= 4 and (i % 10) < 3 and not inside_arena:
-				_states[i] = AgentState.DETAINED
-				_velocities[i] = Vector3.ZERO
-				_state_timers[i] = 16.0
-			else:
-				var flee_dir: Vector3 = _compute_safe_flee_dir(i, pos, origin)
-				_states[i] = AgentState.FLEE
-				_velocities[i] = flee_dir * _flee_speeds[i]
-				_yaws[i] = atan2(-flee_dir.x, -flee_dir.z)
-				_state_timers[i] = 12.0
+func is_panicking() -> bool:
+	for i: int in range(_n):
+		if _state[i] == ST_FLEE or _state[i] == ST_COWER:
+			return true
+	return false
 
 
-func calm_crowds() -> void:
-	if not _initialized:
-		_ensure_initialized()
-	panic_active = false
-	flee_active = false
-	crowd_state = &"calm"
-	_panic_timer = 0.0
-	_boss_arena_evac_active = false
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 4201 + int(_sim_clock_sec * 10.0)
-	for i: int in range(_crowd_count):
-		_states[i] = AgentState.WALK
-		_state_timers[i] = 0.0
-		var z_id: int = _zone_ids[i]
-		var cur_p: Vector3 = _positions[i]
-		var next_t: Vector3 = (
-			_nearest_grass_exit(cur_p, _ground_ys[i])
-			if MEMORIAL_MALL_GRASS.has_point(Vector2(cur_p.x, cur_p.z))
-			else _sample_target_in_zone(z_id, cur_p, rng)
-		)
-		_targets[i] = next_t
-		var dir: Vector3 = next_t - _positions[i]
-		dir.y = 0.0
-		dir = dir.normalized() if dir.length_squared() > 1e-4 else Vector3(cos(_seed_angles[i]), 0.0, sin(_seed_angles[i]))
-		_velocities[i] = dir * _walk_speeds[i]
-		_yaws[i] = atan2(-dir.x, -dir.z)
-	_update_multimesh_transforms()
+func is_fleeing() -> bool:
+	return is_panicking()
 
+
+func get_panic_state() -> StringName:
+	return &"panic" if is_panicking() else &"calm"
+
+
+# ================================================================================================
+# Simulation
+# ================================================================================================
 
 func step_simulation(delta: float) -> void:
-	if not _initialized:
-		_ensure_initialized()
-	if not is_finite(delta) or delta <= 0.0:
+	if _graph == null or _n == 0:
 		return
-	var dt: float = minf(delta, 0.25)
-	_sim_clock_sec += dt
-
-	if _crowd_count == 0:
+	delta = minf(delta, 0.1)
+	_cine_poll_t -= delta
+	if _cine_poll_t <= 0.0:
+		_cine_poll_t = CINE_POLL_S
+		_cine_group_active = is_inside_tree() and get_tree().has_group(&"cinematic_playing")
+	if _cine_frozen:
 		return
+	_frame += 1
+	_time += delta
+	var th0: int = Time.get_ticks_usec()
+	_focus_timer -= delta
+	if _focus_timer <= 0.0:
+		_update_focus(false)
+	var th1: int = Time.get_ticks_usec()
+	_enemy_timer -= delta
+	if _enemy_timer <= 0.0:
+		_enemy_timer = 0.2
+		_refresh_threats()
+	var th2: int = Time.get_ticks_usec()
+	_defs_timer -= delta
+	if _defs_timer <= 0.0:
+		_refresh_sector_defs()
+	var th3: int = Time.get_ticks_usec()
+	_tick_panic_points(delta)
+	_tick_cheer_barks(delta)
+	_wake_boost = maxf(0.0, _wake_boost - delta)
+	var th4: int = Time.get_ticks_usec()
+	if _bench_scan_i < BENCH_RESCANS.size():
+		_bench_scan_t += delta
+		if _bench_scan_t >= BENCH_RESCANS[_bench_scan_i]:
+			_bench_scan_i += 1
+			rescan_benches_async()
+	if _spots != null and _spots.has_method(&"scan_async_running") and bool(_spots.call(&"scan_async_running")):
+		_spots.call(&"scan_async_step", BENCH_SCAN_NODES, get_tree() if is_inside_tree() else null)
+	var th5: int = Time.get_ticks_usec()
+	_fs[FS_FOCUS] += th1 - th0
+	_fs[FS_THREATS] += th2 - th1
+	_fs[FS_DEFS] += th3 - th2
+	_fs[FS_PANIC] += th4 - th3
+	_fs[FS_BENCH] += th5 - th4
 
-	if panic_active and _current_heat_stars <= 0 and not _boss_arena_evac_active:
-		_panic_timer -= dt
-		if _panic_timer <= 0.0:
-			calm_crowds()
-			return
-
-	if _boss_arena_evac_active or _current_heat_stars >= 4:
-		_evacuate_boss_arena_agents()
-
-	var is_headless: bool = (DisplayServer.get_name() == "headless")
-	var cam: Camera3D = null
-	if not is_headless and is_inside_tree():
-		var vp: Viewport = get_viewport()
-		if vp != null:
-			cam = vp.get_camera_3d()
-	var use_cam_lod: bool = (not is_headless) and (cam != null)
-	var cam_pos := Vector3.ZERO
-	var cam_jumped: bool = false
-	if use_cam_lod:
-		cam_pos = cam.global_position
-		if not _has_last_cam_pos or cam_pos.distance_squared_to(_last_cam_pos) > LOD_CAM_JUMP_DIST_SQ:
-			cam_jumped = true
-		_last_cam_pos = cam_pos
-		_has_last_cam_pos = true
-
-	var panic_or_evac: bool = panic_active or _boss_arena_evac_active or (_current_heat_stars >= 4)
-	var force_full: bool = (not use_cam_lod) or (_sim_tick == 0) or cam_jumped
-	var tick_mod4: int = _sim_tick & 3
-	var tick_mod8: int = _sim_tick & 7
-	var dt4: float = minf(dt * 4.0, 0.25)
-	var dt8: float = minf(dt * 8.0, 0.25)
-
-	var any_fleeing: bool = false
-	var any_detained: bool = false
-
-	for i: int in range(_crowd_count):
-		var st: int = _states[i]
-		if st == AgentState.DETAINED:
-			any_detained = true
-		elif st == AgentState.FLEE:
-			any_fleeing = true
-
-		var pos: Vector3 = _positions[i]
-		if not pos.is_finite():
-			pos = Vector3(65.0, 0.020, 10.0)
-			_positions[i] = pos
-
-		var c_dist_sq: float = 0.0
-		if use_cam_lod:
-			var cdx: float = pos.x - cam_pos.x
-			var cdz: float = pos.z - cam_pos.z
-			c_dist_sq = cdx * cdx + cdz * cdz
-		_cam_dist_sq[i] = c_dist_sq
-
-		var should_step: bool = true
-		var dt_eff: float = dt
-		if not force_full:
-			if panic_or_evac:
-				if c_dist_sq > LOD_CULL_DIST_SQ:
-					if (i & 3) == tick_mod4:
-						dt_eff = dt4
-					else:
-						should_step = false
-			else:
-				if c_dist_sq > LOD_CULL_DIST_SQ:
-					if (i & 7) == tick_mod8:
-						dt_eff = dt8
-					else:
-						should_step = false
-				elif c_dist_sq > LOD_NEAR_SIM_DIST_SQ:
-					if (i & 3) == tick_mod4:
-						dt_eff = dt4
-					else:
-						should_step = false
-
-		if should_step:
-			_dirty_mask[i] = 1
-		else:
+	var ts0: int = Time.get_ticks_usec()
+	var slot: int = _frame % DECIDE_DIV
+	var nodes: PackedVector3Array = _graph.get(&"nodes")
+	var cine_zone: bool = _cine_zone_active()
+	var dec_us: int = 0
+	_perf_ticked = 0
+	for i: int in range(_n):
+		var st: int = _state[i]
+		if st == ST_DORMANT:
 			continue
-
-		if st == AgentState.DETAINED:
-			_velocities[i] = Vector3.ZERO
-			_phases[i] = fposmod(_phases[i] + dt_eff * 2.4, TAU)
-			continue
-
-		if st == AgentState.FLEE:
-			var flee_dir: Vector3 = _compute_safe_flee_dir(i, pos, _last_threat_origin)
-			var spd: float = _flee_speeds[i]
-			var step_vec: Vector3 = flee_dir * (spd * dt_eff)
-			var next_pos: Vector3 = _resolve_move_with_obstacles(pos, step_vec, false, _velocities[i])
-			# Transition smoothly onto plaza/ground level when sprinting off raised sidewalks.
-			var target_y: float = _resolve_ground_y(next_pos, _ground_ys[i], true)
-			next_pos.y = move_toward(pos.y, target_y, 2.5 * dt_eff)
-			var actual_delta: Vector3 = next_pos - pos
-			actual_delta.y = 0.0
-			if actual_delta.length_squared() > 1e-8:
-				var move_dir: Vector3 = actual_delta.normalized()
-				_velocities[i] = move_dir * spd
-				_yaws[i] = atan2(-move_dir.x, -move_dir.z)
-			else:
-				_velocities[i] = flee_dir * spd
-				_yaws[i] = atan2(-flee_dir.x, -flee_dir.z)
-			_positions[i] = next_pos
-			_phases[i] = fposmod(_phases[i] + dt_eff * (spd * 2.15), TAU)
-			continue
-
-		# AgentState.WALK (calm campus stroll within assigned walkway zone).
-		var target: Vector3 = _targets[i]
-		var to_t: Vector3 = target - pos
-		to_t.y = 0.0
-		var dist_sq: float = to_t.length_squared()
-		if dist_sq < 1.0:
-			target = _pick_next_deterministic_target(_zone_ids[i], i, pos)
-			_targets[i] = target
-			to_t = target - pos
-			to_t.y = 0.0
-			dist_sq = to_t.length_squared()
-
-		var walk_dir: Vector3 = to_t.normalized() if dist_sq > 1e-4 else Vector3(cos(_seed_angles[i]), 0.0, sin(_seed_angles[i]))
-		var walk_spd: float = _walk_speeds[i]
-		var step_len: float = walk_spd * dt_eff
-		var step_walk: Vector3 = walk_dir * step_len
-		var next_walk: Vector3 = _resolve_move_with_obstacles(pos, step_walk, true, _velocities[i])
-		var actual_walk := Vector2(next_walk.x - pos.x, next_walk.z - pos.z)
-		var forward_prog: float = actual_walk.x * walk_dir.x + actual_walk.y * walk_dir.z
-		if actual_walk.length_squared() < 0.04 * step_len * step_len or forward_prog < 0.05 * step_len:
-			_targets[i] = _compute_obstacle_detour_target(pos, walk_dir, _ground_ys[i], i)
-		elif actual_walk.length_squared() > 1e-8:
-			walk_dir = Vector3(actual_walk.x, 0.0, actual_walk.y).normalized()
-		next_walk.y = _ground_ys[i]
-		_positions[i] = next_walk
-		_velocities[i] = walk_dir * walk_spd
-		_yaws[i] = atan2(-walk_dir.x, -walk_dir.z)
-		_phases[i] = fposmod(_phases[i] + dt_eff * (walk_spd * 3.1), TAU)
-
-	if any_detained:
-		panic_active = true
-		flee_active = true
-		crowd_state = &"panic_detained"
-	elif any_fleeing:
-		panic_active = true
-		flee_active = true
-		crowd_state = &"fleeing"
-	elif _current_heat_stars <= 0:
-		panic_active = false
-		flee_active = false
-		crowd_state = &"calm"
-
-	_update_multimesh_transforms_internal(force_full, use_cam_lod, cam_pos, is_headless)
-	_sim_tick += 1
-
-
-# ==============================================================================
-# 6. EventBus Signal Handlers
-# ==============================================================================
-
-func _on_weapon_fired(_weapon_id: StringName, muzzle_pos: Vector3, _mag: int, _res: int) -> void:
-	if not muzzle_pos.is_finite():
-		return
-	trigger_panic(muzzle_pos, 65.0)
-
-
-func _on_emp_detonated(world_pos: Vector3, radius: float) -> void:
-	if not world_pos.is_finite() or not is_finite(radius) or radius <= 0.0:
-		return
-	trigger_panic(world_pos, maxf(radius * 2.0, 55.0))
-
-
-func _on_heat_level_changed(stars: int, heat_score: float) -> void:
-	_current_heat_stars = clampi(stars, 0, 5)
-	if _current_heat_stars <= 0:
-		# Only calm crowds when Heat actually reaches clear (0.0), not on residual 0-star decay ticks,
-		# and never cancel an active live PETE-OMEGA boss arena evacuation.
-		if is_finite(heat_score) and heat_score <= 0.001 and not _boss_arena_evac_active:
-			calm_crowds()
-		return
-	if _crowd_count <= 0:
-		panic_active = false
-		flee_active = false
-		crowd_state = &"calm"
-		_panic_timer = 0.0
-		return
-
-	var threat: Vector3 = _resolve_heat_threat_origin()
-	_last_threat_origin = threat
-	panic_active = true
-	flee_active = true
-
-	if _current_heat_stars == 1:
-		crowd_state = &"fleeing"
-		_panic_timer = 12.0
-		# Localized panic around threat origin (radius 90m, or campus-wide if sparse).
-		var affected: int = 0
-		for i: int in range(_crowd_count):
-			if _positions[i].distance_squared_to(threat) <= 90.0 * 90.0:
-				var fdir: Vector3 = _compute_safe_flee_dir(i, _positions[i], threat)
-				_states[i] = AgentState.FLEE
-				_velocities[i] = fdir * _flee_speeds[i]
-				_yaws[i] = atan2(-fdir.x, -fdir.z)
-				affected += 1
-		if affected == 0:
-			for i: int in range(_crowd_count):
-				var fdir: Vector3 = _compute_safe_flee_dir(i, _positions[i], threat)
-				_states[i] = AgentState.FLEE
-				_velocities[i] = fdir * _flee_speeds[i]
-				_yaws[i] = atan2(-fdir.x, -fdir.z)
-	elif _current_heat_stars < 4:
-		# Campus-wide flee radially outward from threat / centroid.
-		crowd_state = &"fleeing"
-		_panic_timer = 15.0
-		for i: int in range(_crowd_count):
-			var fdir: Vector3 = _compute_safe_flee_dir(i, _positions[i], threat)
-			_states[i] = AgentState.FLEE
-			_velocities[i] = fdir * _flee_speeds[i]
-			_yaws[i] = atan2(-fdir.x, -fdir.z)
-	else:
-		# 4-5 Star Curfew Lockdown: evacuate Bell Tower boss arena (r < 54m) first;
-		# ~30% detained strictly outside r >= 54m, ~70% + evacuees sprinting outward.
-		crowd_state = &"panic_detained"
-		_panic_timer = 20.0
-		var evac_r_sq: float = BOSS_ARENA_EVAC_R * BOSS_ARENA_EVAC_R
-		var was_inside := PackedByteArray()
-		was_inside.resize(_crowd_count)
-		for i: int in range(_crowd_count):
-			var p: Vector3 = _positions[i]
-			was_inside[i] = 1 if (p.x * p.x + p.z * p.z) < evac_r_sq else 0
-		_evacuate_boss_arena_agents()
-		for i: int in range(_crowd_count):
-			if was_inside[i] == 1:
+		_acc[i] += delta
+		if i % DECIDE_DIV == slot:
+			if cine_zone and _in_cine_zone(Vector3(_px[i], 0.0, _pz[i])):
+				_make_dormant(i)   # straggler that reached the stage (e.g. while fleeing)
+				_cine_cleared += 1
 				continue
-			if (i % 10) < 3:
-				_states[i] = AgentState.DETAINED
-				_velocities[i] = Vector3.ZERO
-			else:
-				var fdir: Vector3 = _compute_safe_flee_dir(i, _positions[i], threat)
-				_states[i] = AgentState.FLEE
-				_velocities[i] = fdir * _flee_speeds[i]
-				_yaws[i] = atan2(-fdir.x, -fdir.z)
+			var tr0: int = _tier_for(i)
+			_tier[i] = tr0
+			# Think staggering: full rate decides every DECIDE_DIV frames, 30-80 m every 2x, far every 4x
+			# (worst case ~16 frames = 0.27 s at 60 fps, so robot reactions stay well under 0.5 s).
+			_dec_mult = 1 if tr0 == 0 else (2 if tr0 == 1 else 4)
+			if _dec_mult == 1 or ((_frame / DECIDE_DIV) + i) % _dec_mult == 0:
+				var td: int = Time.get_ticks_usec()
+				_decide(i, delta * DECIDE_DIV * _dec_mult)
+				dec_us += Time.get_ticks_usec() - td
+				st = _state[i]
+				if st == ST_DORMANT:
+					continue
+		# Movement staggering by distance: full rate < TIER0_R, 1/4 rate < TIER1_R, 1/8 beyond (MultiMesh only).
+		# Followers run on their leader's tier and phase so a group always moves in the same frame.
+		var gl: int = _grp_lead[i]
+		var key: int = i
+		var tr: int = _tier[i]
+		if gl >= 0 and gl != i and gl < _n:
+			key = gl
+			tr = _tier[gl]
+		if tr == 1:
+			if (_frame + key) & 3 != 0:
+				continue
+		elif tr >= 2:
+			if (_frame + key) & 7 != 0:
+				continue
+		var dt: float = minf(_acc[i], 0.3)
+		_acc[i] = 0.0
+		_perf_ticked += 1
+		_timer[i] -= dt
+		if gl >= 0 and gl != i:
+			if _tick_follower(i, st, dt, nodes):
+				continue
+			st = _state[i]
+		match st:
+			ST_WALK, ST_FLEE, ST_EVAC:
+				_advance(i, dt, nodes)
+			ST_SIT, ST_LAWN:
+				_tick_seated(i, dt)
+			ST_CHAT:
+				_tick_chat(i, dt)
+			ST_IDLE:
+				if _timer[i] <= 0.0:
+					_resume_trip(i)
+			ST_COWER:
+				if _timer[i] <= 0.0:
+					_after_cower(i)
+			ST_CHEER:
+				if _timer[i] <= 0.0 and not _end_cheer(i):
+					_resume_trip(i)
+	var ts1: int = Time.get_ticks_usec()
+	_process_plan_queue()
+	var ts2: int = Time.get_ticks_usec()
+	# Bubble upkeep: a pass of 24 slots every 0.5 s (64 every 0.25 s while refilling), but each pass is worked
+	# off over the next frames, at most BUBBLE_MAX_PER_FRAME slots per frame (a 64-slot pass cost 5-6 ms).
+	_respawn_timer -= delta
+	if _respawn_timer <= 0.0:
+		_respawn_timer = 0.25 if _wake_boost > 0.0 else 0.5
+		_bubble_start = (_frame * 7) % maxi(_n, 1)
+		_bubble_k = 0
+		_bubble_pending = mini(_n, 24 if _wake_boost <= 0.0 else 64)
+	if _bubble_pending > 0:
+		var nb_checks: int = mini(_bubble_pending, BUBBLE_MAX_PER_FRAME)
+		_bubble_pending -= nb_checks
+		_maintain_bubble(nb_checks)
+	var ts2b: int = Time.get_ticks_usec()
+	if _frame % 30 == 0:
+		_safe_zone_top_up()
+	var ts3: int = Time.get_ticks_usec()
+	_perf_sec[0] += dec_us
+	_perf_sec[1] += ts1 - ts0 - dec_us
+	_perf_sec[2] += ts2 - ts1
+	_perf_sec[3] += ts3 - ts2
+	_fs[FS_DECIDE] += dec_us
+	_fs[FS_MOVE] += ts1 - ts0 - dec_us
+	_fs[FS_ASTAR] += ts2 - ts1
+	_fs[FS_SPAWN] += ts2b - ts2
+	_fs[FS_SAFE] += ts3 - ts2b
 
-	_update_multimesh_transforms()
+
+## LOD tier of agent i from the nearest camera / focus point (players): 0 full, 1 quarter rate, 2 far.
+func _tier_for(i: int) -> int:
+	if not cpu_lod:
+		return 0
+	var x: float = _px[i]
+	var z: float = _pz[i]
+	var best: float = INF
+	if _render_enabled:
+		var cx: float = _cam_pos.x - x
+		var cz: float = _cam_pos.z - z
+		best = cx * cx + cz * cz
+	for f: Vector3 in _focus:
+		var fx: float = f.x - x
+		var fz: float = f.z - z
+		best = minf(best, fx * fx + fz * fz)
+	if best < TIER0_R * TIER0_R:
+		return 0
+	# Fidelity-sensitive agents stay at full rate wherever they are: fleeing / evacuating, walking back to the
+	# walkway from a seat (straight line, no corner cutting) and walking over to a seat / circle.
+	var st: int = _state[i]
+	if st == ST_FLEE or st == ST_EVAC:
+		return 0
+	if _off_x[i] * _off_x[i] + _off_z[i] * _off_z[i] > 4.0:
+		return 0
+	if (st == ST_SIT or st == ST_LAWN or st == ST_CHAT) and _soc_phase[i] == 0:
+		return 0
+	if best < TIER1_R * TIER1_R:
+		return 1
+	return 2
 
 
-func _on_boss_health_changed(
-	_boss_name: String,
-	hp: float,
-	_max_hp: float,
-	_shield: float,
-	_max_shield: float,
-	_phase: int
-) -> void:
-	if not is_finite(hp):
+func _advance(i: int, delta: float, nodes: PackedVector3Array) -> void:
+	var a: int = _seg_a[i]
+	var b: int = _seg_b[i]
+	var spd: float = _speed[i]
+	if _off_x[i] * _off_x[i] + _off_z[i] * _off_z[i] > 4.0:
+		# Back from a bench / lawn / circle: walk straight back to the spot where we left the walkway (that line
+		# was checked clear when leaving), and only then carry on along the path (no corner cutting).
+		var ox0: float = _px[i]
+		var oz0: float = _pz[i]
+		_decay_offset(i, delta)
+		_place_on_segment(i, nodes)
+		var mdx: float = _px[i] - ox0
+		var mdz: float = _pz[i] - oz0
+		if mdx * mdx + mdz * mdz > 1e-6:
+			_yaw[i] = lerp_angle(_yaw[i], atan2(-mdx, -mdz), clampf(delta * 8.0, 0.0, 1.0))
+		_phase[i] = fmod(_phase[i] + spd * delta / (2.4 if _mount[i] == MOUNT_NONE else 3.5), 1.0)
 		return
-	if hp > 0.0:
-		_boss_arena_evac_active = true
-		_evacuate_boss_arena_agents()
-		_update_multimesh_transforms()
-	else:
-		var was_evac: bool = _boss_arena_evac_active
-		_boss_arena_evac_active = false
-		if (was_evac or not panic_active) and _current_heat_stars <= 0:
-			calm_crowds()
-
-
-func _evacuate_boss_arena_agents() -> void:
-	var evac_r_sq: float = BOSS_ARENA_EVAC_R * BOSS_ARENA_EVAC_R
-	for i: int in range(_crowd_count):
-		var pos: Vector3 = _positions[i]
-		var dist_sq: float = pos.x * pos.x + pos.z * pos.z
-		if dist_sq >= evac_r_sq:
-			continue
-		var base_ang: float = atan2(pos.z, pos.x) if dist_sq > 1e-4 else _seed_angles[i]
-		var placed: Vector3 = Vector3(cos(base_ang) * BOSS_ARENA_EVAC_TARGET_R, 0.020, sin(base_ang) * BOSS_ARENA_EVAC_TARGET_R)
-		var found_clear: bool = false
-		for ang_off: float in [0.0, 0.25, -0.25, 0.55, -0.55, 0.90, -0.90, 1.35, -1.35, PI]:
-			var a: float = base_ang + ang_off
-			var cand := Vector3(
-				clampf(cos(a) * BOSS_ARENA_EVAC_TARGET_R, -CAMPUS_CLAMP_XZ, CAMPUS_CLAMP_XZ),
-				0.020,
-				clampf(sin(a) * BOSS_ARENA_EVAC_TARGET_R, -CAMPUS_CLAMP_XZ, CAMPUS_CLAMP_XZ)
-			)
-			if not _is_point_blocked(cand, true):
-				placed = cand
-				found_clear = true
-				break
-		if not found_clear:
-			placed = Vector3(65.0, 0.020, 20.0 + float(i % 10) * 3.0)
-		var gy: float = _resolve_ground_y(placed, 0.020, true)
-		placed.y = gy
-		_ground_ys[i] = gy
-		_positions[i] = placed
-		var out_dir: Vector3 = _compute_safe_flee_dir(i, placed, Vector3.ZERO)
-		_states[i] = AgentState.FLEE
-		_velocities[i] = out_dir * _flee_speeds[i]
-		_yaws[i] = atan2(-out_dir.x, -out_dir.z)
-		_state_timers[i] = 16.0
-
-
-# ==============================================================================
-# 7. Walkable Zones, Obstacle Avoidance & Kinematics Helpers
-# ==============================================================================
-
-func _build_walkable_zones() -> void:
-	# 38 reconciled walkable zones across the full 800m x 800m campus summing to 380 agents.
-	# Covers BHEE Courtyard, Memorial Mall paved diagonals/vista/compass plaza, WALC, PMU,
-	# Lawson/Third St, Elliott, Armory, University St, Grant St, Stadium Ave, Mitch Daniels Blvd & State St.
-	# Strictly off roads, off buildings/infill, off Fountain (r >= 24.8m), off Bell Tower (r >= 12m),
-	# off Resonance Couplers (r >= 3.2m), off Witt alcove (r >= 8m), and strictly off Memorial Mall grass!
-	_zones = [
-		{"name": &"bell_tower_outer_rim", "type": "ring", "cx": 0.0, "cz": 0.0, "r_min": 41.5, "r_max": 47.8, "y": 0.025, "weight": 16},
-		{"name": &"bell_tower_north_promenade", "type": "rect", "x0": -46.0, "x1": 52.0, "z0": -54.0, "z1": -46.5, "y": 0.020, "weight": 10},
-		{"name": &"bell_tower_west_flank", "type": "rect", "x0": -56.0, "x1": -47.5, "z0": -38.0, "z1": 38.0, "y": 0.020, "weight": 10},
-		{"name": &"hello_walk", "type": "rect", "x0": -74.0, "x1": 54.0, "z0": 47.2, "z1": 52.8, "y": 0.020, "weight": 16},
-		{"name": &"centennial_north", "type": "rect", "x0": 60.5, "x1": 69.5, "z0": -108.0, "z1": -18.0, "y": 0.020, "weight": 12},
-		{"name": &"centennial_mid", "type": "rect", "x0": 60.5, "x1": 69.5, "z0": -14.0, "z1": 104.0, "y": 0.020, "weight": 12},
-		{"name": &"centennial_south", "type": "rect", "x0": 60.5, "x1": 69.5, "z0": 108.0, "z1": 178.0, "y": 0.020, "weight": 10},
-		{"name": &"mem_mall_west", "type": "rect", "x0": -81.6, "x1": -80.4, "z0": 58.0, "z1": 182.0, "y": 0.020, "weight": 8},
-		{"name": &"mem_mall_east", "type": "rect", "x0": 45.8, "x1": 48.2, "z0": 58.0, "z1": 182.0, "y": 0.020, "weight": 12},
-		{"name": &"mem_mall_south", "type": "rect", "x0": -78.0, "x1": 44.0, "z0": 185.8, "z1": 188.2, "y": 0.020, "weight": 8},
-		{"name": &"memorial_vista_north_south", "type": "rect", "x0": -2.8, "x1": 2.8, "z0": 92.0, "z1": 182.0, "y": 0.038, "weight": 8},
-		{"name": &"memorial_compass_plaza", "type": "ring", "cx": -17.5, "cz": 120.0, "r_min": 2.2, "r_max": 9.4, "y": 0.040, "weight": 10},
-		{"name": &"memorial_diag_nw_se", "type": "diag_path", "ax": -76.0, "az": 59.0, "bx": 41.0, "bz": 181.0, "half_w": 1.35, "y": 0.036, "weight": 8},
-		{"name": &"memorial_diag_ne_sw", "type": "diag_path", "ax": 41.0, "az": 59.0, "bx": -76.0, "bz": 181.0, "half_w": 1.35, "y": 0.036, "weight": 8},
-		{"name": &"memorial_south_promenade", "type": "rect", "x0": -9.5, "x1": 11.5, "z0": 192.0, "z1": 268.0, "y": 0.020, "weight": 10},
-		{"name": &"eng_mall_north", "type": "rect", "x0": -6.0, "x1": 81.0, "z0": -236.0, "z1": -203.0, "y": 0.020, "weight": 14},
-		{"name": &"eng_mall_west_flank", "type": "rect", "x0": -8.0, "x1": 8.0, "z0": -202.0, "z1": -155.0, "y": 0.020, "weight": 10},
-		{"name": &"eng_mall_east_flank", "type": "rect", "x0": 62.0, "x1": 82.0, "z0": -202.0, "z1": -148.0, "y": 0.020, "weight": 12},
-		{"name": &"eng_mall_south", "type": "rect", "x0": 18.0, "x1": 81.0, "z0": -147.0, "z1": -125.0, "y": 0.020, "weight": 10},
-		{"name": &"bhee_knoy_midground", "type": "rect", "x0": 88.0, "x1": 148.0, "z0": -134.0, "z1": -104.0, "y": 0.020, "weight": 14},
-		{"name": &"bhee_courtyard_east", "type": "rect", "x0": 126.0, "x1": 160.0, "z0": -134.0, "z1": -80.0, "y": 0.020, "weight": 10},
-		{"name": &"bhee_knoy_link", "type": "rect", "x0": 164.0, "x1": 178.0, "z0": -168.0, "z1": -92.0, "y": 0.020, "weight": 8},
-		{"name": &"knoy_walc_connector", "type": "rect", "x0": 76.0, "x1": 95.0, "z0": -102.0, "z1": -28.0, "y": 0.020, "weight": 8},
-		{"name": &"bhee_north_plaza_walk", "type": "rect", "x0": 84.0, "x1": 148.0, "z0": -102.0, "z1": -72.0, "y": 0.020, "weight": 6},
-		{"name": &"walc_east_walkway", "type": "rect", "x0": 139.0, "x1": 143.5, "z0": 18.0, "z1": 96.0, "y": 0.020, "weight": 6},
-		{"name": &"walc_south_promenade", "type": "rect", "x0": 78.0, "x1": 158.0, "z0": 98.0, "z1": 105.0, "y": 0.020, "weight": 8},
-		{"name": &"pmu_north_plaza", "type": "rect", "x0": 88.0, "x1": 226.0, "z0": 192.0, "z1": 208.0, "y": 0.020, "weight": 14},
-		{"name": &"pmu_south_apron", "type": "rect", "x0": 92.0, "x1": 238.0, "z0": 265.5, "z1": 272.5, "y": 0.020, "weight": 8},
-		{"name": &"state_st_core_sidewalks", "type": "sidewalk_x", "x0": -16.0, "x1": 164.0, "za": 274.85, "zb": 295.15, "z_jitter": 0.22, "y": 0.120, "weight": 22},
-		{"name": &"state_st_outer_sidewalks", "type": "sidewalk_x", "x0": -166.0, "x1": 246.0, "za": 274.85, "zb": 295.15, "z_jitter": 0.22, "y": 0.120, "weight": 10},
-		{"name": &"elliott_courtyard_plaza", "type": "rect", "x0": -160.0, "x1": -108.0, "z0": -22.0, "z1": 10.0, "y": 0.020, "weight": 10},
-		{"name": &"lawson_east_plaza", "type": "rect", "x0": -205.0, "x1": -196.0, "z0": -88.0, "z1": -36.0, "y": 0.020, "weight": 8},
-		{"name": &"third_st_sidewalks", "type": "sidewalk_x", "x0": -352.0, "x1": -200.0, "za": -32.1, "zb": -17.9, "z_jitter": 0.20, "y": 0.120, "weight": 8},
-		{"name": &"univ_st_east_sidewalk", "type": "rect", "x0": -177.2, "x1": -175.6, "z0": -240.0, "z1": 260.0, "y": 0.120, "weight": 8},
-		{"name": &"univ_st_west_sidewalk", "type": "rect", "x0": -194.4, "x1": -192.8, "z0": -240.0, "z1": 260.0, "y": 0.120, "weight": 8},
-		{"name": &"grant_st_sidewalks", "type": "rect", "x0": 256.0, "x1": 257.8, "z0": -98.0, "z1": 266.0, "y": 0.120, "weight": 8},
-		{"name": &"stadium_ave_south_sidewalk", "type": "rect", "x0": -170.0, "x1": 152.0, "z0": -331.2, "z1": -329.5, "y": 0.120, "weight": 6},
-		{"name": &"mitch_daniels_north_sidewalk", "type": "rect", "x0": -230.0, "x1": 110.0, "z0": 346.5, "z1": 348.2, "y": 0.120, "weight": 6},
-	]
-
-
-func _build_zone_assignments(n: int) -> PackedInt32Array:
-	var out := PackedInt32Array()
-	out.resize(n)
-	var cursor: int = 0
-	for z_i: int in range(_zones.size()):
-		var w: int = int(_zones[z_i]["weight"])
-		for _k: int in range(w):
-			if cursor >= n:
-				break
-			out[cursor] = z_i
-			cursor += 1
-		if cursor >= n:
+	var t: float = _seg_t[i] + spd * delta
+	var guard: int = 0
+	while t >= _seg_len[i] and guard < 4:
+		guard += 1
+		t -= _seg_len[i]
+		if not _next_segment(i):
+			t = _seg_len[i]
 			break
-	while cursor < n:
-		out[cursor] = cursor % _zones.size()
-		cursor += 1
-	# Deterministic shuffle interleaves raincoat, umbrella, and jacket variants across every campus zone.
-	var shuf_rng := RandomNumberGenerator.new()
-	shuf_rng.seed = 18690506
-	for i: int in range(n - 1, 0, -1):
-		var j: int = shuf_rng.randi_range(0, i)
-		var tmp: int = out[i]
-		out[i] = out[j]
-		out[j] = tmp
-	return out
+		a = _seg_a[i]
+		b = _seg_b[i]
+		if _state[i] == ST_IDLE or _state[i] == ST_COWER or _state[i] == ST_DORMANT:
+			t = 0.0
+			break
+	a = _seg_a[i]
+	b = _seg_b[i]
+	_seg_t[i] = minf(t, _seg_len[i])
+	_phase[i] = fmod(_phase[i] + spd * delta / (2.4 if _mount[i] == MOUNT_NONE else 3.5), 1.0)
+	_decay_offset(i, delta)
+	_place_on_segment(i, nodes)
+	# Smooth yaw toward travel direction.
+	var pa: Vector3 = nodes[a]
+	var pb: Vector3 = nodes[b]
+	var dx: float = pb.x - pa.x
+	var dz: float = pb.z - pa.z
+	if dx * dx + dz * dz > 1e-4:
+		var target: float = atan2(-dx, -dz)
+		_yaw[i] = lerp_angle(_yaw[i], target, clampf(delta * 8.0, 0.0, 1.0))
 
 
-func _is_spawn_vantage_clear(pt: Vector3) -> bool:
-	var p2 := Vector2(pt.x, pt.z)
-	if p2.distance_squared_to(VP01_CAM_XZ) < VP01_CLEAR_R_SQ:
-		return false
-	if p2.distance_squared_to(VP02_CAM_XZ) < VP02_CLEAR_R_SQ:
-		return false
-	if p2.distance_squared_to(VP03_CAM_XZ) < VP03_CLEAR_R_SQ:
-		return false
-	if VP03_WEDGE_RECT.has_point(p2):
-		return false
-	if p2.distance_squared_to(VP04_PLAYER_XZ) < VP04_CLEAR_R_SQ:
-		return false
-	if absf(pt.x) < 10.0 and pt.z >= 45.0 and pt.z <= 56.0:
-		return false
-	if p2.distance_squared_to(VP08_MAYA_XZ) < VP08_CLEAR_R_SQ:
-		return false
-	var v_witt: Vector2 = p2 - VP08_MAYA_XZ
-	var t_proj: float = v_witt.x * VP08_CORRIDOR_DIR.x + v_witt.y * VP08_CORRIDOR_DIR.y
-	if t_proj >= 0.0 and t_proj <= VP08_CORRIDOR_MAX_T:
-		var d_perp: float = absf(v_witt.x * (-VP08_CORRIDOR_DIR.y) + v_witt.y * VP08_CORRIDOR_DIR.x)
-		if d_perp < VP08_CORRIDOR_HALF_W:
+func _place_on_segment(i: int, nodes: PackedVector3Array) -> void:
+	var a: int = _seg_a[i]
+	var b: int = _seg_b[i]
+	var pa: Vector3 = nodes[a]
+	var pb: Vector3 = nodes[b]
+	var old_x: float = _px[i]
+	var old_z: float = _pz[i]
+	var len: float = maxf(_seg_len[i], 0.001)
+	var u: float = clampf(_seg_t[i] / len, 0.0, 1.0)
+	var dx: float = (pb.x - pa.x) / len
+	var dz: float = (pb.z - pa.z) / len
+	var amp: float = lerpf(_amp(a), _amp(b), u)
+	var lat: float = _lat[i] * amp
+	# perpendicular (right-hand) of travel direction; sign stays per agent so walkers keep their side
+	_px[i] = pa.x + (pb.x - pa.x) * u - dz * lat
+	_pz[i] = pa.z + (pb.z - pa.z) * u + dx * lat
+	_py[i] = lerpf(_node_y[a], _node_y[b], u)
+	if _offg[i] != 0:
+		# Coming back from a bench / lawn / chat circle: keep the current spot and fade onto the path.
+		_offg[i] = 0
+		_off_x[i] = old_x - _px[i]
+		_off_z[i] = old_z - _pz[i]
+	var ox: float = _off_x[i]
+	var oz: float = _off_z[i]
+	if ox != 0.0 or oz != 0.0:
+		_px[i] += ox
+		_pz[i] += oz
+		if ox * ox + oz * oz > 0.25:
+			_py[i] = _ground_y(_px[i], _pz[i], _py[i])
+
+
+func _amp(node: int) -> float:
+	var v: float = _node_amp[node]
+	if v >= 0.0:
+		return v
+	var adj: Array = _graph.get(&"adj")
+	var amp: float = LAT_MAX
+	for j: int in (adj[node] as PackedInt32Array):
+		if not bool(_graph.call(&"edge_has_room", node, j)):
+			amp = LAT_TIGHT
+			break
+	_node_amp[node] = amp / LAT_MAX
+	return amp / LAT_MAX
+
+
+func _next_segment(i: int) -> bool:
+	var b: int = _seg_b[i]
+	_request_height(b)
+	var path: PackedInt32Array = _path[i]
+	var pi: int = _path_i[i]
+	if pi >= 0 and pi < path.size():
+		var nxt: int = path[pi]
+		if _cine_zone_active() and _in_cine_zone(_graph_node(nxt)):
+			# Cinematic stage ahead: turn back and pick a destination outside the zone.
+			_path[i] = PackedInt32Array()
+			_path_i[i] = 0
+			_set_segment(i, b, _seg_a[i])
+			if _state[i] == ST_WALK:
+				_choose_destination(i)
+			return true
+		_path_i[i] = pi + 1
+		_set_segment(i, b, nxt)
+		return true
+	# Path exhausted (or none yet).
+	var st: int = _state[i]
+	if st == ST_FLEE:
+		var threat := Vector3(_flee_x[i], 0.0, _flee_z[i])
+		if not _plan_flee(i, threat):
+			_start_cower(i)
 			return false
-	if p2.distance_squared_to(SCOOTER_SPAWN_XZ) < SCOOTER_CLEAR_R_SQ:
+		return _next_segment_from_path(i)
+	if st == ST_EVAC:
+		# Reached cover: go inside (dormant) unless the sector is calm again.
+		if _rng.randf() > _density_for_sector(_sector[i]):
+			_make_dormant(i)
+			return false
+		_start_idle(i, _rng.randf_range(6.0, 14.0))
 		return false
-	if p2.distance_squared_to(SPECIAL_SPAWN_XZ) < SPECIAL_CLEAR_R_SQ:
+	if _need_plan[i] != 0:
+		# Still waiting for A* (queued=1 or search in progress=2): wander one hop so nobody freezes mid-walk.
+		var adj: Array = _graph.get(&"adj")
+		var nb: PackedInt32Array = adj[b]
+		if nb.size() > 0:
+			var pick: int = nb[_rng.randi_range(0, nb.size() - 1)]
+			if nb.size() > 1 and pick == _seg_a[i]:
+				pick = nb[(nb.find(pick) + 1) % nb.size()]
+			if _cine_zone_active() and _in_cine_zone(_graph_node(pick)):
+				pick = _seg_a[i]
+			_set_segment(i, b, pick)
+			return true
 		return false
-	# Keep Free-Roam Spawn (0, 82), VP05 (0, 72), VP09 (252.28, -130.86), and VP10 (28, 48) lenses clear!
-	if p2.distance_squared_to(Vector2(0.0, 82.0)) < 36.0:
+	# Arrived at destination.
+	_arrived(i)
+	return false
+
+
+func _next_segment_from_path(i: int) -> bool:
+	var path: PackedInt32Array = _path[i]
+	var pi: int = _path_i[i]
+	if pi < path.size():
+		_path_i[i] = pi + 1
+		_set_segment(i, _seg_b[i], path[pi])
+		return true
+	return false
+
+
+func _set_segment(i: int, a: int, b: int) -> void:
+	var nodes: PackedVector3Array = _graph.get(&"nodes")
+	_seg_a[i] = a
+	_seg_b[i] = b
+	_seg_t[i] = 0.0
+	var pa: Vector3 = nodes[a]
+	var pb: Vector3 = nodes[b]
+	_seg_len[i] = maxf(Vector2(pb.x - pa.x, pb.z - pa.z).length(), 0.01)
+	_request_height(b)
+
+
+func _arrived(i: int) -> void:
+	var sidx: int = _sector[i]
+	var st_name: StringName = _sector_state_by_index(sidx)
+	if _mount[i] != MOUNT_NONE:
+		_start_idle(i, _rng.randf_range(0.5, 2.5))
+		return
+	if _grp_lead[i] == i:
+		# Friends arriving together stop and chat in a circle by the door / plaza (or all head inside).
+		if st_name != &"locked" and _rng.randf() < 0.2:
+			_make_dormant(i)
+			return
+		if not _start_group_chat(i, _rng.randf_range(12.0, 30.0)):
+			_start_idle(i, _rng.randf_range(4.0, 9.0))
+		return
+	if _try_start_social(i, true):
+		return
+	# Sometimes students simply go inside the building they walked to (churn; respawned elsewhere).
+	if st_name != &"locked" and _rng.randf() < 0.22:
+		_make_dormant(i)
+		return
+	var dur: float = _rng.randf_range(3.0, 11.0)
+	if _is_locked_unsafe(i):
+		# Robot-held sector: most students huddle by the door, then hurry to the next one.
+		if _rng.randf() < 0.85:
+			_start_cower(i, true)
+			_timer[i] = _rng.randf_range(18.0, 34.0)
+			return
+		dur = _rng.randf_range(8.0, 16.0)
+	_start_idle(i, dur)
+
+
+func _start_idle(i: int, dur: float) -> void:
+	_state[i] = ST_IDLE
+	_timer[i] = dur
+	_speed[i] = 0.0
+	_idle_kind[i] = _rng.randi_range(0, 2)
+
+
+func _resume_trip(i: int) -> void:
+	_state[i] = ST_WALK
+	_speed[i] = _walk_speed[i]
+	if _mount[i] == MOUNT_NONE and _is_locked_unsafe(i):
+		_speed[i] = _walk_speed[i] * LOCKED_HURRY   # hurrying, head down
+	elif _grp_lead[i] == i:
+		_speed[i] = minf(_speed[i], GROUP_SPEED)
+	_path[i] = PackedInt32Array()
+	_path_i[i] = 0
+	_choose_destination(i)
+
+
+func _choose_destination(i: int) -> void:
+	var cur: int = _seg_b[i]
+	var comp: PackedInt32Array = _graph.get(&"comp")
+	var c: int = comp[cur] if cur < comp.size() else 0
+	var pois: PackedInt32Array = _comp_pois.get(c, PackedInt32Array())
+	var nodes: PackedVector3Array = _graph.get(&"nodes")
+	var here: Vector3 = nodes[cur]
+	var best: int = -1
+	var locked: bool = _sector_state_by_index(_sector[i]) == &"locked" and not _is_safe(here)
+	if pois.size() > 0:
+		if locked:
+			# Hide near the nearest door.
+			var bd: float = INF
+			for p: int in pois:
+				var d: float = here.distance_squared_to(nodes[p])
+				if d < bd and d > 9.0:
+					bd = d
+					best = p
+		else:
+			for _k: int in range(10):
+				var p2: int = pois[_rng.randi_range(0, pois.size() - 1)]
+				var d2: float = here.distance_to(nodes[p2])
+				if d2 >= TRIP_MIN and d2 <= TRIP_MAX:
+					best = p2
+					break
+	if best < 0:
+		# Random reachable node a few hundred metres away (no POI in range).
+		var near: PackedInt32Array = _graph.call(&"nodes_in_radius", here, 160.0)
+		if near.size() > 0:
+			for _k2: int in range(6):
+				var cand: int = near[_rng.randi_range(0, near.size() - 1)]
+				if comp[cand] == c and here.distance_to(nodes[cand]) > 30.0:
+					best = cand
+					break
+	if best < 0 or (_cine_zone_active() and _in_cine_zone(nodes[best])):
+		_start_idle(i, _rng.randf_range(2.0, 5.0))
+		return
+	_dest[i] = best
+	if _need_plan[i] != 1:   # 0 = idle, 2 = a sliced search is running for an old dest (its result gets dropped)
+		_need_plan[i] = 1
+		_plan_queue.append(i)
+
+
+func _process_plan_queue() -> void:
+	if astar_async and _graph != null:
+		if ("nodes" in _graph) and ("adj" in _graph):
+			_process_plan_queue_async()
+			return
+		astar_async = false   # unknown graph type: synchronous sliced search below
+	# One shared expansion budget per frame (M5). A search that runs out of budget is resumed next frame,
+	# so at most ~PATH_BUDGET_PER_FRAME node expansions happen per frame no matter how many agents plan.
+	if _job == null and _graph != null and _graph.has_method(&"new_path_job"):
+		_job = _graph.call(&"new_path_job")
+	var budget: int = PATH_BUDGET_PER_FRAME
+	var started: int = 0
+	while budget > 0:
+		if _job_agent < 0:
+			if started >= PATHS_PER_FRAME or _plan_queue.is_empty():
+				break
+			var i: int = _plan_queue[0]
+			_plan_queue.remove_at(0)
+			if i >= _n or _need_plan[i] != 1:
+				continue
+			_need_plan[i] = 0
+			if _state[i] != ST_WALK and _state[i] != ST_IDLE and _state[i] != ST_EVAC:
+				continue
+			_need_plan[i] = 2   # search in progress (the agent wanders one hop at a time meanwhile)
+			started += 1
+			_perf_astar += 1
+			if _job == null:
+				# Graph without job support: single bounded search, charged fully to the budget.
+				var mx: int = mini(PATH_MAX_EXPAND, budget)
+				_need_plan[i] = 0
+				_apply_path(i, _graph.call(&"find_path", _seg_b[i], _dest[i], mx))
+				budget -= mx
+				continue
+			_job_agent = i
+			_job_from = _seg_b[i]
+			_job_dest = _dest[i]
+			_graph.call(&"path_job_begin", _job, _job_from, _job_dest, PATH_MAX_EXPAND)
+		var used: int = int(_graph.call(&"path_job_step", _job, budget))
+		budget -= maxi(used, 1)
+		var st: int = int(_graph.call(&"path_job_status", _job))
+		if st == 1:
+			continue   # still running: out of budget this frame, resume next frame
+		var a: int = _job_agent
+		_job_agent = -1
+		if a >= _n or _need_plan[a] != 2 or _dest[a] != _job_dest:
+			continue   # agent re-planned / was removed meanwhile: drop the stale result
+		_need_plan[a] = 0
+		if _state[a] != ST_WALK and _state[a] != ST_IDLE and _state[a] != ST_EVAC:
+			continue
+		var path: PackedInt32Array = _graph.call(&"path_job_result", _job) if st == 2 else PackedInt32Array()
+		if path.size() >= 2 and _seg_b[a] != _job_from:
+			# The agent kept walking while the search was sliced; only accept if it is still on the route.
+			var k: int = path.find(_seg_b[a])
+			path = path.slice(k) if k >= 0 else PackedInt32Array()
+			if path.is_empty():
+				_need_plan[a] = 1
+				_plan_queue.append(a)
+				continue
+		_apply_path(a, path)
+	_path_budget_used = PATH_BUDGET_PER_FRAME - budget
+
+
+## Worker-thread A*: results are applied in request order (at most PATHS_PER_FRAME per frame), then new
+## searches are started against snapshots of the graph arrays. Agents waiting for a path keep wandering one
+## hop at a time (need_plan == 2), exactly as with the sliced search.
+func _process_plan_queue_async() -> void:
+	var applied: int = 0
+	while not _ajobs.is_empty() and applied < PATHS_PER_FRAME:
+		var e: Array = _ajobs[0]
+		var tid: int = int(e[0])
+		if not WorkerThreadPool.is_task_completed(tid):
+			break   # strict request order: later results wait for the oldest one
+		WorkerThreadPool.wait_for_task_completion(tid)
+		_ajobs.remove_at(0)
+		var w: RefCounted = e[1]
+		var path: PackedInt32Array = w.get(&"path") if int(w.get(&"status")) == 2 else PackedInt32Array()
+		_ajob_pool.append(w)
+		applied += 1
+		_finish_plan(int(e[2]), int(e[3]), int(e[4]), path)
+	var started: int = 0
+	if _ajobs.size() >= ASTAR_INFLIGHT_MAX or _plan_queue.is_empty():
+		_path_budget_used = 0
+		return
+	var nodes_s: PackedVector3Array = _graph.get(&"nodes")   # COW snapshot
+	var adj_s: Array = _graph.get(&"adj")                    # immutable after build
+	var comp_s: PackedInt32Array = _graph.get(&"comp") if ("comp" in _graph) else PackedInt32Array()
+	var nn: int = nodes_s.size()
+	while _ajobs.size() < ASTAR_INFLIGHT_MAX and started < PATHS_PER_FRAME and not _plan_queue.is_empty():
+		var i: int = _plan_queue[0]
+		_plan_queue.remove_at(0)
+		if i >= _n or _need_plan[i] != 1:
+			continue
+		_need_plan[i] = 0
+		if _state[i] != ST_WALK and _state[i] != ST_IDLE and _state[i] != ST_EVAC:
+			continue
+		_need_plan[i] = 2
+		started += 1
+		_perf_astar += 1
+		var w2: RefCounted = _ajob_pool.pop_back() if not _ajob_pool.is_empty() else PathWorkerScript.new()
+		w2.call(&"prepare", nn)   # big scratch arrays are sized here, on the main thread
+		var from: int = _seg_b[i]
+		var dest: int = _dest[i]
+		var t2: int = WorkerThreadPool.add_task(Callable(w2, &"solve").bind(nodes_s, adj_s, comp_s, from, dest, PATH_MAX_EXPAND), false, "crowd_astar")
+		_ajobs.append([t2, w2, i, from, dest])
+	_path_budget_used = 0   # no main-thread expansions
+
+
+func _finish_plan(a: int, from: int, dest: int, path: PackedInt32Array) -> void:
+	if a >= _n or _need_plan[a] != 2 or _dest[a] != dest:
+		return   # agent re-planned / was removed meanwhile: drop the stale result
+	_need_plan[a] = 0
+	if _state[a] != ST_WALK and _state[a] != ST_IDLE and _state[a] != ST_EVAC:
+		return
+	if path.size() >= 2 and _seg_b[a] != from:
+		# The agent kept walking while the search ran; only accept if it is still on the route.
+		var k: int = path.find(_seg_b[a])
+		path = path.slice(k) if k >= 0 else PackedInt32Array()
+		if path.is_empty():
+			_need_plan[a] = 1
+			_plan_queue.append(a)
+			return
+	_apply_path(a, path)
+
+
+func _apply_path(i: int, path: PackedInt32Array) -> void:
+	if path.size() >= 2:
+		_path[i] = path
+		_path_i[i] = 1
+	else:
+		_path[i] = PackedInt32Array()
+		_path_i[i] = 0
+
+
+# ------------------------------------------------------------------------------------------------
+# Decisions (staggered: each agent every DECIDE_DIV frames)
+# ------------------------------------------------------------------------------------------------
+
+func _decide(i: int, _dt: float) -> void:
+	var st: int = _state[i]
+	var x: float = _px[i]
+	var z: float = _pz[i]
+	# nearest threat
+	var best_d2: float = INF
+	var tx: float = 0.0
+	var tz: float = 0.0
+	var r2: float = THREAT_R * THREAT_R
+	for e: Vector3 in _enemy_pos:
+		var dx: float = e.x - x
+		var dz: float = e.z - z
+		var d2: float = dx * dx + dz * dz
+		if d2 < best_d2 and d2 <= r2:
+			best_d2 = d2
+			tx = e.x
+			tz = e.z
+	for p: Vector4 in _panic_pts:
+		var dx2: float = p.x - x
+		var dz2: float = p.y - z
+		var d22: float = dx2 * dx2 + dz2 * dz2
+		if d22 <= p.z * p.z and d22 < best_d2:
+			best_d2 = d22
+			tx = p.x
+			tz = p.y
+	var threatened: bool = best_d2 < INF
+	if threatened:
+		_flee_x[i] = tx
+		_flee_z[i] = tz
+		if st == ST_WALK or st == ST_IDLE or st == ST_CHEER or st == ST_EVAC or st == ST_SIT or st == ST_LAWN or st == ST_CHAT:
+			_start_flee(i, Vector3(tx, 0.0, tz))   # sitters / chatters stand up and run too
+		elif st == ST_FLEE:
+			_timer[i] = maxf(_timer[i], 4.0)
+		elif st == ST_COWER:
+			_timer[i] = maxf(_timer[i], 2.0)
+		return
+	if st == ST_FLEE:
+		var fdx: float = _flee_x[i] - x
+		var fdz: float = _flee_z[i] - z
+		if _timer[i] <= 0.0 and fdx * fdx + fdz * fdz > CALM_R * CALM_R:
+			_resume_trip(i)
+		return
+	# Calm: refresh sector membership occasionally, thank nearby players in liberated sectors.
+	if (_frame / DECIDE_DIV + i) % 30 < _dec_mult:
+		var old_s: int = _sector[i]
+		_sector[i] = _sector_index_at(Vector3(x, 0.0, z))
+		if st == ST_WALK and _sector[i] != old_s and _mount[i] == MOUNT_NONE and _is_locked_unsafe(i):
+			# Strolled into a robot-held sector: friends split up, everyone hurries to the nearest door.
+			if _grp_lead[i] >= 0:
+				_leave_group(i)
+			_resume_trip(i)
+			return
+	if st == ST_WALK or st == ST_IDLE:
+		if _sector_state_by_index(_sector[i]) == &"liberated":
+			for pp: Vector3 in _player_pos:
+				var pdx: float = pp.x - x
+				var pdz: float = pp.z - z
+				if pdx * pdx + pdz * pdz < 20.0:
+					if _rng.randf() < 0.35:
+						_bark(&"civ_grateful", Vector3(x, _py[i] + 1.7, z))
+						if st == ST_IDLE:
+							_idle_kind[i] = 2
+					break
+		elif _player_pos.size() > 0 and _rng.randf() < 0.002 * _dec_mult:
+			for pp2: Vector3 in _player_pos:
+				if Vector2(pp2.x - x, pp2.z - z).length_squared() < 64.0:
+					_bark(&"civ_idle", Vector3(x, _py[i] + 1.7, z))
+					break
+		if st == ST_WALK and _grp_lead[i] < 0 and _rng.randf() < SOCIAL_PASS_P * _dec_mult:
+			_try_start_social(i, false)
+		elif st == ST_WALK and _grp_lead[i] == i and _rng.randf() < GROUP_CHAT_PASS_P * _dec_mult and not _is_locked_unsafe(i) and _sector[i] >= 0:
+			_start_group_chat(i, _rng.randf_range(8.0, 20.0))   # friends stop on the way for a quick chat
+
+
+func _start_flee(i: int, threat: Vector3) -> void:
+	var was_soc: bool = _state[i] == ST_SIT or _state[i] == ST_LAWN or _state[i] == ST_CHAT \
+		or _off_x[i] * _off_x[i] + _off_z[i] * _off_z[i] > 4.0
+	_end_social_if(i)
+	if _grp_lead[i] >= 0:
+		_leave_group(i)
+	if was_soc:
+		_flee_reanchor(i, threat)
+	_flee_x[i] = threat.x
+	_flee_z[i] = threat.z
+	var was: int = _state[i]
+	_state[i] = ST_FLEE
+	_timer[i] = _rng.randf_range(5.0, 9.0)
+	var run: float = _rng.randf_range(4.4, 6.2) if _mount[i] == MOUNT_NONE else _rng.randf_range(6.5, 8.0)
+	_speed[i] = run
+	_need_plan[i] = 0
+	# Turn around on the current segment if the threat lies ahead.
+	var nodes: PackedVector3Array = _graph.get(&"nodes")
+	var pa: Vector3 = nodes[_seg_a[i]]
+	var pb: Vector3 = nodes[_seg_b[i]]
+	var da: float = Vector2(pa.x - threat.x, pa.z - threat.z).length_squared()
+	var db: float = Vector2(pb.x - threat.x, pb.z - threat.z).length_squared()
+	if db < da:
+		var a: int = _seg_a[i]
+		_seg_a[i] = _seg_b[i]
+		_seg_b[i] = a
+		_seg_t[i] = maxf(0.0, _seg_len[i] - _seg_t[i])
+		_lat[i] = -_lat[i]
+	if not _plan_flee(i, threat):
+		var d_now: float = Vector2(_px[i] - threat.x, _pz[i] - threat.z).length()
+		if d_now < CORNER_R:
+			_start_cower(i)
+			return
+	if was != ST_FLEE:
+		_emit_reaction(&"flee", Vector3(_px[i], _py[i], _pz[i]))
+		if _rng.randf() < 0.25:
+			_bark(&"civ_flee", Vector3(_px[i], _py[i] + 1.7, _pz[i]))
+
+
+## A student off the walkway (bench / lawn / chat circle) would normally walk straight back to where it left
+## the path, which can be toward the robot. Re-anchor to a walkway node on the far side (clear straight line)
+## so the way back onto the network already leads away.
+func _flee_reanchor(i: int, threat: Vector3) -> void:
+	var nodes: PackedVector3Array = _graph.get(&"nodes")
+	var adj: Array = _graph.get(&"adj")
+	var p := Vector2(_px[i], _pz[i])
+	var t2 := Vector2(threat.x, threat.z)
+	var away: Vector2 = (p - t2).normalized()
+	if away == Vector2.ZERO:
+		return
+	var d0: float = p.distance_to(t2)
+	var best: int = -1
+	var best_d: float = -INF
+	for r: float in [10.0, 5.0, 0.0]:
+		var q: Vector2 = p + away * r
+		var nd: int = int(_graph.call(&"nearest_node", Vector3(q.x, 0.0, q.y), 20.0))
+		if nd < 0 or nd == best or (adj[nd] as PackedInt32Array).is_empty():
+			continue
+		var np := Vector2(nodes[nd].x, nodes[nd].z)
+		if np.distance_to(p) > 22.0:
+			continue
+		if _spots != null and not bool(_spots.line_clear(p, np)):
+			continue
+		var dn: float = np.distance_to(t2)
+		if dn > best_d:
+			best_d = dn
+			best = nd
+	if best < 0 or best_d < d0 - 1.0:
+		return   # nothing better: keep the normal way back
+	var nb: PackedInt32Array = adj[best]
+	var b: int = nb[0]
+	var bd: float = -INF
+	for c: int in nb:
+		var dc: float = Vector2(nodes[c].x - t2.x, nodes[c].z - t2.y).length()
+		if dc > bd:
+			bd = dc
+			b = c
+	_set_segment(i, best, b)
+	_path[i] = PackedInt32Array()
+	_path_i[i] = 0
+	_offg[i] = 1   # keep the current spot; the offset fades onto the new anchor
+
+
+## Greedy flee path from seg_b: each hop picks the neighbour that gains the most distance from the threat
+## (small detours allowed, never toward it). Returns false when not even one hop is possible (cornered).
+func _plan_flee(i: int, threat: Vector3) -> bool:
+	var nodes: PackedVector3Array = _graph.get(&"nodes")
+	var adj: Array = _graph.get(&"adj")
+	var cur: int = _seg_b[i]
+	var prev: int = _seg_a[i]
+	var path := PackedInt32Array()
+	path.append(cur)
+	var visited: Dictionary = {cur: true, prev: true}
+	var t2 := Vector2(threat.x, threat.z)
+	var cur_d: float = Vector2(nodes[cur].x, nodes[cur].z).distance_to(t2)
+	for _hop: int in range(14):
+		var best: int = -1
+		var best_d: float = cur_d - 0.75
+		for j: int in (adj[cur] as PackedInt32Array):
+			if visited.has(j):
+				continue
+			var d: float = Vector2(nodes[j].x, nodes[j].z).distance_to(t2)
+			if d > best_d:
+				best_d = d
+				best = j
+		if best < 0:
+			break
+		visited[best] = true
+		path.append(best)
+		cur = best
+		cur_d = best_d
+	_path[i] = path
+	_path_i[i] = 1
+	return path.size() >= 2
+
+
+func _start_cower(i: int, quiet: bool = false) -> void:
+	_end_social_if(i)
+	var was: int = _state[i]
+	_state[i] = ST_COWER
+	_timer[i] = _rng.randf_range(4.0, 7.5)
+	_speed[i] = 0.0
+	if was != ST_COWER and not quiet:
+		_emit_reaction(&"cower", Vector3(_px[i], _py[i], _pz[i]))
+		if _rng.randf() < 0.35:
+			_bark(&"civ_cower", Vector3(_px[i], _py[i] + 1.2, _pz[i]))
+
+
+func _after_cower(i: int) -> void:
+	var d: float = Vector2(_px[i] - _flee_x[i], _pz[i] - _flee_z[i]).length()
+	var still: bool = false
+	for e: Vector3 in _enemy_pos:
+		if Vector2(e.x - _px[i], e.z - _pz[i]).length() < THREAT_R:
+			still = true
+			break
+	if still and d < CORNER_R * 0.8:
+		_timer[i] = _rng.randf_range(2.0, 4.0)
+		return
+	if still:
+		_state[i] = ST_WALK  # allow _start_flee to re-evaluate from scratch
+		_start_flee(i, Vector3(_flee_x[i], 0.0, _flee_z[i]))
+		if _state[i] == ST_COWER:
+			_timer[i] = _rng.randf_range(2.0, 4.0)
+		return
+	if _mount[i] == MOUNT_NONE and _is_locked_unsafe(i):
+		var r: float = _rng.randf()
+		if r < LOCKED_STAY_P:
+			# Robot-held sector: many stay huddled in the doorway a while longer instead of braving the street again.
+			_timer[i] = _rng.randf_range(10.0, 22.0)
+			return
+		if r < LOCKED_STAY_P + LOCKED_INSIDE_P:
+			_make_dormant(i)   # slipped inside the building (keeps locked sectors thin; respawn obeys the density lottery)
+			return
+	_resume_trip(i)
+
+
+func _start_evac(i: int) -> void:
+	_end_social_if(i)
+	_state[i] = ST_EVAC
+	_speed[i] = _rng.randf_range(2.4, 3.2) if _mount[i] == MOUNT_NONE else _rng.randf_range(5.0, 6.5)
+	# Head for the nearest door in the same component.
+	var nodes: PackedVector3Array = _graph.get(&"nodes")
+	var comp: PackedInt32Array = _graph.get(&"comp")
+	var here: Vector3 = nodes[_seg_b[i]]
+	var pois: PackedInt32Array = _comp_pois.get(comp[_seg_b[i]], PackedInt32Array())
+	var best: int = -1
+	var bd: float = INF
+	for p: int in pois:
+		var d: float = here.distance_squared_to(nodes[p])
+		if d < bd:
+			bd = d
+			best = p
+	_path[i] = PackedInt32Array()
+	_path_i[i] = 0
+	if best >= 0 and best != _seg_b[i]:
+		_dest[i] = best
+		_need_plan[i] = 1
+		_plan_queue.append(i)
+
+
+## Budget saturated after a liberation: send some far off-campus walkers inside so the freed slots respawn
+## in the now denser liberated sector (out of view: > 90 m from every focus point).
+func _reallocate_budget() -> void:
+	var dormant: int = 0
+	for i: int in range(_n):
+		if _state[i] == ST_DORMANT:
+			dormant += 1
+	if dormant > _n / 8:
+		return
+	for i: int in range(_n):
+		if (_state[i] != ST_WALK and _state[i] != ST_IDLE) or _sector[i] >= 0 or _grp_lead[i] >= 0:
+			continue
+		if _min_focus_dist(Vector3(_px[i], 0.0, _pz[i])) < 80.0:
+			continue
+		if _rng.randf() < 0.6:
+			_make_dormant(i)
+
+
+func _on_sector_liberated(sidx: int) -> void:
+	var cheered: int = 0
+	var best_pos := Vector3.INF
+	var best_d: float = INF
+	for i: int in range(_n):
+		var st: int = _state[i]
+		if st == ST_DORMANT:
+			continue
+		if _sector[i] != sidx:
+			continue
+		if st == ST_FLEE:
+			continue
+		var soc_st: int = st if (st == ST_SIT or st == ST_LAWN or st == ST_CHAT) else 0
+		if soc_st != 0 and (_soc_phase[i] == 1 or st == ST_CHAT):
+			# Stand up to cheer, then go back to the bench / lawn / chat circle.
+			if st == ST_SIT and _idle_kind[i] == 0:
+				_px[i] = _soc_x[i] - sin(_soc_yaw[i]) * 0.6   # step off the bench to its front
+				_pz[i] = _soc_z[i] - cos(_soc_yaw[i]) * 0.6
+				_py[i] = _ground_y(_px[i], _pz[i], _soc_y[i])
+				_soc_phase[i] = 2
+			else:
+				_soc_phase[i] = 0
+			_soc_resume[i] = soc_st
+		else:
+			_end_social_if(i)   # still walking over: just stand and cheer
+		_state[i] = ST_CHEER
+		_timer[i] = _rng.randf_range(4.0, 8.5)
+		_speed[i] = 0.0
+		cheered += 1
+		var p := Vector3(_px[i], _py[i], _pz[i])
+		var d: float = _dist_to_camera_or_focus(p)
+		if d < best_d:
+			best_d = d
+			best_pos = p
+	# chat circles cheer and resume together (followers wait for their leader)
+	for j: int in range(_n):
+		var L: int = _grp_lead[j]
+		if L >= 0 and L != j and _soc_resume[j] == ST_CHAT and _state[L] == ST_CHEER:
+			_timer[j] = _timer[L]
+	_reallocate_budget()
+	if cheered > 0:
+		_emit_reaction(&"cheer", best_pos)
+		_cheer_bark_queue.append(best_pos + Vector3(0, 1.7, 0))
+		if cheered > 6:
+			_cheer_bark_queue.append(best_pos + Vector3(1.5, 1.7, 0.5))
+	_wake_boost = 4.0
+
+
+func _tick_cheer_barks(delta: float) -> void:
+	if _cheer_bark_queue.is_empty():
+		return
+	_cheer_bark_timer -= delta
+	if _cheer_bark_timer > 0.0:
+		return
+	var p: Vector3 = _cheer_bark_queue.pop_front()
+	_bark(&"civ_cheer", p, true)
+	_cheer_bark_timer = 1.8
+
+
+# ------------------------------------------------------------------------------------------------
+# Threat sensing
+# ------------------------------------------------------------------------------------------------
+
+func _refresh_threats() -> void:
+	_enemy_pos.clear()
+	if not is_inside_tree():
+		return
+	for n: Node in get_tree().get_nodes_in_group(&"enemies"):
+		if not (n is Node3D) or not n.is_inside_tree():
+			continue
+		if n.has_method(&"is_dead") and bool(n.call(&"is_dead")):
+			continue
+		_enemy_pos.append((n as Node3D).global_position)
+	_player_pos.clear()
+	for p: Node in get_tree().get_nodes_in_group(&"player"):
+		if p is Node3D and p.is_inside_tree():
+			_player_pos.append((p as Node3D).global_position)
+
+
+func _tick_panic_points(delta: float) -> void:
+	var k: int = _panic_pts.size() - 1
+	while k >= 0:
+		var p: Vector4 = _panic_pts[k]
+		p.w -= delta
+		if p.w <= 0.0:
+			_panic_pts.remove_at(k)
+		else:
+			_panic_pts[k] = p
+		k -= 1
+
+
+func _add_panic_point(pos: Vector3, radius: float, ttl: float = 5.0) -> void:
+	while _panic_pts.size() >= PANIC_MAX:
+		_panic_pts.pop_front()
+	_panic_pts.append(Vector4(pos.x, pos.z, radius, ttl))
+
+
+# ------------------------------------------------------------------------------------------------
+# Spawning / bubble / density
+# ------------------------------------------------------------------------------------------------
+
+func _resize_arrays(n: int) -> void:
+	for d: int in range(n, _n):
+		_end_social_if(d)   # free the bench seats of slots that are cut
+	_px.resize(n); _py.resize(n); _pz.resize(n); _yaw.resize(n)
+	_seg_a.resize(n); _seg_b.resize(n); _seg_t.resize(n); _seg_len.resize(n); _lat.resize(n)
+	_state.resize(n); _timer.resize(n); _speed.resize(n); _walk_speed.resize(n)
+	_path.resize(n); _path_i.resize(n); _dest.resize(n); _need_plan.resize(n)
+	_agent_seed.resize(n); _variant.resize(n); _mount.resize(n); _phase.resize(n); _sector.resize(n)
+	_flee_x.resize(n); _flee_z.resize(n); _keep.resize(n); _idle_kind.resize(n)
+	_grp_lead.resize(n); _grp_id.resize(n); _grp_back.resize(n)
+	_soc_x.resize(n); _soc_z.resize(n); _soc_y.resize(n); _soc_yaw.resize(n); _soc_ref.resize(n); _soc_phase.resize(n)
+	_soc_resume.resize(n)
+	_off_x.resize(n); _off_z.resize(n); _offg.resize(n)
+	_grp_lat.resize(n); _grp_rank.resize(n)
+	_tier.resize(n); _acc.resize(n)
+	if n < _n:
+		var q := PackedInt32Array()
+		for i: int in _plan_queue:
+			if i < n:
+				q.append(i)
+		_plan_queue = q
+	_n = n
+
+
+func _init_slot(i: int) -> void:
+	var s: int = hash([_seed, i, "agent"]) & 0x7fffffff
+	_agent_seed[i] = s
+	_keep[i] = float(s % 10007) / 10007.0
+	_lat[i] = (float((s >> 7) % 1000) / 1000.0 * 2.0 - 1.0) * LAT_MAX
+	_phase[i] = float((s >> 3) % 100) / 100.0
+	_path[i] = PackedInt32Array()
+	_path_i[i] = 0
+	_need_plan[i] = 0
+	_state[i] = ST_DORMANT
+	_sector[i] = -1
+	_idle_kind[i] = 0
+	_grp_lead[i] = -1
+	_grp_id[i] = 0
+	_grp_back[i] = 0.0
+	_soc_ref[i] = -1
+	_soc_phase[i] = 0
+	_soc_resume[i] = 0
+	_off_x[i] = 0.0
+	_off_z[i] = 0.0
+	_offg[i] = 0
+	var mount: int = MOUNT_NONE
+	var variant: int = s % 12
+	if _appearance != null:
+		var prof: Variant = _appearance.call(&"random_profile", s)
+		if typeof(prof) == TYPE_DICTIONARY:
+			var m: String = str((prof as Dictionary).get("mount", "none"))
+			mount = {"bike": MOUNT_BIKE, "scooter": MOUNT_SCOOTER, "skateboard": MOUNT_BOARD, "board": MOUNT_BOARD}.get(m, MOUNT_NONE)
+			if _has_static(_appearance, "lod_variant_for_profile"):
+				variant = int(_appearance.call(&"lod_variant_for_profile", prof))
+	else:
+		var r: int = (s >> 11) % 100
+		if r < 10:
+			mount = MOUNT_BIKE
+		elif r < 18:
+			mount = MOUNT_SCOOTER
+		elif r < 22:
+			mount = MOUNT_BOARD
+	_mount[i] = mount
+	_variant[i] = clampi(variant, 0, maxi(_lod_variants - 1, 0)) if _lod_variants > 1 else 0
+	var ws: float = 1.15 + float((s >> 5) % 100) / 100.0 * 0.45
+	if mount == MOUNT_BIKE:
+		ws = 4.6 + float((s >> 5) % 100) / 100.0 * 1.2
+	elif mount == MOUNT_SCOOTER:
+		ws = 4.0 + float((s >> 5) % 100) / 100.0 * 1.0
+	elif mount == MOUNT_BOARD:
+		ws = 3.2 + float((s >> 5) % 100) / 100.0 * 0.8
+	_walk_speed[i] = ws
+
+
+func _maintain_bubble(count: int = 24) -> void:
+	if _focus.is_empty() or _n <= 0:
+		return
+	var limit: int = mini(_n, count)
+	for k: int in range(limit):
+		var i: int = (_bubble_start + _bubble_k) % _n
+		_bubble_k += 1
+		if _state[i] == ST_DORMANT:
+			_try_spawn(i, false)
+			continue
+		var p := Vector3(_px[i], 0.0, _pz[i])
+		if _min_focus_dist(p) > DESPAWN_R:
+			_make_dormant(i)
+			_try_spawn(i, false)
+
+
+func _make_dormant(i: int) -> void:
+	_end_social_if(i)
+	if _grp_lead[i] == i:
+		# Leader goes inside / out of range: nearby friends go with it, stragglers carry on alone.
+		var gid: int = _grp_id[i]
+		_grp_lead[i] = -1
+		_grp_id[i] = 0
+		for j: int in range(_n):
+			if j != i and _grp_lead[j] == i and _grp_id[j] == gid:
+				if _state[j] != ST_DORMANT and Vector2(_px[j] - _px[i], _pz[j] - _pz[i]).length() < 8.0:
+					_make_dormant(j)
+				else:
+					_leave_group(j)
+	elif _grp_lead[i] >= 0:
+		_grp_lead[i] = -1
+		_grp_id[i] = 0
+	_off_x[i] = 0.0
+	_off_z[i] = 0.0
+	_offg[i] = 0
+	_state[i] = ST_DORMANT
+	_speed[i] = 0.0
+	_need_plan[i] = 0
+	_path[i] = PackedInt32Array()
+
+
+## Spawn slot i somewhere in the focus bubble. initial=true places anywhere (incl. near the camera) and
+## seeds chat groups; later spawns prefer doors (POIs) or the bubble's outer ring so nobody pops in view.
+func _try_spawn(i: int, initial: bool) -> bool:
+	var nodes: PackedVector3Array = _graph.get(&"nodes")
+	var adj: Array = _graph.get(&"adj")
+	if _focus.is_empty():
+		_focus.append(Vector3.ZERO)
+	var node: int = -1
+	for _attempt: int in range(4):
+		var f: Vector3 = _focus[_rng.randi_range(0, _focus.size() - 1)]
+		var cand: int = -1
+		if not initial and _rng.randf() < 0.5 and _poi_nodes.size() > 0:
+			# Walk out of a building door inside the bubble.
+			for _k: int in range(12):
+				var pn: int = _poi_nodes[_rng.randi_range(0, _poi_nodes.size() - 1)]
+				if nodes[pn].distance_to(f) < BUBBLE_R:
+					cand = pn
+					break
+		if cand < 0:
+			var rmin: float = 0.0 if initial else 70.0
+			var ang: float = _rng.randf() * TAU
+			var rad: float = sqrt(_rng.randf_range(rmin * rmin, BUBBLE_R * BUBBLE_R))
+			var p := Vector3(f.x + cos(ang) * rad, 0.0, f.z + sin(ang) * rad)
+			cand = int(_graph.call(&"nearest_node", p, 30.0))
+		if cand < 0 or (adj[cand] as PackedInt32Array).is_empty():
+			continue
+		if _cine_zone_active() and _in_cine_zone(nodes[cand]):
+			continue   # no spawns on the cinematic stage
+		var sidx: int = _sector_index_at(nodes[cand])
+		if _keep[i] > _density_at(sidx, nodes[cand]):
+			# Density lottery says "not here" — stay dormant (retried later; liberation raises density).
+			_sector[i] = sidx
+			return false
+		node = cand
+		_sector[i] = sidx
+		break
+	if node < 0:
 		return false
-	if p2.distance_squared_to(Vector2(0.0, 72.0)) < 25.0:
-		return false
-	if p2.distance_squared_to(Vector2(252.28, -130.86)) < 25.0:
-		return false
-	if p2.distance_squared_to(Vector2(28.0, 48.0)) < 25.0:
-		return false
+	_spawn_at_node(i, node, initial)
 	return true
 
 
-func _is_on_memorial_brick_walk(p2: Vector2) -> bool:
-	# 1. N-S Bell Tower Vista Brick Promenade (X in [-3.1, +3.1], Z in [55, 185])
-	if absf(p2.x) <= 3.1 and p2.y >= 55.0 and p2.y <= 185.0:
-		return true
-	# 2. Central Stone Compass Plaza at (-17.5, 120.0) (r <= 9.8m inside bench curbs)
-	if p2.distance_squared_to(Vector2(-17.5, 120.0)) <= 9.8 * 9.8:
-		return true
-	# 3. Crossed Purdue brick diagonal desire-paths (-78,57)<->(43,183) and (43,57)<->(-78,183)
-	var a1 := Vector2(-78.0, 57.0)
-	var d1 := Vector2(121.0, 126.0)
-	var l1_sq: float = d1.length_squared()
-	var t1: float = clampf((p2 - a1).dot(d1) / l1_sq, 0.0, 1.0)
-	if p2.distance_squared_to(a1 + d1 * t1) <= 1.85 * 1.85:
-		return true
-	var a2 := Vector2(43.0, 57.0)
-	var d2 := Vector2(-121.0, 126.0)
-	var t2: float = clampf((p2 - a2).dot(d2) / l1_sq, 0.0, 1.0)
-	if p2.distance_squared_to(a2 + d2 * t2) <= 1.85 * 1.85:
-		return true
+## Shared spawn setup: put slot i on a segment leaving `node` and start its behaviour.
+func _spawn_at_node(i: int, node: int, initial: bool) -> void:
+	var nodes: PackedVector3Array = _graph.get(&"nodes")
+	var adj: Array = _graph.get(&"adj")
+	var nb: PackedInt32Array = adj[node]
+	var other: int = nb[_rng.randi_range(0, nb.size() - 1)]
+	_set_segment(i, node, other)
+	_request_height(node)
+	_seg_t[i] = _rng.randf() * _seg_len[i] if initial else 0.0
+	_path[i] = PackedInt32Array()
+	_path_i[i] = 0
+	_need_plan[i] = 0
+	_speed[i] = _walk_speed[i]
+	_grp_lead[i] = -1
+	_grp_id[i] = 0
+	_soc_ref[i] = -1
+	_soc_resume[i] = 0
+	_off_x[i] = 0.0
+	_off_z[i] = 0.0
+	_offg[i] = 0
+	_place_on_segment(i, nodes)
+	var pa: Vector3 = nodes[node]
+	var pb: Vector3 = nodes[other]
+	_yaw[i] = atan2(-(pb.x - pa.x), -(pb.z - pa.z))
+	var st_name: StringName = _sector_state_by_index(_sector[i])
+	if initial and _mount[i] == MOUNT_NONE and _rng.randf() < SEED_SOCIAL_P and _seed_social(i):
+		return   # already sitting on a bench / lounging on a lawn when the scene starts
+	if initial and _mount[i] == MOUNT_NONE and _rng.randf() < 0.18:
+		# Chat group / standing around.
+		if st_name != &"locked" and _rng.randf() < 0.55:
+			_start_idle(i, 1.0)
+			if _recruit_group(i) > 0 and _start_group_chat(i, _rng.randf_range(6.0, 30.0)):
+				return
+		_start_idle(i, _rng.randf_range(8.0, 26.0))
+		_idle_kind[i] = 2 if _rng.randf() < 0.6 else 1
+		_yaw[i] = _rng.randf() * TAU
+		return
+	if st_name == &"contested" and not _is_safe(nodes[node]):
+		_start_evac(i)
+		return
+	_resume_trip(i)
+	if _mount[i] == MOUNT_NONE and st_name != &"locked" and _rng.randf() < GROUP_P:
+		_recruit_group(i)
+
+
+## Safe zones: HUB plus every Rest Stop entrance (data/reststops/stops.json, optional runtime nodes).
+func _load_safe_points() -> void:
+	if _safe_loaded:
+		return
+	_safe_loaded = true
+	_safe_pts = PackedVector3Array([HUB_POS])
+	if FileAccess.file_exists(REST_STOPS_JSON):
+		var txt: String = FileAccess.get_file_as_string(REST_STOPS_JSON)
+		var data: Variant = JSON.parse_string(txt)
+		var stops: Array = []
+		if data is Dictionary:
+			stops = (data as Dictionary).get("stops", [])
+		elif data is Array:
+			stops = data
+		for s: Variant in stops:
+			if not (s is Dictionary):
+				continue
+			var e: Variant = (s as Dictionary).get("entrance_xz", null)
+			var p := Vector3.INF
+			if e is Array and (e as Array).size() >= 2:
+				p = Vector3(float(e[0]), 0.0, float(e[1]))
+			elif e is Dictionary:
+				var ed: Dictionary = e
+				p = Vector3(float(ed.get("x", 0.0)), 0.0, float(ed.get("z", ed.get("y", 0.0))))
+			if p != Vector3.INF:
+				_safe_pts.append(p)
+	if _world != null and is_instance_valid(_world) and _safe_pts.size() <= 1:
+		var rs: Node = _world.get_node_or_null("Systems/RestStops")
+		if rs != null:
+			for c: Node in rs.get_children():
+				if c is Node3D:
+					var gp: Vector3 = (c as Node3D).global_position
+					_safe_pts.append(Vector3(gp.x, 0.0, gp.z))
+
+
+func get_safe_points() -> PackedVector3Array:
+	_load_safe_points()
+	return _safe_pts
+
+
+func _is_safe(p: Vector3) -> bool:
+	_load_safe_points()
+	for s: Vector3 in _safe_pts:
+		var dx: float = p.x - s.x
+		var dz: float = p.z - s.z
+		if dx * dx + dz * dz < SAFE_R * SAFE_R:
+			return true
 	return false
 
 
-func _sample_point_in_zone(zone_idx: int, agent_idx: int, rng: RandomNumberGenerator) -> Vector3:
-	var z: Dictionary = _zones[clampi(zone_idx, 0, _zones.size() - 1)]
-	var ztype: String = str(z["type"])
-	var y: float = float(z["y"])
-	for _attempt: int in range(32):
-		var pt: Vector3
-		if ztype == "ring":
-			var ang: float = (TAU * float(agent_idx % 16) / 16.0) + rng.randf_range(-0.18, 0.18)
-			var rad: float = rng.randf_range(float(z["r_min"]), float(z["r_max"]))
-			pt = Vector3(float(z["cx"]) + cos(ang) * rad, y, float(z["cz"]) + sin(ang) * rad)
-		elif ztype == "diag_path":
-			var a2 := Vector2(float(z["ax"]), float(z["az"]))
-			var b2 := Vector2(float(z["bx"]), float(z["bz"]))
-			var dir2: Vector2 = (b2 - a2).normalized()
-			var perp2 := Vector2(-dir2.y, dir2.x)
-			var t_v: float = rng.randf_range(0.05, 0.95)
-			var lat: float = rng.randf_range(-float(z.get("half_w", 1.3)), float(z.get("half_w", 1.3)))
-			var p2_d: Vector2 = a2.lerp(b2, t_v) + perp2 * lat
-			pt = Vector3(p2_d.x, y, p2_d.y)
-		elif ztype == "sidewalk_x":
-			var x: float = rng.randf_range(float(z["x0"]), float(z["x1"]))
-			var zv: float = float(z["za"]) if (agent_idx % 2 == 0) else float(z["zb"])
-			var z_jit: float = float(z.get("z_jitter", 0.0))
-			if z_jit > 0.0:
-				zv += rng.randf_range(-z_jit, z_jit)
-			pt = Vector3(x, y, zv)
-		else:
-			var x: float = rng.randf_range(float(z["x0"]), float(z["x1"]))
-			var zv: float = rng.randf_range(float(z["z0"]), float(z["z1"]))
-			pt = Vector3(x, y, zv)
-		if not _is_point_blocked(pt, true) and _is_spawn_vantage_clear(pt):
-			return pt
-	return Vector3(65.0, 0.020, 20.0 + float(agent_idx % 10) * 3.0)
+func _density_at(sidx: int, p: Vector3) -> float:
+	var d: float = _density_for_sector(sidx)
+	if d < SAFE_DENSITY and _is_safe(p):
+		return SAFE_DENSITY
+	return d
 
 
-func _sample_target_in_zone(zone_idx: int, current_pos: Vector3, rng: RandomNumberGenerator) -> Vector3:
-	var z: Dictionary = _zones[clampi(zone_idx, 0, _zones.size() - 1)]
-	var ztype: String = str(z["type"])
-	var y: float = float(z["y"])
-	for _attempt: int in range(16):
-		var pt: Vector3
-		if ztype == "ring":
-			var cur_ang: float = atan2(current_pos.z - float(z["cz"]), current_pos.x - float(z["cx"]))
-			var next_ang: float = cur_ang + rng.randf_range(0.55, 1.35)
-			var rad: float = rng.randf_range(float(z["r_min"]), float(z["r_max"]))
-			pt = Vector3(float(z["cx"]) + cos(next_ang) * rad, y, float(z["cz"]) + sin(next_ang) * rad)
-		elif ztype == "diag_path":
-			var a2 := Vector2(float(z["ax"]), float(z["az"]))
-			var b2 := Vector2(float(z["bx"]), float(z["bz"]))
-			var dir2: Vector2 = (b2 - a2).normalized()
-			var perp2 := Vector2(-dir2.y, dir2.x)
-			var t_v: float = rng.randf_range(0.05, 0.95)
-			var lat: float = rng.randf_range(-float(z.get("half_w", 1.3)), float(z.get("half_w", 1.3)))
-			var p2_d: Vector2 = a2.lerp(b2, t_v) + perp2 * lat
-			pt = Vector3(p2_d.x, y, p2_d.y)
-		elif ztype == "sidewalk_x":
-			var x: float = rng.randf_range(float(z["x0"]), float(z["x1"]))
-			var za: float = float(z["za"])
-			var zb: float = float(z["zb"])
-			var sidewalk_z: float = za if absf(current_pos.z - za) <= absf(current_pos.z - zb) else zb
-			var z_jit: float = float(z.get("z_jitter", 0.0))
-			if z_jit > 0.0:
-				sidewalk_z += rng.randf_range(-z_jit, z_jit)
-			pt = Vector3(x, y, sidewalk_z)
-		else:
-			var x: float = rng.randf_range(float(z["x0"]), float(z["x1"]))
-			var zv: float = rng.randf_range(float(z["z0"]), float(z["z1"]))
-			pt = Vector3(x, y, zv)
-		if pt.distance_squared_to(current_pos) >= 25.0 and not _is_point_blocked(pt, true):
-			return pt
-	return current_pos + Vector3(8.0, 0.0, 0.0)
+func _is_locked_unsafe(i: int) -> bool:
+	return _sector_state_by_index(_sector[i]) == &"locked" and not _is_safe(Vector3(_px[i], 0.0, _pz[i]))
 
 
-func _pick_next_deterministic_target(zone_idx: int, agent_idx: int, current_pos: Vector3) -> Vector3:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 9001 + agent_idx * 97 + int(_sim_clock_sec * 13.0)
-	return _sample_target_in_zone(zone_idx, current_pos, rng)
-
-
-func _is_point_blocked(pt: Vector3, forbid_grass: bool) -> bool:
-	var p2 := Vector2(pt.x, pt.z)
-	if absf(pt.x) > CAMPUS_CLAMP_XZ or absf(pt.z) > CAMPUS_CLAMP_XZ:
-		return true
-	if p2.distance_squared_to(FOUNTAIN_CENTER) < FOUNTAIN_EXCLUSION_R * FOUNTAIN_EXCLUSION_R:
-		return true
-	if p2.length_squared() < BELL_TOWER_EXCLUSION_R * BELL_TOWER_EXCLUSION_R:
-		return true
-	if p2.distance_squared_to(WITT_HUB_CENTER) < WITT_HUB_EXCLUSION_R * WITT_HUB_EXCLUSION_R:
-		return true
-	if (_boss_arena_evac_active or _current_heat_stars >= 4) and p2.length_squared() < BOSS_ARENA_EVAC_R * BOSS_ARENA_EVAC_R:
-		return true
-	var coupler_r_sq: float = RESONANCE_COUPLER_EXCLUSION_R * RESONANCE_COUPLER_EXCLUSION_R
-	for c_center: Vector2 in RESONANCE_COUPLER_CENTERS:
-		if p2.distance_squared_to(c_center) < coupler_r_sq:
-			return true
-	if forbid_grass and MEMORIAL_MALL_GRASS.has_point(p2) and not _is_on_memorial_brick_walk(p2):
-		return true
-	for rect: Rect2 in LANDMARK_EXCLUSIONS:
-		if rect.has_point(p2):
-			return true
-	if not _infill_exclusions.is_empty():
-		var q_rects: Array[Rect2]
-		if pt.x < 0.0:
-			q_rects = _infill_q00 if pt.z < 0.0 else _infill_q01
-		else:
-			q_rects = _infill_q10 if pt.z < 0.0 else _infill_q11
-		for infill_rect: Rect2 in q_rects:
-			if infill_rect.has_point(p2):
-				return true
-	return false
-
-
-func _resolve_move_with_obstacles(
-	pos: Vector3,
-	delta_xz: Vector3,
-	forbid_grass: bool,
-	prefer_dir: Vector3 = Vector3.ZERO
-) -> Vector3:
-	var enforce_grass: bool = forbid_grass and not MEMORIAL_MALL_GRASS.has_point(Vector2(pos.x, pos.z))
-	var cand := Vector3(
-		clampf(pos.x + delta_xz.x, -CAMPUS_CLAMP_XZ, CAMPUS_CLAMP_XZ),
-		pos.y,
-		clampf(pos.z + delta_xz.z, -CAMPUS_CLAMP_XZ, CAMPUS_CLAMP_XZ)
-	)
-	if not _is_point_blocked(cand, enforce_grass):
-		return cand
-
-	var step_len: float = sqrt(delta_xz.x * delta_xz.x + delta_xz.z * delta_xz.z)
-	if step_len <= 1e-6:
-		return pos
-
-	# 1. Exact circle-rim tangent glide for Fountain, Bell Tower, Witt Hub, Boss Arena & Couplers.
-	# Eliminates stateless +-90 deg ping-pong oscillation in both WALK and FLEE.
-	var cand2 := Vector2(cand.x, cand.z)
-	var hit_circle: bool = false
-	var circle_center := Vector2.ZERO
-	if cand2.distance_squared_to(FOUNTAIN_CENTER) < FOUNTAIN_EXCLUSION_R * FOUNTAIN_EXCLUSION_R:
-		hit_circle = true
-		circle_center = FOUNTAIN_CENTER
-	elif cand2.length_squared() < BELL_TOWER_EXCLUSION_R * BELL_TOWER_EXCLUSION_R:
-		hit_circle = true
-		circle_center = Vector2.ZERO
-	elif cand2.distance_squared_to(WITT_HUB_CENTER) < WITT_HUB_EXCLUSION_R * WITT_HUB_EXCLUSION_R:
-		hit_circle = true
-		circle_center = WITT_HUB_CENTER
-	elif (_boss_arena_evac_active or _current_heat_stars >= 4) and cand2.length_squared() < BOSS_ARENA_EVAC_R * BOSS_ARENA_EVAC_R:
-		hit_circle = true
-		circle_center = Vector2.ZERO
-	else:
-		var coupler_r_sq: float = RESONANCE_COUPLER_EXCLUSION_R * RESONANCE_COUPLER_EXCLUSION_R
-		for c_center: Vector2 in RESONANCE_COUPLER_CENTERS:
-			if cand2.distance_squared_to(c_center) < coupler_r_sq:
-				hit_circle = true
-				circle_center = c_center
+## Keep at least SAFE_MIN students around each safe point that is inside a focus bubble,
+## whatever the sector state (bypasses the density lottery).
+func _safe_zone_top_up() -> void:
+	if _focus.is_empty() or _graph == null or _n == 0:
+		return
+	_load_safe_points()
+	var nodes: PackedVector3Array = _graph.get(&"nodes")
+	var adj: Array = _graph.get(&"adj")
+	for s: Vector3 in _safe_pts:
+		if _min_focus_dist(s) > BUBBLE_R:
+			continue
+		var cnt: int = 0
+		for i: int in range(_n):
+			if _state[i] == ST_DORMANT:
+				continue
+			var dx: float = _px[i] - s.x
+			var dz: float = _pz[i] - s.z
+			if dx * dx + dz * dz < SAFE_R * SAFE_R:
+				cnt += 1
+		var need: int = mini(SAFE_MIN - cnt, 8)
+		if need <= 0:
+			continue
+		var start: int = (_frame * 13) % _n
+		for k: int in range(_n):
+			if need <= 0:
 				break
-	if hit_circle:
-		var rad := Vector2(pos.x - circle_center.x, pos.z - circle_center.y)
-		if rad.length_squared() > 1e-6:
-			var n: Vector2 = rad.normalized()
-			var t1 := Vector2(-n.y, n.x)
-			var d_dot: float = delta_xz.x * t1.x + delta_xz.z * t1.y
-			var sgn: float = 1.0
-			if absf(d_dot) > 0.05 * step_len:
-				sgn = 1.0 if d_dot > 0.0 else -1.0
-			else:
-				var p_dot: float = prefer_dir.x * t1.x + prefer_dir.z * t1.y
-				if absf(p_dot) > 1e-4:
-					sgn = 1.0 if p_dot > 0.0 else -1.0
-			for side_mult: float in [sgn, -sgn]:
-				var tdir: Vector2 = (t1 * side_mult + n * 0.01).normalized()
-				var tan_c := Vector3(
-					clampf(pos.x + tdir.x * step_len, -CAMPUS_CLAMP_XZ, CAMPUS_CLAMP_XZ),
-					pos.y,
-					clampf(pos.z + tdir.y * step_len, -CAMPUS_CLAMP_XZ, CAMPUS_CLAMP_XZ)
-				)
-				if not _is_point_blocked(tan_c, enforce_grass):
-					return tan_c
-
-	# 2. Axis-aligned wall/grass slide when projection keeps meaningful speed (>= 20% step_len)
-	# and does not immediately reverse an active corner-escape heading.
-	var pref_len: float = sqrt(prefer_dir.x * prefer_dir.x + prefer_dir.z * prefer_dir.z)
-	var min_slide: float = 0.20 * step_len
-	var cand_x := Vector3(cand.x, pos.y, pos.z)
-	var cand_z := Vector3(pos.x, pos.y, cand.z)
-	var rev_x: bool = pref_len > 1e-4 and prefer_dir.x * delta_xz.x < -0.25 * pref_len * absf(delta_xz.x)
-	var rev_z: bool = pref_len > 1e-4 and prefer_dir.z * delta_xz.z < -0.25 * pref_len * absf(delta_xz.z)
-	var ok_x: bool = not rev_x and absf(cand_x.x - pos.x) >= min_slide and not _is_point_blocked(cand_x, enforce_grass)
-	var ok_z: bool = not rev_z and absf(cand_z.z - pos.z) >= min_slide and not _is_point_blocked(cand_z, enforce_grass)
-	if ok_x and ok_z:
-		return cand_x if absf(cand_x.x - pos.x) >= absf(cand_z.z - pos.z) else cand_z
-	if ok_x:
-		return cand_x
-	if ok_z:
-		return cand_z
-
-	# 3. Full-speed cardinal slide along flat walls / concave corners with heading continuity.
-	if absf(delta_xz.z) >= absf(delta_xz.x):
-		var sx: float = 1.0
-		if pref_len > 1e-4 and absf(prefer_dir.x) > 0.25 * pref_len:
-			sx = 1.0 if prefer_dir.x > 0.0 else -1.0
-		elif absf(delta_xz.x) > 1e-5:
-			sx = 1.0 if delta_xz.x > 0.0 else -1.0
-		for sign_x: float in [sx, -sx]:
-			var slide_x := Vector3(clampf(pos.x + sign_x * step_len, -CAMPUS_CLAMP_XZ, CAMPUS_CLAMP_XZ), pos.y, pos.z)
-			if absf(slide_x.x - pos.x) > 1e-6 and not _is_point_blocked(slide_x, enforce_grass):
-				return slide_x
-	else:
-		var sz: float = 1.0
-		if pref_len > 1e-4 and absf(prefer_dir.z) > 0.25 * pref_len:
-			sz = 1.0 if prefer_dir.z > 0.0 else -1.0
-		elif absf(delta_xz.z) > 1e-5:
-			sz = 1.0 if delta_xz.z > 0.0 else -1.0
-		for sign_z: float in [sz, -sz]:
-			var slide_z := Vector3(pos.x, pos.y, clampf(pos.z + sign_z * step_len, -CAMPUS_CLAMP_XZ, CAMPUS_CLAMP_XZ))
-			if absf(slide_z.z - pos.z) > 1e-6 and not _is_point_blocked(slide_z, enforce_grass):
-				return slide_z
-
-	# 4. Heading-continuous +-90 deg tangent fallback (tight corners / dual-axis blocks).
-	var tan_a := Vector3(
-		clampf(pos.x - delta_xz.z, -CAMPUS_CLAMP_XZ, CAMPUS_CLAMP_XZ),
-		pos.y,
-		clampf(pos.z + delta_xz.x, -CAMPUS_CLAMP_XZ, CAMPUS_CLAMP_XZ)
-	)
-	var tan_b := Vector3(
-		clampf(pos.x + delta_xz.z, -CAMPUS_CLAMP_XZ, CAMPUS_CLAMP_XZ),
-		pos.y,
-		clampf(pos.z - delta_xz.x, -CAMPUS_CLAMP_XZ, CAMPUS_CLAMP_XZ)
-	)
-	var pref_a: float = prefer_dir.x * (-delta_xz.z) + prefer_dir.z * delta_xz.x
-	var first_tan: Vector3 = tan_b if pref_a < -1e-4 else tan_a
-	var second_tan: Vector3 = tan_a if pref_a < -1e-4 else tan_b
-	if not _is_point_blocked(first_tan, enforce_grass):
-		return first_tan
-	if not _is_point_blocked(second_tan, enforce_grass):
-		return second_tan
-	return pos
-
-
-func _nearest_grass_exit(pos: Vector3, ground_y: float) -> Vector3:
-	var x_min: float = MEMORIAL_MALL_GRASS.position.x
-	var x_max: float = x_min + MEMORIAL_MALL_GRASS.size.x
-	var z_min: float = MEMORIAL_MALL_GRASS.position.y
-	var z_max: float = z_min + MEMORIAL_MALL_GRASS.size.y
-	var d_west: float = pos.x - x_min
-	var d_east: float = x_max - pos.x
-	var d_north: float = pos.z - z_min
-	var d_south: float = z_max - pos.z
-	var best: float = d_west
-	var exit_pt := Vector3(x_min - 1.2, ground_y, pos.z)
-	if d_east < best:
-		best = d_east
-		exit_pt = Vector3(x_max + 1.5, ground_y, pos.z)
-	if d_north < best:
-		best = d_north
-		exit_pt = Vector3(pos.x, ground_y, z_min - 2.0)
-	if d_south < best:
-		exit_pt = Vector3(pos.x, ground_y, z_max + 1.5)
-	return exit_pt
-
-
-func _compute_obstacle_detour_target(pos: Vector3, walk_dir: Vector3, ground_y: float, agent_idx: int) -> Vector3:
-	var p2 := Vector2(pos.x, pos.z)
-	if MEMORIAL_MALL_GRASS.has_point(p2) and not _is_on_memorial_brick_walk(p2):
-		return _nearest_grass_exit(pos, ground_y)
-	var side: float = 1.0 if (agent_idx % 2 == 0) else -1.0
-	var z_pref: float = (1.0 if walk_dir.z >= 0.0 else -1.0) if absf(walk_dir.z) > 1e-3 else side
-	var x_pref: float = (1.0 if walk_dir.x >= 0.0 else -1.0) if absf(walk_dir.x) > 1e-3 else side
-	for k: int in range(7):
-		var tdir: Vector3
-		if k == 0:
-			tdir = Vector3(-walk_dir.z * side, 0.0, walk_dir.x * side)
-		elif k == 1:
-			tdir = Vector3(walk_dir.z * side, 0.0, -walk_dir.x * side)
-		elif k == 2:
-			tdir = Vector3(-walk_dir.x, 0.0, -walk_dir.z)
-		elif k == 3:
-			tdir = Vector3(0.0, 0.0, z_pref)
-		elif k == 4:
-			tdir = Vector3(0.0, 0.0, -z_pref)
-		elif k == 5:
-			tdir = Vector3(x_pref, 0.0, 0.0)
-		else:
-			tdir = Vector3(-x_pref, 0.0, 0.0)
-		for dist: float in [24.0, 12.0, 6.0]:
-			var cand := Vector3(
-				clampf(pos.x + tdir.x * dist, -CAMPUS_CLAMP_XZ, CAMPUS_CLAMP_XZ),
-				ground_y,
-				clampf(pos.z + tdir.z * dist, -CAMPUS_CLAMP_XZ, CAMPUS_CLAMP_XZ)
-			)
-			if cand.distance_squared_to(pos) < 4.0:
+			var i2: int = (start + k) % _n
+			if _state[i2] != ST_DORMANT:
 				continue
-			var clear: bool = true
-			for frac_d: float in [0.5, 2.0, dist * 0.5, dist]:
-				var probe := Vector3(
-					clampf(pos.x + tdir.x * frac_d, -CAMPUS_CLAMP_XZ, CAMPUS_CLAMP_XZ),
-					ground_y,
-					clampf(pos.z + tdir.z * frac_d, -CAMPUS_CLAMP_XZ, CAMPUS_CLAMP_XZ)
-				)
-				if _is_point_blocked(probe, true):
-					clear = false
+			var node: int = -1
+			for _a: int in range(4):
+				var ang: float = _rng.randf() * TAU
+				var rad: float = sqrt(_rng.randf()) * SAFE_R * 0.9
+				var q := Vector3(s.x + cos(ang) * rad, 0.0, s.z + sin(ang) * rad)
+				var cand: int = int(_graph.call(&"nearest_node", q, 30.0))
+				if cand < 0 or (adj[cand] as PackedInt32Array).is_empty():
+					continue
+				if _cine_zone_active() and _in_cine_zone(nodes[cand]):
+					continue
+				if Vector2(nodes[cand].x - s.x, nodes[cand].z - s.z).length() < SAFE_R:
+					node = cand
 					break
-			if clear:
-				return cand
-	return _pick_next_deterministic_target(_zone_ids[agent_idx], agent_idx, pos)
+			if node < 0:
+				break
+			_sector[i2] = _sector_index_at(nodes[node])
+			_spawn_at_node(i2, node, false)
+			need -= 1
 
 
-func _resolve_ground_y(pos: Vector3, home_y: float, is_fleeing_agent: bool) -> float:
-	if not is_fleeing_agent:
-		return home_y
-	if absf(pos.z - 274.4) < 1.6 or absf(pos.z - 295.6) < 1.6 or absf(pos.x + 176.4) < 1.5:
-		return 0.120
-	return 0.020
+func _density_for_sector(sidx: int) -> float:
+	var st: StringName = _sector_state_by_index(sidx)
+	match st:
+		&"locked":
+			return DENSITY_LOCKED
+		&"contested":
+			return DENSITY_CONTESTED
+		&"liberated":
+			return DENSITY_LIBERATED
+	return DENSITY_UNKNOWN
 
 
-func _compute_crowd_centroid() -> Vector3:
-	if _crowd_count == 0:
-		return Vector3.ZERO
-	var sum := Vector3.ZERO
-	for i: int in range(_crowd_count):
-		sum += _positions[i]
-	return sum / float(_crowd_count)
+func _sector_state_by_index(sidx: int) -> StringName:
+	if sidx < 0 or sidx >= _sector_ids.size():
+		return &""
+	return _sector_state.get(_sector_ids[sidx], &"")
 
 
-func _resolve_heat_threat_origin() -> Vector3:
-	if (_sim_clock_sec - _last_shot_time_sec) <= RECENT_SHOT_WINDOW_SEC and _last_threat_origin.is_finite():
-		return _last_threat_origin
-	return _compute_crowd_centroid()
+func _sector_index_at(p: Vector3) -> int:
+	var sid: StringName
+	if not _poly_defs.is_empty():
+		sid = SectorFallback.call(&"sector_at_in_polys", p, _poly_defs)
+	elif _defs_live:
+		sid = SectorFallback.call(&"sector_at_in_defs", p, _defs)
+	else:
+		sid = SectorFallback.call(&"get_static_sector_at", p)
+	if sid == &"":
+		return -1
+	var idx: int = _sector_ids.find(sid)
+	if idx < 0:
+		_sector_ids.append(sid)
+		idx = _sector_ids.size() - 1
+	return idx
 
 
-func _compute_safe_flee_dir(agent_idx: int, pos: Vector3, origin: Vector3) -> Vector3:
-	var away := Vector3(pos.x - origin.x, 0.0, pos.z - origin.z)
-	if away.length_squared() < 1e-4:
-		var ang: float = _seed_angles[agent_idx]
-		return Vector3(cos(ang), 0.0, sin(ang))
-	return away.normalized()
-
-
-func _resize_soa(n: int) -> void:
-	_positions.resize(n)
-	_velocities.resize(n)
-	_targets.resize(n)
-	_yaws.resize(n)
-	_walk_speeds.resize(n)
-	_flee_speeds.resize(n)
-	_phases.resize(n)
-	_heights.resize(n)
-	_state_timers.resize(n)
-	_states.resize(n)
-	_zone_ids.resize(n)
-	_seed_angles.resize(n)
-	_ground_ys.resize(n)
-	_jacket_colors.resize(n)
-	_cam_dist_sq.resize(n)
-	_dirty_mask.resize(n)
-	_was_micro_culled.resize(n)
-	_was_shadow_culled.resize(n)
-	_mm_buf_raincoat.resize(_count_raincoat * 16)
-	_mm_buf_umbrella.resize(_count_umbrella * 16)
-	_mm_buf_jacket.resize(_count_jacket * 16)
-	_mm_buf_shadow.resize(n * 16)
-
-
-# ==============================================================================
-# 8. Multi-Variant Sculpted Crowd MultiMeshes & Grounded Contact Shadows
-# ==============================================================================
-
-func _load_material_library() -> Script:
-	if ResourceLoader.exists(MATERIAL_LIBRARY_PATH):
-		var res: Resource = ResourceLoader.load(MATERIAL_LIBRARY_PATH)
-		if res is Script:
-			return res as Script
-	return null
-
-
-func _ensure_multimesh_node() -> void:
-	if (
-		_mmi_raincoat != null
-		and is_instance_valid(_mmi_raincoat)
-		and _mmi_umbrella != null
-		and is_instance_valid(_mmi_umbrella)
-		and _mmi_jacket != null
-		and is_instance_valid(_mmi_jacket)
-		and _mmi_shadow != null
-		and is_instance_valid(_mmi_shadow)
-	):
-		return
-
-	_compute_variant_counts(clampi(_crowd_count, 0, HARD_MAX_CROWD))
-	var mat_lib: Script = _load_material_library()
-
-	# Mount strictly in locked child order:
-	#   Child 0 (mms[0]): StudentCrowdRaincoatMMI (160 agents, >= 36 & <= 256 E2E LOCKED!)
-	#   Child 1: StudentCrowdUmbrellaMMI (120 agents)
-	#   Child 2: StudentCrowdJacketMMI (100 agents)
-	#   Child 3: CrowdContactShadowMMI (380 ground-locked contact-AO quads)
-	# Set visibility_range_end = 0.0 on all 4 MMIs since GDScript already compacts visible agents by camera distance!
-	_mmi_raincoat = _ensure_variant_mmi(
-		"StudentCrowdRaincoatMMI",
-		VARIANT_RAINCOAT_ASSET_ID,
-		false,
-		_count_raincoat,
-		0.0,
-		mat_lib
-	)
-	_mmi = _mmi_raincoat
-	_mmi_umbrella = _ensure_variant_mmi(
-		"StudentCrowdUmbrellaMMI",
-		VARIANT_UMBRELLA_ASSET_ID,
-		true,
-		_count_umbrella,
-		0.0,
-		mat_lib
-	)
-	_mmi_jacket = _ensure_variant_mmi(
-		"StudentCrowdJacketMMI",
-		VARIANT_JACKET_ASSET_ID,
-		false,
-		_count_jacket,
-		0.0,
-		mat_lib
-	)
-	_mmi_shadow = _ensure_shadow_mmi(clampi(_crowd_count, 0, HARD_MAX_CROWD), mat_lib)
-
-	# Guarantee exact child order even if nodes pre-existed in scene.
-	move_child(_mmi_raincoat, 0)
-	move_child(_mmi_umbrella, 1)
-	move_child(_mmi_jacket, 2)
-	move_child(_mmi_shadow, 3)
-
-
-func _ensure_variant_mmi(
-	node_name: String,
-	asset_id: StringName,
-	is_umbrella: bool,
-	inst_count: int,
-	vis_end: float,
-	mat_lib: Script
-) -> MultiMeshInstance3D:
-	var mmi: MultiMeshInstance3D = get_node_or_null(node_name) as MultiMeshInstance3D
-	if mmi == null:
-		mmi = MultiMeshInstance3D.new()
-		mmi.name = node_name
-		mmi.layers = 2
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		mmi.visibility_range_end = vis_end
-		mmi.visibility_range_end_margin = 0.0 if vis_end <= 0.0 else 16.0
-		add_child(mmi)
-
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = _load_or_build_variant_mesh(asset_id, is_umbrella, mat_lib)
-	mm.instance_count = maxi(0, inst_count)
-	mmi.multimesh = mm
-	return mmi
-
-
-func _ensure_shadow_mmi(inst_count: int, mat_lib: Script) -> MultiMeshInstance3D:
-	var mmi: MultiMeshInstance3D = get_node_or_null("CrowdContactShadowMMI") as MultiMeshInstance3D
-	if mmi == null:
-		mmi = MultiMeshInstance3D.new()
-		mmi.name = "CrowdContactShadowMMI"
-		mmi.layers = 2
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		mmi.visibility_range_end = 0.0
-		mmi.visibility_range_end_margin = 0.0
-		add_child(mmi)
-
-	var quad := PlaneMesh.new()
-	quad.size = SHADOW_QUAD_SIZE
-	var shadow_mat: Material = null
-	if mat_lib != null and mat_lib.has_method(&"get_contact_ao_shadow"):
-		var sv: Variant = mat_lib.call(&"get_contact_ao_shadow")
-		if sv is Material:
-			shadow_mat = sv as Material
-	if shadow_mat == null:
-		var fallback_sh := StandardMaterial3D.new()
-		fallback_sh.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		fallback_sh.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		fallback_sh.albedo_color = Color(0.04, 0.05, 0.07, 0.42)
-		fallback_sh.disable_fog = true
-		fallback_sh.cull_mode = BaseMaterial3D.CULL_BACK
-		shadow_mat = fallback_sh
-	quad.material = shadow_mat
-
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = false
-	mm.use_custom_data = true
-	mm.mesh = quad
-	mm.instance_count = maxi(0, inst_count)
-	mmi.multimesh = mm
-	return mmi
-
-
-func _load_or_build_variant_mesh(asset_id: StringName, is_umbrella: bool, mat_lib: Script) -> Mesh:
-	var mesh: Mesh = null
-	if is_inside_tree():
-		var reg: Node = get_node_or_null("/root/AssetRegistry")
-		if reg != null and reg.has_method(&"get_glb_primary_mesh"):
-			var glb_var: Variant = reg.call(&"get_glb_primary_mesh", asset_id)
-			if glb_var is Mesh:
-				mesh = glb_var as Mesh
-	if mesh == null:
-		# Per-variant procedural fallback mesh so surface shaders never collide across variants.
-		mesh = _build_student_humanoid_mesh()
-	_bind_pedestrian_variant_materials(mesh, is_umbrella, mat_lib)
-	return mesh
-
-
-func _bind_pedestrian_variant_materials(mesh: Mesh, is_umbrella: bool, mat_lib: Script) -> void:
-	if mesh == null or mat_lib == null:
-		return
-	var wet_tinted: Material = null
-	var wet_dark: Material = null
-	var skin_wrap: Material = null
-	if mat_lib.has_method(&"get_pedestrian_wet_fabric"):
-		var wt_var: Variant = mat_lib.call(&"get_pedestrian_wet_fabric", is_umbrella, false)
-		if wt_var is Material:
-			wet_tinted = wt_var as Material
-		var wd_var: Variant = mat_lib.call(&"get_pedestrian_wet_fabric", false, true)
-		if wd_var is Material:
-			wet_dark = wd_var as Material
-	if mat_lib.has_method(&"get_pedestrian_skin_wrap"):
-		var sk_var: Variant = mat_lib.call(&"get_pedestrian_skin_wrap")
-		if sk_var is Material:
-			skin_wrap = sk_var as Material
-
-	var surf_count: int = mesh.get_surface_count()
-	for s: int in range(surf_count):
-		var orig: Material = mesh.surface_get_material(s)
-		if orig is ShaderMaterial:
+func _refresh_sector_defs() -> void:
+	_defs_timer = 5.0
+	var live: Array = []
+	var m: Node = get_node_or_null(^"/root/Match") if is_inside_tree() else null
+	if m != null and m.has_method(&"get_sector_defs"):
+		var v: Variant = m.call(&"get_sector_defs")
+		if typeof(v) == TYPE_ARRAY:
+			live = v
+	_defs_live = not live.is_empty()
+	_defs = live
+	if _poly_defs.is_empty():
+		_poly_defs = SectorFallback.call(&"get_polygon_defs")
+	if _sector_ids.is_empty():
+		for sid: Variant in SectorFallback.call(&"get_sector_ids"):
+			_sector_ids.append(StringName(str(sid)))
+	for dv: Variant in live:
+		if typeof(dv) != TYPE_DICTIONARY:
 			continue
-		var rname: String = orig.resource_name.to_lower() if orig != null else ""
-		if rname.contains("skin"):
-			if skin_wrap != null:
-				mesh.surface_set_material(s, skin_wrap)
-		elif rname.contains("trousers") or rname.contains("coat_dark") or rname.contains("gear"):
-			if wet_dark != null:
-				mesh.surface_set_material(s, wet_dark)
-		elif rname.contains("raincoat") or rname.contains("umbrella") or rname.contains("jacket") or s == 0:
-			if wet_tinted != null:
-				mesh.surface_set_material(s, wet_tinted)
-		elif rname.contains("hair"):
-			if orig is StandardMaterial3D:
-				var hair_mat: StandardMaterial3D = (orig as StandardMaterial3D).duplicate() as StandardMaterial3D
-				hair_mat.resource_name = orig.resource_name
-				# Prevent MultiMesh.use_colors=true INSTANCE_COLOR from dyeing or darkening sculpted hair.
-				hair_mat.vertex_color_use_as_albedo = false
-				hair_mat.metallic = 0.0
-				hair_mat.roughness = clampf(hair_mat.roughness, 0.66, 0.78)
-				hair_mat.metallic_specular = 0.30
-				hair_mat.clearcoat_enabled = false
-				hair_mat.emission_enabled = false
-				hair_mat.cull_mode = BaseMaterial3D.CULL_BACK
-				mesh.surface_set_material(s, hair_mat)
-		elif s == 1 or s == 3:
-			if wet_dark != null:
-				mesh.surface_set_material(s, wet_dark)
-		elif s == 2:
-			if skin_wrap != null:
-				mesh.surface_set_material(s, skin_wrap)
-
-
-func _update_multimesh_transforms() -> void:
-	if _crowd_count <= 0:
-		return
-	var is_headless: bool = (DisplayServer.get_name() == "headless")
-	var cam: Camera3D = null
-	if not is_headless and is_inside_tree():
-		var vp: Viewport = get_viewport()
-		if vp != null:
-			cam = vp.get_camera_3d()
-	var use_cam_lod: bool = (not is_headless) and (cam != null)
-	var cam_pos := Vector3.ZERO
-	if use_cam_lod:
-		cam_pos = cam.global_position
-		_last_cam_pos = cam_pos
-		_has_last_cam_pos = true
-		for i: int in range(_crowd_count):
-			var p: Vector3 = _positions[i]
-			var dx: float = p.x - cam_pos.x
-			var dz: float = p.z - cam_pos.z
-			_cam_dist_sq[i] = dx * dx + dz * dz
-	_update_multimesh_transforms_internal(true, use_cam_lod, cam_pos, is_headless)
-
-
-func _update_multimesh_transforms_internal(
-	force_full: bool,
-	use_cam_lod: bool,
-	_cam_pos: Vector3,
-	is_headless: bool
-) -> void:
-	if _crowd_count <= 0:
-		return
-	var mm_r: MultiMesh = _mmi_raincoat.multimesh if (_mmi_raincoat != null and is_instance_valid(_mmi_raincoat)) else null
-	var mm_u: MultiMesh = _mmi_umbrella.multimesh if (_mmi_umbrella != null and is_instance_valid(_mmi_umbrella)) else null
-	var mm_j: MultiMesh = _mmi_jacket.multimesh if (_mmi_jacket != null and is_instance_valid(_mmi_jacket)) else null
-	var mm_s: MultiMesh = _mmi_shadow.multimesh if (_mmi_shadow != null and is_instance_valid(_mmi_shadow)) else null
-
-	var nr: int = mini(_count_raincoat, mm_r.instance_count) if mm_r != null else 0
-	var nu: int = mini(_count_umbrella, mm_u.instance_count) if mm_u != null else 0
-	var nj: int = mini(_count_jacket, mm_j.instance_count) if mm_j != null else 0
-	var ns: int = mini(_crowd_count, mm_s.instance_count) if mm_s != null else 0
-
-	if _mm_buf_raincoat.size() != nr * 16:
-		_mm_buf_raincoat.resize(nr * 16)
-		force_full = true
-	if _mm_buf_umbrella.size() != nu * 16:
-		_mm_buf_umbrella.resize(nu * 16)
-		force_full = true
-	if _mm_buf_jacket.size() != nj * 16:
-		_mm_buf_jacket.resize(nj * 16)
-		force_full = true
-	if _mm_buf_shadow.size() != ns * 16:
-		_mm_buf_shadow.resize(ns * 16)
-		force_full = true
-
-	# Throttle real-GPU MultiMesh packing & SSBO uploads to 60 Hz (every 2nd 120 Hz
-	# physics tick), while keeping tick 0/1, camera jumps, explicit refreshes,
-	# headless runs, and cam == null runs 100% immediate.
-	if (not is_headless) and use_cam_lod and (not force_full) and (_sim_tick > 1) and ((_sim_tick & 1) == 1):
-		return
-
-	var u_start: int = _count_raincoat
-	var j_start: int = _count_raincoat + _count_umbrella
-	var use_compact_gpu: bool = (not is_headless) and use_cam_lod
-	var vis_r: int = 0
-	var vis_u: int = 0
-	var vis_j: int = 0
-	var vis_s: int = 0
-
-	for i: int in range(_crowd_count):
-		var c_dist_sq: float = _cam_dist_sq[i] if use_cam_lod else 0.0
-		var want_micro: bool = use_cam_lod and (c_dist_sq > LOD_CULL_DIST_SQ)
-		var want_shadow_micro: bool = use_cam_lod and (c_dist_sq > LOD_SHADOW_CULL_DIST_SQ)
-		var dirty: bool = (_dirty_mask[i] == 1)
-		var need_agent_write: bool
-		var need_shadow_write: bool
-		if use_compact_gpu:
-			_was_micro_culled[i] = 1 if want_micro else 0
-			_was_shadow_culled[i] = 1 if want_shadow_micro else 0
-			_dirty_mask[i] = 0
-			need_agent_write = not want_micro
-			need_shadow_write = not want_shadow_micro
-			if not need_agent_write and not need_shadow_write:
-				continue
-		else:
-			need_agent_write = force_full or dirty or (want_micro != (_was_micro_culled[i] == 1))
-			need_shadow_write = force_full or dirty or (want_shadow_micro != (_was_shadow_culled[i] == 1))
-			if not need_agent_write and not need_shadow_write:
-				continue
-			_dirty_mask[i] = 0
-
-		var pos: Vector3 = _positions[i]
-		if not pos.is_finite():
+		var d: Dictionary = dv
+		var sid2 := StringName(str(d.get("id", "")))
+		if sid2 == &"":
 			continue
+		if not _sector_ids.has(sid2):
+			_sector_ids.append(sid2)
+		if d.has("state") and not _sector_state.has(sid2):
+			_sector_state[sid2] = StringName(str(d["state"]))
 
-		var y_bob: float = 0.0
-		if need_agent_write:
-			_was_micro_culled[i] = 1 if want_micro else 0
-			var m00: float
-			var m01: float
-			var m02: float
-			var m10: float
-			var m11: float
-			var m12: float
-			var m20: float
-			var m21: float
-			var m22: float
-			var tx: float = pos.x
-			var ty: float = pos.y
-			var tz: float = pos.z
 
-			if want_micro:
-				# Non-singular 1e-4 micro-scale basis: zero GPU fragments, zero NaN normals.
-				m00 = MICRO_CULL_SCALE
-				m01 = 0.0
-				m02 = 0.0
-				m10 = 0.0
-				m11 = MICRO_CULL_SCALE
-				m12 = 0.0
-				m20 = 0.0
-				m21 = 0.0
-				m22 = MICRO_CULL_SCALE
-			elif use_cam_lod and c_dist_sq > LOD_FULL_EULER_DIST_SQ:
-				# Mid-distance lean yaw + height scale (4 trig/mul ops, zero Basis allocation).
-				var yaw_m: float = _yaws[i]
-				var cos_ym: float = cos(yaw_m)
-				var sin_ym: float = sin(yaw_m)
-				var st_m: int = _states[i]
-				var h_m: float = _heights[i]
-				var sxz_m: float = 1.02 if st_m == AgentState.DETAINED else 1.0
-				var sy_m: float = (h_m * 0.88) if st_m == AgentState.DETAINED else h_m
-				m00 = cos_ym * sxz_m
-				m01 = 0.0
-				m02 = sin_ym * sxz_m
-				m10 = 0.0
-				m11 = sy_m
-				m12 = 0.0
-				m20 = -sin_ym * sxz_m
-				m21 = 0.0
-				m22 = cos_ym * sxz_m
-			else:
-				# Full inline YXZ pitch/yaw/roll + scale (matches Basis.from_euler().scaled()).
-				var yaw: float = _yaws[i]
-				var phase: float = _phases[i]
-				var h: float = _heights[i]
-				var st: int = _states[i]
-				var pitch: float = 0.0
-				var roll: float = 0.0
-				var scale_xz: float = 1.0
-				var scale_y: float = h
-				if st == AgentState.FLEE:
-					var sp_f: float = sin(phase)
-					y_bob = absf(sp_f) * 0.015
-					pitch = -0.038
-					roll = sp_f * 0.022
-				elif st == AgentState.DETAINED:
-					pitch = 0.045 + sin(phase) * 0.012
-					roll = sin(phase * 1.3) * 0.010
-					scale_xz = 1.02
-					scale_y = h * 0.88
-				elif st == AgentState.WALK:
-					var sp_w: float = sin(phase)
-					y_bob = absf(sp_w) * 0.010
-					pitch = -0.012
-					roll = sp_w * 0.014
+func _index_pois() -> void:
+	_comp_pois.clear()
+	_poi_nodes = PackedInt32Array()
+	_poi_kind = PackedByteArray()
+	var comp: PackedInt32Array = _graph.get(&"comp")
+	var poi: Dictionary = _graph.get(&"poi")
+	for k: Variant in poi.keys():
+		var e: Dictionary = poi[k]
+		var node: int = int(e.get("node", -1))
+		if node < 0 or node >= comp.size():
+			continue
+		_poi_nodes.append(node)
+		_poi_kind.append(1 if StringName(str(e.get("kind", ""))) == &"residence" else 0)
+		var c: int = comp[node]
+		var arr: PackedInt32Array = _comp_pois.get(c, PackedInt32Array())
+		arr.append(node)
+		_comp_pois[c] = arr
 
-				var cos_y: float = cos(yaw)
-				var sin_y: float = sin(yaw)
-				var cos_p: float = cos(pitch)
-				var sin_p: float = sin(pitch)
-				var cos_r: float = cos(roll)
-				var sin_r: float = sin(roll)
-				m00 = (cos_y * cos_r + sin_y * sin_p * sin_r) * scale_xz
-				m01 = (-cos_y * sin_r + sin_y * sin_p * cos_r) * scale_xz
-				m02 = (sin_y * cos_p) * scale_xz
-				m10 = (cos_p * sin_r) * scale_y
-				m11 = (cos_p * cos_r) * scale_y
-				m12 = (-sin_p) * scale_y
-				m20 = (-sin_y * cos_r + cos_y * sin_p * sin_r) * scale_xz
-				m21 = (sin_y * sin_r + cos_y * sin_p * cos_r) * scale_xz
-				m22 = (cos_y * cos_p) * scale_xz
-				ty = pos.y + y_bob
 
-			if is_finite(m00) and is_finite(m11) and is_finite(m22) and is_finite(ty):
-				var col: Color = _jacket_colors[i]
-				if i < u_start:
-					var slot_r: int = vis_r if use_compact_gpu else i
-					if slot_r < nr:
-						if is_headless:
-							var xf_r := Transform3D(
-								Basis(Vector3(m00, m10, m20), Vector3(m01, m11, m21), Vector3(m02, m12, m22)),
-								Vector3(tx, ty, tz)
-							)
-							mm_r.set_instance_transform(slot_r, xf_r)
-						var base_r: int = slot_r * 16
-						_mm_buf_raincoat[base_r + 0] = m00
-						_mm_buf_raincoat[base_r + 1] = m01
-						_mm_buf_raincoat[base_r + 2] = m02
-						_mm_buf_raincoat[base_r + 3] = tx
-						_mm_buf_raincoat[base_r + 4] = m10
-						_mm_buf_raincoat[base_r + 5] = m11
-						_mm_buf_raincoat[base_r + 6] = m12
-						_mm_buf_raincoat[base_r + 7] = ty
-						_mm_buf_raincoat[base_r + 8] = m20
-						_mm_buf_raincoat[base_r + 9] = m21
-						_mm_buf_raincoat[base_r + 10] = m22
-						_mm_buf_raincoat[base_r + 11] = tz
-						_mm_buf_raincoat[base_r + 12] = col.r
-						_mm_buf_raincoat[base_r + 13] = col.g
-						_mm_buf_raincoat[base_r + 14] = col.b
-						_mm_buf_raincoat[base_r + 15] = col.a
-						if use_compact_gpu:
-							vis_r += 1
-				elif i < j_start:
-					var ui: int = vis_u if use_compact_gpu else (i - u_start)
-					if ui < nu:
-						if is_headless:
-							var xf_u := Transform3D(
-								Basis(Vector3(m00, m10, m20), Vector3(m01, m11, m21), Vector3(m02, m12, m22)),
-								Vector3(tx, ty, tz)
-							)
-							mm_u.set_instance_transform(ui, xf_u)
-						var base_u: int = ui * 16
-						_mm_buf_umbrella[base_u + 0] = m00
-						_mm_buf_umbrella[base_u + 1] = m01
-						_mm_buf_umbrella[base_u + 2] = m02
-						_mm_buf_umbrella[base_u + 3] = tx
-						_mm_buf_umbrella[base_u + 4] = m10
-						_mm_buf_umbrella[base_u + 5] = m11
-						_mm_buf_umbrella[base_u + 6] = m12
-						_mm_buf_umbrella[base_u + 7] = ty
-						_mm_buf_umbrella[base_u + 8] = m20
-						_mm_buf_umbrella[base_u + 9] = m21
-						_mm_buf_umbrella[base_u + 10] = m22
-						_mm_buf_umbrella[base_u + 11] = tz
-						_mm_buf_umbrella[base_u + 12] = col.r
-						_mm_buf_umbrella[base_u + 13] = col.g
-						_mm_buf_umbrella[base_u + 14] = col.b
-						_mm_buf_umbrella[base_u + 15] = col.a
-						if use_compact_gpu:
-							vis_u += 1
+func _budget_from_settings() -> int:
+	return int(PRESET_BUDGET.get(_preset_name(), 140))
+
+
+func _preset_name() -> String:
+	var s: Node = get_node_or_null(^"/root/Settings") if is_inside_tree() else null
+	if s != null and s.has_method(&"get_value"):
+		return str(s.call(&"get_value", "video", "preset", "auto")).to_lower()
+	return "auto"
+
+
+# ------------------------------------------------------------------------------------------------
+# Focus
+# ------------------------------------------------------------------------------------------------
+
+func _update_focus(force: bool) -> void:
+	_focus_timer = 0.5
+	var cam: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam != null:
+		_cam_pos = cam.global_position
+	if _focus_explicit and not force:
+		return
+	if _focus_explicit:
+		return
+	var pts := PackedVector3Array()
+	if _focus_provider.is_valid():
+		var v: Variant = _focus_provider.call()
+		if typeof(v) == TYPE_PACKED_VECTOR3_ARRAY:
+			pts = v
+		elif typeof(v) == TYPE_ARRAY:
+			for e: Variant in v:
+				if typeof(e) == TYPE_VECTOR3:
+					pts.append(e)
+	if pts.is_empty():
+		if cam != null:
+			pts.append(cam.global_position)
+		for p: Vector3 in _player_pos:
+			pts.append(p)
+	if pts.is_empty():
+		pts.append(Vector3.ZERO)
+	_focus = pts
+
+
+func _min_focus_dist(p: Vector3) -> float:
+	var best: float = INF
+	for f: Vector3 in _focus:
+		best = minf(best, Vector2(f.x - p.x, f.z - p.z).length())
+	return best
+
+
+func _dist_to_camera_or_focus(p: Vector3) -> float:
+	if _render_enabled:
+		return Vector2(_cam_pos.x - p.x, _cam_pos.z - p.z).length()
+	return _min_focus_dist(p)
+
+
+# ------------------------------------------------------------------------------------------------
+# Barks
+# ------------------------------------------------------------------------------------------------
+
+func _audio_has_pool(ad: Node, pool: StringName) -> bool:
+	# Ask Audio's BarkLibrary first (avoids "unknown bark pool" warnings); unknown library shape -> just try.
+	var lib: Variant = ad.call(&"get_module", &"BarkLibrary") if ad.has_method(&"get_module") else null
+	if lib is Object and (lib as Object).has_method(&"has_pool"):
+		return bool((lib as Object).call(&"has_pool", pool))
+	return lib == null and not ad.has_method(&"get_module")
+
+
+func _bark(pool: StringName, pos: Vector3, force_audible: bool = false) -> void:
+	if _cine_suppressed():
+		return
+	var now: float = _time
+	if now < float(_bark_next.get(pool, -1.0)):
+		return
+	if not force_audible and _dist_to_camera_or_focus(pos) > BARK_HEAR_R:
+		return
+	_bark_next[pool] = now + float(BARK_COOLDOWN.get(pool, 8.0))
+	var text: String = ""
+	var line_id: StringName = pool
+	var ad: Node = get_node_or_null(^"/root/AudioDirector") if is_inside_tree() else null
+	if ad != null and ad.has_method(&"bark") and _audio_has_pool(ad, pool):
+		var r: Variant = ad.call(&"bark", pool, &"civilian", pos, {"source": "crowd"})
+		if typeof(r) == TYPE_STRING:
+			text = r
+	var via: String = "audio_director"
+	if text.is_empty():
+		via = "event_bus"
+		var idx: int = CivilianLines.call(&"pick_index", pool, _rng, int(_last_line_idx.get(pool, -1)))
+		if idx >= 0:
+			_last_line_idx[pool] = idx
+			text = String((CivilianLines.call(&"get_pool", pool) as Array)[idx])
+			line_id = StringName("%s_%02d" % [pool, idx])
+			var eb: Node = get_node_or_null(^"/root/EventBus") if is_inside_tree() else null
+			if eb != null and eb.has_signal(&"bark"):
+				eb.emit_signal(&"bark", &"civilian", line_id, text, pos)
+	_bark_counts[pool] = int(_bark_counts.get(pool, 0)) + 1
+	_last_bark = {"pool": pool, "line_id": line_id, "text": text, "pos": pos, "via": via, "time": now}
+
+
+# ------------------------------------------------------------------------------------------------
+# EventBus
+# ------------------------------------------------------------------------------------------------
+
+func _connect_event_bus() -> void:
+	if _bus_connected or not is_inside_tree():
+		return
+	var eb: Node = get_node_or_null(^"/root/EventBus")
+	if eb == null:
+		return
+	_bus_connected = true
+	var pairs: Array = [
+		[&"sector_state_changed", _on_sector_state_changed],
+		[&"weapon_fired", _on_weapon_fired],
+		[&"emp_detonated", _on_emp_detonated],
+		[&"enemy_killed", _on_enemy_killed],
+		[&"player_hurt", _on_player_hurt],
+		[&"damage_dealt", _on_damage_dealt],
+		[&"match_state_changed", _on_match_state_changed],
+	]
+	for pr: Array in pairs:
+		var sig: StringName = pr[0]
+		var cb: Callable = pr[1]
+		if eb.has_signal(sig) and not eb.is_connected(sig, cb):
+			eb.connect(sig, cb)
+
+
+func _disconnect_event_bus() -> void:
+	_bus_connected = false
+	var eb: Node = get_node_or_null(^"/root/EventBus")
+	if eb == null:
+		return
+	for sig: StringName in [&"sector_state_changed", &"weapon_fired", &"emp_detonated", &"enemy_killed",
+			&"player_hurt", &"damage_dealt", &"match_state_changed"]:
+		for c: Dictionary in eb.get_signal_connection_list(sig):
+			var cb: Callable = c.get("callable", Callable())
+			if cb.get_object() == self:
+				eb.disconnect(sig, cb)
+
+
+func _on_sector_state_changed(sector_id: Variant, state: Variant, _progress: Variant = 0.0) -> void:
+	notify_sector_state(sector_id, state)
+
+
+func _on_weapon_fired(_weapon_id: Variant, muzzle_pos: Variant, _a: Variant = 0, _b: Variant = 0) -> void:
+	if typeof(muzzle_pos) == TYPE_VECTOR3:
+		_add_panic_point(muzzle_pos, 22.0, 4.0)
+
+
+func _on_emp_detonated(pos: Variant, radius: Variant) -> void:
+	if typeof(pos) == TYPE_VECTOR3:
+		_add_panic_point(pos, maxf(float(radius) * 1.6, 20.0), 6.0)
+
+
+func _on_enemy_killed(_t: Variant, _k: Variant, pos: Variant, _b: Variant = 0, _w: Variant = false) -> void:
+	if typeof(pos) == TYPE_VECTOR3:
+		_add_panic_point(pos, 18.0, 4.0)
+
+
+func _on_player_hurt(_peer: Variant, _amount: Variant, from_pos: Variant) -> void:
+	if typeof(from_pos) == TYPE_VECTOR3:
+		_add_panic_point(from_pos, 24.0, 4.0)
+
+
+func _on_damage_dealt(_peer: Variant, _target: Variant, _amount: Variant, _crit: Variant, pos: Variant) -> void:
+	if typeof(pos) == TYPE_VECTOR3:
+		_add_panic_point(pos, 16.0, 3.0)
+
+
+func _on_match_state_changed(state: Variant) -> void:
+	if StringName(str(state)) in [&"lobby", &"results"]:
+		calm_crowds()
+
+
+# ------------------------------------------------------------------------------------------------
+# Terrain height
+# ------------------------------------------------------------------------------------------------
+
+func _detect_height_mode() -> void:
+	_height_mode = 0
+	# Best: Map's baked walk graph already carries y = terrain height + paving lift (and bridge decks).
+	if String(_graph.get(&"source")) == "campus_path_graph":
+		var gn: PackedVector3Array = _graph.get(&"nodes")
+		var nonzero: int = 0
+		for k0: int in range(0, gn.size(), maxi(1, gn.size() / 200)):
+			if absf(gn[k0].y) > 0.01:
+				nonzero += 1
+		if nonzero > 0:
+			for k1: int in range(gn.size()):
+				_node_y[k1] = gn[k1].y
+			_node_h_state.fill(1)
+			_height_mode = 3
+			return
+	# Preferred: Map's static DEM lookup (cheap bilinear, no physics) -> resolve every graph node once.
+	if ResourceLoader.exists(OSM_LOADER_PATH):
+		var ls: Variant = load(OSM_LOADER_PATH)
+		if ls is Script and _has_static(ls, "get_ground_height"):
+			var nodes: PackedVector3Array = _graph.get(&"nodes")
+			var ok: bool = true
+			for k: int in range(nodes.size()):
+				var v: Variant = (ls as Script).call(&"get_ground_height", Vector2(nodes[k].x, nodes[k].z))
+				if typeof(v) != TYPE_FLOAT and typeof(v) != TYPE_INT:
+					ok = false
+					break
+				_node_y[k] = float(v)
+			if ok:
+				_node_h_state.fill(1)
+				_height_mode = 3
+				return
+	if _world != null:
+		for mname: StringName in [&"get_ground_height", &"get_terrain_height_at", &"get_ground_height_at"]:
+			if _world.has_method(mname):
+				_height_method = mname
+				_height_mode = 1
+				_height_arg_kind = 0
+				for m: Dictionary in _world.get_method_list():
+					if StringName(m.get("name", "")) == mname:
+						var args: Array = m.get("args", [])
+						if args.size() >= 2:
+							_height_arg_kind = 2
+						elif args.size() == 1 and int((args[0] as Dictionary).get("type", 0)) == TYPE_VECTOR2:
+							_height_arg_kind = 1
+						break
+				return
+	if is_inside_tree() and get_world_3d() != null:
+		_height_mode = 2
+
+
+func _request_height(node: int) -> void:
+	if _height_mode == 0 or _node_h_state[node] != 0:
+		return
+	if _height_mode == 1:
+		var nodes: PackedVector3Array = _graph.get(&"nodes")
+		var p: Vector3 = nodes[node]
+		var v: Variant
+		match _height_arg_kind:
+			1:
+				v = _world.call(_height_method, Vector2(p.x, p.z))
+			2:
+				v = _world.call(_height_method, p.x, p.z)
+			_:
+				v = _world.call(_height_method, p)
+		if typeof(v) == TYPE_FLOAT or typeof(v) == TYPE_INT:
+			_node_y[node] = float(v)
+		_node_h_state[node] = 1
+		return
+	_node_h_state[node] = 2
+	_height_queue.append(node)
+
+
+func _resolve_heights_by_ray() -> void:
+	var w3d: World3D = get_world_3d()
+	if w3d == null:
+		return
+	var space: PhysicsDirectSpaceState3D = w3d.direct_space_state
+	if space == null:
+		return
+	var nodes: PackedVector3Array = _graph.get(&"nodes")
+	var q := PhysicsRayQueryParameters3D.new()
+	q.collide_with_areas = false
+	var budget: int = mini(HEIGHT_RAYS_PER_TICK, _height_queue.size())
+	for k: int in range(budget):
+		var node: int = _height_queue[k]
+		var p: Vector3 = nodes[node]
+		q.from = Vector3(p.x, 250.0, p.z)
+		q.to = Vector3(p.x, -60.0, p.z)
+		var hit: Dictionary = space.intersect_ray(q)
+		if not hit.is_empty() and (hit["normal"] as Vector3).y > 0.55:
+			_node_y[node] = (hit["position"] as Vector3).y
+		_node_h_state[node] = 1
+	_height_queue = _height_queue.slice(budget)
+
+
+# ================================================================================================
+# Rendering
+# ================================================================================================
+
+func _load_appearance() -> void:
+	if _appearance != null:
+		return
+	if ResourceLoader.exists(STUDENT_APPEARANCE_PATH):
+		var scr: Variant = load(STUDENT_APPEARANCE_PATH)
+		if scr is Script and (scr as Script).can_instantiate() and _has_static(scr, "build_lod_mesh"):
+			_appearance = scr
+			_rig_split = bool(RigBuilderScript.call(&"prime", scr))   # main thread: caches + shared material
+
+
+func _init_render() -> void:
+	_load_appearance()
+	_rig_root = Node3D.new()
+	_rig_root.name = "NearRigs"
+	add_child(_rig_root)
+	_build_multimeshes()
+
+
+static var _has_static_cache: Dictionary = {}
+
+## Cached: get_script_method_list() builds hundreds of Dictionaries per call (it showed up in spawn/rig spikes).
+static func _has_static(scr: Script, fn: String) -> bool:
+	if scr == null:
+		return false
+	var key: String = "%d:%s" % [scr.get_instance_id(), fn]
+	var hit: Variant = _has_static_cache.get(key, null)
+	if hit != null:
+		return bool(hit)
+	var found: bool = false
+	for m: Dictionary in scr.get_script_method_list():
+		if String(m.get("name", "")) == fn:
+			found = true
+			break
+	_has_static_cache[key] = found
+	return found
+
+
+func _build_multimeshes() -> void:
+	_aabb_dirty = true
+	_near_changed = true
+	for m: MultiMeshInstance3D in _mm:
+		m.queue_free()
+	_mm.clear()
+	_mm_buf.clear()
+	var meshes: Array[Mesh] = []
+	var mat: Material = null
+	_fallback_visual = true
+	if _appearance != null:
+		var cmap: Dictionary = _appearance.get_script_constant_map()
+		var lv: Variant = cmap.get("LOD_VARIANTS", cmap.get(&"LOD_VARIANTS", 12))
+		var variants: int = int(lv) if lv != null else 12
+		variants = clampi(variants, 1, 32)
+		var lf: Variant = cmap.get("LOD_FRAMES", cmap.get(&"LOD_FRAMES", 2))
+		var frames: int = clampi(int(lf) if lf != null else 2, 2, 8)
+		_lod_frames = frames
+		var ok: bool = true
+		for v: int in range(variants):
+			for f: int in range(frames):
+				var mv: Variant = _appearance.call(&"build_lod_mesh", v, f)
+				if mv is Mesh:
+					meshes.append(mv)
 				else:
-					var ji: int = vis_j if use_compact_gpu else (i - j_start)
-					if ji < nj:
-						if is_headless:
-							var xf_j := Transform3D(
-								Basis(Vector3(m00, m10, m20), Vector3(m01, m11, m21), Vector3(m02, m12, m22)),
-								Vector3(tx, ty, tz)
-							)
-							mm_j.set_instance_transform(ji, xf_j)
-						var base_j: int = ji * 16
-						_mm_buf_jacket[base_j + 0] = m00
-						_mm_buf_jacket[base_j + 1] = m01
-						_mm_buf_jacket[base_j + 2] = m02
-						_mm_buf_jacket[base_j + 3] = tx
-						_mm_buf_jacket[base_j + 4] = m10
-						_mm_buf_jacket[base_j + 5] = m11
-						_mm_buf_jacket[base_j + 6] = m12
-						_mm_buf_jacket[base_j + 7] = ty
-						_mm_buf_jacket[base_j + 8] = m20
-						_mm_buf_jacket[base_j + 9] = m21
-						_mm_buf_jacket[base_j + 10] = m22
-						_mm_buf_jacket[base_j + 11] = tz
-						_mm_buf_jacket[base_j + 12] = col.r
-						_mm_buf_jacket[base_j + 13] = col.g
-						_mm_buf_jacket[base_j + 14] = col.b
-						_mm_buf_jacket[base_j + 15] = col.a
-						if use_compact_gpu:
-							vis_j += 1
+					ok = false
+					break
+			if not ok:
+				break
+		if ok and meshes.size() == variants * frames:
+			_fallback_visual = false
+			_pose_lod = frames >= 5
+			_lod_variants = variants
+			if _has_static(_appearance, "shared_material"):
+				var mm: Variant = _appearance.call(&"shared_material")
+				if mm is Material:
+					mat = mm
+		else:
+			meshes.clear()
+	if _fallback_visual:
+		_lod_variants = 1
+		_lod_frames = 2
+		_pose_lod = false
+		var cap := CapsuleMesh.new()
+		cap.radius = 0.24
+		cap.height = 1.72
+		cap.radial_segments = 8
+		cap.rings = 2
+		meshes = [cap, cap]
+		var sm := StandardMaterial3D.new()
+		sm.vertex_color_use_as_albedo = true
+		sm.roughness = 0.85
+		mat = sm
+	_mm_stride = 16 if _fallback_visual else 12
+	for k: int in range(meshes.size()):
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "CrowdLOD_%d" % k
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = _fallback_visual
+		mm.mesh = meshes[k]
+		mmi.multimesh = mm
+		if mat != null:
+			mmi.material_override = mat
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if _shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mmi)
+		_mm.append(mmi)
+		_mm_buf.append(PackedFloat32Array())
+	_mm_count.resize(_mm.size())
+	_mm_count.fill(0)
+	_mm_prev_count.resize(_mm.size())
+	_mm_prev_count.fill(-1)
+	_ensure_render_capacity()
 
-		# Ground-locked contact AO shadow (pos.y + 0.008, strictly NO y_bob!).
-		var slot_s: int = vis_s if use_compact_gpu else i
-		if need_shadow_write and slot_s < ns:
-			_was_shadow_culled[i] = 1 if want_shadow_micro else 0
-			var sh_y: float = pos.y + SHADOW_GROUND_LIFT_Y
-			var base_s: int = slot_s * 16
-			if want_shadow_micro:
-				_mm_buf_shadow[base_s + 0] = MICRO_CULL_SCALE
-				_mm_buf_shadow[base_s + 1] = 0.0
-				_mm_buf_shadow[base_s + 2] = 0.0
-				_mm_buf_shadow[base_s + 3] = pos.x
-				_mm_buf_shadow[base_s + 4] = 0.0
-				_mm_buf_shadow[base_s + 5] = MICRO_CULL_SCALE
-				_mm_buf_shadow[base_s + 6] = 0.0
-				_mm_buf_shadow[base_s + 7] = sh_y
-				_mm_buf_shadow[base_s + 8] = 0.0
-				_mm_buf_shadow[base_s + 9] = 0.0
-				_mm_buf_shadow[base_s + 10] = MICRO_CULL_SCALE
-				_mm_buf_shadow[base_s + 11] = pos.z
-				_mm_buf_shadow[base_s + 12] = SHADOW_CUSTOM_DATA.r
-				_mm_buf_shadow[base_s + 13] = SHADOW_CUSTOM_DATA.g
-				_mm_buf_shadow[base_s + 14] = SHADOW_CUSTOM_DATA.b
-				_mm_buf_shadow[base_s + 15] = SHADOW_CUSTOM_DATA.a
+
+func _ensure_render_capacity() -> void:
+	for k: int in range(_mm.size()):
+		var mm: MultiMesh = _mm[k].multimesh
+		var cap: int = maxi(_max_agents, 1)
+		if mm.instance_count != cap:
+			mm.instance_count = cap
+			mm.visible_instance_count = 0
+		var buf: PackedFloat32Array = _mm_buf[k]
+		buf.resize(cap * _mm_stride)
+		_mm_buf[k] = buf
+
+
+func _update_render(delta: float) -> void:
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam != null:
+		_cam_pos = cam.global_position
+	var cx: float = _cam_pos.x
+	var cz: float = _cam_pos.z
+	var mid2: float = MID_R * MID_R
+	var near2: float = NEAR_R * NEAR_R
+	# --- choose near agents (reused buffers, partial selection only when crowded) ---
+	var tr0: int = Time.get_ticks_usec()
+	var create0: int = _fs[FS_RIG_CREATE]
+	_cand_d.resize(0)
+	_cand_i.resize(0)
+	if _appearance != null and not _fallback_visual:
+		for i: int in range(_n):
+			if _state[i] == ST_DORMANT:
+				continue
+			var dx: float = _px[i] - cx
+			var dz: float = _pz[i] - cz
+			var d2: float = dx * dx + dz * dz
+			if d2 < near2:
+				_cand_d.append(d2)
+				_cand_i.append(i)
+		var nc: int = _cand_i.size()
+		if nc > NEAR_MAX:
+			# partial selection sort of the NEAR_MAX closest (nc is small: everything inside NEAR_R)
+			for a: int in range(NEAR_MAX):
+				var m: int = a
+				for b: int in range(a + 1, nc):
+					if _cand_d[b] < _cand_d[m]:
+						m = b
+				if m != a:
+					var td: float = _cand_d[a]; _cand_d[a] = _cand_d[m]; _cand_d[m] = td
+					var ti: int = _cand_i[a]; _cand_i[a] = _cand_i[m]; _cand_i[m] = ti
+			_cand_i.resize(NEAR_MAX)
+			_cand_d.resize(NEAR_MAX)
+	_update_near_rigs(cam, delta)
+	var tr1: int = Time.get_ticks_usec()
+	_perf_sec[6] += tr1 - tr0
+	_fs[FS_RIG_UPDATE] += (tr1 - tr0) - (_fs[FS_RIG_CREATE] - create0)
+	# --- mid LOD multimesh: 30 Hz is plenty beyond NEAR_R (agents there move at 1/4 - 1/8 rate anyway) ---
+	_mid_skip = not _mid_skip
+	if _mid_skip and _near_changed == false:
+		return
+	_near_changed = false
+	var nb: int = _mm.size()
+	for k: int in range(nb):
+		_mm_count[k] = 0
+	var stride: int = _mm_stride
+	# Pass 1: bucket of every visible agent + counting sort -> one linear pass per bucket range.
+	_vis_idx.resize(0)
+	_vis_bucket.resize(0)
+	for i: int in range(_n):
+		var st: int = _state[i]
+		if st == ST_DORMANT or _near_flag[i] != 0:
+			continue
+		var dx2: float = _px[i] - cx
+		var dz2: float = _pz[i] - cz
+		if dx2 * dx2 + dz2 * dz2 > mid2:
+			continue
+		var frame: int = 0
+		var social: bool = st == ST_SIT or st == ST_LAWN or st == ST_CHAT
+		if st == ST_WALK or st == ST_FLEE or st == ST_EVAC or (social and _soc_phase[i] == 0):
+			frame = 1 if _phase[i] > 0.5 else 0
+		elif _pose_lod and (st == ST_SIT or st == ST_LAWN):
+			frame = _lod_pose_frame(i)
+		var bucket: int = (_variant[i] * _lod_frames + frame) if not _fallback_visual else 0
+		bucket = clampi(bucket, 0, nb - 1)
+		_vis_idx.append(i)
+		_vis_bucket.append(bucket)
+		_mm_count[bucket] += 1
+	var nv: int = _vis_idx.size()
+	_bucket_off.resize(nb + 1)
+	var acc: int = 0
+	for k: int in range(nb):
+		_bucket_off[k] = acc
+		acc += _mm_count[k]
+	_bucket_off[nb] = acc
+	_sorted_idx.resize(nv)
+	_bucket_fill.resize(nb)
+	for k: int in range(nb):
+		_bucket_fill[k] = _bucket_off[k]
+	for v: int in range(nv):
+		var bk: int = _vis_bucket[v]
+		_sorted_idx[_bucket_fill[bk]] = _vis_idx[v]
+		_bucket_fill[bk] += 1
+	# Pass 2: per bucket, take the buffer out of the array (sole owner -> no copy-on-write), fill, put back.
+	for k: int in range(nb):
+		if _mm_count[k] == 0:
+			continue
+		var buf: PackedFloat32Array = _mm_buf[k]
+		_mm_buf[k] = PackedFloat32Array()
+		var c: int = 0
+		for v: int in range(_bucket_off[k], _bucket_off[k + 1]):
+			var i: int = _sorted_idx[v]
+			var st: int = _state[i]
+			var o: int = c * stride
+			var yaw: float = _yaw[i]
+			var cs: float = cos(yaw)
+			var sn: float = sin(yaw)
+			var sy: float = 1.0
+			var y: float = _py[i]
+			var lie: bool = false
+			if st == ST_COWER:
+				sy = 0.62
+			elif st == ST_CHEER:
+				y += absf(sin(_time * 7.0 + float(i))) * 0.22
+			elif (st == ST_SIT or st == ST_LAWN) and _soc_phase[i] != 0 and not _pose_lod:
+				# No baked pose meshes: approximate (squashed sitter / tipped-over lying student).
+				if st == ST_LAWN and _idle_kind[i] == 1:
+					lie = true
+				else:
+					sy = 0.72 if (st == ST_SIT and _idle_kind[i] == 0) else 0.5
+			if _fallback_visual:
+				y += (0.25 if lie else 0.86 * sy)
+			if lie:
+				var lb: Basis = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, PI * 0.5)
+				if not _fallback_visual:
+					y += 0.12
+				buf[o] = lb.x.x; buf[o + 1] = lb.y.x; buf[o + 2] = lb.z.x; buf[o + 3] = _px[i]
+				buf[o + 4] = lb.x.y; buf[o + 5] = lb.y.y; buf[o + 6] = lb.z.y; buf[o + 7] = y
+				buf[o + 8] = lb.x.z; buf[o + 9] = lb.y.z; buf[o + 10] = lb.z.z; buf[o + 11] = _pz[i]
 			else:
-				var sh_scale: float = clampf(1.0 - y_bob * 1.6, 0.85, 1.0)
-				if is_headless:
-					var sh_xf := Transform3D(
-						Basis(Vector3(sh_scale, 0.0, 0.0), Vector3(0.0, 1.0, 0.0), Vector3(0.0, 0.0, sh_scale)),
-						Vector3(pos.x, sh_y, pos.z)
-					)
-					mm_s.set_instance_transform(slot_s, sh_xf)
-					mm_s.set_instance_custom_data(slot_s, SHADOW_CUSTOM_DATA)
-				_mm_buf_shadow[base_s + 0] = sh_scale
-				_mm_buf_shadow[base_s + 1] = 0.0
-				_mm_buf_shadow[base_s + 2] = 0.0
-				_mm_buf_shadow[base_s + 3] = pos.x
-				_mm_buf_shadow[base_s + 4] = 0.0
-				_mm_buf_shadow[base_s + 5] = 1.0
-				_mm_buf_shadow[base_s + 6] = 0.0
-				_mm_buf_shadow[base_s + 7] = sh_y
-				_mm_buf_shadow[base_s + 8] = 0.0
-				_mm_buf_shadow[base_s + 9] = 0.0
-				_mm_buf_shadow[base_s + 10] = sh_scale
-				_mm_buf_shadow[base_s + 11] = pos.z
-				_mm_buf_shadow[base_s + 12] = SHADOW_CUSTOM_DATA.r
-				_mm_buf_shadow[base_s + 13] = SHADOW_CUSTOM_DATA.g
-				_mm_buf_shadow[base_s + 14] = SHADOW_CUSTOM_DATA.b
-				_mm_buf_shadow[base_s + 15] = SHADOW_CUSTOM_DATA.a
-				if use_compact_gpu:
-					vis_s += 1
+				buf[o] = cs; buf[o + 1] = 0.0; buf[o + 2] = sn; buf[o + 3] = _px[i]
+				buf[o + 4] = 0.0; buf[o + 5] = sy; buf[o + 6] = 0.0; buf[o + 7] = y
+				buf[o + 8] = -sn; buf[o + 9] = 0.0; buf[o + 10] = cs; buf[o + 11] = _pz[i]
+			if _fallback_visual:
+				var col: Color = _fallback_color(i)
+				buf[o + 12] = col.r; buf[o + 13] = col.g; buf[o + 14] = col.b; buf[o + 15] = 1.0
+			c += 1
+		_mm_buf[k] = buf
+	# custom AABB only when the camera has moved far enough (each set is a RenderingServer call per bucket)
+	var moved: bool = Vector2(cx - _aabb_centre.x, cz - _aabb_centre.z).length_squared() > AABB_SLACK * AABB_SLACK
+	if moved:
+		_aabb_centre = Vector3(cx, 0.0, cz)
+	var ext: float = MID_R + AABB_SLACK + 5.0
+	var aabb := AABB(Vector3(_aabb_centre.x - ext, -50.0, _aabb_centre.z - ext), Vector3(2.0 * ext, 300.0, 2.0 * ext))
+	for k2: int in range(nb):
+		var cnt: int = _mm_count[k2]
+		if cnt > 0 or _mm_prev_count[k2] != 0:
+			var mm: MultiMesh = _mm[k2].multimesh
+			mm.buffer = _mm_buf[k2]
+			mm.visible_instance_count = cnt
+			_mm_prev_count[k2] = cnt
+		if moved or _aabb_dirty:
+			_mm[k2].custom_aabb = aabb
+	_aabb_dirty = false
+	_perf_sec[7] += Time.get_ticks_usec() - tr1
+	_fs[FS_MID] += Time.get_ticks_usec() - tr1
 
-	if nr > 0:
-		mm_r.buffer = _mm_buf_raincoat
-		mm_r.visible_instance_count = vis_r if use_compact_gpu else -1
-	if nu > 0:
-		mm_u.buffer = _mm_buf_umbrella
-		mm_u.visible_instance_count = vis_u if use_compact_gpu else -1
-	if nj > 0:
-		mm_j.buffer = _mm_buf_jacket
-		mm_j.visible_instance_count = vis_j if use_compact_gpu else -1
-	if ns > 0:
-		mm_s.buffer = _mm_buf_shadow
-		mm_s.visible_instance_count = vis_s if use_compact_gpu else -1
+func _fallback_color(i: int) -> Color:
+	var palette: Array[Color] = [
+		Color("#CFB991"), Color("#C28E0E"), Color(0.08, 0.08, 0.09), Color(0.92, 0.92, 0.9),
+		Color(0.5, 0.5, 0.52), Color(0.25, 0.36, 0.55), Color(0.6, 0.15, 0.15), Color(0.2, 0.42, 0.3),
+	]
+	return palette[_agent_seed[i] % palette.size()]
 
 
-static func _math_geo() -> Script:
-	if _math_geo_script == null and ResourceLoader.exists("res://core/MathGeo.gd"):
-		var res: Resource = ResourceLoader.load("res://core/MathGeo.gd")
-		if res is Script:
-			_math_geo_script = res as Script
-	return _math_geo_script
+func _update_near_rigs(cam: Camera3D, delta: float) -> void:
+	var builds: int = 0
+	if not _rig_jobs.is_empty():
+		var th: int = Time.get_ticks_usec()
+		_harvest_rig_jobs()
+		_fs[FS_RIG_CREATE] += Time.get_ticks_usec() - th
+	var prev: PackedInt32Array = _near_agents   # previous frame's set (to hide the ones that drop out)
+	var near := PackedInt32Array()
+	# reset flags of the previous set only (no full clear)
+	for pi: int in prev:
+		if pi < _near_flag.size():
+			_near_flag[pi] = 0
+	if _near_flag.size() != _n:
+		_near_flag.resize(_n)
+		_near_flag.fill(0)
+	var fwd := Vector3(0.0, 0.0, -1.0)
+	if cam != null:
+		fwd = -cam.global_transform.basis.z
+	var fl: float = sqrt(fwd.x * fwd.x + fwd.z * fwd.z)
+	var fx: float = fwd.x / fl if fl > 0.001 else 0.0
+	var fz: float = fwd.z / fl if fl > 0.001 else -1.0
+	var cx: float = _cam_pos.x
+	var cz: float = _cam_pos.z
+	for ci: int in range(_cand_i.size()):
+		var i: int = _cand_i[ci]
+		var s: int = _agent_seed[i]
+		var rig: Node3D = _rig_cache.get(s, null)
+		var fresh: bool = false
+		if rig == null or not is_instance_valid(rig):
+			var tb: int = Time.get_ticks_usec()
+			if rig_async and _rig_split:
+				_request_rig(s)   # built on a worker thread; the agent stays in the mid LOD until it's ready
+				rig = null
+			elif builds < RIG_BUILDS_PER_FRAME:
+				rig = _build_rig(s)
+				builds += 1
+			_fs[FS_RIG_CREATE] += Time.get_ticks_usec() - tb
+			if rig == null:
+				continue
+			_rig_cache[s] = rig
+			fresh = true
+		_near_flag[i] = 1
+		near.append(i)
+		_rig_last_used[s] = _frame
+		if not rig.visible:
+			rig.visible = true
+			fresh = true
+		# Only touch the transform when the agent actually moved this frame (staggered agents move every 4th).
+		if fresh or _acc[i] == 0.0:
+			rig.transform = Transform3D(Basis(Vector3.UP, _yaw[i]), Vector3(_px[i], _py[i], _pz[i]))
+		var anim: StringName = _anim_for(i)
+		var spd: float = _speed[i]
+		if fresh or _rig_anim.get(s, &"") != anim or absf(float(_rig_spd.get(s, -1.0)) - spd) > 0.05:
+			if _rig_has_set_anim:
+				rig.call(&"set_anim", anim, spd)
+			_rig_anim[s] = anim
+			_rig_spd[s] = spd
+		# Animation LOD (StudentRig.set_anim_lod): 0 full < RIG_FULL_R on screen, 1 reduced (~10 Hz), 2 frozen off-screen.
+		var dx: float = _px[i] - cx
+		var dz: float = _pz[i] - cz
+		var d2: float = _cand_d[ci]
+		var tier: int = 1
+		if d2 > 16.0:
+			var dl: float = sqrt(d2)
+			if (dx * fx + dz * fz) / dl < RIG_ONSCREEN_DOT:
+				tier = 2
+			elif d2 < RIG_FULL_R * RIG_FULL_R:
+				tier = 0
+		else:
+			tier = 0
+		if _rig_has_lod and int(_rig_lod.get(s, -1)) != tier:
+			rig.call(&"set_anim_lod", tier)
+			_rig_lod[s] = tier
+		if tier != 2 and _rig_has_tick:
+			rig.call(&"tick", delta)
+	# Hide rigs that are no longer near.
+	for pi2: int in prev:
+		if pi2 < _n and _near_flag[pi2] == 0:
+			_near_changed = true
+			var r: Node3D = _rig_cache.get(_agent_seed[pi2], null)
+			if r != null and is_instance_valid(r) and r.visible:
+				r.visible = false
+	if near.size() != prev.size():
+		_near_changed = true
+	# LRU eviction (rare: only when the cache overflows).
+	if _rig_cache.size() > RIG_CACHE_MAX:
+		var keys: Array = _rig_cache.keys()
+		keys.sort_custom(func(a: Variant, b: Variant) -> bool: return int(_rig_last_used.get(a, 0)) < int(_rig_last_used.get(b, 0)))
+		var excess: int = _rig_cache.size() - RIG_CACHE_MAX
+		for k: int in range(excess):
+			var key: Variant = keys[k]
+			if int(_rig_last_used.get(key, -1)) == _frame:
+				continue
+			var rr: Node3D = _rig_cache[key]
+			if is_instance_valid(rr):
+				rr.queue_free()
+			_rig_cache.erase(key)
+			_rig_last_used.erase(key)
+			_rig_anim.erase(key)
+			_rig_spd.erase(key)
+			_rig_lod.erase(key)
+	_near_agents = near
 
 
-func _get_or_build_student_mesh() -> ArrayMesh:
-	if _cached_student_mesh != null:
-		return _cached_student_mesh
-
-	var builder := func() -> ArrayMesh:
-		return _build_student_humanoid_mesh()
-
-	if is_inside_tree():
-		var reg: Node = get_node_or_null("/root/AssetRegistry")
-		if reg != null and reg.has_method(&"get_mesh"):
-			var reg_mesh: Variant = reg.call(&"get_mesh", &"pedestrian_student_rig", builder)
-			if reg_mesh is ArrayMesh:
-				_cached_student_mesh = reg_mesh as ArrayMesh
-				return _cached_student_mesh
-
-	_cached_student_mesh = builder.call()
-	return _cached_student_mesh
+func _request_rig(s: int) -> void:
+	if _rig_jobs.has(s) or _rig_jobs.size() >= RIG_ASYNC_MAX:
+		return
+	if _appearance == null or not _has_static(_appearance, "build_student"):
+		return
+	if not _rig_split:
+		return
+	var out: Array = []
+	var tid: int = WorkerThreadPool.add_task(_rig_job.bind(s, out), false, "crowd_rig")
+	_rig_jobs[s] = [tid, out]
 
 
-func _build_student_humanoid_mesh() -> ArrayMesh:
-	# 1.72m tall Purdue student facing -Z forward with soles resting at Y = 0.0.
-	# Surface 0: Hoodie/Jacket (vertex_color_use_as_albedo = true -> per-instance Purdue tint!)
-	# Surface 1: Trousers & Sneakers (vertex_color_use_as_albedo = false)
-	# Surface 2: Head, Neck & Hands (vertex_color_use_as_albedo = false)
-	# Surface 3: Hair Cap & Campus Backpack (vertex_color_use_as_albedo = false)
-	# Surface 4: Old Gold Reflective Piping & Trim (vertex_color_use_as_albedo = false)
-	var hoodie_buf: Dictionary = _new_buf()
-	var pants_buf: Dictionary = _new_buf()
-	var skin_buf: Dictionary = _new_buf()
-	var pack_buf: Dictionary = _new_buf()
-	var trim_buf: Dictionary = _new_buf()
-
-	# Surface 0: Tapered hoodie torso, beveled shoulder yoke, hood collar, sleeves.
-	_add_tapered_part(hoodie_buf, -0.17, 0.17, -0.21, 0.21, 0.80, 1.36, -0.11, 0.12, -0.12, 0.13, Color(0.92, 0.92, 0.92, 1.0))
-	_add_tapered_part(hoodie_buf, -0.22, 0.22, -0.15, 0.15, 1.34, 1.41, -0.11, 0.13, -0.09, 0.11, Color(0.98, 0.98, 0.98, 1.0))
-	# Relaxed folded hood on back of collar (+Z).
-	_add_box_col(hoodie_buf, Vector3(-0.11, 1.34, 0.08), Vector3(0.11, 1.45, 0.19), Color(0.84, 0.84, 0.84, 1.0))
-	# Left & right sleeves (natural mid-stride slight angle).
-	_add_tapered_part(hoodie_buf, -0.27, -0.19, -0.25, -0.17, 0.86, 1.35, -0.07, 0.05, -0.06, 0.06, Color(0.88, 0.88, 0.88, 1.0))
-	_add_tapered_part(hoodie_buf, 0.19, 0.27, 0.17, 0.25, 0.86, 1.35, -0.05, 0.07, -0.06, 0.06, Color(0.88, 0.88, 0.88, 1.0))
-
-	# Surface 1: Trousers & Sneakers (soles touching Y = 0.0, toes pointing -Z).
-	_add_tapered_part(pants_buf, -0.16, -0.02, -0.17, -0.01, 0.09, 0.82, -0.09, 0.07, -0.09, 0.10, Color.WHITE)
-	_add_tapered_part(pants_buf, 0.02, 0.16, 0.01, 0.17, 0.09, 0.82, -0.07, 0.09, -0.09, 0.10, Color.WHITE)
-	_add_box_col(pants_buf, Vector3(-0.16, 0.00, -0.17), Vector3(-0.02, 0.09, 0.08), Color.WHITE)
-	_add_box_col(pants_buf, Vector3(0.02, 0.00, -0.15), Vector3(0.16, 0.09, 0.10), Color.WHITE)
-
-	# Surface 2: Neck, octagonal sculpted head, and hands.
-	_add_tapered_part(skin_buf, -0.055, 0.055, -0.050, 0.050, 1.38, 1.46, -0.055, 0.055, -0.050, 0.050, Color.WHITE)
-	_add_tapered_part(skin_buf, -0.088, 0.088, -0.098, 0.098, 1.45, 1.56, -0.105, 0.095, -0.108, 0.102, Color.WHITE)
-	_add_tapered_part(skin_buf, -0.098, 0.098, -0.082, 0.082, 1.56, 1.68, -0.108, 0.102, -0.092, 0.095, Color.WHITE)
-	_add_box_col(skin_buf, Vector3(-0.26, 0.78, -0.06), Vector3(-0.19, 0.87, 0.03), Color.WHITE)
-	_add_box_col(skin_buf, Vector3(0.19, 0.78, -0.03), Vector3(0.26, 0.87, 0.06), Color.WHITE)
-
-	# Surface 3: Hair cap & sculpted Purdue engineering backpack (+Z).
-	_add_tapered_part(pack_buf, -0.102, 0.102, -0.084, 0.084, 1.59, 1.72, -0.096, 0.112, -0.075, 0.095, Color.WHITE)
-	_add_tapered_part(pack_buf, -0.15, 0.15, -0.13, 0.13, 0.88, 1.34, 0.12, 0.28, 0.12, 0.24, Color.WHITE)
-	_add_box_col(pack_buf, Vector3(-0.16, 0.92, -0.13), Vector3(-0.11, 1.36, -0.10), Color.WHITE)
-	_add_box_col(pack_buf, Vector3(0.11, 0.92, -0.13), Vector3(0.16, 1.36, -0.10), Color.WHITE)
-
-	# Surface 4: Old Gold reflective backpack strip & sneaker trim.
-	_add_box_col(trim_buf, Vector3(-0.13, 1.06, 0.26), Vector3(0.13, 1.13, 0.295), Color.WHITE)
-	_add_box_col(trim_buf, Vector3(-0.165, 0.02, -0.175), Vector3(-0.015, 0.045, 0.085), Color.WHITE)
-	_add_box_col(trim_buf, Vector3(0.015, 0.02, -0.155), Vector3(0.165, 0.045, 0.105), Color.WHITE)
-
-	var mat_hoodie := StandardMaterial3D.new()
-	mat_hoodie.vertex_color_use_as_albedo = true
-	mat_hoodie.albedo_color = Color.WHITE
-	mat_hoodie.roughness = 0.82
-	mat_hoodie.metallic = 0.04
-
-	var mat_pants := StandardMaterial3D.new()
-	mat_pants.vertex_color_use_as_albedo = false
-	mat_pants.albedo_color = Color(0.11, 0.13, 0.16, 1.0)
-	mat_pants.roughness = 0.86
-
-	var mat_skin := StandardMaterial3D.new()
-	mat_skin.vertex_color_use_as_albedo = false
-	mat_skin.albedo_color = Color(0.60, 0.50, 0.43, 1.0)
-	mat_skin.roughness = 0.78
-
-	var mat_pack := StandardMaterial3D.new()
-	mat_pack.vertex_color_use_as_albedo = false
-	mat_pack.albedo_color = Color(0.09, 0.10, 0.13, 1.0)
-	mat_pack.roughness = 0.76
-
-	var mat_trim := StandardMaterial3D.new()
-	mat_trim.vertex_color_use_as_albedo = false
-	mat_trim.albedo_color = Color(0.83, 0.69, 0.22, 1.0)
-	mat_trim.metallic = 0.40
-	mat_trim.roughness = 0.30
-
-	var mesh := ArrayMesh.new()
-	mesh = _commit_mesh(hoodie_buf, mesh, mat_hoodie)
-	mesh = _commit_mesh(pants_buf, mesh, mat_pants)
-	mesh = _commit_mesh(skin_buf, mesh, mat_skin)
-	mesh = _commit_mesh(pack_buf, mesh, mat_pack)
-	mesh = _commit_mesh(trim_buf, mesh, mat_trim)
-	return mesh
+## Worker thread: body ArrayMesh from array data only (CrowdRigBuilder.build_parts). No Node creation, no
+## scene-tree access; nodes are assembled on the main thread in _harvest_rig_jobs.
+func _rig_job(s: int, out: Array) -> void:
+	out.append(RigBuilderScript.call(&"build_parts", _appearance, s))
 
 
-static func _commit_mesh(buffers: Dictionary, existing: ArrayMesh, material: Material) -> ArrayMesh:
-	var mg: Script = _math_geo()
-	if mg != null:
-		var built: Variant = mg.call(&"build_array_mesh", buffers, existing, material)
-		if built is ArrayMesh:
-			return built as ArrayMesh
-	var mesh: ArrayMesh = existing if existing != null else ArrayMesh.new()
-	var verts: PackedVector3Array = buffers.get("vertices", PackedVector3Array())
-	var indices: PackedInt32Array = buffers.get("indices", PackedInt32Array())
-	if verts.is_empty() or indices.size() < 3:
-		return mesh
-	var arrays: Array = []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = buffers.get("normals", PackedVector3Array())
-	arrays[Mesh.ARRAY_TEX_UV] = buffers.get("uvs", PackedVector2Array())
-	arrays[Mesh.ARRAY_COLOR] = buffers.get("colors", PackedColorArray())
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var sidx: int = mesh.get_surface_count()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	if material != null:
-		mesh.surface_set_material(sidx, material)
-	return mesh
+## Main thread: attach finished worker builds (hidden; the near pass shows/places them).
+func _harvest_rig_jobs() -> void:
+	var attached: int = 0
+	for s: Variant in _rig_jobs.keys():
+		var job: Array = _rig_jobs[s]
+		var tid: int = int(job[0])
+		if not WorkerThreadPool.is_task_completed(tid):
+			continue
+		if attached >= RIG_ATTACH_PER_FRAME:
+			break
+		WorkerThreadPool.wait_for_task_completion(tid)
+		_rig_jobs.erase(s)
+		var out: Array = job[1]
+		var n: Variant = out[0] if not out.is_empty() else null
+		var old: Node3D = _rig_cache.get(s, null)
+		if old != null and is_instance_valid(old):
+			continue   # built synchronously meanwhile: drop the parts (mesh only, nothing to free)
+		if n is Dictionary:
+			n = RigBuilderScript.call(&"assemble", _appearance, n) if not (n as Dictionary).is_empty() else null
+		if not (n is Node3D):
+			if n is Node:
+				(n as Node).free()
+			continue
+		if old != null and is_instance_valid(old):
+			(n as Node).free()
+			continue
+		var rig: Node3D = n
+		rig.visible = false
+		_attach_rig(rig)
+		_rig_cache[s] = rig
+		_rig_last_used[s] = _frame
+		attached += 1
 
 
-func _new_buf() -> Dictionary:
-	return {
-		"vertices": PackedVector3Array(),
-		"normals": PackedVector3Array(),
-		"uvs": PackedVector2Array(),
-		"colors": PackedColorArray(),
-		"indices": PackedInt32Array(),
-	}
+func _build_rig(s: int) -> Node3D:
+	if _appearance == null or not _has_static(_appearance, "build_student"):
+		return null
+	var prof: Variant = _appearance.call(&"random_profile", s)
+	if typeof(prof) != TYPE_DICTIONARY:
+		return null
+	var n: Variant = _appearance.call(&"build_student", prof)
+	if not (n is Node3D):
+		if n is Node:
+			(n as Node).free()
+		return null
+	var rig: Node3D = n
+	_attach_rig(rig)
+	return rig
 
 
-func _add_quad_col(
-	buf: Dictionary,
-	a: Vector3,
-	b: Vector3,
-	c: Vector3,
-	d: Vector3,
-	out_hint: Vector3,
-	col: Color
-) -> void:
-	# Enforce Godot 4 CW outward winding: outward = (c - a).cross(b - a).
-	var p0: Vector3 = a
-	var p1: Vector3 = b
-	var p2: Vector3 = c
-	var p3: Vector3 = d
-	var n: Vector3 = (p2 - p0).cross(p1 - p0)
-	if n.dot(out_hint) < 0.0:
-		p1 = d
-		p3 = b
-		n = (p2 - p0).cross(p1 - p0)
-	var normal: Vector3 = n.normalized() if n.length_squared() > 1e-10 else out_hint.normalized()
-
-	var verts: PackedVector3Array = buf["vertices"]
-	var norms: PackedVector3Array = buf["normals"]
-	var uvs: PackedVector2Array = buf["uvs"]
-	var cols: PackedColorArray = buf["colors"]
-	var idxs: PackedInt32Array = buf["indices"]
-	var base: int = verts.size()
-	verts.append(p0)
-	verts.append(p1)
-	verts.append(p2)
-	verts.append(p3)
-	norms.append(normal)
-	norms.append(normal)
-	norms.append(normal)
-	norms.append(normal)
-	uvs.append(Vector2(0.0, 0.0))
-	uvs.append(Vector2(1.0, 0.0))
-	uvs.append(Vector2(1.0, 1.0))
-	uvs.append(Vector2(0.0, 1.0))
-	cols.append(col)
-	cols.append(col)
-	cols.append(col)
-	cols.append(col)
-	idxs.append(base)
-	idxs.append(base + 1)
-	idxs.append(base + 2)
-	idxs.append(base)
-	idxs.append(base + 2)
-	idxs.append(base + 3)
-	buf["vertices"] = verts
-	buf["normals"] = norms
-	buf["uvs"] = uvs
-	buf["colors"] = cols
-	buf["indices"] = idxs
+func _attach_rig(rig: Node3D) -> void:
+	if rig.has_method(&"set_auto_tick"):
+		rig.call(&"set_auto_tick", false)   # manager-driven: the rig has no _process at all
+	elif "auto_tick" in rig:
+		rig.set(&"auto_tick", false)
+	_rig_has_set_anim = rig.has_method(&"set_anim")
+	_rig_has_tick = rig.has_method(&"tick")
+	_rig_has_lod = rig.has_method(&"set_anim_lod")
+	_rig_root.add_child(rig)
 
 
-func _add_box_col(buf: Dictionary, bmin: Vector3, bmax: Vector3, col: Color) -> void:
-	_add_tapered_part(buf, bmin.x, bmax.x, bmin.x, bmax.x, bmin.y, bmax.y, bmin.z, bmax.z, bmin.z, bmax.z, col)
-
-
-func _add_tapered_part(
-	buf: Dictionary,
-	bx0: float,
-	bx1: float,
-	tx0: float,
-	tx1: float,
-	y0: float,
-	y1: float,
-	bz0: float,
-	bz1: float,
-	tz0: float,
-	tz1: float,
-	col: Color
-) -> void:
-	var b00 := Vector3(bx0, y0, bz0)
-	var b10 := Vector3(bx1, y0, bz0)
-	var b11 := Vector3(bx1, y0, bz1)
-	var b01 := Vector3(bx0, y0, bz1)
-	var t00 := Vector3(tx0, y1, tz0)
-	var t10 := Vector3(tx1, y1, tz0)
-	var t11 := Vector3(tx1, y1, tz1)
-	var t01 := Vector3(tx0, y1, tz1)
-	_add_quad_col(buf, t00, t10, t11, t01, Vector3.UP, col)
-	_add_quad_col(buf, b01, b11, b10, b00, Vector3.DOWN, col)
-	_add_quad_col(buf, b00, b10, t10, t00, Vector3.FORWARD, col)
-	_add_quad_col(buf, b11, b01, t01, t11, Vector3.BACK, col)
-	_add_quad_col(buf, b01, b00, t00, t01, Vector3.LEFT, col)
-	_add_quad_col(buf, b10, b11, t11, t10, Vector3.RIGHT, col)
+func _anim_for(i: int) -> StringName:
+	var st: int = _state[i]
+	var m: int = _mount[i]
+	if st == ST_WALK or st == ST_FLEE or st == ST_EVAC:
+		match m:
+			MOUNT_BIKE:
+				return &"ride_bike"
+			MOUNT_SCOOTER:
+				return &"ride_scooter"
+			MOUNT_BOARD:
+				return &"ride_board"
+		return &"run" if st != ST_WALK else &"walk"
+	match st:
+		ST_COWER:
+			return &"cower"
+		ST_CHEER:
+			return &"cheer"
+		ST_SIT:
+			if _soc_phase[i] == 0:
+				return &"walk"
+			return &"sit_bench" if _idle_kind[i] == 0 else &"sit_ground"
+		ST_LAWN:
+			if _soc_phase[i] == 0:
+				return &"walk"
+			return &"lie_lawn" if _idle_kind[i] == 1 else &"sit_ground"
+		ST_CHAT:
+			return &"walk" if _soc_phase[i] == 0 else &"chat"
+		ST_IDLE:
+			match _idle_kind[i]:
+				1:
+					return &"phone"
+				2:
+					return &"wave" if _sector_state_by_index(_sector[i]) == &"liberated" else &"idle"
+	return &"idle"

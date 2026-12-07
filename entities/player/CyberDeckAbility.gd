@@ -84,9 +84,27 @@ var _visor_active: bool = false
 var _selected_quickhack: StringName = SchemasScript.HACK_SHORT_CIRCUIT
 var _viewmodel_visible: bool = true
 
-# Standalone fallback RAM when GameState is absent
-var _fallback_ram: float = 8.0
-var _fallback_max_ram: float = 8.0
+# Per-player Cyber-RAM state lives on THIS node (one deck per player, on every peer).
+# GameState is only a mirror for the LOCAL player's deck (HUD/save compatibility), and every
+# GameState read/write is guarded so a GameState that lacks these fields never crashes.
+# Networking: enemy-affecting quickhacks are host-authoritative. The owning client validates
+# locally, then calls rpc_id(1, _rpc_request_quickhack). The host re-validates against its copy
+# of this deck (RAM, range, target), applies the hack, and syncs RAM back to the owner.
+var _ram: float = 8.0
+var _max_ram: float = 8.0
+var _ram_regen_per_sec: float = DEFAULT_RAM_REGEN_PER_SEC
+var _last_mirrored_ram: float = -1.0
+var _last_mirrored_max: float = -1.0
+var _local_controlled: bool = true
+var _local_explicit: bool = false
+var _ram_sync_timer: float = 0.0
+const RAM_SYNC_INTERVAL_SEC: float = 1.0
+const HOST_RANGE_SLACK_M: float = 6.0
+
+## Test/tooling hook: when use_game_state is false the deck ignores /root/GameState entirely;
+## when game_state_override is set it is used instead of /root/GameState.
+var use_game_state: bool = true
+var game_state_override: Node = null
 
 # Weakpoint kill tracking for +1.5 Cyber-RAM restoration (deduped across direct & EventBus hooks)
 var _recent_weakpoint_hits: Array[Dictionary] = []
@@ -110,10 +128,11 @@ func _ready() -> void:
 
 	var gs: Node = _game_state()
 	if gs != null:
-		var active_id: Variant = gs.get(&"active_quickhack_id")
+		var active_id: Variant = _gs_get(gs, "active_quickhack_id", null)
 		if active_id is StringName and QUICKHACK_SPECS.has(active_id):
 			_selected_quickhack = active_id
-		_visor_active = bool(gs.get(&"is_hack_mode_active"))
+		_visor_active = bool(_gs_get(gs, "is_hack_mode_active", false))
+	_pull_ram_from_game_state(true)
 
 	_update_oled_material()
 	_update_dynamic_materials()
@@ -152,9 +171,124 @@ func _connect_event_bus() -> void:
 
 
 func _game_state() -> Node:
+	if not use_game_state:
+		return null
+	if game_state_override != null and is_instance_valid(game_state_override):
+		return game_state_override
 	if not is_inside_tree():
 		return null
 	return get_node_or_null("/root/GameState")
+
+
+static func _gs_get(gs: Object, field: String, default_value: Variant) -> Variant:
+	if gs == null or not is_instance_valid(gs) or not (field in gs):
+		return default_value
+	var v: Variant = gs.get(field)
+	return default_value if v == null else v
+
+
+static func _gs_set(gs: Object, field: String, value: Variant) -> bool:
+	if gs == null or not is_instance_valid(gs) or not (field in gs):
+		return false
+	gs.set(field, value)
+	return true
+
+
+# ------------------------------------------------------------------------------
+# Ownership / networking helpers
+# ------------------------------------------------------------------------------
+
+## Called by PlayerController.present_as_local(): remote copies never read this peer's input.
+func set_local_controlled(local: bool) -> void:
+	_local_controlled = local
+	_local_explicit = true
+	if local:
+		_pull_ram_from_game_state(true)
+
+
+func _is_networked() -> bool:
+	if not is_inside_tree():
+		return false
+	var mp: MultiplayerAPI = multiplayer
+	if mp == null or mp.multiplayer_peer == null or mp.multiplayer_peer is OfflineMultiplayerPeer:
+		return false
+	return mp.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+
+
+func _is_server() -> bool:
+	return (not _is_networked()) or multiplayer.is_server()
+
+
+func _my_peer() -> int:
+	return multiplayer.get_unique_id() if _is_networked() else 1
+
+
+## Peer id of the player that owns this deck (1 offline / when unknown).
+func get_owner_peer() -> int:
+	if _owner_player != null and is_instance_valid(_owner_player):
+		if _owner_player.has_method(&"get_peer_id"):
+			var pid: int = int(_owner_player.call(&"get_peer_id"))
+			if pid > 0:
+				return pid
+		var nm: String = String(_owner_player.name)
+		if nm.is_valid_int() and int(nm) > 0:
+			return int(nm)
+		return _owner_player.get_multiplayer_authority()
+	return get_multiplayer_authority()
+
+
+## True when this deck belongs to the player controlled on THIS peer.
+func is_local_deck() -> bool:
+	if _local_explicit:
+		return _local_controlled
+	if not _is_networked():
+		return true
+	return get_owner_peer() == _my_peer()
+
+
+## Local deck only: adopt GameState RAM values (startup, or when other systems such as saves,
+## shop upgrades or set_cyber_ram changed the mirror since we last wrote it).
+func _pull_ram_from_game_state(force: bool = false) -> void:
+	if not is_local_deck():
+		return
+	var gs: Node = _game_state()
+	if gs == null:
+		return
+	var gmax: Variant = _gs_get(gs, "max_cyber_ram", null)
+	if (gmax is float or gmax is int) and is_finite(float(gmax)):
+		if force or absf(float(gmax) - _last_mirrored_max) > 1e-4:
+			_max_ram = clampf(float(gmax), 1.0, MAX_CYBER_RAM_CAP)
+			_last_mirrored_max = float(gmax)
+	var gram: Variant = _gs_get(gs, "cyber_ram", null)
+	if (gram is float or gram is int) and is_finite(float(gram)):
+		if force or absf(float(gram) - _last_mirrored_ram) > 1e-4:
+			_ram = clampf(float(gram), 0.0, _max_ram)
+			_last_mirrored_ram = float(gram)
+	var grate: Variant = _gs_get(gs, "cyber_ram_regen_per_sec", null)
+	if (grate is float or grate is int) and is_finite(float(grate)):
+		_ram_regen_per_sec = maxf(0.0, float(grate))
+
+
+## Write the per-player RAM to the GameState mirror (local deck only) and notify the HUD.
+func _publish_ram() -> void:
+	_ram = clampf(_ram, 0.0, _max_ram)
+	if not is_local_deck():
+		return
+	var gs: Node = _game_state()
+	var mirrored: bool = false
+	if gs != null:
+		_gs_set(gs, "max_cyber_ram", _max_ram)
+		if gs.has_method(&"set_cyber_ram") and ("cyber_ram" in gs):
+			gs.call(&"set_cyber_ram", _ram)  # emits EventBus.cyber_ram_changed
+			mirrored = true
+		elif _gs_set(gs, "cyber_ram", _ram):
+			pass
+		_last_mirrored_ram = float(_gs_get(gs, "cyber_ram", _ram))
+		_last_mirrored_max = float(_gs_get(gs, "max_cyber_ram", _max_ram))
+	if not mirrored:
+		var bus: Node = _event_bus()
+		if bus != null and bus.has_signal(&"cyber_ram_changed"):
+			bus.emit_signal(&"cyber_ram_changed", _ram, _max_ram)
 
 
 func _event_bus() -> Node:
@@ -163,26 +297,21 @@ func _event_bus() -> Node:
 	return get_node_or_null("/root/EventBus")
 
 
-func _audio_synth() -> Node:
-	if not is_inside_tree():
-		return null
-	return get_node_or_null("/root/AudioSynthesizer")
+## Audio: AudioDirector is the single playback path (docs/pve/requests/audio_to_weapons_double_triggers.md §1).
+func _audio() -> Node:
+	return get_node_or_null(^"/root/AudioDirector") if is_inside_tree() else null
 
 
-func _play_sfx_2d(patch_id: StringName) -> void:
-	var audio: Node = _audio_synth()
-	if audio != null and audio.has_method(&"play_sfx"):
-		audio.call(&"play_sfx", patch_id)
+func _play_sfx_2d(patch_id: StringName, volume_db: float = 0.0) -> void:
+	var ad: Node = _audio()
+	if ad != null and ad.has_method(&"play_sfx"):
+		ad.call(&"play_sfx", patch_id, null, {"volume_db": volume_db} if volume_db != 0.0 else {})
 
 
-func _play_sfx_3d(patch_id: StringName, world_pos: Vector3, volume_db: float = 0.0, pitch_scale: float = 1.0) -> void:
-	var audio: Node = _audio_synth()
-	if audio == null:
-		return
-	if audio.has_method(&"play_sfx_3d"):
-		audio.call(&"play_sfx_3d", patch_id, world_pos, volume_db, pitch_scale)
-	elif audio.has_method(&"play_sfx"):
-		audio.call(&"play_sfx", patch_id)
+func _play_sfx_3d(patch_id: StringName, world_pos: Vector3, volume_db: float = 0.0, _pitch_scale: float = 1.0) -> void:
+	var ad: Node = _audio()
+	if ad != null and ad.has_method(&"play_sfx"):
+		ad.call(&"play_sfx", patch_id, world_pos if world_pos.is_finite() else null, {"volume_db": volume_db} if volume_db != 0.0 else {})
 
 
 # ==============================================================================
@@ -218,21 +347,20 @@ func toggle_visor(force_state: Variant = null) -> bool:
 	if next_state and not hacking_enabled:
 		return _visor_active
 
-	var gs: Node = _game_state()
+	var gs: Node = _game_state() if is_local_deck() else null
 	if next_state == _visor_active:
-		if gs != null:
-			gs.set(&"is_hack_mode_active", _visor_active)
+		_gs_set(gs, "is_hack_mode_active", _visor_active)
 		return _visor_active
 
 	_visor_active = next_state
-	if gs != null:
-		gs.set(&"is_hack_mode_active", _visor_active)
+	_gs_set(gs, "is_hack_mode_active", _visor_active)
 
-	var bus: Node = _event_bus()
-	if bus != null:
-		bus.emit_signal(&"hack_mode_toggled", _visor_active)
-	else:
+	if is_local_deck():
+		# Exactly one play via AudioDirector; AudioSynthesizer no longer reacts to hack_mode_toggled.
 		_play_sfx_2d(&"sfx_hack_visor_on" if _visor_active else &"sfx_hack_visor_off")
+		var bus: Node = _event_bus()
+		if bus != null and bus.has_signal(&"hack_mode_toggled"):
+			bus.emit_signal(&"hack_mode_toggled", _visor_active)
 	return _visor_active
 
 
@@ -248,20 +376,15 @@ func select_quickhack(hack_id: StringName, bypass_unlock: bool = false) -> bool:
 
 	_selected_quickhack = hack_id
 	var ram_cost: float = _get_quickhack_ram_cost(hack_id)
-	var gs: Node = _game_state()
-	if gs != null:
-		if bool(gs.call(&"has_quickhack", hack_id)):
-			# GameState.set_active_quickhack ALREADY emits EventBus.quickhack_selected ONCE.
-			gs.call(&"set_active_quickhack", hack_id)
-		elif bypass_unlock:
-			gs.set(&"active_quickhack_id", hack_id)
-			var bus_bp: Node = _event_bus()
-			if bus_bp != null:
-				bus_bp.emit_signal(&"quickhack_selected", hack_id, ram_cost)
+	var gs: Node = _game_state() if is_local_deck() else null
+	var bus_sel: Node = _event_bus() if is_local_deck() else null
+	if gs != null and gs.has_method(&"has_quickhack") and bool(gs.call(&"has_quickhack", hack_id)) and gs.has_method(&"set_active_quickhack"):
+		# GameState.set_active_quickhack ALREADY emits EventBus.quickhack_selected ONCE.
+		gs.call(&"set_active_quickhack", hack_id)
 	else:
-		var bus_no_gs: Node = _event_bus()
-		if bus_no_gs != null:
-			bus_no_gs.emit_signal(&"quickhack_selected", hack_id, ram_cost)
+		_gs_set(gs, "active_quickhack_id", hack_id)
+		if bus_sel != null and bus_sel.has_signal(&"quickhack_selected"):
+			bus_sel.emit_signal(&"quickhack_selected", hack_id, ram_cost)
 
 	_update_oled_material()
 	return true
@@ -282,19 +405,11 @@ func cycle_quickhack(step: int = 1) -> StringName:
 
 
 func get_ram_state() -> Dictionary:
-	var gs: Node = _game_state()
-	if gs != null:
-		return {
-			"current": float(gs.get(&"cyber_ram")),
-			"max": float(gs.get(&"max_cyber_ram")),
-			"regen_per_sec": float(gs.get(&"cyber_ram_regen_per_sec")),
-			"visor_active": _visor_active,
-			"selected_quickhack": _selected_quickhack,
-		}
+	_pull_ram_from_game_state()
 	return {
-		"current": _fallback_ram,
-		"max": _fallback_max_ram,
-		"regen_per_sec": DEFAULT_RAM_REGEN_PER_SEC,
+		"current": _ram,
+		"max": _max_ram,
+		"regen_per_sec": _ram_regen_per_sec,
 		"visor_active": _visor_active,
 		"selected_quickhack": _selected_quickhack,
 	}
@@ -302,24 +417,12 @@ func get_ram_state() -> Dictionary:
 
 func upgrade_max_ram(amount: float = 2.0) -> float:
 	var delta_ram: float = amount if (is_finite(amount) and amount > 0.0) else 0.0
-	var gs: Node = _game_state()
-	if gs != null:
-		var cur_max: float = float(gs.get(&"max_cyber_ram"))
-		var next_max: float = clampf(cur_max + delta_ram, 1.0, MAX_CYBER_RAM_CAP)
-		gs.set(&"max_cyber_ram", next_max)
-		var cur_ram: float = clampf(float(gs.get(&"cyber_ram")), 0.0, next_max)
-		gs.set(&"cyber_ram", cur_ram)
-		var bus: Node = _event_bus()
-		if bus != null:
-			bus.emit_signal(&"cyber_ram_changed", cur_ram, next_max)
-		return next_max
-
-	_fallback_max_ram = clampf(_fallback_max_ram + delta_ram, 1.0, MAX_CYBER_RAM_CAP)
-	_fallback_ram = clampf(_fallback_ram, 0.0, _fallback_max_ram)
-	var bus_fb: Node = _event_bus()
-	if bus_fb != null:
-		bus_fb.emit_signal(&"cyber_ram_changed", _fallback_ram, _fallback_max_ram)
-	return _fallback_max_ram
+	_pull_ram_from_game_state()
+	_max_ram = clampf(_max_ram + delta_ram, 1.0, MAX_CYBER_RAM_CAP)
+	_ram = clampf(_ram, 0.0, _max_ram)
+	_publish_ram()
+	_sync_ram_to_owner()
+	return _max_ram
 
 
 func register_weakpoint_hit(target: Node, world_pos: Vector3) -> void:
@@ -357,19 +460,14 @@ func notify_weakpoint_kill_from_source() -> void:
 
 func add_weakpoint_kill_ram() -> void:
 	_recent_weakpoint_hits.clear()
-	var gs: Node = _game_state()
-	if gs != null and gs.has_method(&"restore_cyber_ram"):
-		var cur_ram: float = float(gs.get(&"cyber_ram"))
-		var max_ram: float = float(gs.get(&"max_cyber_ram"))
-		if cur_ram < max_ram - 1e-4:
-			gs.call(&"restore_cyber_ram", WEAKPOINT_KILL_RAM_BONUS)
+	# Networked: RAM is host-authoritative; the host's copy of this deck awards and syncs.
+	if not _is_server():
 		return
-
-	if _fallback_ram < _fallback_max_ram - 1e-4:
-		_fallback_ram = clampf(_fallback_ram + WEAKPOINT_KILL_RAM_BONUS, 0.0, _fallback_max_ram)
-		var bus: Node = _event_bus()
-		if bus != null:
-			bus.emit_signal(&"cyber_ram_changed", _fallback_ram, _fallback_max_ram)
+	_pull_ram_from_game_state()
+	if _ram < _max_ram - 1e-4:
+		_ram = clampf(_ram + WEAKPOINT_KILL_RAM_BONUS, 0.0, _max_ram)
+		_publish_ram()
+		_sync_ram_to_owner()
 
 
 func find_hack_target(max_range: float = 40.0) -> Node3D:
@@ -482,6 +580,24 @@ func execute_quickhack(hack_id: Variant = _ARG_UNSET, target_override: Variant =
 		_play_sfx_2d(&"sfx_hack_error")
 		return false
 
+	# 3b. Networked client: the host applies enemy-affecting hacks. Send a request and let the
+	#     host's copy of this deck re-validate, apply, and sync RAM back (see _rpc_request_quickhack).
+	if not _is_server():
+		if not target.is_inside_tree():
+			return false
+		rpc_id(1, &"_rpc_request_quickhack", resolved_hack_id, target.get_path())
+		_execute_pulse_timer = 0.22
+		return true
+
+	return _commit_quickhack(resolved_hack_id, target, hit_pos, origin)
+
+
+## Host/offline: apply an already-validated quickhack, consume RAM, spawn FX, notify.
+func _commit_quickhack(resolved_hack_id: StringName, target: Node3D, hit_pos: Vector3, origin: Vector3) -> bool:
+	var spec: Dictionary = QUICKHACK_SPECS.get(resolved_hack_id, {})
+	var ram_cost: float = _get_quickhack_ram_cost(resolved_hack_id)
+	if spec.is_empty() or target == null or not is_instance_valid(target):
+		return false
 	# 4. Build canonical quickhack parameter payload & cache target coordinates BEFORE
 	#    apply_quickhack (fatal hacks may remove_child/queue_free the target synchronously!).
 	var wetness: float = _get_effective_rain_wetness()
@@ -491,14 +607,17 @@ func execute_quickhack(hack_id: Variant = _ARG_UNSET, target_override: Variant =
 		target_world = origin
 	var primary_id: int = target.get_instance_id()
 
-	# 5. Dispatch to target; zero RAM consumed if target rejects the hack!
-	var accepted: bool = _apply_quickhack_to_target(target, resolved_hack_id, params)
-	if not accepted:
+	# 5. Reserve RAM BEFORE applying (adversarial review P1): a re-entrant or repeated request can never
+	#    apply an effect it has not paid for. Refunded below if the target rejects the hack.
+	if not _consume_ram(ram_cost):
 		_play_sfx_2d(&"sfx_hack_error")
 		return false
 
-	# 6. Commit RAM consumption
-	if not _consume_ram(ram_cost):
+	# 6. Dispatch to target; refund the reserved RAM if the target rejects the hack.
+	var accepted: bool = _apply_quickhack_to_target(target, resolved_hack_id, params)
+	if not accepted:
+		_refund_ram(ram_cost)
+		_play_sfx_2d(&"sfx_hack_error")
 		return false
 
 	# 7. Short-Circuit wet rain-puddle arc (rain_wetness > 0.4 -> up to 3 nearby enemies within 10m)
@@ -506,23 +625,209 @@ func execute_quickhack(hack_id: Variant = _ARG_UNSET, target_override: Variant =
 		_execute_rain_puddle_arc(primary_id, target_world, wetness)
 
 	# 8. Gauntlet pulse, Layer-1 targeting beam, SFX & EventBus.hack_executed
+	var emit_target: Node = target if is_instance_valid(target) else null
+	_present_quickhack_fx(resolved_hack_id, target_world, emit_target)
+	if _is_networked():
+		rpc(&"_rpc_quickhack_fx", resolved_hack_id, target_world)
+		_sync_ram_to_owner()
+	return true
+
+
+func _present_quickhack_fx(hack_id: StringName, target_world: Vector3, emit_target: Node) -> void:
+	var spec: Dictionary = QUICKHACK_SPECS.get(hack_id, {})
 	_execute_pulse_timer = 0.22
 	var beam_origin: Vector3 = _get_antenna_world_position()
 	var accent: Color = spec.get("accent_color", COL_CRYO_CYAN)
 	_spawn_world_beam(beam_origin, target_world + Vector3.UP * 0.6, 0.015, accent, 3.4, BEAM_DURATION_SEC)
 
 	var bus: Node = _event_bus()
-	if bus != null:
-		var emit_target: Node = target if is_instance_valid(target) else null
-		bus.emit_signal(&"hack_executed", emit_target, resolved_hack_id)
+	if bus != null and bus.has_signal(&"hack_executed"):
+		bus.emit_signal(&"hack_executed", emit_target, hack_id)
 	else:
 		var sfx_id: StringName = (
 			&"sfx_hack_short_circuit"
-			if resolved_hack_id == SchemasScript.HACK_SHORT_CIRCUIT
+			if hack_id == SchemasScript.HACK_SHORT_CIRCUIT
 			else &"sfx_hack_execute"
 		)
 		_play_sfx_3d(sfx_id, target_world)
+
+
+# ==============================================================================
+# Host-authoritative quickhack RPCs
+# ==============================================================================
+
+## Owner client -> host. Host re-validates sender, target, range and RAM on ITS copy of this deck.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_quickhack(hack_id: StringName, target_path: NodePath) -> void:
+	if not _is_networked() or not multiplayer.is_server():
+		return
+	var sender: int = multiplayer.get_remote_sender_id()
+	if sender != get_owner_peer() or not _host_owner_can_hack():
+		_reject_quickhack(sender, hack_id)
+		return
+	if not QUICKHACK_SPECS.has(hack_id):
+		_reject_quickhack(sender, hack_id)
+		return
+	var target: Node3D = get_node_or_null(target_path) as Node3D
+	if target == null or not is_instance_valid(target) or not target.is_inside_tree():
+		_reject_quickhack(sender, hack_id)
+		return
+	var origin: Vector3 = _host_quickhack_origin()
+	if not _host_validate_quickhack(hack_id, target, origin):
+		_reject_quickhack(sender, hack_id)
+		return
+	if _get_current_ram() + 1e-5 < _get_quickhack_ram_cost(hack_id):
+		_reject_quickhack(sender, hack_id)
+		return
+	if not _commit_quickhack(hack_id, target, target.global_position, origin):
+		_reject_quickhack(sender, hack_id)
+
+
+func _reject_quickhack(sender: int, hack_id: StringName) -> void:
+	if sender > 0 and sender != _my_peer():
+		rpc_id(sender, &"_rpc_quickhack_rejected", hack_id, _ram, _max_ram)
+
+
+## Host gate for a remote owner's quickhack request (LAN probe finding). On the host, a REMOTE player's deck copy
+## always has hacking_enabled=false (PlayerController enables it only for the locally controlled player), so the
+## copy's local flag can't gate remote requests. Gate on the owning player's server-side state instead:
+## valid + in tree, alive (not downed/dead), can_use_weapons() (not driving / carrying / reviving), not in a vehicle.
+## A deck owned by the host's own player keeps using its local hacking_enabled. The modal-UI gate stays client-side.
+func _host_owner_can_hack() -> bool:
+	if _owner_player == null or not is_instance_valid(_owner_player) or not _owner_player.is_inside_tree():
+		return false
+	if get_owner_peer() == _my_peer():
+		return hacking_enabled
+	if _owner_player.has_method(&"is_alive") and not bool(_owner_player.call(&"is_alive")):
+		return false
+	if _owner_player.has_method(&"is_downed") and bool(_owner_player.call(&"is_downed")):
+		return false
+	if _owner_player.has_method(&"can_use_weapons") and not bool(_owner_player.call(&"can_use_weapons")):
+		return false
+	if _is_player_in_vehicle():
+		return false
 	return true
+
+
+## Host: world position the owner hacks from (feet). Falls back to the aim ray when the owner is gone.
+func _host_quickhack_origin() -> Vector3:
+	if _owner_player != null and is_instance_valid(_owner_player) and _owner_player.is_inside_tree():
+		return _owner_player.global_position
+	return _get_aim_ray_basis()["origin"]
+
+
+## Host-side re-validation of a remote quickhack request (adversarial review P0-4). No side effects
+## except the GameState freeroam auto-unlock inside _is_quickhack_unlocked (same as the client path).
+func _host_validate_quickhack(hack_id: StringName, target: Node3D, origin: Vector3) -> bool:
+	if not QUICKHACK_SPECS.has(hack_id):
+		return false
+	if not _is_quickhack_unlocked(hack_id):
+		return false
+	if target == null or not is_instance_valid(target) or not target.is_inside_tree():
+		return false
+	if not _is_hostable_hack_target(target):
+		return false
+	var spec: Dictionary = QUICKHACK_SPECS.get(hack_id, {})
+	var max_range: float = float(spec.get("range_m", 35.0)) + HOST_RANGE_SLACK_M
+	var tpos: Vector3 = target.global_position
+	if not origin.is_finite() or not tpos.is_finite() or origin.distance_to(tpos) > max_range:
+		return false
+	return _host_has_los(origin + Vector3.UP * 1.5, target)
+
+
+## Players (any player, incl. the owner) are never valid quickhack targets. Valid targets are in the
+## enemies/hackable/vehicles groups (plus boss groups), or explicitly opt in by implementing apply_quickhack.
+func _is_hostable_hack_target(target: Node) -> bool:
+	if target == null or not is_instance_valid(target):
+		return false
+	if target == _owner_player or target.is_in_group(&"player"):
+		return false
+	for grp: StringName in [&"enemies", &"hackable", &"vehicles", &"boss", &"bosses", &"boss_part"]:
+		if target.is_in_group(grp):
+			return true
+	return target.has_method(&"apply_quickhack")
+
+
+## Line of sight on WORLD_STATIC (layer 1) from `from` to the target's chest or knees. A ray that hits
+## the target itself counts as clear. No physics space (pure-logic tests) counts as clear.
+func _host_has_los(from: Vector3, target: Node3D) -> bool:
+	if target == null or not is_instance_valid(target) or not is_inside_tree():
+		return false
+	var w3d: World3D = get_world_3d()
+	if w3d == null or w3d.direct_space_state == null:
+		return true
+	var space_state: PhysicsDirectSpaceState3D = w3d.direct_space_state
+	var exclude_rids: Array[RID] = []
+	if _owner_player != null and is_instance_valid(_owner_player) and _owner_player is CollisionObject3D:
+		exclude_rids.append((_owner_player as CollisionObject3D).get_rid())
+	if target is CollisionObject3D:
+		exclude_rids.append((target as CollisionObject3D).get_rid())
+	var tpos: Vector3 = target.global_position
+	var points: Array[Vector3] = [tpos + Vector3.UP * 0.9, tpos + Vector3.UP * 0.3]
+	if target.has_method(&"body_point"):
+		var bp: Variant = target.call(&"body_point")
+		if bp is Vector3 and (bp as Vector3).is_finite():
+			points.push_front(bp as Vector3)
+	for to: Vector3 in points:
+		if not from.is_finite() or not to.is_finite():
+			continue
+		var query: PhysicsRayQueryParameters3D = PhysicsLayersScript.make_ray_query(
+			from, to, PhysicsLayersScript.WORLD_STATIC, exclude_rids, false, true
+		)
+		var hit: Dictionary = space_state.intersect_ray(query)
+		if hit.is_empty():
+			return true
+		if _resolve_hack_collider(hit.get("collider", null)) == target:
+			return true
+	return false
+
+
+## Host -> owner: request refused (out of RAM/range, target gone). Resync RAM and buzz.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_quickhack_rejected(_hack_id: StringName, ram: float, max_ram: float) -> void:
+	if multiplayer.get_remote_sender_id() != 1:
+		return
+	_apply_ram_sync(ram, max_ram)
+	if is_local_deck():
+		_play_sfx_2d(&"sfx_hack_error")
+
+
+## Host -> everyone: cosmetic beam/pulse for an applied hack (no gameplay effect on clients).
+@rpc("any_peer", "call_remote", "unreliable")
+func _rpc_quickhack_fx(hack_id: StringName, target_world: Vector3) -> void:
+	if multiplayer.get_remote_sender_id() != 1 or not QUICKHACK_SPECS.has(hack_id):
+		return
+	if not target_world.is_finite():
+		return
+	_present_quickhack_fx(hack_id, target_world, null)
+
+
+## Host -> owner: authoritative RAM for this deck.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_ram_sync(ram: float, max_ram: float) -> void:
+	if multiplayer.get_remote_sender_id() != 1:
+		return
+	_apply_ram_sync(ram, max_ram)
+
+
+func _apply_ram_sync(ram: float, max_ram: float) -> void:
+	if not is_finite(ram) or not is_finite(max_ram):
+		return
+	_max_ram = clampf(max_ram, 1.0, MAX_CYBER_RAM_CAP)
+	_ram = clampf(ram, 0.0, _max_ram)
+	_publish_ram()
+
+
+## Host only: push this deck's RAM to its owning client (no-op offline / for the host's own deck).
+func _sync_ram_to_owner() -> void:
+	if not _is_networked() or not multiplayer.is_server():
+		return
+	var owner_peer: int = get_owner_peer()
+	if owner_peer <= 1 or owner_peer == _my_peer():
+		return
+	if not multiplayer.get_peers().has(owner_peer):
+		return
+	rpc_id(owner_peer, &"_rpc_ram_sync", _ram, _max_ram)
 
 
 # ==============================================================================
@@ -530,7 +835,16 @@ func execute_quickhack(hack_id: Variant = _ARG_UNSET, target_override: Variant =
 # ==============================================================================
 
 func _unhandled_input(event: InputEvent) -> void:
+	# Only the deck of the player controlled on THIS peer reads input.
+	if not is_local_deck():
+		return
 	if not hacking_enabled or _is_player_in_vehicle():
+		return
+	# Modal UIs (Settings, shop, etc.) own input while open.
+	if is_inside_tree() and not get_tree().get_nodes_in_group(&"modal_ui").is_empty():
+		return
+	var settings: Node = get_node_or_null(^"/root/Settings")
+	if settings != null and settings.has_method(&"is_menu_open") and bool(settings.call(&"is_menu_open")):
 		return
 
 	if event.is_action_pressed(&"hack_visor"):
@@ -568,39 +882,38 @@ func _process(delta: float) -> void:
 
 
 func _step_ram_regen(delta: float) -> void:
-	var gs: Node = _game_state()
+	var local: bool = is_local_deck()
+	var gs: Node = _game_state() if local else null
+	if local:
+		_pull_ram_from_game_state()
 	if gs != null:
-		var upgrades_var: Variant = gs.get(&"upgrades")
+		var upgrades_var: Variant = _gs_get(gs, "upgrades", null)
 		var cap_tier: int = 0
 		if upgrades_var is Dictionary:
 			cap_tier = maxi(0, int((upgrades_var as Dictionary).get("ram_capacitor_tier", 0)))
-		var is_fr: bool = bool(gs.get(&"is_freeroam"))
+		var is_fr: bool = bool(_gs_get(gs, "is_freeroam", false))
 		var base_cap: float = 12.0 if is_fr else 8.0
-		var current_max: float = float(gs.get(&"max_cyber_ram"))
-		var upgraded_cap: float = clampf(maxf(current_max, base_cap + float(cap_tier) * 2.0), 1.0, MAX_CYBER_RAM_CAP)
-		if absf(upgraded_cap - current_max) > 1e-4:
-			gs.set(&"max_cyber_ram", upgraded_cap)
+		var upgraded_cap: float = clampf(maxf(_max_ram, base_cap + float(cap_tier) * 2.0), 1.0, MAX_CYBER_RAM_CAP)
+		if absf(upgraded_cap - _max_ram) > 1e-4:
+			_max_ram = upgraded_cap
+			_publish_ram()
 
-		# Passive +0.85/s regen ONLY while below max (prevents idle cyber_ram_changed spam!).
-		var cur_ram: float = float(gs.get(&"cyber_ram"))
-		var max_ram: float = float(gs.get(&"max_cyber_ram"))
-		if cur_ram < max_ram - 1e-4:
-			var regen_rate: float = maxf(0.0, float(gs.get(&"cyber_ram_regen_per_sec")))
-			if regen_rate > 0.0:
-				var boost_mult: float = 1.0
-				if gs.has_method(&"get_cyber_ram_regen_multiplier"):
-					var m: float = float(gs.call(&"get_cyber_ram_regen_multiplier"))
-					if is_finite(m) and m > 1.0:
-						boost_mult = m
-				var effective_regen: float = regen_rate * boost_mult if boost_mult > 1.0 else regen_rate
-				gs.call(&"restore_cyber_ram", effective_regen * delta)
-		return
+	# Host periodically pushes authoritative RAM to remote owners (cheap, reliable, 1 Hz).
+	if _is_networked() and multiplayer.is_server() and not local:
+		_ram_sync_timer -= delta
+		if _ram_sync_timer <= 0.0:
+			_ram_sync_timer = RAM_SYNC_INTERVAL_SEC
+			_sync_ram_to_owner()
 
-	if _fallback_ram < _fallback_max_ram - 1e-4:
-		_fallback_ram = clampf(_fallback_ram + DEFAULT_RAM_REGEN_PER_SEC * delta, 0.0, _fallback_max_ram)
-		var bus: Node = _event_bus()
-		if bus != null:
-			bus.emit_signal(&"cyber_ram_changed", _fallback_ram, _fallback_max_ram)
+	# Passive regen ONLY while below max (prevents idle cyber_ram_changed spam!).
+	if _ram < _max_ram - 1e-4 and _ram_regen_per_sec > 0.0:
+		var boost_mult: float = 1.0
+		if gs != null and gs.has_method(&"get_cyber_ram_regen_multiplier"):
+			var m: float = float(gs.call(&"get_cyber_ram_regen_multiplier"))
+			if is_finite(m) and m > 1.0:
+				boost_mult = m
+		_ram = clampf(_ram + _ram_regen_per_sec * boost_mult * delta, 0.0, _max_ram)
+		_publish_ram()
 
 
 func _is_tracked_target_alive(obj: Object) -> bool:
@@ -662,16 +975,18 @@ func _is_quickhack_unlocked(hack_id: StringName) -> bool:
 	if not QUICKHACK_SPECS.has(hack_id):
 		return false
 	var gs: Node = _game_state()
-	if gs == null:
+	if gs == null or not gs.has_method(&"has_quickhack"):
 		return true
 	if bool(gs.call(&"has_quickhack", hack_id)):
 		return true
-	if bool(gs.get(&"is_freeroam")):
-		gs.call(&"unlock_quickhack", hack_id)
+	if bool(_gs_get(gs, "is_freeroam", false)):
+		if gs.has_method(&"unlock_quickhack"):
+			gs.call(&"unlock_quickhack", hack_id)
 		return true
 	if hack_id == SchemasScript.HACK_IFF_FRENZY:
 		if gs.has_method(&"is_mission_completed") and bool(gs.call(&"is_mission_completed", SchemasScript.MISSION_M03)):
-			gs.call(&"unlock_quickhack", hack_id)
+			if gs.has_method(&"unlock_quickhack"):
+				gs.call(&"unlock_quickhack", hack_id)
 			return true
 	return false
 
@@ -692,23 +1007,29 @@ func _get_quickhack_ram_cost(hack_id: StringName) -> float:
 
 
 func _get_current_ram() -> float:
-	var gs: Node = _game_state()
-	if gs != null:
-		return float(gs.get(&"cyber_ram"))
-	return _fallback_ram
+	_pull_ram_from_game_state()
+	return _ram
 
 
 func _consume_ram(cost: float) -> bool:
-	var gs: Node = _game_state()
-	if gs != null and gs.has_method(&"consume_cyber_ram"):
-		return bool(gs.call(&"consume_cyber_ram", cost))
-	if _fallback_ram + 1e-5 < cost:
+	_pull_ram_from_game_state()
+	if not is_finite(_ram):
+		_ram = 0.0
+	if _ram + 1e-5 < cost:
 		return false
-	_fallback_ram = clampf(_fallback_ram - cost, 0.0, _fallback_max_ram)
-	var bus: Node = _event_bus()
-	if bus != null:
-		bus.emit_signal(&"cyber_ram_changed", _fallback_ram, _fallback_max_ram)
+	_ram = clampf(_ram - cost, 0.0, _max_ram)
+	_publish_ram()
 	return true
+
+
+func _refund_ram(cost: float) -> void:
+	if not is_finite(cost) or cost <= 0.0:
+		return
+	_pull_ram_from_game_state()
+	if not is_finite(_ram):
+		_ram = 0.0
+	_ram = clampf(_ram + cost, 0.0, _max_ram)
+	_publish_ram()
 
 
 func _build_quickhack_params(hack_id: StringName, wetness: float, is_rain_arc: bool) -> Dictionary:
@@ -744,16 +1065,50 @@ func _build_quickhack_params(hack_id: StringName, wetness: float, is_rain_arc: b
 func _apply_quickhack_to_target(target: Node3D, hack_id: StringName, params: Dictionary) -> bool:
 	if target == null or not is_instance_valid(target):
 		return false
+	# PvE: quickhacks never affect players (owner or teammates), on any path.
+	if target == _owner_player or target.is_in_group(&"player"):
+		return false
 	if target.has_method(&"apply_quickhack"):
-		return bool(target.call(&"apply_quickhack", hack_id, _owner_player, params))
+		# The target applies its own effect (EnemyBase: apply_emp(stun, dmg, source)). Credit the
+		# resulting damage/kill to the owner through the WeaponContext event path.
+		var hp_before: float = _read_target_health(target)
+		var was_alive: bool = _target_alive(target)
+		var hit_pos: Vector3 = target.global_position if target.is_inside_tree() else Vector3.ZERO
+		var ok: bool = bool(target.call(&"apply_quickhack", hack_id, _owner_player, params))
+		if ok and was_alive:
+			var dealt: float = 0.0
+			if is_instance_valid(target) and hp_before >= 0.0:
+				var hp_after: float = _read_target_health(target)
+				if hp_after >= 0.0:
+					dealt = maxf(hp_before - hp_after, 0.0)
+			var killed: bool = not _target_alive(target)
+			if dealt > 0.0 or killed:
+				_credit_quickhack_damage(target, dealt, killed, hit_pos)
+		return ok
 
 	# Clean fallbacks for lightweight mock/prop targets without apply_quickhack
 	if hack_id == SchemasScript.HACK_SHORT_CIRCUIT:
-		if target.has_method(&"apply_emp"):
-			target.call(&"apply_emp", 3.5, 95.0, _owner_player)
-			return true
+		var dmg: float = float(params.get("damage", 95.0))
+		var stun: float = float(params.get("stun_sec", 3.5))
 		if target.has_method(&"apply_damage"):
-			target.call(&"apply_damage", 95.0, target.global_position, _owner_player, &"emp", false)
+			# Damage through WeaponContext.deal_damage (refuses players/dead, emits damage_dealt + kill feed).
+			var ctx: RefCounted = _make_hack_context()
+			if ctx != null:
+				ctx.call(&"deal_damage", target, dmg, &"emp", target.global_position, false, {"no_procs": true, "no_crit": true, "source": _owner_player})
+			if is_instance_valid(target) and target.has_method(&"apply_emp"):
+				target.call(&"apply_emp", stun, 0.0, _owner_player)
+			return true
+		if target.has_method(&"apply_emp"):
+			# Legacy EMP-only target: it applies the damage itself; credit it via the event path.
+			var hp_b: float = _read_target_health(target)
+			var pos_b: Vector3 = target.global_position if target.is_inside_tree() else Vector3.ZERO
+			target.call(&"apply_emp", stun, dmg, _owner_player)
+			var dealt_b: float = dmg
+			if is_instance_valid(target) and hp_b >= 0.0:
+				var hp_a: float = _read_target_health(target)
+				if hp_a >= 0.0:
+					dealt_b = maxf(hp_b - hp_a, 0.0)
+			_credit_quickhack_damage(target, dealt_b, not _target_alive(target), pos_b)
 			return true
 	elif hack_id == SchemasScript.HACK_OPTIC_BLIND:
 		if target.has_method(&"unlock"):
@@ -763,6 +1118,64 @@ func _apply_quickhack_to_target(target: Node3D, hack_id: StringName, params: Dic
 			target.call(&"interact", _owner_player)
 			return true
 	return false
+
+
+const _WEAPON_CONTEXT_PATH := "res://entities/weapons/WeaponContext.gd"
+
+
+## WeaponContext for quickhack damage/kill credit: owner = this deck's player, deterministic (no crits/procs).
+func _make_hack_context() -> RefCounted:
+	var wc: Variant = load(_WEAPON_CONTEXT_PATH)
+	if wc == null:
+		return null
+	var ctx: RefCounted = (wc as GDScript).call(&"make", null, _owner_player if is_instance_valid(_owner_player) else null, &"cyberdeck", {"name": "Cyberdeck"}) as RefCounted
+	if ctx == null:
+		return null
+	ctx.set(&"deterministic", true)
+	ctx.set(&"peer_id", get_owner_peer())
+	return ctx
+
+
+## Emits damage_dealt (and kill feed on a kill) credited to the owner for damage a target applied itself.
+func _credit_quickhack_damage(target: Node, dealt: float, killed: bool, pos: Vector3) -> void:
+	var ctx: RefCounted = _make_hack_context()
+	if ctx == null:
+		return
+	var t: Node = target if is_instance_valid(target) else null
+	if t == null:
+		return
+	if dealt > 0.0 and ctx.has_method(&"_emit_damage_dealt"):
+		ctx.call(&"_emit_damage_dealt", t, dealt, false, pos)
+	if killed and ctx.has_method(&"_on_kill"):
+		ctx.call(&"_on_kill", t, false, {})
+
+
+func _target_alive(t: Object) -> bool:
+	if t == null or not is_instance_valid(t):
+		return false
+	if t is Node and (t as Node).is_queued_for_deletion():
+		return false
+	if t.has_method(&"is_alive"):
+		return bool(t.call(&"is_alive"))
+	var dead: Variant = t.get(&"is_dead")
+	if dead is bool:
+		return not bool(dead)
+	return true
+
+
+## Current HP of a target, or -1 when it exposes none.
+func _read_target_health(t: Object) -> float:
+	if t == null or not is_instance_valid(t):
+		return -1.0
+	if t.has_method(&"get_health"):
+		var v: Variant = t.call(&"get_health")
+		if v is float or v is int:
+			return float(v)
+	for key: StringName in [&"health", &"current_health", &"hp"]:
+		var p: Variant = t.get(key)
+		if p is float or p is int:
+			return float(p)
+	return -1.0
 
 
 func _execute_rain_puddle_arc(primary_id: int, origin_pos: Vector3, wetness: float) -> void:
@@ -907,7 +1320,7 @@ func _get_aim_ray_basis() -> Dictionary:
 func _get_effective_rain_wetness() -> float:
 	var gs: Node = _game_state()
 	if gs != null:
-		var val: Variant = gs.get(&"rain_wetness")
+		var val: Variant = _gs_get(gs, "rain_wetness", null)
 		if val is float and is_finite(val):
 			return clampf(val as float, 0.0, 1.0)
 	var raw: Variant = RenderingServer.global_shader_parameter_get(&"global_rain_wetness")
@@ -919,9 +1332,9 @@ func _get_effective_rain_wetness() -> float:
 func _is_player_in_vehicle() -> bool:
 	if _owner_player != null and _owner_player.has_method(&"is_in_vehicle"):
 		return bool(_owner_player.call(&"is_in_vehicle"))
-	var gs: Node = _game_state()
+	var gs: Node = _game_state() if is_local_deck() else null
 	if gs != null:
-		return bool(gs.get(&"is_in_vehicle"))
+		return bool(_gs_get(gs, "is_in_vehicle", false))
 	return false
 
 

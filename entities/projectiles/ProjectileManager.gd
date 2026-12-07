@@ -95,6 +95,12 @@ class _ProjectileSlot extends RefCounted:
 	var is_settled: bool = false
 	var spawn_seq: int = 0
 	var base_scale: float = 1.0
+	# Weapons (worker C): host damage callback, cosmetic replicas, silent/invisible carriers.
+	var on_hit: Callable = Callable()      # (target, hit_pos, damage[, info]) replaces built-in damage (host only)
+	var on_impact: Callable = Callable()   # (pos, normal, target, weakpoint) cosmetic hook, every peer
+	var cosmetic: bool = false             # draw only: no damage / cryo / emp / arc / aoe side effects
+	var silent: bool = false               # no PM impact sfx
+	var invisible: bool = false            # no mesh / tracer / impact fx (host-side damage carrier)
 
 
 class _TrailSlot extends RefCounted:
@@ -149,8 +155,6 @@ var _burst_sphere_mesh: SphereMesh = null
 var _query_sphere: SphereShape3D = null
 
 var _spawn_counter: int = 0
-var _last_crit_sfx_msec: int = -1000
-var _last_impact_sfx_msec: int = -1000
 var _apply_damage_arg_count_cache: Dictionary = {}  # script_id/class_name -> int
 var _cryo_shot_applied: Dictionary = {}  # "shot_id:target_instance_id" -> true
 
@@ -283,6 +287,13 @@ func spawn_projectile(
 		slot.tracer_max_length = minf(slot.tracer_max_length, 1.35)
 	slot.base_scale = safe_scale
 	slot.spawn_seq = _spawn_counter
+	var raw_on_hit: Variant = extra.get("on_hit", null)
+	slot.on_hit = raw_on_hit if (raw_on_hit is Callable and (raw_on_hit as Callable).is_valid()) else Callable()
+	var raw_on_impact: Variant = extra.get("on_impact", null)
+	slot.on_impact = raw_on_impact if (raw_on_impact is Callable and (raw_on_impact as Callable).is_valid()) else Callable()
+	slot.cosmetic = bool(extra.get("cosmetic", false))
+	slot.silent = bool(extra.get("silent", false))
+	slot.invisible = bool(extra.get("invisible", false))
 
 	if is_player:
 		PhysicsLayersScript.configure_player_projectile(slot.node)
@@ -318,9 +329,12 @@ func spawn_projectile(
 			slot.tracer_inst.scale = Vector3(t_rad, init_len, t_rad)
 			slot.tracer_inst.position = Vector3(0.0, 0.0, init_len * 0.5)
 
+	if slot.invisible and slot.tracer_inst != null:
+		slot.tracer_inst.visible = false
+
 	var frame: Basis = MathGeoScript.compute_up_stabilized_frame(safe_dir)
 	_set_node_world_transform(slot.node, origin, frame)
-	slot.node.visible = true
+	slot.node.visible = not slot.invisible
 	return slot.node
 
 
@@ -492,7 +506,8 @@ func fire_hitscan_rail(
 	if visual_origin.is_finite() and visual_origin.distance_squared_to(beam_end) > 0.01:
 		beam_start = visual_origin
 	_spawn_trail(beam_start, beam_end, COLOR_RAIL_GOLD, 0.45, 8.0, 1.0)
-	if not is_player or _event_bus() == null:
+	# Player shots: WeaponRig plays the weapon `fire` event. PM only voices AI/turret railguns (audio double-trigger §4).
+	if not is_player:
 		_play_sfx_3d(&"sfx_lorentz_railgun", origin, 0.0)
 	return results
 
@@ -908,6 +923,11 @@ func _reset_projectile_slot_state(slot: _ProjectileSlot) -> void:
 	slot.fuse_sec = GRENADE_FUSE_SEC
 	slot.is_settled = false
 	slot.base_scale = 1.0
+	slot.on_hit = Callable()
+	slot.on_impact = Callable()
+	slot.cosmetic = false
+	slot.silent = false
+	slot.invisible = false
 
 
 func _recycle_projectile_slot(slot: _ProjectileSlot) -> void:
@@ -1110,13 +1130,22 @@ func _step_projectile(
 			var impact_arc_radius: float = slot.arc_radius
 			var impact_crit_mult: float = slot.crit_multiplier
 			var impact_shield_mult: float = slot.shield_multiplier
+			var impact_flags: Dictionary = {
+				"on_hit": slot.on_hit,
+				"on_impact": slot.on_impact,
+				"cosmetic": slot.cosmetic,
+				"silent": slot.silent,
+				"invisible": slot.invisible,
+				"normal": hit.get("normal", -seg_dir),
+			}
 			_recycle_projectile_slot(slot)
 			_handle_projectile_impact(
 				collider, hit_pos, seg_dir, owner_node, space_state, query_mask, step_exclude,
 				impact_damage, impact_dtype, impact_is_player, impact_hit_enemies,
 				impact_aoe, impact_cryo, impact_cryo_shot_id, impact_emp_dur,
 				impact_arc_pin, impact_arc_damage, impact_arc_radius,
-				impact_spawn_origin, impact_gravity, impact_crit_mult, impact_shield_mult
+				impact_spawn_origin, impact_gravity, impact_crit_mult, impact_shield_mult,
+				impact_flags
 			)
 			return
 
@@ -1154,14 +1183,36 @@ func _handle_projectile_impact(
 	spawn_origin: Vector3 = Vector3.INF,
 	gravity: float = 0.0,
 	crit_multiplier: float = 0.0,
-	shield_multiplier: float = 0.0
+	shield_multiplier: float = 0.0,
+	flags: Dictionary = {}
 ) -> void:
+	var is_cosmetic: bool = bool(flags.get("cosmetic", false))
+	var is_silent: bool = bool(flags.get("silent", false))
+	var is_invisible: bool = bool(flags.get("invisible", false))
+	var on_hit_cb: Callable = flags.get("on_hit", Callable())
+	var on_impact_cb: Callable = flags.get("on_impact", Callable())
+	var hit_normal: Vector3 = flags.get("normal", -seg_dir)
+	# Damage authority: cosmetic replicas never deal damage, and in a networked session only the host does.
+	var can_damage: bool = not is_cosmetic and _has_damage_authority()
+	if not can_damage:
+		var c_target: Node = _resolve_damage_target(collider)
+		var c_wp: bool = _is_weakpoint_collider(collider)
+		if not is_invisible:
+			var c_color: Color = _default_projectile_color(damage_type, is_player)
+			_spawn_player_impact_trail(is_player, gravity, spawn_origin, hit_pos, seg_dir, c_color, cryo_stacks)
+			_spawn_fx_burst(hit_pos, 0.18, 0.85, 0.19, c_color, 6.2)
+		if not is_silent and is_player:
+			_play_throttled_impact_sfx(hit_pos, c_wp, c_target != null)
+		_call_on_impact(on_impact_cb, hit_pos, hit_normal, c_target, c_wp)
+		return
 	# Dedicated EMP or Thermite AoE projectile delegates directly (zero double damage).
 	if aoe_radius > 0.0 and damage_type == &"emp" and emp_duration > 0.0:
 		_detonate_emp_internal(hit_pos, aoe_radius, emp_duration, damage, owner_node, is_player, hit_enemies)
+		_call_on_impact(on_impact_cb, hit_pos, hit_normal, null, false)
 		return
 	if aoe_radius > 0.0 and damage_type == &"thermite":
 		_detonate_thermite_internal(hit_pos, aoe_radius, damage, owner_node, is_player, hit_enemies)
+		_call_on_impact(on_impact_cb, hit_pos, hit_normal, null, false)
 		return
 
 	var target: Node = _resolve_damage_target(collider)
@@ -1180,10 +1231,22 @@ func _handle_projectile_impact(
 
 	var dealt: float = 0.0
 	if target != null and is_instance_valid(target):
-		dealt = _apply_hit_damage(
-			target, damage, hit_pos, owner_node, damage_type,
-			is_wp, wp_area, wp_mult, crit_multiplier, shield_multiplier
-		)
+		if on_hit_cb.is_valid():
+			# Weapon-owned damage path (WeaponContext.deal_damage emits damage_dealt / procs / kill feed itself).
+			if on_hit_cb.get_argument_count() >= 4:
+				on_hit_cb.call(target, hit_pos, damage, {
+					"weakpoint": is_wp, "wp_area": wp_area, "wp_mult": wp_mult, "normal": hit_normal, "dir": seg_dir,
+				})
+			else:
+				on_hit_cb.call(target, hit_pos, damage)
+			dealt = damage
+		else:
+			dealt = _apply_hit_damage(
+				target, damage, hit_pos, owner_node, damage_type,
+				is_wp, wp_area, wp_mult, crit_multiplier, shield_multiplier
+			)
+			if dealt > 0.0 and _is_effective_player_faction(owner_node, is_player) and not target.is_in_group(&"player"):
+				_emit_player_damage_dealt(owner_node, target, dealt, is_wp, hit_pos)
 		if cryo_stacks > 0.0 and is_instance_valid(target) and target.has_method(&"apply_cryo"):
 			var should_apply_cryo: bool = true
 			if cryo_shot_id > 0:
@@ -1211,29 +1274,76 @@ func _handle_projectile_impact(
 			hit_pos, aoe_radius, damage, damage_type,
 			owner_node, is_player, hit_enemies, target
 		)
-		_spawn_fx_burst(hit_pos, 0.35, aoe_radius * 0.75, 0.45, COLOR_THERMITE_ORANGE, 7.0)
-		_play_sfx_3d(&"sfx_explosion", hit_pos, -2.0)
+		if not is_invisible:
+			_spawn_fx_burst(hit_pos, 0.35, aoe_radius * 0.75, 0.45, COLOR_THERMITE_ORANGE, 7.0)
+		if not is_silent:
+			_play_sfx_3d(&"sfx_explosion", hit_pos, -2.0)
 	else:
 		var impact_color: Color = _default_projectile_color(damage_type, is_player)
-		if is_player and gravity == 0.0 and spawn_origin.is_finite():
-			var travel_dist: float = spawn_origin.distance_to(hit_pos)
-			if travel_dist >= 0.35:
-				var trail_from: Vector3 = spawn_origin
-				if travel_dist > 18.0:
-					trail_from = hit_pos - seg_dir * 18.0
-				var trail_rad: float = 0.22 if cryo_stacks > 0.0 else 0.30
-				_spawn_trail(trail_from, hit_pos, impact_color, 0.085, 6.2, trail_rad)
+		if not is_invisible:
+			_spawn_player_impact_trail(is_player, gravity, spawn_origin, hit_pos, seg_dir, impact_color, cryo_stacks)
 		if is_wp and dealt > 0.0:
-			_spawn_fx_burst(hit_pos, 0.24, 1.15, 0.22, COLOR_RAIL_GOLD, 9.0)
-			_spawn_fx_ring(hit_pos, 0.18, 0.95, 0.20, COLOR_RAIL_GOLD, 7.5)
-			_play_throttled_impact_sfx(hit_pos, true, true)
+			if not is_invisible:
+				_spawn_fx_burst(hit_pos, 0.24, 1.15, 0.22, COLOR_RAIL_GOLD, 9.0)
+				_spawn_fx_ring(hit_pos, 0.18, 0.95, 0.20, COLOR_RAIL_GOLD, 7.5)
+			if not is_silent:
+				_play_throttled_impact_sfx(hit_pos, true, true)
 		else:
-			_spawn_fx_burst(hit_pos, 0.18, 0.85, 0.19, impact_color, 6.2)
-			if is_player:
+			if not is_invisible:
+				_spawn_fx_burst(hit_pos, 0.18, 0.85, 0.19, impact_color, 6.2)
+			if is_player and not is_silent:
 				_play_throttled_impact_sfx(hit_pos, false, target != null and dealt > 0.0)
 
 	if arc_pin:
 		_trigger_arc_pin_chain(hit_pos, target, owner_node, arc_damage, arc_radius)
+	_call_on_impact(on_impact_cb, hit_pos, hit_normal, target, is_wp)
+
+
+func _spawn_player_impact_trail(is_player: bool, gravity: float, spawn_origin: Vector3, hit_pos: Vector3,
+		seg_dir: Vector3, impact_color: Color, cryo_stacks: float) -> void:
+	if not is_player or gravity != 0.0 or not spawn_origin.is_finite():
+		return
+	var travel_dist: float = spawn_origin.distance_to(hit_pos)
+	if travel_dist < 0.35:
+		return
+	var trail_from: Vector3 = spawn_origin
+	if travel_dist > 18.0:
+		trail_from = hit_pos - seg_dir * 18.0
+	var trail_rad: float = 0.22 if cryo_stacks > 0.0 else 0.30
+	_spawn_trail(trail_from, hit_pos, impact_color, 0.085, 6.2, trail_rad)
+
+
+func _call_on_impact(cb: Callable, pos: Vector3, normal: Vector3, target: Node, weakpoint: bool) -> void:
+	if not cb.is_valid():
+		return
+	var safe_target: Node = target if (target != null and is_instance_valid(target)) else null
+	cb.call(pos, normal, safe_target, weakpoint)
+
+
+## Host-only damage (no multiplayer peer, offline peer, or the server).
+func _has_damage_authority() -> bool:
+	if not is_inside_tree():
+		return true
+	var mp: MultiplayerAPI = multiplayer
+	if mp == null or mp.multiplayer_peer == null:
+		return true
+	if mp.multiplayer_peer is OfflineMultiplayerPeer:
+		return true
+	return mp.is_server()
+
+
+## Legacy (no on_hit) player-faction PM hits: emit EventBus.damage_dealt once, from the host.
+func _emit_player_damage_dealt(owner_node: Node, target: Node, dealt: float, crit: bool, hit_pos: Vector3) -> void:
+	var eb: Node = _event_bus()
+	if eb == null or not eb.has_signal(&"damage_dealt"):
+		return
+	var peer: int = 1
+	if owner_node != null and is_instance_valid(owner_node):
+		if "peer_id" in owner_node:
+			peer = int(owner_node.get("peer_id"))
+		elif String(owner_node.name).is_valid_int():
+			peer = int(String(owner_node.name))
+	eb.emit_signal(&"damage_dealt", peer, target, dealt, crit, hit_pos)
 
 
 func _step_grenade(
@@ -1785,9 +1895,25 @@ func _apply_hit_damage(
 		return 0.0
 	if not is_finite(base_damage) or base_damage <= 0.0:
 		return 0.0
+	if not _has_damage_authority():
+		return 0.0
 
 	var safe_source: Node = source if (source != null and is_instance_valid(source)) else null
 	var safe_hit_pos: Vector3 = hit_pos if hit_pos.is_finite() else Vector3.ZERO
+
+	# Players (host only): PlayerController.apply_damage(amount, dmg_type, source, hit_pos). GameState shim last.
+	if target.is_in_group(&"player"):
+		if target.has_method(&"apply_damage"):
+			var pres: Variant = target.call(&"apply_damage", base_damage, damage_type, safe_source, safe_hit_pos)
+			if (pres is float or pres is int) and is_finite(float(pres)):
+				return float(pres)
+			return base_damage
+		var gs: Node = _game_state()
+		if gs != null and gs.has_method(&"apply_player_damage"):
+			gs.call(&"apply_player_damage", base_damage, safe_hit_pos, damage_type == &"emp")
+			return base_damage
+		return 0.0
+
 	var native_damage: float = base_damage
 	if is_weakpoint and crit_mult_override > 0.0 and absf(crit_mult_override - 2.0) > 1e-4:
 		native_damage *= (crit_mult_override / 2.0)
@@ -2238,37 +2364,54 @@ func _game_state() -> Node:
 	return get_node_or_null("/root/GameState")
 
 
-func _audio_synth() -> Node:
+## Legacy patch ids -> AudioDirector ids, first one that exists wins (docs/pve/requests/weapons_to_audio_sfx.md,
+## new ids requested in docs/pve/requests/weapons_to_audio_ballistics.md). Sound goes through AudioDirector only.
+const _SFX_ID_MAP: Dictionary = {
+	&"sfx_lorentz_railgun": [&"wpn_rail_fire"],
+	&"sfx_emp_blast": [&"wpn_emp_burst"],
+	&"sfx_explosion": [&"wpn_explosion", &"wpn_textbook_boom"],
+	&"weakpoint_crit": [&"weakpoint_crit", &"wpn_hit_crit"],
+	&"enemy_hit_hull": [&"enemy_hit_hull", &"wpn_hit_body"],
+	&"impact": [&"impact", &"wpn_hit_world"],
+}
+
+
+func _audio_director() -> Node:
 	if not is_inside_tree():
 		return null
-	return get_node_or_null("/root/AudioSynthesizer")
+	return get_node_or_null("/root/AudioDirector")
 
 
+## First id of the chain that the AudioDirector registry knows (exactly ONE play per event: a retrigger-limited
+## `false` from play_sfx must never fall through to a second id).
+func _pick_sfx_id(audio: Node, patch_id: StringName) -> StringName:
+	var ids: Array = _SFX_ID_MAP.get(patch_id, [patch_id])
+	var reg: Variant = audio.get(&"registry")
+	if reg is Object and (reg as Object).has_method(&"has_id"):
+		for id_v: Variant in ids:
+			if bool((reg as Object).call(&"has_id", StringName(id_v))):
+				return StringName(id_v)
+	return StringName(ids[0])
+
+
+## AudioDirector helper (audio double-trigger §1): one direct play_sfx, null position when non-finite.
 func _play_sfx_3d(patch_id: StringName, world_pos: Vector3, volume_db: float = 0.0) -> void:
-	var audio: Node = _audio_synth()
-	if audio == null:
+	var audio: Node = _audio_director()
+	if audio == null or not audio.has_method(&"play_sfx"):
 		return
-	var safe_pos: Vector3 = world_pos if world_pos.is_finite() else Vector3.ZERO
-	if audio.has_method(&"play_sfx_3d"):
-		audio.call(&"play_sfx_3d", patch_id, safe_pos, volume_db)
-	elif audio.has_method(&"play_sfx"):
-		audio.call(&"play_sfx", patch_id)
+	var id: StringName = _pick_sfx_id(audio, patch_id)
+	audio.call(&"play_sfx", id, world_pos if world_pos.is_finite() else null, {"volume_db": volume_db} if volume_db != 0.0 else {})
 
 
+## Impact sfx (audio double-trigger §4): crit -> weakpoint_crit, body -> enemy_hit_hull -7 dB, world -> impact -9.5 dB.
+## No local throttles: the director's per-id min_retrigger_ms covers bursts. (Name kept for the call sites.)
 func _play_throttled_impact_sfx(world_pos: Vector3, is_crit: bool, hit_body: bool) -> void:
-	var now_ms: int = Time.get_ticks_msec()
 	if is_crit:
-		if now_ms - _last_crit_sfx_msec < 45:
-			return
-		_last_crit_sfx_msec = now_ms
-		_play_sfx_3d(&"weakpoint_crit", world_pos, -1.0)
+		_play_sfx_3d(&"weakpoint_crit", world_pos)
+	elif hit_body:
+		_play_sfx_3d(&"enemy_hit_hull", world_pos, -7.0)
 	else:
-		if now_ms - _last_impact_sfx_msec < 40:
-			return
-		_last_impact_sfx_msec = now_ms
-		var patch_id: StringName = &"sfx_weapon_switch" if hit_body else &"sfx_ui_click"
-		var vol_db: float = -7.0 if hit_body else -9.5
-		_play_sfx_3d(patch_id, world_pos, vol_db)
+		_play_sfx_3d(&"impact", world_pos, -9.5)
 
 
 func _set_node_world_transform(node: Node3D, world_pos: Vector3, world_basis: Basis) -> void:

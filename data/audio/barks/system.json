@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "family": "system",
+  "pools": [
+    {
+      "id": "system_low_hp_self", "category": "callout", "priority": 45, "voice": "player",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 20, "max_distance": 40,
+      "lines": [
+        {"id": "system_low_hp_self_01", "text": "I'm hurting bad!"},
+        {"id": "system_low_hp_self_02", "text": "Health's in the red!"},
+        {"id": "system_low_hp_self_03", "text": "I can't take much more of this!"},
+        {"id": "system_low_hp_self_04", "text": "I'm one hit from a long nap!"},
+        {"id": "system_low_hp_self_05", "text": "Okay, I'm low, I'm low!"},
+        {"id": "system_low_hp_self_06", "text": "Everything hurts and I'm out of Dining Dollars!"},
+        {"id": "system_low_hp_self_07", "text": "My HP is lower than my attendance!"},
+        {"id": "system_low_hp_self_08", "text": "Ow. Ow. Significant ow."},
+        {"id": "system_low_hp_self_09", "text": "Need to back off, I'm almost done!"},
+        {"id": "system_low_hp_self_10", "text": "I'm at a sliver! Covering fire!"},
+        {"id": "system_low_hp_self_11", "text": "This is fine. This is not fine."},
+        {"id": "system_low_hp_self_12", "text": "I'm running on spite and one bar of health!"}
+      ]
+    },
+    {
+      "id": "system_out_of_ammo", "category": "callout", "priority": 40, "voice": "player",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 10, "max_distance": 40,
+      "lines": [
+        {"id": "system_out_of_ammo_01", "text": "Out of heavy ammo, going melee. Wish me luck."},
+        {"id": "system_out_of_ammo_02", "text": "I'm out! Completely out!"},
+        {"id": "system_out_of_ammo_03", "text": "Empty! Switching weapons!"},
+        {"id": "system_out_of_ammo_04", "text": "No ammo! Anyone? Anything?"},
+        {"id": "system_out_of_ammo_05", "text": "Dry! I'm dry!"},
+        {"id": "system_out_of_ammo_06", "text": "Out of ammo! Going to throw harsh language!"},
+        {"id": "system_out_of_ammo_07", "text": "Click. Click. That's the sound of me being in trouble."},
+        {"id": "system_out_of_ammo_08", "text": "I'm out! I'll hit them with the gun!"},
+        {"id": "system_out_of_ammo_09", "text": "No rounds left! Going hands-on!"},
+        {"id": "system_out_of_ammo_10", "text": "Empty mag, empty pockets, empty hope!"},
+        {"id": "system_out_of_ammo_11", "text": "Out! Tell the robots to hold on!"},
+        {"id": "system_out_of_ammo_12", "text": "Ammo's gone! I need a rest stop!"}
+      ]
+    },
+    {
+      "id": "system_bb_rich", "category": "reaction", "priority": 15, "voice": "player",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 120, "max_distance": 40,
+      "lines": [
+        {"id": "system_bb_rich_01", "text": "I'm loaded with Boiler Bucks. Shopping spree?"},
+        {"id": "system_bb_rich_02", "text": "Okay, I'm rich. Who needs a gun?"},
+        {"id": "system_bb_rich_03", "text": "We've got Bucks to burn. Let's hit a shop."},
+        {"id": "system_bb_rich_04", "text": "I've got more Boiler Bucks than tuition. Wait, no. Never mind."},
+        {"id": "system_bb_rich_05", "text": "Wallet's heavy! Let's go spend it!"},
+        {"id": "system_bb_rich_06", "text": "I'm basically a Purdue donor now. Name a building after me."},
+        {"id": "system_bb_rich_07", "text": "Big money! Somebody find me a shop!"},
+        {"id": "system_bb_rich_08", "text": "I could buy every Chick-fil-A sauce. Every single one."},
+        {"id": "system_bb_rich_09", "text": "We're rolling in it. Let's upgrade before the next sector."},
+        {"id": "system_bb_rich_10", "text": "I've got enough for a whole Za Party. Two Za Parties."},
+        {"id": "system_bb_rich_11", "text": "Cash is piling up. Time to treat ourselves."},
+        {"id": "system_bb_rich_12", "text": "That's a lot of Bucks. Let's turn them into bullets."}
+      ]
+    },
+    {
+      "id": "system_shop_closed", "category": "clerk", "priority": 30, "voice": "clerk",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 15, "max_distance": 30,
+      "lines": [
+        {"id": "system_shop_closed_01", "text": "Shop's closed! Robots took over the register."},
+        {"id": "system_shop_closed_02", "text": "Sorry, we're closed until somebody takes this place back."},
+        {"id": "system_shop_closed_03", "text": "No sale! The occupation node is locking everything."},
+        {"id": "system_shop_closed_04", "text": "Closed! Recapture the stop and I'll open right up."},
+        {"id": "system_shop_closed_05", "text": "Shutters are down. Hack the node and I'll be back."},
+        {"id": "system_shop_closed_06", "text": "The robots are running this place now. Nothing's for sale. Except fear."},
+        {"id": "system_shop_closed_07", "text": "Can't sell anything while the robots have the register."},
+        {"id": "system_shop_closed_08", "text": "{stop} is closed! Retake it and we'll reopen!", "requires": ["stop"]},
+        {"id": "system_shop_closed_09", "text": "Shop's locked. The robots changed the password. Again."},
+        {"id": "system_shop_closed_10", "text": "Sorry! The menu board says 'ROBOT PROPERTY.' I didn't write that."}
+      ]
+    }
+  ]
+}

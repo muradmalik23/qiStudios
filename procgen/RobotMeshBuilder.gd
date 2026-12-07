@@ -970,55 +970,30 @@ static func _mesh_boiler_hound_battery() -> ArrayMesh:
 			_vc(0.86, 0.16, 0.56, 0.0),
 			_vc(0.56, 0.30, 0.44, 0.0)
 		)
-	# 4 dark titanium cooling fin ribs separating 3 glowing cells
-	for fz: float in [0.08, 0.23, 0.38, 0.53]:
-		_add_beveled_box(
-			st_tit,
-			Vector3(0.0, 1.03, fz),
-			Vector3(0.30, 0.18, 0.028),
-			0.006,
-			Transform3D.IDENTITY,
-			_vc(0.92, 0.14, 0.58, 0.0),
-			_vc(0.58, 0.28, 0.46, 0.0)
-		)
-	# 3 glowing HDR cyan energy cylinders + amber end caps
-	for cz: float in [0.155, 0.305, 0.455]:
-		_add_cylinder(
-			st_cyan,
-			Vector3(-0.12, 1.04, cz),
-			Vector3(0.12, 1.04, cz),
-			0.062,
-			0.062,
-			12,
-			true,
-			true,
-			_vc(0.94, 0.08, 0.96, 1.0),
-			_vc(1.0, 0.06, 1.0, 1.0)
-		)
-		_add_cylinder(
-			st_amber,
-			Vector3(-0.155, 1.04, cz),
-			Vector3(-0.12, 1.04, cz),
-			0.050,
-			0.050,
-			10,
-			true,
-			true,
-			_vc(0.96, 0.10, 0.96, 1.0),
-			_vc(1.0, 0.08, 0.98, 1.0)
-		)
-		_add_cylinder(
-			st_amber,
-			Vector3(0.12, 1.04, cz),
-			Vector3(0.155, 1.04, cz),
-			0.050,
-			0.050,
-			10,
-			true,
-			true,
-			_vc(1.0, 0.08, 0.98, 1.0),
-			_vc(0.96, 0.10, 0.96, 1.0)
-		)
+	# Tidy single battery cell lying along the spine (axis Z, centred on Socket_Weakpoint (0, 1.04, 0.30)):
+	# dark base cap -> emissive cyan core -> 3 dark coil rings -> bright amber terminal cap + post.
+	var vc_tit: Color = _vc(0.92, 0.14, 0.58, 0.0)
+	var vc_tit2: Color = _vc(0.58, 0.28, 0.46, 0.0)
+	var vc_cy: Color = _vc(0.94, 0.08, 0.96, 1.0)
+	var vc_am: Color = _vc(1.0, 0.08, 0.98, 1.0)
+	var cy_y: float = 1.04
+	# Saddle block between the rails so the cell reads as mounted, not floating.
+	_add_beveled_box(st_tit, Vector3(0.0, 0.935, 0.30), Vector3(0.24, 0.05, 0.40), 0.008,
+		Transform3D.IDENTITY, vc_tit, vc_tit2)
+	# Base cap (rear end of the cell) with a small chamfer.
+	_add_cylinder(st_tit, Vector3(0.0, cy_y, 0.065), Vector3(0.0, cy_y, 0.08), 0.085, 0.106, 16, true, false, vc_tit2, vc_tit)
+	_add_cylinder(st_tit, Vector3(0.0, cy_y, 0.08), Vector3(0.0, cy_y, 0.115), 0.106, 0.106, 16, false, true, vc_tit, vc_tit)
+	# Emissive core.
+	_add_cylinder(st_cyan, Vector3(0.0, cy_y, 0.115), Vector3(0.0, cy_y, 0.49), 0.08, 0.08, 16, true, true, vc_cy, vc_cy)
+	# 3 dark coil rings (chamfered bands).
+	for cz: float in [0.19, 0.30, 0.41]:
+		_add_cylinder(st_tit, Vector3(0.0, cy_y, cz - 0.026), Vector3(0.0, cy_y, cz - 0.014), 0.088, 0.104, 16, true, false, vc_tit2, vc_tit)
+		_add_cylinder(st_tit, Vector3(0.0, cy_y, cz - 0.014), Vector3(0.0, cy_y, cz + 0.014), 0.104, 0.104, 16, false, false, vc_tit, vc_tit)
+		_add_cylinder(st_tit, Vector3(0.0, cy_y, cz + 0.014), Vector3(0.0, cy_y, cz + 0.026), 0.104, 0.088, 16, false, true, vc_tit, vc_tit2)
+	# Bright terminal cap + post (front end).
+	_add_cylinder(st_amber, Vector3(0.0, cy_y, 0.49), Vector3(0.0, cy_y, 0.52), 0.098, 0.098, 16, true, false, vc_am, vc_am)
+	_add_cylinder(st_amber, Vector3(0.0, cy_y, 0.52), Vector3(0.0, cy_y, 0.535), 0.098, 0.06, 16, false, true, vc_am, vc_am)
+	_add_cylinder(st_amber, Vector3(0.0, cy_y, 0.535), Vector3(0.0, cy_y, 0.575), 0.034, 0.03, 10, true, true, vc_am, vc_am)
 
 	_commit_st(mesh, st_tit, &"titanium_dark")
 	_commit_st(mesh, st_cyan, &"battery_cyan")
@@ -2422,6 +2397,16 @@ static func _get_material(mat_id: StringName) -> Material:
 			mat.albedo_color = Color(0.25, 0.27, 0.31)
 			mat.metallic = 0.75
 			mat.roughness = 0.35
+
+	# PBR polish (EnemyMeshKit): shared triplanar albedo/roughness noise on every opaque,
+	# non-emissive surface, plus a light clearcoat on painted armour so bevels catch highlights.
+	if not mat.emission_enabled and mat.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
+		preload("res://entities/enemies/EnemyMeshKit.gd").apply_variation(mat, 1.1)
+		if mat_id == &"carbon_armor" or mat_id == &"titanium_dark":
+			mat.albedo_color = mat.albedo_color.lightened(0.12)
+			mat.clearcoat_enabled = true
+			mat.clearcoat = 0.35
+			mat.clearcoat_roughness = 0.2
 
 	_material_cache[mat_id] = mat
 	return mat

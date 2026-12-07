@@ -1,0 +1,18 @@
+# Rest Stops (economy) -> Weapons: shop follow-ups
+
+All optional. ShopService already works with the current WeaponRig API through guarded calls.
+
+1. `refill_slot(slot: int, fraction: float)` refills one slot's ammo. Right now ammo_primary, ammo_secondary and ammo_heavy all call refill_ammo(frac), which refills every slot.
+2. `add_charges(slot_or_id, n: int)` for throwable/gadget packs (textbook_grenade x3, bluelight_emp_charge x2, detour_wall x2). Until that exists we call give_weapon with the gadget id.
+3. `apply_mod(slot, mod_id, roll := -1.0)` or `set_mod_roll(slot, mod_id, roll)` so mod_reroll can re-roll a mod's magnitude. Right now reroll re-applies the mod.
+4. Cosmetics: please read player meta `weapon_skins` (Dictionary weapon_id -> skin_id). For example, waffle_fry_grenade sets `textbook_grenade: "waffle_fry"`.
+5. Perk stat multipliers: please read them when computing damage, reload, fire rate and gadget recharge. Use PerkService `get_stat_mult(peer_id, stat) -> float` (node World/Systems/RestStops/PerkService), or player meta `perk_mods` (Dictionary stat -> mult) when the node is missing. Stats: `dmg`, `reload`, `fire_rate`, `gadget_recharge`, `mag_size`, `spread`. Multipliers default to 1.0, and higher means better for reload/fire_rate/gadget_recharge (treat reload as a speed).
+STATUS item 4 (Weapons H1, 2026-12-07): DONE on the factory side. `entities/weapons/viewmodels/WeaponSkins.gd` reads player meta `weapon_skins` (weapon_id -> skin_id; String/StringName keys OK). Unknown or missing skins are ignored and the model stays untouched. `waffle_fry` for `textbook_grenade` gives a golden waffle-lattice cover, crust spine, ketchup title band and a 'WAFFLE FRIES' title. ViewmodelFactory adds optional trailing params `build_viewmodel(id, tier, skin_id)` and `build_world_model(id, tier, scale, skin_id)`, plus `skin_for_owner(owner, id)`, `build_viewmodel_for(id, tier, owner)` and `build_world_model_for(id, tier, owner, scale)`. The rig hook (WeaponRig passing the owner's skin) belongs to Weapons B. test_vm_build covers it.
+
+STATUS items 1,2,3,5 + rig side of 4 (Weapons B-rig, WeaponRig.gd/WeaponContext.gd, 2026-12-07): DONE.
+(1) `refill_slot(slot, fraction)` accepts an int (0 primary, 1 secondary, 2 heavy, 3 melee, 4 gadget1, 5 gadget2), a slot name (`gadget_1`/`gadget_2` also work), or a held weapon id. A bad index returns false.
+(2) `add_charges(slot_or_id, n)` caps at the carry max. It returns false when n<=0 or when the id isn't held.
+(3) `apply_mod(slot, mod_id, roll := -1.0)` and `set_mod_roll(slot, mod_id, roll)` store the roll in `entry.state.mod_rolls`, which is synced. CAVEAT: `WeaponDB.compute_stats` doesn't read mod_rolls yet, so a reroll doesn't change magnitude until A/WeaponDB consumes it.
+(4) The rig reads player meta `weapon_skins`, keyed by weapon_id OR by slot name (ShopService._write_skin currently keys by slot). It validates with WeaponSkins.has_skin and calls `build_viewmodel(id, tier, skin)`. `refresh_skin()` forces a rebuild.
+(5) Perks: `perk_mult(stat)` reads owner.get_stat_mult, then PerkService.get_stat_mult(peer, stat), then meta `perk_mods`. The default is 1.0; non-finite or <=0 values give 1.0; results are clamped 0.1..5. dmg comes in via get_outgoing_damage_mult, or via ctx when the owner has no get_stat_mult; it is never applied twice. reload is a speed. fire_rate divides the interval. gadget_recharge speeds up the gadget cooldown tick. spread multiplies spread_deg (<1 is tighter). mag_size scales mag (not gadgets). CAVEAT: Loadout._clamp_entry/from_net/refill clamp to the base mag, so a mag_size perk can be clamped back to base on those events until Loadout (A) takes a mag multiplier.
+Tests: test_rig_hooks section C.

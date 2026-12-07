@@ -2,7 +2,7 @@ class_name AureliusVocoder
 extends Node
 ## Real-time 44.1 kHz 3-formant parallel RBJ bandpass biquad robotic speech synthesizer
 ## for AURELIUS / PAL-9000 campus PA broadcasts. Owns a child AudioStreamPlayer routed
-## strictly to bus &"Voice_Aurelius" with AudioStreamGenerator.
+## to bus &"Voice_PA" (legacy fallback &"Voice_Aurelius") with AudioStreamGenerator.
 ## All biquad poles are guaranteed strictly inside the unit circle (BIBO-stable) with
 ## denormal flushing, state clamping, pre-emphasized glottal carrier, and 55 Hz ring mod.
 
@@ -13,7 +13,10 @@ const INV_SR: float = 1.0 / 44100.0
 const BUFFER_LENGTH_SEC: float = 0.20
 const MAX_PUSH_FRAMES_PER_TICK: int = 4096
 const MAX_BUFFER_FRAMES: int = 262144
-const BUS_VOICE_AURELIUS: StringName = &"Voice_Aurelius"
+const BUS_VOICE_AURELIUS: StringName = &"Voice_Aurelius"  # legacy compat bus
+const BUS_VOICE_PA: StringName = &"Voice_PA"  # BOILER DOWN bus (preferred)
+## Optional output bus override (e.g. VoiceManager). Empty = Voice_PA -> Voice_Aurelius -> Master.
+var output_bus: StringName = &""
 
 # Stepped cold robotic PAL-9000 carrier pitches: D2, E2, F#2, A2 (Hz)
 const CARRIER_PITCHES: Array[float] = [73.42, 82.41, 92.50, 110.00]
@@ -90,7 +93,9 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	stop()
-	if _player != null:
+	if _player != null and is_instance_valid(_player):
+		_player.stop()
+		_park_generator(_player.stream)
 		_player.stream = null
 
 
@@ -426,13 +431,25 @@ func _ensure_player() -> void:
 	if _player == null or not is_instance_valid(_player):
 		_player = AudioStreamPlayer.new()
 		_player.name = "AureliusVocoderPlayer"
-		_player.bus = BUS_VOICE_AURELIUS if AudioServer.get_bus_index(BUS_VOICE_AURELIUS) >= 0 else &"Master"
+		_player.bus = _resolve_output_bus()
 		add_child(_player)
 	if _player.stream == null:
 		var gen := AudioStreamGenerator.new()
 		gen.mix_rate = SAMPLE_RATE
 		gen.buffer_length = BUFFER_LENGTH_SEC
 		_player.stream = gen
+
+
+## BOILER DOWN bus layout: prefer Voice_PA, fall back to the legacy Voice_Aurelius compat bus, then Master.
+## An explicit `output_bus` override (set before the first speak()) wins when that bus exists.
+func _resolve_output_bus() -> StringName:
+	if output_bus != &"" and AudioServer.get_bus_index(output_bus) >= 0:
+		return output_bus
+	if AudioServer.get_bus_index(BUS_VOICE_PA) >= 0:
+		return BUS_VOICE_PA
+	if AudioServer.get_bus_index(BUS_VOICE_AURELIUS) >= 0:
+		return BUS_VOICE_AURELIUS
+	return &"Master"
 
 
 func _should_call_native_play() -> bool:
@@ -665,3 +682,21 @@ static func _text_to_phonemes(text: String) -> PackedInt32Array:
 	if tokens.is_empty() and not upper.is_empty():
 		tokens.append(PH_E)
 	return tokens
+
+
+## Exit-crash guard (see MusicDirector._graveyard): AudioStreamGeneratorPlayback keeps a raw pointer to its
+## AudioStreamGenerator and the audio thread reads it during the stop fade-out, so a stopped generator is
+## parked here ~0.5 s instead of being freed together with the player / stream = null.
+static var _parked_generators: Array = []
+
+
+static func _park_generator(s: AudioStream) -> void:
+	var now := Time.get_ticks_msec()
+	var i := 0
+	while i < _parked_generators.size():
+		if now >= int(_parked_generators[i][1]):
+			_parked_generators.remove_at(i)
+		else:
+			i += 1
+	if s is AudioStreamGenerator:
+		_parked_generators.append([s, now + 500])

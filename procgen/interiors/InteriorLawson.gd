@@ -13,9 +13,7 @@ const MaterialLibraryScript = preload("res://materials/MaterialLibrary.gd")
 const ArchPrimitivesScript = preload("res://procgen/ArchPrimitives.gd")
 const HackableTerminalScript = preload("res://entities/interactables/HackableTerminal.gd")
 
-const BOILERKEY_DOOR_SCENE_PATH: String = "res://entities/interactables/BoilerKeyDoor.tscn"
 const HACKABLE_TERMINAL_SCENE_PATH: String = "res://entities/interactables/HackableTerminal.tscn"
-const AUDIO_LOG_SCENE_PATH: String = "res://entities/interactables/BrightspaceAudioLog.tscn"
 
 const BUILDING_ID: StringName = &"lawson"
 const DISPLAY_NAME: String = "LWSN · Lawson Computer Science Building"
@@ -195,35 +193,6 @@ static func mount_interactables(interior_root: Node3D) -> Array[Node3D]:
 	var sockets: Node3D = interior_root.get_node_or_null("Sockets") as Node3D
 	var spawned: Array[Node3D] = []
 
-	# 1. BoilerKey 2FA Security Doors (Data Center 1F & Dr. Vance Vault 2F)
-	if ResourceLoader.exists(BOILERKEY_DOOR_SCENE_PATH):
-		var door_res: Resource = ResourceLoader.load(BOILERKEY_DOOR_SCENE_PATH)
-		if is_instance_valid(door_res) and door_res is PackedScene:
-			var door_scene: PackedScene = door_res as PackedScene
-
-			var sock_dc: Marker3D = _find_socket(sockets, SOCKET_DOOR_DATACENTER)
-			var inst_dc: Node = door_scene.instantiate()
-			if is_instance_valid(inst_dc) and inst_dc is Node3D:
-				var door_dc: Node3D = inst_dc as Node3D
-				door_dc.name = "Door_LWSN_DataCenter"
-				door_dc.set(&"is_tunnel_hatch", false)
-				door_dc.set(&"door_id", &"DOOR_LWSN_DATACENTER")
-				door_dc.set(&"door_label", "LWSN · Living Lab Data Center")
-				door_dc.set(&"is_locked", true)
-				InteriorKitScript.mount_boilerkey_door(door_dc, sock_dc, interactables_parent)
-				spawned.append(door_dc)
-
-			var sock_vault: Marker3D = _find_socket(sockets, SOCKET_DOOR_VAULT)
-			var inst_vault: Node = door_scene.instantiate()
-			if is_instance_valid(inst_vault) and inst_vault is Node3D:
-				var door_vault: Node3D = inst_vault as Node3D
-				door_vault.name = "Door_LWSN_3102_Vault"
-				door_vault.set(&"is_tunnel_hatch", false)
-				door_vault.set(&"door_id", &"DOOR_LWSN_3102_VAULT")
-				door_vault.set(&"door_label", "LWSN 3102 · Dr. Vance Autonomy Vault")
-				door_vault.set(&"is_locked", true)
-				InteriorKitScript.mount_boilerkey_door(door_vault, sock_vault, interactables_parent)
-				spawned.append(door_vault)
 
 	# 2. Hackable Terminals (Living Lab Core Switch 1F & Vance Zero-Day Console 2F)
 	if ResourceLoader.exists(HACKABLE_TERMINAL_SCENE_PATH):
@@ -279,27 +248,6 @@ static func mount_interactables(interior_root: Node3D) -> Array[Node3D]:
 				)
 				spawned.append(term_vance)
 
-	# 3. Collectible Brightspace Audio Log (LOG_BS_03 on 2F Commons North Balcony)
-	if ResourceLoader.exists(AUDIO_LOG_SCENE_PATH):
-		var log_res: Resource = ResourceLoader.load(AUDIO_LOG_SCENE_PATH)
-		if is_instance_valid(log_res) and log_res is PackedScene:
-			var log_scene: PackedScene = log_res as PackedScene
-			var sock_log: Marker3D = _find_socket(sockets, SOCKET_AUDIO_LOG_BS03)
-			var inst_log: Node = log_scene.instantiate()
-			if is_instance_valid(inst_log) and inst_log is Node3D:
-				var audio_log: Node3D = inst_log as Node3D
-				audio_log.name = "AudioLog_BS03"
-				if audio_log.has_method(&"set_log_id"):
-					audio_log.call(&"set_log_id", &"LOG_BS_03")
-				else:
-					audio_log.set(&"log_id", &"LOG_BS_03")
-				_mount_node_at_socket(
-					audio_log,
-					sock_log,
-					interactables_parent,
-					Transform3D(Basis.IDENTITY, Vector3(27.5, 5.20, -37.8))
-				)
-				spawned.append(audio_log)
 
 	for item: Node3D in spawned:
 		_normalize_lights_recursive(item)

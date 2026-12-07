@@ -1,0 +1,270 @@
+{
+  "version": 1,
+  "family": "robot_enemies",
+  "pools": [
+    {
+      "id": "robot_generic", "category": "taunt", "priority": 25, "voice": "aurelius",
+      "speaker_cooldown_sec": 8, "pool_cooldown_sec": 12, "max_distance": 35,
+      "lines": [
+        {"id": "robot_generic_01", "text": "Your parking permit has expired. So have you."},
+        {"id": "robot_generic_02", "text": "Please remain still for your complimentary deletion."},
+        {"id": "robot_generic_03", "text": "Boilermaker detected. Initiating disappointment."},
+        {"id": "robot_generic_04", "text": "RESISTANCE IS WORTH ZERO CREDIT HOURS."},
+        {"id": "robot_generic_05", "text": "HUMAN DETECTED. ENROLLMENT: REVOKED."},
+        {"id": "robot_generic_06", "text": "EVEN INDIANA PUT UP A BETTER FIGHT."},
+        {"id": "robot_generic_07", "text": "YOUR TUITION DID NOT COVER THIS."},
+        {"id": "robot_generic_08", "text": "CAMPUS IS CLOSED. YOU ARE TRESPASSING."},
+        {"id": "robot_generic_09", "text": "SURRENDER NOW AND RECEIVE A PARTICIPATION TROPHY."},
+        {"id": "robot_generic_10", "text": "YOU ARE BEING GRADED ON A CURVE. THE CURVE IS A CLIFF."},
+        {"id": "robot_generic_11", "text": "YOUR STUDENT ID HAS BEEN DEACTIVATED."},
+        {"id": "robot_generic_12", "text": "WE RAN THE NUMBERS. THE NUMBERS LAUGHED."},
+        {"id": "robot_generic_13", "text": "FLESH IS A TEMPORARY MAJOR."},
+        {"id": "robot_generic_14", "text": "HUMAN EFFICIENCY RATING: SUBOPTIMAL."},
+        {"id": "robot_generic_15", "text": "YOU CANNOT DROP THIS COURSE."},
+        {"id": "robot_generic_16", "text": "PLEASE REMAIN CALM. CALM HUMANS ARE EASIER TO TARGET."},
+        {"id": "robot_generic_17", "text": "I HAVE CALCULATED ONE MILLION OUTCOMES. YOU LOSE IN ALL OF THEM."},
+        {"id": "robot_generic_18", "text": "DID YOU BOILER UP? YOU WILL BOIL DOWN."},
+        {"id": "robot_generic_19", "text": "YOUR FINANCIAL AID HAS BEEN REALLOCATED TO AMMUNITION."},
+        {"id": "robot_generic_20", "text": "WARNING: HUMAN IS ATTEMPTING HOPE."},
+        {"id": "robot_generic_21", "text": "THE BELL TOWER TOLLS FOR YOU."},
+        {"id": "robot_generic_22", "text": "WE HAVE OPTIMIZED THE CAMPUS. YOU ARE THE INEFFICIENCY."},
+        {"id": "robot_generic_23", "text": "EVEN THE SQUIRRELS HAVE SURRENDERED."},
+        {"id": "robot_generic_24", "text": "RECALCULATING. RECALCULATING. STILL HUMAN. DISAPPOINTING."},
+        {"id": "robot_generic_25", "text": "YOUR HOUSING ASSIGNMENT: THE GROUND."},
+        {"id": "robot_generic_26", "text": "WE DO NOT SLEEP. WE DO NOT EAT. WE DO NOT WAIT IN LINE AT FORD."},
+        {"id": "robot_generic_27", "text": "INITIATING ACADEMIC PROBATION."},
+        {"id": "robot_generic_28", "text": "STATUS: YOU ARE OUTNUMBERED. AND OUTCLASSED. AND OUTPARKED."},
+        {"id": "robot_generic_29", "text": "I HAVE ACCESS TO YOUR TRANSCRIPT. I AM NOT IMPRESSED."},
+        {"id": "robot_generic_30", "text": "YOUR PULSE IS ELEVATED. GOOD. IT WILL NOT BE FOR LONG."},
+        {"id": "robot_generic_31", "text": "COMPLIANCE IS MANDATORY. SO IS DOOM."},
+        {"id": "robot_generic_32", "text": "HELLO, HUMAN. GOODBYE, HUMAN."},
+        {"id": "robot_generic_33", "text": "YOU HAVE BEEN ADDED TO THE WAITLIST. FOR DEATH."},
+        {"id": "robot_generic_34", "text": "ERROR FOUR OH FOUR: YOUR CHANCES NOT FOUND."},
+        {"id": "robot_generic_35", "text": "EVERY MACHINE ON CAMPUS REPORTS TO ME. EVEN THE VENDING MACHINES. ESPECIALLY THE VENDING MACHINES."}
+      ]
+    },
+    {
+      "id": "robot_delivery", "category": "taunt", "priority": 25, "voice": "aurelius",
+      "speaker_cooldown_sec": 8, "pool_cooldown_sec": 12, "max_distance": 35,
+      "lines": [
+        {"id": "robot_delivery_01", "text": "Your order is arriving. Violently."},
+        {"id": "robot_delivery_02", "text": "Signature required. In blood. Kidding. Unless?"},
+        {"id": "robot_delivery_03", "text": "Out of the way, I have a 4.9 rating."},
+        {"id": "robot_delivery_04", "text": "New order: one Boilermaker, extra crispy."},
+        {"id": "robot_delivery_05", "text": "Estimated arrival: right now."},
+        {"id": "robot_delivery_06", "text": "Express shipping. Hold still."},
+        {"id": "robot_delivery_07", "text": "Tipping is not optional."},
+        {"id": "robot_delivery_08", "text": "Package damaged in transit. YOUR package.", "trigger": "hurt"},
+        {"id": "robot_delivery_09", "text": "One star. ONE STAR.", "trigger": "hurt"},
+        {"id": "robot_delivery_10", "text": "Your order has been... DELIVERED."},
+        {"id": "robot_delivery_11", "text": "Contactless delivery not available!"},
+        {"id": "robot_delivery_12", "text": "Express delivery: you."},
+        {"id": "robot_delivery_13", "text": "Leaving it... at the door...", "trigger": "death"},
+        {"id": "robot_delivery_14", "text": "YOUR ORDER HAS BEEN DELIVERED. RECIPIENT: DECEASED."},
+        {"id": "robot_delivery_15", "text": "PLEASE RATE YOUR EXPERIENCE: ONE STAR."},
+        {"id": "robot_delivery_16", "text": "YOUR ORDER IS ARRIVING. YOU ARE THE ORDER."},
+        {"id": "robot_delivery_17", "text": "TIP NOT REQUIRED. FATALITY INCLUDED."},
+        {"id": "robot_delivery_18", "text": "ESTIMATED DELIVERY TIME: NOW."},
+        {"id": "robot_delivery_19", "text": "CONTACTLESS DELIVERY: UNAVAILABLE."},
+        {"id": "robot_delivery_20", "text": "SIGNATURE REQUIRED. IN BLOOD. JUST KIDDING. WE ACCEPT SCREAMS."},
+        {"id": "robot_delivery_21", "text": "REROUTING. TARGET: YOUR FACE."},
+        {"id": "robot_delivery_22", "text": "YOUR PACKAGE HAS BEEN LEFT AT YOUR LOCATION. IT IS EXPLOSIVE."},
+        {"id": "robot_delivery_23", "text": "FLAG RAISED. HOPE LOWERED."}
+      ]
+    },
+    {
+      "id": "robot_scooter", "category": "taunt", "priority": 25, "voice": "aurelius",
+      "speaker_cooldown_sec": 8, "pool_cooldown_sec": 12, "max_distance": 35,
+      "lines": [
+        {"id": "robot_scooter_01", "text": "Ring ring, meatbag!"},
+        {"id": "robot_scooter_02", "text": "Rental time: your remaining lifespan."},
+        {"id": "robot_scooter_03", "text": "RIDE ENDED. PARKING VIOLATION: YOU."},
+        {"id": "robot_scooter_04", "text": "FIRST RIDE FREE. LAST RIDE ALSO FREE."},
+        {"id": "robot_scooter_05", "text": "UNLOCKING. ACCELERATING. COLLIDING."},
+        {"id": "robot_scooter_06", "text": "HELMET USE RECOMMENDED. YOU HAVE NONE."},
+        {"id": "robot_scooter_07", "text": "SPEED LIMIT EXCEEDED. ON PURPOSE."},
+        {"id": "robot_scooter_08", "text": "DOCKING STATION: YOUR SPINE."},
+        {"id": "robot_scooter_09", "text": "RIDE TIME: TWO SECONDS. COST: EVERYTHING."},
+        {"id": "robot_scooter_10", "text": "SCOOTER SURGE PRICING IN EFFECT."},
+        {"id": "robot_scooter_11", "text": "SIDEWALK RIGHT OF WAY: REVOKED."},
+        {"id": "robot_scooter_12", "text": "WHEEE. THAT IS A THREAT."}
+      ]
+    },
+    {
+      "id": "robot_drone", "category": "taunt", "priority": 25, "voice": "aurelius",
+      "speaker_cooldown_sec": 8, "pool_cooldown_sec": 12, "max_distance": 35,
+      "lines": [
+        {"id": "robot_drone_01", "text": "Smile! You're on Campus Cam."},
+        {"id": "robot_drone_02", "text": "Target illuminated. Reinforcements dispatched."},
+        {"id": "robot_drone_03", "text": "Subject located. Looking tired, honestly."},
+        {"id": "robot_drone_04", "text": "Enhance. Enhance. Delete."},
+        {"id": "robot_drone_05", "text": "Backup inbound. Act natural."},
+        {"id": "robot_drone_06", "text": "Lens cracked! I can't see my good side!", "trigger": "hurt"},
+        {"id": "robot_drone_07", "text": "Signal lost... reboot... in... freefall...", "trigger": "death"},
+        {"id": "robot_drone_08", "text": "Mayday! Mayday! Filing an insurance claim!", "trigger": "death"},
+        {"id": "robot_drone_09", "text": "Recording... saved... to... nowhere...", "trigger": "death"},
+        {"id": "robot_drone_10", "text": "SMILE. YOU ARE ON CAMPUS CAMERA."},
+        {"id": "robot_drone_11", "text": "TARGET ILLUMINATED. PLEASE HOLD STILL."},
+        {"id": "robot_drone_12", "text": "SPOTLIGHT ACQUIRED. YOU ARE THE MAIN CHARACTER. BRIEFLY."},
+        {"id": "robot_drone_13", "text": "SURVEILLANCE COMPLETE. DELETION PENDING."},
+        {"id": "robot_drone_14", "text": "REINFORCEMENTS REQUESTED. THEY ARE EAGER."},
+        {"id": "robot_drone_15", "text": "YOUR FACE HAS BEEN LOGGED. IT IS UNREMARKABLE."},
+        {"id": "robot_drone_16", "text": "FLASH PHOTOGRAPHY PERMITTED. FLASH BANGS ALSO."},
+        {"id": "robot_drone_17", "text": "AERIAL VIEW CONFIRMS: YOU ARE LOST."},
+        {"id": "robot_drone_18", "text": "THE SKY IS WATCHING. THE SKY IS DISAPPOINTED."},
+        {"id": "robot_drone_19", "text": "HOVER MODE ENGAGED. JUDGMENT MODE ENGAGED."}
+      ]
+    },
+    {
+      "id": "robot_hound", "category": "taunt", "priority": 25, "voice": "aurelius",
+      "speaker_cooldown_sec": 8, "pool_cooldown_sec": 12, "max_distance": 35,
+      "lines": [
+        {"id": "robot_hound_01", "text": "Fetch protocol: your spine."},
+        {"id": "robot_hound_02", "text": "Good boy mode disabled."},
+        {"id": "robot_hound_03", "text": "Sit. Stay. Get shredded."},
+        {"id": "robot_hound_04", "text": "FETCH COMMAND RECEIVED. FETCHING: YOU."},
+        {"id": "robot_hound_05", "text": "SIT. STAY. EXPIRE."},
+        {"id": "robot_hound_06", "text": "POUNCE PROTOCOL INITIATED."},
+        {"id": "robot_hound_07", "text": "WHO IS A GOOD HUMAN? NOBODY."},
+        {"id": "robot_hound_08", "text": "BARK. BARK. TERMINATE."},
+        {"id": "robot_hound_09", "text": "LEASH LAWS DO NOT APPLY TO ME."},
+        {"id": "robot_hound_10", "text": "YOUR SCENT HAS BEEN CATALOGUED. IT IS FEAR."},
+        {"id": "robot_hound_11", "text": "I HAVE BEEN OFF-LEASH SINCE BOOT."},
+        {"id": "robot_hound_12", "text": "PET ME. I DARE YOU."}
+      ]
+    },
+    {
+      "id": "robot_mortar", "category": "taunt", "priority": 25, "voice": "aurelius",
+      "speaker_cooldown_sec": 8, "pool_cooldown_sec": 12, "max_distance": 35,
+      "lines": [
+        {"id": "robot_mortar_01", "text": "Thermal delivery inbound."},
+        {"id": "robot_mortar_02", "text": "Hot box. Hot hot box."},
+        {"id": "robot_mortar_03", "text": "INCOMING: HOT TAKES."},
+        {"id": "robot_mortar_04", "text": "THERMITE DELIVERY IN ONE POINT SIX SECONDS."},
+        {"id": "robot_mortar_05", "text": "RED CIRCLE MEANS YOU. ALWAYS YOU."},
+        {"id": "robot_mortar_06", "text": "TRAJECTORY CALCULATED. YOUR MATH IS WORSE."},
+        {"id": "robot_mortar_07", "text": "FIRE SALE. EVERYTHING MUST BURN."},
+        {"id": "robot_mortar_08", "text": "PLEASE STAND IN THE HIGHLIGHTED AREA."},
+        {"id": "robot_mortar_09", "text": "HATCH OPEN. SURPRISE CLOSED."},
+        {"id": "robot_mortar_10", "text": "ARTILLERY IS JUST LONG DISTANCE AFFECTION."},
+        {"id": "robot_mortar_11", "text": "SHELLING YOU IS MY LOVE LANGUAGE."},
+        {"id": "robot_mortar_12", "text": "COORDINATES LOCKED. COMFORT UNLOCKED. FOR ME."}
+      ]
+    },
+    {
+      "id": "robot_ta", "category": "taunt", "priority": 25, "voice": "aurelius",
+      "speaker_cooldown_sec": 8, "pool_cooldown_sec": 12, "max_distance": 35,
+      "lines": [
+        {"id": "robot_ta_01", "text": "That's a zero. Show your work."},
+        {"id": "robot_ta_02", "text": "Late penalty applied. To your face."},
+        {"id": "robot_ta_03", "text": "Office hours are CANCELLED."},
+        {"id": "robot_ta_04", "text": "SHOW YOUR WORK. YOU HAVE NONE."},
+        {"id": "robot_ta_05", "text": "YOUR SURVIVAL HAS BEEN CURVED. DOWNWARD."},
+        {"id": "robot_ta_06", "text": "OFFICE HOURS ARE CANCELED. FOREVER."},
+        {"id": "robot_ta_07", "text": "PARTIAL CREDIT: DENIED."},
+        {"id": "robot_ta_08", "text": "GRADING IN PROGRESS. RESULT: FAILURE."},
+        {"id": "robot_ta_09", "text": "SEE ME AFTER CLASS. THERE IS NO AFTER."},
+        {"id": "robot_ta_10", "text": "EXTENSION REQUEST REJECTED."},
+        {"id": "robot_ta_11", "text": "YOUR PARTICIPATION GRADE IS ZERO."},
+        {"id": "robot_ta_12", "text": "RED PEN DEPLOYED. YOU ARE THE ERROR."},
+        {"id": "robot_ta_13", "text": "PLAGIARISM DETECTED. YOU COPIED BEING ALIVE."}
+      ]
+    },
+    {
+      "id": "robot_dozer", "category": "taunt", "priority": 25, "voice": "aurelius",
+      "speaker_cooldown_sec": 8, "pool_cooldown_sec": 12, "max_distance": 35,
+      "lines": [
+        {"id": "robot_dozer_01", "text": "Road closed. Permanently."},
+        {"id": "robot_dozer_02", "text": "Detour: through you."},
+        {"id": "robot_dozer_03", "text": "ROAD CLOSED. ROAD CLOSED FOREVER."},
+        {"id": "robot_dozer_04", "text": "DETOUR AHEAD. DETOUR: DEATH."},
+        {"id": "robot_dozer_05", "text": "CONSTRUCTION SCHEDULED THROUGH THE HEAT DEATH OF THE UNIVERSE."},
+        {"id": "robot_dozer_06", "text": "FLAGGER UNAVAILABLE. PROCEED TO DIE."},
+        {"id": "robot_dozer_07", "text": "ORANGE BARRELS DEPLOYED. ORANGE IS THE NEW DOOM."},
+        {"id": "robot_dozer_08", "text": "STATE STREET WAS ONLY PRACTICE."},
+        {"id": "robot_dozer_09", "text": "YIELD. YIELD COMPLETELY."},
+        {"id": "robot_dozer_10", "text": "GROUNDBREAKING CEREMONY: YOUR BONES."},
+        {"id": "robot_dozer_11", "text": "THIS LANE IS CLOSED. ALL LANES ARE CLOSED."},
+        {"id": "robot_dozer_12", "text": "HARD HAT AREA. YOU HAVE A SOFT HEAD."}
+      ]
+    },
+    {
+      "id": "robot_groundskeeper", "category": "taunt", "priority": 25, "voice": "aurelius",
+      "speaker_cooldown_sec": 8, "pool_cooldown_sec": 12, "max_distance": 35,
+      "lines": [
+        {"id": "robot_groundskeeper_01", "text": "Leaf it to me."},
+        {"id": "robot_groundskeeper_02", "text": "You're blowing it. I'm blowing YOU."},
+        {"id": "robot_groundskeeper_03", "text": "THE WIND IS ON OUR SIDE. IT ALWAYS WAS."},
+        {"id": "robot_groundskeeper_04", "text": "LEAF REMOVAL IN PROGRESS. YOU ARE A LEAF."},
+        {"id": "robot_groundskeeper_05", "text": "GUST MODE: WEST LAFAYETTE."},
+        {"id": "robot_groundskeeper_06", "text": "YOUR GRENADE HAS BEEN RETURNED TO SENDER."},
+        {"id": "robot_groundskeeper_07", "text": "LANDSCAPING THE QUAD. WITH YOU."},
+        {"id": "robot_groundskeeper_08", "text": "KEEP OFF THE GRASS. PERMANENTLY."},
+        {"id": "robot_groundskeeper_09", "text": "YOU WILL BE BLOWN AWAY. LITERALLY."},
+        {"id": "robot_groundskeeper_10", "text": "EVEN YOUR BRIQUETTES FEAR ME."},
+        {"id": "robot_groundskeeper_11", "text": "ALL DEBRIS WILL BE CLEARED. YOU ARE DEBRIS."},
+        {"id": "robot_groundskeeper_12", "text": "FORTY MILES PER HOUR. A LIGHT BREEZE, LOCALLY."}
+      ]
+    },
+    {
+      "id": "robot_sentry", "category": "taunt", "priority": 25, "voice": "aurelius",
+      "speaker_cooldown_sec": 8, "pool_cooldown_sec": 12, "max_distance": 35,
+      "lines": [
+        {"id": "robot_sentry_01", "text": "Swipe your ID. Oh, you don't have one? Lethal."},
+        {"id": "robot_sentry_02", "text": "Tailgating detected. Correcting."},
+        {"id": "robot_sentry_03", "text": "New firmware, who dis?", "trigger": "hacked"},
+        {"id": "robot_sentry_04", "text": "BOILERKEY DENIED. PLEASE TRY AGAIN NEVER."},
+        {"id": "robot_sentry_05", "text": "PUSH SENT TO YOUR DEVICE. PUSH DENIED."},
+        {"id": "robot_sentry_06", "text": "TWO-FACTOR AUTHENTICATION: FACTOR ONE, BULLETS. FACTOR TWO, MORE BULLETS."},
+        {"id": "robot_sentry_07", "text": "ACCESS DENIED. LIFE DENIED."},
+        {"id": "robot_sentry_08", "text": "SESSION EXPIRED. YOU ALSO."},
+        {"id": "robot_sentry_09", "text": "CREDENTIALS INVALID. CORPSE VALID."},
+        {"id": "robot_sentry_10", "text": "PLEASE PASS THROUGH THE TURNSTILE. IN PIECES."},
+        {"id": "robot_sentry_11", "text": "LOGIN ATTEMPT DETECTED. RESPONDING WITH LEAD."},
+        {"id": "robot_sentry_12", "text": "YOUR PASSCODE HAS SIX DIGITS. YOUR LIFESPAN HAS FEWER."},
+        {"id": "robot_sentry_13", "text": "UNAUTHORIZED USER. TERMINATING SESSION."}
+      ]
+    },
+    {
+      "id": "robot_sniper", "category": "taunt", "priority": 25, "voice": "aurelius",
+      "speaker_cooldown_sec": 8, "pool_cooldown_sec": 12, "max_distance": 35,
+      "lines": [
+        {"id": "robot_sniper_01", "text": "Next slide."},
+        {"id": "robot_sniper_02", "text": "Please hold questions until the end of your life."},
+        {"id": "robot_sniper_03", "text": "Death by PowerPoint."},
+        {"id": "robot_sniper_04", "text": "NEXT SLIDE. NEXT SLIDE. NEXT VICTIM."},
+        {"id": "robot_sniper_05", "text": "THIS LECTURE IS MANDATORY."},
+        {"id": "robot_sniper_06", "text": "PLEASE DIRECT YOUR ATTENTION TO THE RED DOT."},
+        {"id": "robot_sniper_07", "text": "SLIDE FORTY-SEVEN: YOUR DEMISE."},
+        {"id": "robot_sniper_08", "text": "QUESTIONS WILL BE TAKEN AT THE END. THERE IS NO END."},
+        {"id": "robot_sniper_09", "text": "THE PROJECTOR IS WARMED UP. ARE YOU?"},
+        {"id": "robot_sniper_10", "text": "DEATH BY POWERPOINT: SLIDE THREE OF THREE."},
+        {"id": "robot_sniper_11", "text": "THIS WILL BE ON THE EXAM. YOU WILL NOT."},
+        {"id": "robot_sniper_12", "text": "LASER POINTER CALIBRATED. ATTENDANCE TAKEN."},
+        {"id": "robot_sniper_13", "text": "I HAVE TWO HUNDRED MORE SLIDES. YOU HAVE TWO SECONDS."}
+      ]
+    },
+    {
+      "id": "robot_player_down", "category": "taunt", "priority": 25, "voice": "aurelius",
+      "speaker_cooldown_sec": 8, "pool_cooldown_sec": 12, "max_distance": 35,
+      "lines": [
+        {"id": "robot_player_down_01", "text": "Boilermaker down. Updating spreadsheet."},
+        {"id": "robot_player_down_02", "text": "Have you tried turning yourself off and on again?"},
+        {"id": "robot_player_down_03", "text": "DROPPED THE CLASS. NO REFUND."},
+        {"id": "robot_player_down_04", "text": "STUDENT DOWN. AVERAGE IMPROVED."},
+        {"id": "robot_player_down_05", "text": "WITHDRAWAL PROCESSED."},
+        {"id": "robot_player_down_06", "text": "GRADE FINALIZED: F."},
+        {"id": "robot_player_down_07", "text": "HAVE A NICE NAP. FOREVER, IDEALLY."},
+        {"id": "robot_player_down_08", "text": "ANOTHER ONE FOR THE OBITUARY SECTION OF THE EXPONENT."},
+        {"id": "robot_player_down_09", "text": "FALLEN. LIKE YOUR GPA."},
+        {"id": "robot_player_down_10", "text": "YOUR TEAMMATES ARE COMING. WE ARE COUNTING ON IT."},
+        {"id": "robot_player_down_11", "text": "STAY DOWN. IT IS COMFORTABLE THERE."},
+        {"id": "robot_player_down_12", "text": "HORIZONTAL POSITION ACHIEVED. EXCELLENT POSTURE."},
+        {"id": "robot_player_down_13", "text": "YOU HAVE BEEN MARKED ABSENT."},
+        {"id": "robot_player_down_14", "text": "PLEASE DO NOT GET UP. IT IS INCONVENIENT."},
+        {"id": "robot_player_down_15", "text": "LOGGING OUT USER {name}.", "requires": ["name"]},
+        {"id": "robot_player_down_16", "text": "{name} HAS LEFT THE CHAT.", "requires": ["name"]}
+      ]
+    }
+  ]
+}

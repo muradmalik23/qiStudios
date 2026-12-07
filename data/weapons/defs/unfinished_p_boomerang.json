@@ -1,0 +1,62 @@
+{
+  "id": "unfinished_p_boomerang",
+  "name": "Unfinished-P Boomerang",
+  "nickname": "The Unfinished P",
+  "slot": "melee",
+  "kind": "boomerang",
+  "fire_mode": "throw",
+  "damage_type": "kinetic",
+  "damage": 90,
+  "pellets": 1,
+  "rpm": 50,
+  "mag": 0,
+  "reserve": 0,
+  "infinite_reserve": true,
+  "reload_sec": 0,
+  "ammo_per_shot": 0,
+  "range_m": 25,
+  "spread_deg": 0,
+  "ads_spread_mult": 1.0,
+  "crit_mult": 1.5,
+  "shield_mult": 1.0,
+  "frozen_mult": 1.0,
+  "muzzle_speed": 24,
+  "charge_sec": 0,
+  "recoil": { "kick": 0.04, "pitch": 1.5, "yaw": 1.5, "trauma": 0.06 },
+  "price": 1300,
+  "starter": false,
+  "flavor": "Like the Unfinished P, it'll get done eventually. In the robot's face.",
+  "feel": "A limestone-white P that whistles in the wind, with a gold trail.",
+  "color": "#EDE6D6",
+  "color2": "#CFB991",
+  "sfx": {
+    "fire": "wpn_boomerang_throw",
+    "fire_alt": "",
+    "charge": "",
+    "reload": "",
+    "dry": "",
+    "equip": "wpn_boomerang_equip",
+    "impact": "wpn_boomerang_hit",
+    "whistle": "wpn_boomerang_whistle",
+    "catch": "wpn_boomerang_catch",
+    "catch_perfect": "wpn_boomerang_catch_perfect"
+  },
+  "params": { "range_m": 25, "back_damage": 90, "max_hits_each_way": 4, "cooldown": 1.2, "catch_window": 0.25, "catch_bonus": 0.5, "speed": 24, "grad_split": 3 },
+  "perks": {
+    "senior": {
+      "id": "scope_creep",
+      "name": "Scope Creep",
+      "desc": "Hits up to 6 targets each way instead of 4. The project keeps getting bigger; the deadline does not.",
+      "params": { "range_m": 25, "max_hits_each_way": 6 },
+      "overrides": { "range_m": 25, "max_hits_each_way": 6 }
+    },
+    "grad": {
+      "id": "finished_p",
+      "name": "Finished P",
+      "desc": "Each throw splits into 3 boomerangs that all come back. After 140 years, someone finally finished the P.",
+      "params": { "split": 3, "split_spread_deg": 20 },
+      "overrides": {}
+    }
+  },
+  "notes": "rpm 50 = 1.2 s cooldown. damage = outbound, params.back_damage = return. Perfect catch inside 0.25 s window -> instant re-throw at +50% damage (catch_bonus)."
+}

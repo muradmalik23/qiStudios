@@ -1,3012 +1,2777 @@
 class_name WeaponRig
 extends Node3D
-## First-Person Lab-Forged Arsenal & Toggleable Grenade Controller.
-## Procedural multi-surface ArrayMesh viewmodels rendered at 1.0x natural scale on Layer 20
-## via FirstPersonCamera3D's shared-World3D depth-cleared SubViewport, with world-space
-## beams/blasts spawned into the main world on Layer 1.
-## Zero parse-time dependencies on M2/M3A-2/M3B/M3C/M3D parallel tracks.
+## BOILER DOWN weapon rig (owner: Weapons worker B). Data-driven, host-authoritative.
+## Contract: entities/weapons/WEAPONS_CONTRACT.md §3. API doc: docs/pve/requests/weapons_to_all_weaponrig_api.md
+##
+## Flow: local owner reads input -> behavior.predict (cosmetic) + generic recoil/flash -> request_fire (rpc to host,
+## or direct on host). Host validates (sender, usable, rate bucket, origin/dir, reload, can_fire, ammo), calls
+## behavior.server_fire(ctx, ...), spends authoritative ammo, broadcasts fire_fx to every peer (behavior.play_fx) and
+## syncs the entry back to the owner with an ack so client predictions reconcile.
 
-const SchemasScript = preload("res://core/Schemas.gd")
-const PhysicsLayersScript = preload("res://core/PhysicsLayers.gd")
-const MathGeoScript = preload("res://core/MathGeo.gd")
+signal fire_rejected(slot: StringName, reason: String)
+signal host_fired(slot: StringName, weapon_id: StringName, fx: Dictionary)
 
-const VIEWMODEL_LAYER_MASK: int = 1 << 19  # 524288 — Layer 20
-const WORLD_VFX_LAYER_MASK: int = 1        # Layer 1 — Main camera
+const WeaponDB := preload("res://data/weapons/weapon_db.gd")
+const LoadoutScript := preload("res://entities/weapons/Loadout.gd")
+const Reg := preload("res://entities/weapons/behaviors/BehaviorRegistry.gd")
+const Ctx := preload("res://entities/weapons/WeaponContext.gd")
+const VMF_PATH := "res://entities/weapons/viewmodels/ViewmodelFactory.gd"
+const KIT_PATH := "res://entities/weapons/viewmodels/ViewmodelKit.gd"
+const FX_PATH := "res://entities/weapons/fx/WeaponFX.gd"
 
-# Official Purdue & Cyberpunk Palette
-const COL_OBSIDIAN := Color(0.155, 0.168, 0.195, 1.0)
-const COL_GUNMETAL := Color(0.265, 0.285, 0.320, 1.0)
-const COL_STEEL_LIGHT := Color(0.360, 0.385, 0.430, 1.0)
-const COL_OLD_GOLD := Color(0.812, 0.725, 0.569, 1.0)
-const COL_GOLD_HDR := Color(1.000, 0.740, 0.140, 1.0)
-const COL_COPPER := Color(0.722, 0.420, 0.208, 1.0)
-const COL_CRYO_CYAN := Color(0.150, 0.880, 1.000, 1.0)
-const COL_FROST_WHITE := Color(0.760, 0.940, 1.000, 1.0)
-const COL_PLASMA_BLUE := Color(0.280, 0.580, 1.000, 1.0)
-const COL_AMBER_LED := Color(1.000, 0.610, 0.100, 1.0)
-const COL_THERMITE_ORANGE := Color(1.000, 0.360, 0.080, 1.0)
-
-# Combat & Grenade Constants (docs/02 §5.1, sub_orch_m3/SCOPE.md)
-const ARC_PIN_DAMAGE: float = 45.0
-const ARC_PIN_STUN_SEC: float = 1.5
-const ARC_PIN_CHAIN_RADIUS: float = 10.0
-const ARC_PIN_MAX_CHAINS: int = 3
-const ARC_PIN_COOLDOWN_SEC: float = 0.45
-const ARC_PIN_AMMO_COST: int = 2
-const ARC_PIN_RANGE_M: float = 120.0
-const WET_THRESHOLD: float = 0.4
-
-const GRENADE_THERMITE_DAMAGE: float = 220.0
-const GRENADE_THERMITE_RADIUS: float = 8.0
-const GRENADE_EMP_DAMAGE: float = 95.0
-const GRENADE_EMP_RADIUS: float = 12.0
-const GRENADE_EMP_STUN_SEC: float = 8.0
-const GRENADE_THROW_SPEED: float = 18.0
-const GRENADE_THROW_UP_SPEED: float = 4.5
-const GRENADE_GRAVITY: float = 14.0
-const GRENADE_FUSE_SEC: float = 1.0
-const GRENADE_THROW_COOLDOWN_SEC: float = 0.6
-
-const MAX_HITSCAN_RANGE: float = 180.0
-const CRYO_FALLBACK_RANGE: float = 65.0
-const FIRE_BUFFER_SEC: float = 0.14
-const ADS_FOV_OFFSET_DEG: float = -12.0
-const ADS_BLEND_SPEED: float = 14.0
-const MUZZLE_FLASH_DURATION_SEC: float = 0.045
-const RAY_PASSTHROUGH_MAX_STEPS: int = 24
-const RAIL_TRAIL_DURATION_SEC: float = 0.35
-const ARC_BEAM_DURATION_SEC: float = 0.22
-const EMP_WAVE_DURATION_SEC: float = 0.65
-const EMP_WAVE_MAX_RADIUS: float = 18.0
-const THERMITE_FLASH_DURATION_SEC: float = 0.45
-
-const WEAPON_REST_OFFSETS: Dictionary = {
-	&"coil_nailer_2k1": Vector3(0.22, -0.20, -0.44),
-	&"cryo_scatter_12": Vector3(0.24, -0.22, -0.48),
-	&"zucrow_carbine": Vector3(0.23, -0.21, -0.46),
-	&"lorentz_railgun": Vector3(0.25, -0.23, -0.52),
-}
-
-const WEAPON_ADS_OFFSETS: Dictionary = {
-	&"cryo_scatter_12": Vector3(0.055, -0.155, -0.42),
-	&"zucrow_carbine": Vector3(0.045, -0.145, -0.39),
-	&"lorentz_railgun": Vector3(0.040, -0.155, -0.44),
-}
+const SLOTS: Array[StringName] = [&"primary", &"secondary", &"heavy", &"melee", &"gadget1", &"gadget2"]
+const GUN_SLOTS: Array[StringName] = [&"primary", &"secondary", &"heavy"]
+const QUICK_SLOTS: Array[StringName] = [&"melee", &"gadget1", &"gadget2"]
+const CYCLE_SLOTS: Array[StringName] = [&"primary", &"secondary", &"heavy", &"melee"]
+const FLASH_KINDS: Array[StringName] = [&"hitscan", &"projectile", &"pellets", &"rail", &"cone", &"lob"]
+const RECOIL_KINDS: Array[StringName] = [&"hitscan", &"projectile", &"pellets", &"rail", &"cone", &"lob", &"beam", &"stream"]
+const INPUT_BUFFER_SEC := 0.14
+const ADS_SPEED := 14.0
+const RAISE_SEC := 0.28
+const ORIGIN_TOLERANCE_M := 3.0
+const EARLY_RELOAD_FINISH_SEC := 0.3
+const VIEWMODEL_LAYER := 1 << 19
+const SOLO_DRONE_CHECK_SEC := 1.0
+const PERIODIC_SYNC_SEC := 1.5
 
 @export var viewmodel_scale: float = 1.0
 @export var combat_enabled: bool = true
 
-var _owner_player: Node3D = null
-var _aim_camera: Camera3D = null
-var _cyberdeck: Node3D = null
+var owner_player: Node3D = null
+var camera: Node3D = null
+var cyberdeck: Node3D = null
+var loadout = null                       # Loadout.gd instance (host: authoritative, owner client: predicted mirror)
+var active_slot: StringName = &"primary"
+var last_reject_reason: String = ""
+var solo_drone_enabled: bool = true
+var controls_enabled: bool = true
 
-var _specs: Dictionary = {}  # StringName -> SchemasScript.WeaponSpec
-var _active_weapon_id: StringName = SchemasScript.WEAPON_COIL_NAILER
+# --- identity / net
+var _local_override: int = -1            # -1 auto, 0 forced remote, 1 forced local
+var _downed: bool = false
+var _seq: int = 0
+var _sw_seq: int = 0
+var _pending: Array = []                 # client predictions [{seq, slot, ammo}]
+var _last_ack: int = 0                   # host: last seq processed for this owner
+var _synced: bool = false                # owner client got a full loadout from host
+var _sync_req_t: float = -100.0
+var _sync_req_count: int = 0
+var _remote_id: StringName = &""
+var _remote_tier: int = 0
+var _fx_stats_cache: Dictionary = {}
+
+# --- local trigger / fire state
+var _trigger_code: bool = false          # programmatic trigger (tests / AI)
+var _alt_code: bool = false
+var _prev_trigger: bool = false
+var _prev_alt: bool = false
+var _next_fire: Dictionary = {}          # slot -> time
+var _buffer_until: float = -1.0
+var _buffer_params: Dictionary = {}
+var _auto_next: float = 0.0
+var _hold_active: bool = false
+var _hold_accum: float = 0.0
+var _hold_sec: float = 0.0
+var _charging: bool = false
+var _charge_t: float = 0.0
+var _charge_slot: StringName = &""
+var _last_fire_t: float = -100.0
+var _shot_count: int = 0   # one increment per shot (viewmodel counts shots / fire_t pulses)
+var _last_alt_t: float = -100.0
+var _last_flash_t: float = -100.0
+
+# --- reload
+var _rl: Dictionary = {}                 # local view {slot, total, remaining, single, per, round_t, loaded, need}
+var _hrl: Dictionary = {}                # host authoritative reload
+
+# --- host
+var _buckets: Dictionary = {}
+var _solo_t: float = 0.0
+var _solo_entry: Dictionary = {}
+var _periodic_t: float = 0.0
+var _sent_state_hash: Dictionary = {}   # slot -> hash of the last state pushed to the remote owner
+var _cd_max: Dictionary = {}
+var _last_written_id: StringName = &"__none__"
+
+# --- presentation
 var _viewmodel_visible: bool = true
-
-# Standalone fallback state when GameState autoload is absent
-var _fallback_ammo: Dictionary = {}
-var _fallback_grenade_id: StringName = SchemasScript.GRENADE_EMP
-var _fallback_grenade_count: int = 4
-
-# Firing, reload, charge & cooldown state
-var _fire_cooldown: float = 0.0
-var _fire_input_buffer: float = 0.0
-var _secondary_cooldown: float = 0.0
-var _grenade_cooldown: float = 0.0
-var _is_reloading: bool = false
-var _reload_remaining: float = 0.0
-var _reload_total: float = 1.0
-var _railgun_charging: bool = false
-var _railgun_charge_sec: float = 0.0
-var _railgun_charge_from_input: bool = false
-var _is_aiming: bool = false
+var _aiming: bool = false
+var _aim_code: bool = false
 var _ads_blend: float = 0.0
-var _ads_fov_applied: bool = false
-var _spread_heat: float = 0.0
-var _shot_seq_id: int = 0
-var _cached_crosshair_phys_frame: int = -1
-var _cached_crosshair_info: Dictionary = {}
-
-# Viewmodel hierarchy & dynamic materials
-var _scale_pivot: Node3D = null
-var _pose_pivot: Node3D = null
-var _muzzle_light: OmniLight3D = null
-var _muzzle_flash_mesh: MeshInstance3D = null
-var _muzzle_flash_mat: StandardMaterial3D = null
-var _muzzle_flash_base_color: Color = COL_AMBER_LED
-var _muzzle_flash_base_energy: float = 2.0
-var _muzzle_flash_base_scale: float = 1.0
-var _weapon_models: Dictionary = {}  # StringName -> Node3D
-var _weapon_muzzles: Dictionary = {}  # StringName -> Marker3D
-var _weapon_optics: Dictionary = {}  # StringName -> Marker3D
-
-var _nailer_led_mat: StandardMaterial3D = null
-var _cryo_glow_mat: StandardMaterial3D = null
-var _cryo_pump_slide: Node3D = null
-var _cryo_pump_base_pos: Vector3 = Vector3.ZERO
-var _zucrow_core_mat: StandardMaterial3D = null
-var _railgun_cap_mat: StandardMaterial3D = null
-var _railgun_reticle_mat: StandardMaterial3D = null
-var _railgun_battery_pack: Node3D = null
-var _railgun_battery_base_pos: Vector3 = Vector3.ZERO
-
-# Procedural viewmodel animation channels
-var _sway_offset: Vector2 = Vector2.ZERO
-var _recoil_z: float = 0.0
-var _recoil_pitch: float = 0.0
-var _raise_timer: float = 0.0
-var _raise_duration: float = 0.18
-var _pump_timer: float = 0.0
-var _muzzle_flash_timer: float = 0.0
-var _led_flare_timer: float = 0.0
-var _loco_speed_norm: float = 0.0
+var _sprint_blend: float = 0.0
+var _loco_speed: float = 0.0
 var _loco_grounded: bool = true
 var _loco_sliding: bool = false
-var _loco_bob_phase: float = 0.0
+var _bob_phase: float = 0.0
+var _sway: Vector2 = Vector2.ZERO
+var _recoil_z: float = 0.0
+var _recoil_pitch: float = 0.0
+var _raise_t: float = 0.0
+var _equip_time: float = 0.0
+var _scale_pivot: Node3D = null
+var _pose_pivot: Node3D = null
+var _models: Dictionary = {}             # "id|tier" -> Node3D
+var _model: Node3D = null
+var _model_key: String = ""
+var _model_id: StringName = &""
+var _poses: Dictionary = {}
+var _flash_light: OmniLight3D = null
+var _flash_mesh: MeshInstance3D = null
+var _flash_mat: StandardMaterial3D = null
+var _flash_until: float = -1.0
+var _crosshair_frame: int = -1
+var _crosshair_info: Dictionary = {}
+var _last_ammo_emit: Array = []
 
-# World-space VFX, EMP shader wave & fallback ballistic grenades
-var _active_vfx: Array[Dictionary] = []
-var _active_grenades: Array[Dictionary] = []
-var _emp_wave_active: bool = false
-var _emp_wave_origin: Vector3 = Vector3.ZERO
-var _emp_wave_elapsed: float = 0.0
+static var _vmf_script: Script = null
+static var _vmf_checked: bool = false
+static var _fx_script: Script = null
+static var _fx_checked: bool = false
 
 
+# ============================================================================ lifecycle
 func _ready() -> void:
-	_specs = SchemasScript.get_default_weapon_specs()
-	_init_fallback_ammo()
-	_build_all_viewmodels()
-
-	var gs: Node = _game_state()
-	if gs != null:
-		var gs_wid: Variant = gs.get(&"active_weapon_id")
-		if gs_wid is StringName and _specs.has(gs_wid):
-			_active_weapon_id = gs_wid
-
-	_update_railgun_charge_visuals(0.0)
-	_update_dynamic_weapon_materials()
-	_apply_active_weapon_visibility()
-	_update_pose_immediate()
+	_maybe_spawn_lan_probe()
+	if owner_player == null:
+		var p: Node = get_parent()
+		while p != null:
+			if p.is_in_group(&"player") or p is CharacterBody3D:
+				owner_player = p as Node3D
+				break
+			p = p.get_parent()
+	if owner_player != null and camera != null:
+		_post_setup()
 
 
-func _exit_tree() -> void:
-	for entry: Dictionary in _active_vfx:
-		var node_var: Variant = entry.get("node", null)
-		if is_instance_valid(node_var) and node_var is Node:
-			var vfx_node: Node = node_var as Node
-			if not vfx_node.is_queued_for_deletion():
-				vfx_node.queue_free()
-	_active_vfx.clear()
-
-	for g_entry: Dictionary in _active_grenades:
-		var orb_var: Variant = g_entry.get("node", null)
-		if is_instance_valid(orb_var) and orb_var is Node:
-			var orb_node: Node = orb_var as Node
-			if not orb_node.is_queued_for_deletion():
-				orb_node.queue_free()
-	_active_grenades.clear()
-
-	if _emp_wave_active:
-		_emp_wave_active = false
-		_set_global_emp_wave(Vector4(0.0, 0.0, 0.0, -1.0))
-
-	_fire_input_buffer = 0.0
-	_is_aiming = false
-	_ads_blend = 0.0
-	if _ads_fov_applied:
-		_ads_fov_applied = false
-		if _aim_camera != null and is_instance_valid(_aim_camera) and _aim_camera.has_method(&"set_fov_modifier"):
-			_aim_camera.call(&"set_fov_modifier", 0.0)
-	_muzzle_flash_timer = 0.0
-	if _muzzle_light != null and is_instance_valid(_muzzle_light):
-		_muzzle_light.visible = false
-	if _muzzle_flash_mesh != null and is_instance_valid(_muzzle_flash_mesh):
-		_muzzle_flash_mesh.visible = false
-	_cached_crosshair_phys_frame = -1
-	_cached_crosshair_info.clear()
+func setup(p_owner: Node3D, cam: Node3D = null, p_cyberdeck: Node3D = null) -> void:
+	owner_player = p_owner
+	camera = cam
+	cyberdeck = p_cyberdeck
+	_post_setup()
 
 
-func setup(owner_player: Node3D, aim_camera: Camera3D, cyberdeck: Node3D = null) -> void:
-	_owner_player = owner_player
-	_aim_camera = aim_camera
-	_cyberdeck = cyberdeck
+func _post_setup() -> void:
+	if loadout == null:
+		_init_loadout()
+	_on_active_changed(false)
+	if _is_local_owner():
+		_ensure_viewmodel()
 
 
-func _game_state() -> Node:
-	if not is_inside_tree():
-		return null
-	return get_node_or_null("/root/GameState")
+# ---- weapons LAN probe hook (inert unless the user arg --weapons_lan_probe is passed; Weapons-team verification)
+const LAN_PROBE_PATH := "res://tests/pve/weapons/lan_probe.gd"
+static var _lan_probe_spawned: bool = false
 
 
-func _get_overcharge_multiplier() -> float:
-	var gs: Node = _game_state()
-	if gs != null and gs.has_method(&"get_weapon_damage_multiplier"):
-		var m: float = float(gs.call(&"get_weapon_damage_multiplier"))
-		if is_finite(m) and m > 1.0:
-			return m
-	return 1.0
-
-
-func _event_bus() -> Node:
-	if not is_inside_tree():
-		return null
-	return get_node_or_null("/root/EventBus")
-
-
-func _audio_synth() -> Node:
-	if not is_inside_tree():
-		return null
-	return get_node_or_null("/root/AudioSynthesizer")
-
-
-func _play_sfx_2d(patch_id: StringName) -> void:
-	var audio: Node = _audio_synth()
-	if audio != null and audio.has_method(&"play_sfx"):
-		audio.call(&"play_sfx", patch_id)
-
-
-func _play_sfx_3d(patch_id: StringName, world_pos: Vector3, volume_db: float = 0.0, pitch_scale: float = 1.0) -> void:
-	var audio: Node = _audio_synth()
-	if audio == null:
+func _maybe_spawn_lan_probe() -> void:
+	if _lan_probe_spawned or not OS.get_cmdline_user_args().has("--weapons_lan_probe"):
 		return
-	if audio.has_method(&"play_sfx_3d"):
-		audio.call(&"play_sfx_3d", patch_id, world_pos, volume_db, pitch_scale)
-	elif audio.has_method(&"play_sfx"):
-		audio.call(&"play_sfx", patch_id)
+	if not is_inside_tree() or not ResourceLoader.exists(LAN_PROBE_PATH):
+		return
+	_lan_probe_spawned = true
+	var root := get_tree().root
+	if root.get_node_or_null(^"WeaponsLanProbe") != null:
+		return
+	var scr: Variant = load(LAN_PROBE_PATH)
+	if scr is GDScript:
+		var n: Node = (scr as GDScript).new()
+		n.name = "WeaponsLanProbe"
+		root.add_child.call_deferred(n)
 
 
-func _init_fallback_ammo() -> void:
-	_fallback_ammo.clear()
-	for wid_var: Variant in _specs.keys():
-		var wid: StringName = wid_var
-		var spec: SchemasScript.WeaponSpec = _specs[wid]
-		_fallback_ammo[wid] = {
-			"mag": spec.mag_size,
-			"reserve": spec.max_reserve,
-		}
+## Optional aim-direction override (bots / LAN probe): when non-zero, _aim() fires along it from the normal origin.
+var aim_dir_override: Vector3 = Vector3.ZERO
 
 
-# ==============================================================================
-# Public API (sub_orch_m3a/SCOPE.md & Explorer 2 Blueprint)
-# ==============================================================================
-
-static func compute_expected_damage(
-	weapon_id: StringName,
-	is_weakpoint: bool = false,
-	is_frozen: bool = false,
-	is_shielded: bool = false
-) -> float:
-	var specs: Dictionary = SchemasScript.get_default_weapon_specs()
-	if not specs.has(weapon_id):
-		return 0.0
-	var spec: SchemasScript.WeaponSpec = specs[weapon_id]
-	var total: float = spec.damage * float(spec.pellet_count)
-	if is_weakpoint:
-		total *= spec.crit_multiplier
-	if is_shielded and spec.shield_multiplier > 1.0:
-		total *= spec.shield_multiplier
-	if is_frozen and (weapon_id == SchemasScript.WEAPON_COIL_NAILER or weapon_id == SchemasScript.WEAPON_LORENTZ_RAILGUN):
-		total *= spec.frozen_multiplier
-	return total
-
-
-func set_combat_enabled(enabled: bool) -> void:
-	combat_enabled = enabled
-	if not combat_enabled:
-		_cancel_transient_actions()
+func _init_loadout() -> void:
+	var lo = null
+	var net: Node = _get_autoload("Net")
+	var peer := get_owner_peer_id()
+	if net != null and "players" in net:
+		var players: Variant = net.get("players")
+		if players is Dictionary and (players as Dictionary).has(peer):
+			var pd: Variant = (players as Dictionary)[peer]
+			if pd is Dictionary and (pd as Dictionary).get("loadout", null) is Dictionary:
+				var ld: Dictionary = (pd as Dictionary)["loadout"]
+				if not ld.is_empty():
+					# Host never trusts a client-chosen lobby loadout (P0-3, A's allowlist sanitizer).
+					if _is_server():
+						lo = LoadoutScript.sanitize_lobby(ld)
+					else:
+						lo = LoadoutScript.from_dict(ld)
+	if lo == null:
+		lo = LoadoutScript.starter()
+	loadout = lo
+	_wire_loadout(loadout)
+	if not loadout.has_slot(active_slot):
+		active_slot = _first_slot()
 
 
-func set_controls_enabled(enabled: bool) -> void:
-	set_combat_enabled(enabled)
+## Hook the Loadout's effective-mag multiplier to this rig's mag_size perk (A's Loadout API, guarded), so
+## fill/clamp/refill/from_net use the same perked mag as _stats(). refresh=true tops full mags up now.
+func _wire_loadout(lo, refresh: bool = true) -> void:
+	if lo == null or not (lo is Object):
+		return
+	if "mag_mult_source" in lo:
+		lo.set(&"mag_mult_source", perk_mult.bind(&"mag_size"))
+	if refresh and (lo as Object).has_method(&"refresh_mag_mult"):
+		lo.call(&"refresh_mag_mult")
 
 
-func set_viewmodel_visible(visible_flag: bool) -> void:
-	_viewmodel_visible = visible_flag
-	if _scale_pivot != null:
-		_scale_pivot.visible = visible_flag
+func _refresh_mag_mult() -> void:
+	if loadout != null and (loadout as Object).has_method(&"refresh_mag_mult"):
+		loadout.call(&"refresh_mag_mult")
 
 
-func get_active_weapon_id() -> StringName:
-	return _active_weapon_id
+func _physics_process(delta: float) -> void:
+	if not is_inside_tree():
+		return
+	var now := _now()
+	var server := _is_server()
+	var local := _is_local_owner()
+	if loadout != null and (server or local):
+		_refresh_mag_mult()   # no-op unless the mag_size perk changed
+		_tick_entries(delta, now)
+	if server:
+		_host_reload_tick(delta)
+		_solo_drone_tick(delta)
+		_periodic_sync_tick(delta)
+		_state_sync_tick()
+		_write_owner_props()
+	if local:
+		if not server:
+			_client_reload_tick(delta)
+			_client_request_sync(now)
+		_process_input(delta, now)
+		_emit_ammo_if_changed()
 
 
-func get_ammo_state() -> Dictionary:
-	var ammo: Dictionary = _read_ammo(_active_weapon_id)
-	var spec: SchemasScript.WeaponSpec = _specs.get(_active_weapon_id, null)
+func _process(delta: float) -> void:
+	if not _is_local_owner():
+		return
+	_update_presentation(delta)
+
+
+# ============================================================================ identity helpers
+func get_owner_peer_id() -> int:
+	if owner_player != null and is_instance_valid(owner_player):
+		if "peer_id" in owner_player:
+			var pid := int(owner_player.get("peer_id"))
+			if pid > 0:
+				return pid
+		var n := String(owner_player.name)
+		if n.is_valid_int() and n.to_int() > 0:
+			return n.to_int()
+	return 1
+
+
+func _mp_ok() -> bool:
+	return is_inside_tree() and multiplayer != null and multiplayer.has_multiplayer_peer()
+
+
+func _my_id() -> int:
+	if _mp_ok():
+		return multiplayer.get_unique_id()
+	return 1
+
+
+func _is_server() -> bool:
+	if _mp_ok():
+		return multiplayer.is_server()
+	return true
+
+
+func _net_ok() -> bool:
+	if not _mp_ok():
+		return false
+	var peer: MultiplayerPeer = multiplayer.multiplayer_peer
+	return peer != null and peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+
+
+func _has_remote_peers() -> bool:
+	return _net_ok() and multiplayer.get_peers().size() > 0
+
+
+func _peer_connected(pid: int) -> bool:
+	return _net_ok() and multiplayer.get_peers().has(pid)
+
+
+func _is_local_owner() -> bool:
+	if _local_override >= 0:
+		return _local_override == 1
+	if owner_player == null or not is_instance_valid(owner_player):
+		return false
+	var n := String(owner_player.name)
+	if not ("peer_id" in owner_player) and not n.is_valid_int():
+		return true
+	if owner_player.has_method(&"is_local"):
+		return bool(owner_player.call(&"is_local"))
+	return get_owner_peer_id() == _my_id()
+
+
+func set_local_controlled(local: bool) -> void:
+	_local_override = 1 if local else 0
+	if local:
+		_ensure_viewmodel()
+		_on_active_changed(false)
+	elif _scale_pivot != null:
+		_scale_pivot.visible = false
+
+
+func _now() -> float:
+	return float(Time.get_ticks_msec()) / 1000.0
+
+
+func _get_autoload(n: String) -> Node:
+	if not is_inside_tree():
+		return null
+	return get_node_or_null(NodePath("/root/" + n))
+
+
+static func _vmf() -> Script:
+	if not _vmf_checked:
+		_vmf_checked = true
+		if ResourceLoader.exists(VMF_PATH):
+			var s: Resource = load(VMF_PATH)
+			if s is Script:
+				_vmf_script = s as Script
+	return _vmf_script
+
+
+static func _wfx() -> Script:
+	if not _fx_checked:
+		_fx_checked = true
+		if ResourceLoader.exists(FX_PATH):
+			var s: Resource = load(FX_PATH)
+			if s is Script:
+				_fx_script = s as Script
+	return _fx_script
+
+
+# ============================================================================ loadout helpers
+func _first_slot() -> StringName:
+	if loadout == null:
+		return &"primary"
+	for s in CYCLE_SLOTS:
+		if loadout.has_slot(s):
+			return s
+	for s2 in SLOTS:
+		if loadout.has_slot(s2):
+			return s2
+	return &"primary"
+
+
+func _stats(slot: StringName) -> Dictionary:
+	if loadout == null or not loadout.has_slot(slot):
+		return {}
+	var base: Dictionary = loadout.stats(slot)
+	var mm := perk_mult(&"mag_size")
+	var sm := perk_mult(&"spread")
+	if mm == 1.0 and sm == 1.0:
+		return base
+	var c: Variant = _perk_stats_cache.get(slot, null)
+	if c is Array and is_same((c as Array)[0], base) and (c as Array)[1] == mm and (c as Array)[2] == sm:
+		return (c as Array)[3]
+	var d := base.duplicate()   # shallow: only top-level mag / spread_deg change
+	if slot != &"gadget1" and slot != &"gadget2" and int(base.get("mag", 0)) > 0:
+		d["mag"] = maxi(1, roundi(float(base.get("mag", 0)) * mm))
+	d["spread_deg"] = float(base.get("spread_deg", 0.0)) * sm
+	d["perk_mag_mult"] = mm
+	d["perk_spread_mult"] = sm
+	_perk_stats_cache[slot] = [base, mm, sm, d]
+	return d
+
+
+# ============================================================================ perk stat multipliers
+# reststops_to_weapons_shop_api #5. Source order: owner.get_stat_mult(stat) (PlayerController: host truth, falls
+# back to meta perk_mods itself) -> PerkService.get_stat_mult(peer, stat) -> owner meta "perk_mods". Default 1.0;
+# non-finite / <= 0 -> 1.0; clamped 0.1..5. Semantics: dmg, fire_rate, reload (SPEED), gadget_recharge (speed),
+# mag_size: higher = better. spread: a multiplier ON spread_deg (< 1 = tighter), same convention as mod spread_mult.
+const PERK_STATS: Array[StringName] = [&"dmg", &"reload", &"fire_rate", &"gadget_recharge", &"mag_size", &"spread"]
+var _perk_cache: Dictionary = {}
+var _perk_cache_frame: int = -1
+var _perk_stats_cache: Dictionary = {}
+
+
+## Drop the per-frame perk cache (tests / PerkService pushes); values are otherwise re-read once per frame.
+func refresh_perks() -> void:
+	_perk_cache.clear()
+	_perk_cache_frame = -1
+	_refresh_mag_mult()
+
+
+func perk_mult(stat) -> float:
+	var st := StringName(str(stat))
+	var f := Engine.get_process_frames()
+	if f != _perk_cache_frame:
+		_perk_cache.clear()
+		_perk_cache_frame = f
+	if _perk_cache.has(st):
+		return float(_perk_cache[st])
+	var v := _perk_mult_raw(st)
+	_perk_cache[st] = v
+	return v
+
+
+func get_perk_mults() -> Dictionary:
+	var out := {}
+	for s in PERK_STATS:
+		out[String(s)] = perk_mult(s)
+	return out
+
+
+func _perk_mult_raw(st: StringName) -> float:
+	var v := 1.0
+	var p: Node = owner_player
+	var has_p := p != null and is_instance_valid(p)
+	if has_p and p.has_method(&"get_stat_mult"):
+		v = _num(p.call(&"get_stat_mult", st), 1.0)
+	else:
+		var ps := _perk_service()
+		if ps != null and ps.has_method(&"get_stat_mult"):
+			v = _num(ps.call(&"get_stat_mult", get_owner_peer_id(), st), 1.0)
+		elif has_p and p.has_meta(&"perk_mods"):
+			var m: Variant = p.get_meta(&"perk_mods")
+			if m is Dictionary:
+				v = _num((m as Dictionary).get(String(st), (m as Dictionary).get(st, 1.0)), 1.0)
+	if not is_finite(v) or v <= 0.0:
+		return 1.0
+	return clampf(v, 0.1, 5.0)
+
+
+static func _num(x: Variant, dflt: float) -> float:
+	if x is float or x is int:
+		return float(x)
+	return dflt
+
+
+func _perk_service() -> Node:
+	if not is_inside_tree():
+		return null
+	var cs := get_tree().current_scene
+	if cs != null:
+		var n := cs.get_node_or_null(^"Systems/RestStops/PerkService")
+		if n != null:
+			return n
+	return get_node_or_null(^"/root/World/Systems/RestStops/PerkService")
+
+
+## Display label for a weapon's fire mode (HUD): AUTO / SEMI / BURST / PUMP / CHARGE / BEAM / STREAM / HOLD /
+## MELEE / THROW / DEPLOY. Raw def value stays in stats.fire_mode and get_ammo_state().fire_mode_raw.
+static func fire_mode_label(stats: Dictionary) -> String:
+	var fm := str(stats.get("fire_mode", ""))
+	var k := str(stats.get("kind", ""))
+	match fm:
+		"auto", "full_auto":
+			return "AUTO"
+		"semi":
+			return "SEMI"
+		"burst":
+			return "BURST"
+		"pump":
+			return "PUMP"
+		"charge":
+			return "CHARGE"
+		"hold":
+			return "BEAM" if k == "beam" else ("STREAM" if k == "stream" else "HOLD")
+		"melee", "melee_charge":
+			return "MELEE"
+		"throw":
+			return "THROW"
+		"deploy":
+			return "DEPLOY"
+	return fm.to_upper()
+
+
+## Shop helper: int -> SLOTS[i] (0 primary, 1 secondary, 2 heavy, 3 melee, 4 gadget1, 5 gadget2); slot names
+## (also "gadget_1"/"gadget_2"); otherwise a weapon id held in the loadout. &"" if unresolvable.
+func _resolve_slot(slot_or_id) -> StringName:
+	if slot_or_id is int:
+		var i := int(slot_or_id)
+		return SLOTS[i] if i >= 0 and i < SLOTS.size() else &""
+	var s := StringName(str(slot_or_id))
+	if SLOTS.has(s):
+		return s
+	if s == &"gadget_1":
+		return &"gadget1"
+	if s == &"gadget_2":
+		return &"gadget2"
+	if loadout != null and loadout.has_method(&"slot_for_id"):
+		return loadout.slot_for_id(s)
+	return &""
+
+
+func _entry(slot: StringName) -> Dictionary:
+	if loadout == null:
+		return {}
+	return loadout.get_entry(slot)
+
+
+func _params(stats: Dictionary) -> Dictionary:
+	var p: Variant = stats.get("params", {})
+	return p if p is Dictionary else {}
+
+
+func _has_alt(stats: Dictionary) -> bool:
+	for k in _params(stats).keys():
+		if String(k).begins_with("alt_"):
+			return true
+	return false
+
+
+func _fire_mode(stats: Dictionary) -> StringName:
+	return StringName(str(stats.get("fire_mode", "semi")))
+
+
+func _kind(stats: Dictionary) -> StringName:
+	return StringName(str(stats.get("kind", "")))
+
+
+func _interval(stats: Dictionary, alt: bool) -> float:
+	return _interval_base(stats, alt) / perk_mult(&"fire_rate")
+
+
+func _interval_base(stats: Dictionary, alt: bool) -> float:
+	var p := _params(stats)
+	if alt:
+		return maxf(0.05, float(p.get("alt_cooldown", stats.get("fire_interval", 0.3))))
+	if _fire_mode(stats) == &"hold":
+		return 1.0 / maxf(1.0, float(p.get("tick_hz", 10.0)))
+	var fi := float(stats.get("fire_interval", 0.0))
+	if fi <= 0.0:
+		var rpm := float(stats.get("rpm", 0.0))
+		fi = 60.0 / rpm if rpm > 0.0 else 0.3
+	return maxf(0.01, fi)
+
+
+func _ammo_need(stats: Dictionary, alt: bool) -> float:
+	if alt:
+		return float(_params(stats).get("alt_cost", 1.0))
+	return float(stats.get("ammo_per_shot", 1.0))
+
+
+func _ammo_save_chance(stats: Dictionary) -> float:
+	var c := float(stats.get("ammo_save_chance", 0.0))
+	var me: Variant = stats.get("mod_effects", {})
+	if me is Dictionary:
+		c = maxf(c, float((me as Dictionary).get("ammo_save_chance", 0.0)))
+	return clampf(c, 0.0, 0.95)
+
+
+func _infinite_reserve(stats: Dictionary) -> bool:
+	return bool(stats.get("infinite_reserve", false))
+
+
+func _entry_net(slot: StringName) -> Dictionary:
+	var e := _entry(slot)
+	if e.is_empty():
+		return {}
 	return {
-		"weapon_id": _active_weapon_id,
-		"mag": int(ammo.get("mag", 0)),
-		"reserve": int(ammo.get("reserve", 0)),
-		"mag_size": spec.mag_size if spec != null else 0,
-		"is_reloading": _is_reloading,
-		"reload_remaining": _reload_remaining,
-		"grenade_type": get_active_grenade_type(),
-		"grenade_count": get_grenade_count(),
+		"mag": float(e.get("mag", 0.0)), "reserve": float(e.get("reserve", 0.0)),
+		"energy": float(e.get("energy", 0.0)), "charges": float(e.get("charges", 0.0)),
+		"cooldown": float(e.get("cooldown", 0.0)), "state": _plain(e.get("state", {})),
 	}
 
 
+## Deep-copy into RPC-safe plain data (Nodes -> path strings, other Objects dropped).
+func _plain(v: Variant) -> Variant:
+	match typeof(v):
+		TYPE_DICTIONARY:
+			var out := {}
+			for k in (v as Dictionary).keys():
+				var pv: Variant = _plain((v as Dictionary)[k])
+				if pv != null or (v as Dictionary)[k] == null:
+					out[k] = pv
+			return out
+		TYPE_ARRAY:
+			var arr: Array = []
+			for x in (v as Array):
+				arr.append(_plain(x))
+			return arr
+		TYPE_OBJECT:
+			if v is Node and is_instance_valid(v) and (v as Node).is_inside_tree():
+				return str((v as Node).get_path())
+			return null
+		TYPE_CALLABLE, TYPE_SIGNAL, TYPE_RID:
+			return null
+	return v
+
+
+# ============================================================================ usability
+## local=true: the LOCAL input/UI gate (combat_enabled) applies too. The host's authoritative checks pass
+## local=false: combat_enabled is the HOST player's UI state (PlayerController forces it false on remote
+## copies), never the shooter's, so host-side request_fire must not gate on it (combat_to_weapons_rig_hooks).
+func _slot_block_reason(slot: StringName, local: bool = true) -> String:
+	if local and not combat_enabled:
+		return "combat_disabled"
+	if owner_player == null or not is_instance_valid(owner_player):
+		return "no_owner"
+	if loadout == null or not loadout.has_slot(slot):
+		return "no_slot"
+	if owner_player.has_method(&"is_in_vehicle") and bool(owner_player.call(&"is_in_vehicle")):
+		return "vehicle"
+	if owner_player.has_method(&"can_use_weapons") and not bool(owner_player.call(&"can_use_weapons")):
+		return "cannot_use"
+	var downed := _downed
+	if owner_player.has_method(&"is_downed"):
+		downed = downed or bool(owner_player.call(&"is_downed"))
+	if owner_player.has_method(&"can_use_primary") and not bool(owner_player.call(&"can_use_primary")):
+		downed = true
+	if downed and slot != &"secondary":
+		return "downed"
+	return ""
+
+
+# ============================================================================ local input
+func _action(name_s: StringName) -> bool:
+	return InputMap.has_action(name_s) and Input.is_action_pressed(name_s)
+
+
+func _action_just(name_s: StringName) -> bool:
+	return InputMap.has_action(name_s) and Input.is_action_just_pressed(name_s)
+
+
+func _input_allowed() -> bool:
+	if not controls_enabled or not combat_enabled:
+		return false
+	if camera != null and camera.has_method(&"is_mouse_captured") and not bool(camera.call(&"is_mouse_captured")):
+		return false
+	if camera != null and camera.has_method(&"is_recapture_click_guarded") and bool(camera.call(&"is_recapture_click_guarded")):
+		return false
+	if _modal_open():
+		return false
+	return true
+
+
+## True while a modal UI (group "modal_ui") or the Settings menu owns input. The menu opens without pausing the tree
+## (LAN co-op), so every polled-input path in the rig is gated on this (settings_to_all_modal_input_gating.md).
+func _modal_open() -> bool:
+	if not is_inside_tree():
+		return false
+	if not get_tree().get_nodes_in_group(&"modal_ui").is_empty():
+		return true
+	var s: Node = _get_autoload("Settings")
+	if s != null and s.has_method(&"is_menu_open") and bool(s.call(&"is_menu_open")):
+		return true
+	return false
+
+
+## ADS held state: the owning Player's Input child (honours controls/toggle_ads and the menu block); falls back to the
+## raw fire_secondary action when there is no PlayerInput (combat_to_weapons_toggle_ads.md).
+func _ads_input_held() -> bool:
+	if owner_player != null and is_instance_valid(owner_player):
+		var inp: Node = owner_player.get_node_or_null(^"Input")
+		if inp != null and inp.has_method(&"is_ads_requested"):
+			return bool(inp.call(&"is_ads_requested"))
+	return _action(&"fire_secondary")
+
+
+func _process_input(delta: float, now: float) -> void:
+	var allowed := _input_allowed()
+	var trig := _trigger_code or (allowed and _action(&"fire_primary"))
+	var sec := _alt_code or (allowed and _action(&"fire_secondary"))
+	if allowed:
+		_read_slot_keys()
+	if not combat_enabled or loadout == null:
+		_prev_trigger = trig
+		_prev_alt = sec
+		_aiming = false
+		_cancel_charge()
+		return
+	var stats := _stats(active_slot)
+	var has_alt := _has_alt(stats)
+	# secondary: alt-fire or ADS
+	if has_alt:
+		_aiming = _aim_code
+		if sec and not _prev_alt:
+			_try_fire(active_slot, {}, true)
+	else:
+		_aiming = ((allowed and _ads_input_held()) or _aim_code) and GUN_SLOTS.has(active_slot) and _rl.is_empty() and _slot_block_reason(active_slot) == ""
+	_update_trigger(stats, trig, delta, now)
+	_prev_trigger = trig
+	_prev_alt = sec
+
+
+func _read_slot_keys() -> void:
+	for i in 6:
+		var a := StringName("weapon_%d" % (i + 1))
+		if _action_just(a) and loadout != null and loadout.has_slot(SLOTS[i]):
+			switch_slot(SLOTS[i])
+	if _action_just(&"weapon_next"):
+		cycle_weapon(1)
+	if _action_just(&"weapon_prev"):
+		cycle_weapon(-1)
+	if _action_just(&"reload"):
+		reload()
+	if _action_just(gadget_action_name(1)):
+		throw_grenade()
+	if _action_just(gadget_action_name(2)):
+		toggle_grenade_type()
+	if _action_just(&"melee"):
+		_try_fire(&"melee", {"slam": false, "hold_sec": 0.0, "charge": 0.0, "quick": true}, false)
+
+
+## Input action used for gadget N (1/2). Settings' gadget_1/gadget_2 REPLACE the legacy throw_grenade/toggle_grenade
+## actions when present (they share keys G/X; reading both would fire twice per press).
+func gadget_action_name(n: int) -> StringName:
+	var a := StringName("gadget_%d" % n)
+	if InputMap.has_action(a):
+		return a
+	return &"throw_grenade" if n == 1 else &"toggle_grenade"
+
+
+func _update_trigger(stats: Dictionary, trig: bool, delta: float, now: float) -> void:
+	if stats.is_empty():
+		return
+	var mode := _fire_mode(stats)
+	var pressed := trig and not _prev_trigger
+	var released := _prev_trigger and not trig
+	match mode:
+		&"auto":
+			if trig:
+				var iv := _interval(stats, false)
+				if _auto_next < now - iv:
+					_auto_next = now
+				if now >= _auto_next:
+					if _try_fire(active_slot, {}, false, true):
+						_auto_next += iv
+		&"hold":
+			if trig:
+				var tick := _interval(stats, false)
+				_hold_sec += delta
+				if not _hold_active:
+					_hold_active = true
+					_hold_accum = 0.0
+					_note_trigger_down(active_slot)
+					_try_fire(active_slot, {"hold_sec": _hold_sec}, false)
+				else:
+					_hold_accum += delta
+					var n := 0
+					while _hold_accum >= tick and n < 3:
+						_hold_accum -= tick
+						n += 1
+						if not _try_fire(active_slot, {"hold_sec": _hold_sec}, false, true):
+							break
+					if n >= 3:
+						_hold_accum = minf(_hold_accum, tick)
+			else:
+				_hold_active = false
+				_hold_sec = 0.0
+				_hold_accum = 0.0
+		&"charge", &"melee_charge":
+			if pressed:
+				_begin_charge(stats)
+			if _charging:
+				_charge_t += delta
+				if _charge_slot != active_slot:
+					_cancel_charge()
+			if released and _charging:
+				var p := _charge_release_params(stats)
+				_cancel_charge()
+				if not _try_fire(active_slot, p, false):
+					_buffer_until = now + INPUT_BUFFER_SEC
+					_buffer_params = p
+		_:
+			if pressed:
+				_buffer_until = now + INPUT_BUFFER_SEC
+				_buffer_params = {}
+	if _buffer_until >= now and now >= float(_next_fire.get(active_slot, 0.0)):
+		var bp := _buffer_params
+		_buffer_until = -1.0
+		_buffer_params = {}
+		_try_fire(active_slot, bp, false)
+
+
+func _begin_charge(stats: Dictionary) -> void:
+	if _slot_block_reason(active_slot) != "":
+		return
+	if not _rl.is_empty() and not bool(_rl.get("single", false)):
+		return
+	var e := _entry(active_slot)
+	if float(stats.get("mag", 0)) > 0.0 and float(e.get("mag", 0.0)) + 1e-4 < _ammo_need(stats, false):
+		_dry_fire(active_slot, stats)
+		return
+	_charging = true
+	_charge_t = 0.0
+	_charge_slot = active_slot
+	_note_trigger_down(active_slot)
+	if _fire_mode(stats) == &"charge":
+		sfx_weapon(StringName(str(stats.get("id", ""))), &"charge")
+
+
+func _charge_release_params(stats: Dictionary) -> Dictionary:
+	var p := _params(stats)
+	if _fire_mode(stats) == &"melee_charge":
+		var slam_sec := maxf(0.05, float(p.get("slam_hold_sec", 0.7)))
+		return {"slam": _charge_t >= slam_sec, "hold_sec": _charge_t, "charge": clampf(_charge_t / slam_sec, 0.0, 1.0)}
+	var cs := maxf(0.01, float(stats.get("charge_sec", p.get("charge_sec", 0.5))))
+	return {"charge": clampf(_charge_t / cs, 0.0, 1.0), "hold_sec": _charge_t}
+
+
+func _cancel_charge() -> void:
+	_charging = false
+	_charge_t = 0.0
+	_charge_slot = &""
+
+
+# ============================================================================ local fire
+func _try_fire(slot: StringName, params: Dictionary, alt: bool, ignore_cadence: bool = false) -> bool:
+	if loadout == null or not loadout.has_slot(slot):
+		return false
+	if _slot_block_reason(slot) != "":
+		return false
+	var now := _now()
+	var key := String(slot) + ("_alt" if alt else "")
+	if not ignore_cadence and not bool(params.get("catch", false)) and now < float(_next_fire.get(key, 0.0)):
+		return false
+	return _local_fire(slot, params, alt)
+
+
+func _dry_fire(slot: StringName, stats: Dictionary) -> void:
+	sfx_weapon(StringName(str(stats.get("id", ""))), &"empty")
+	_next_fire[String(slot)] = _now() + 0.25
+	if slot == active_slot:
+		reload()
+
+
+func _local_fire(slot: StringName, params: Dictionary, alt: bool) -> bool:
+	var stats := _stats(slot)
+	var entry := _entry(slot)
+	if stats.is_empty() or entry.is_empty():
+		return false
+	var beh: Script = Reg.for_stats(stats)
+	if beh == null:
+		return false
+	if alt and not Reg.has_fn(beh, &"alt_fire"):
+		return false
+	var wid := StringName(str(entry.get("id", "")))
+	if not _rl.is_empty() and StringName(str(_rl.get("slot", ""))) == slot:
+		if bool(_rl.get("single", false)):
+			_cancel_local_reload()
+		else:
+			return false
+	var need := _ammo_need(stats, alt)
+	if float(stats.get("mag", 0)) > 0.0 and float(entry.get("mag", 0.0)) + 1e-4 < need:
+		_dry_fire(slot, stats)
+		return false
+	if not alt and Reg.has_fn(beh, &"can_fire") and not bool(Reg.call_static(beh, &"can_fire", [entry, stats], true)):
+		return false
+	var aim := _aim()
+	var origin: Vector3 = aim[0]
+	var dir: Vector3 = aim[1]
+	var p := params.duplicate(true)
+	p["mag_before"] = float(entry.get("mag", 0.0))
+	if alt:
+		p["alt"] = true
+	_seq += 1
+	var seq := _seq
+	var server := _is_server()
+	# P0-5: on host/solo predict() must not mutate the entry server_fire() is about to spend (double-spend / rejects).
+	var pentry: Dictionary = entry.duplicate(true) if server else entry
+	Reg.call_static(beh, &"predict_alt" if alt else &"predict", [self, stats, pentry, origin, dir, p])
+	_generic_kick(stats, alt)
+	if not server:
+		if float(stats.get("mag", 0)) > 0.0:
+			entry["mag"] = clampf(float(entry.get("mag", 0.0)) - need, 0.0, float(stats.get("mag", 0)))
+		_pending.append({"seq": seq, "slot": slot, "ammo": need if float(stats.get("mag", 0)) > 0.0 else 0.0})
+		if _pending.size() > 64:
+			_pending.pop_front()
+	var now := _now()
+	_next_fire[String(slot) + ("_alt" if alt else "")] = now + _interval(stats, alt)
+	_last_fire_t = now
+	_shot_count += 1
+	if alt:
+		_last_alt_t = now
+	if server:
+		_host_fire(_my_id(), slot, origin, dir, seq, p, false)
+	elif _net_ok():
+		request_fire.rpc_id(1, String(slot), origin, dir, seq, p)
+	var bus: Node = _get_autoload("EventBus")
+	if bus != null and bus.has_signal(&"weapon_fired"):
+		bus.emit_signal(&"weapon_fired", wid, get_muzzle_world_position(), int(entry.get("mag", 0.0)), int(entry.get("reserve", 0.0)))
+	return true
+
+
+func _generic_kick(stats: Dictionary, alt: bool) -> void:
+	var kind := _kind(stats)
+	var c: Color = Color(1.0, 0.75, 0.35)
+	var cv: Variant = stats.get("color", null)
+	if cv is Color:
+		c = cv
+	elif cv is String and String(cv) != "":
+		c = Color.from_string(String(cv), c)
+	var now := _now()
+	if FLASH_KINDS.has(kind):
+		flash_muzzle(c, 1.3 if alt else 1.0)
+	elif kind == &"beam" and now - _last_flash_t > 0.1:
+		flash_muzzle(c, 0.35)
+	if RECOIL_KINDS.has(kind):
+		var m := 1.4 if alt else 1.0
+		if _fire_mode(stats) == &"hold":
+			m = 0.25
+		apply_recoil(stats, m)
+
+
+func _aim() -> Array:
+	var origin := global_position
+	var dir := -global_basis.z
+	if owner_player != null and is_instance_valid(owner_player) and owner_player.has_method(&"get_aim_origin"):
+		origin = owner_player.call(&"get_aim_origin")
+		if owner_player.has_method(&"get_aim_direction"):
+			dir = owner_player.call(&"get_aim_direction")
+	elif camera != null and is_instance_valid(camera):
+		if camera.has_method(&"get_aim_origin"):
+			origin = camera.call(&"get_aim_origin")
+			dir = camera.call(&"get_aim_direction") if camera.has_method(&"get_aim_direction") else -camera.global_basis.z
+		elif camera.is_inside_tree():
+			origin = camera.global_position
+			dir = -camera.global_basis.z
+	if aim_dir_override.length_squared() > 1e-6 and aim_dir_override.is_finite():
+		dir = aim_dir_override
+	if not dir.is_finite() or dir.length_squared() < 1e-6:
+		dir = Vector3.FORWARD
+	return [origin, dir.normalized()]
+
+
+# ============================================================================ host fire
+@rpc("any_peer", "call_remote", "reliable")
+func request_fire(slot, origin, dir, seq, params) -> void:
+	if not _is_server():
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	if sender == 0:
+		sender = _my_id()
+	var p: Dictionary = params if params is Dictionary else {}
+	if not (origin is Vector3) or not (dir is Vector3):
+		_reject(StringName(str(slot)), "bad_args", sender, int(seq))
+		return
+	_host_fire(sender, StringName(str(slot)), origin, dir, int(seq), p, false)
+
+
+## Test/AI entry point: run the host pipeline for this rig's owner. Returns fx (or {ok:false, reason}).
+func server_fire_direct(slot, origin: Vector3, dir: Vector3, params: Dictionary = {}, ignore_rate: bool = true, alt: bool = false) -> Dictionary:
+	var p := params.duplicate(true)
+	if alt:
+		p["alt"] = true
+	return _host_fire(get_owner_peer_id(), StringName(str(slot)), origin, dir, 0, p, ignore_rate)
+
+
+func _reject(slot: StringName, reason: String, sender: int, seq: int) -> Dictionary:
+	last_reject_reason = reason
+	fire_rejected.emit(slot, reason)
+	if seq > _last_ack:
+		_last_ack = seq
+	_send_entry(slot)
+	return {"ok": false, "reason": reason}
+
+
+func _host_fire(sender: int, slot: StringName, origin: Vector3, dir: Vector3, seq: int, params: Dictionary, ignore_rate: bool) -> Dictionary:
+	if not _is_server():
+		return {"ok": false, "reason": "not_server"}
+	var alt := bool(params.get("alt", false))
+	# 1. sender
+	if sender != get_owner_peer_id():
+		last_reject_reason = "bad_sender"
+		fire_rejected.emit(slot, "bad_sender")
+		return {"ok": false, "reason": "bad_sender"}
+	# 2. usable: shooter.can_use_weapons() / can_use_primary() (downed = secondary only). Never the host's own
+	# combat_enabled (local=false).
+	var block := _slot_block_reason(slot, false)
+	if block != "":
+		return _reject(slot, block, sender, seq)
+	# 3. active or quick-use
+	if slot != active_slot and not QUICK_SLOTS.has(slot):
+		return _reject(slot, "not_active", sender, seq)
+	# 4. origin / dir
+	if not origin.is_finite() or not dir.is_finite():
+		return _reject(slot, "non_finite", sender, seq)
+	var dl := dir.length()
+	if dl < 0.9 or dl > 1.1:
+		return _reject(slot, "bad_dir", sender, seq)
+	dir = dir / dl
+	if origin.distance_to(_head_pos()) > ORIGIN_TOLERANCE_M:
+		return _reject(slot, "bad_origin", sender, seq)
+	var stats := _stats(slot)
+	var entry := _entry(slot)
+	var wid := StringName(str(entry.get("id", "")))
+	# 5. rate bucket. The ONLY bypass is a boomerang catch while that boomerang is in flight (adversarial P0-1).
+	var catch_ok := bool(params.get("catch", false)) and _kind(stats) == &"boomerang" and _boomerang_in_flight(entry)
+	if not ignore_rate and not catch_ok:
+		if not _bucket_take(slot, stats, alt):
+			return _reject(slot, "rate", sender, seq)
+	# 6. reload interplay
+	if not _hrl.is_empty() and StringName(str(_hrl.get("slot", ""))) == slot:
+		if bool(_hrl.get("single", false)):
+			_hrl = {}
+			if _is_local_owner():
+				_rl = {}
+		elif float(_hrl.get("remaining", 0.0)) <= EARLY_RELOAD_FINISH_SEC:
+			_finish_reload_now(_hrl)
+			_hrl = {}
+			if _is_local_owner():
+				_rl = {}
+		else:
+			return _reject(slot, "reloading", sender, seq)
+	# 7. behavior / can_fire / ammo
+	var beh: Script = Reg.for_stats(stats)
+	if beh == null:
+		return _reject(slot, "no_behavior", sender, seq)
+	var fn := &"alt_fire" if alt else &"server_fire"
+	if not Reg.has_fn(beh, fn):
+		return _reject(slot, "no_" + String(fn), sender, seq)
+	if not alt and Reg.has_fn(beh, &"can_fire") and not bool(Reg.call_static(beh, &"can_fire", [entry, stats], true)):
+		return _reject(slot, "cannot_fire", sender, seq)
+	var need := _ammo_need(stats, alt)
+	var max_mag := float(stats.get("mag", 0))
+	if max_mag > 0.0 and float(entry.get("mag", 0.0)) + 1e-4 < need:
+		return _reject(slot, "no_ammo", sender, seq)
+	# 8. sanitize params
+	var p := _sanitize_params(params, slot, stats, sender)
+	p["mag_before"] = float(entry.get("mag", 0.0))
+	if alt:
+		p["alt"] = true
+	# 9. behavior
+	var ctx = Ctx.make(self, owner_player, wid, stats, entry)
+	var r: Variant = Reg.call_static(beh, fn, [ctx, stats, entry, origin, dir, p], {})
+	var fx: Dictionary = r if r is Dictionary else {}
+	if fx.is_empty() or not bool(fx.get("ok", true)):
+		var why := str(fx.get("reason", fx.get("why", "behavior_rejected")))
+		return _reject(slot, why, sender, seq)
+	# 10. spend
+	var amt := need
+	if fx.has("ammo"):
+		amt = float(fx["ammo"])
+	if amt > 0.0 and randf() < _ammo_save_chance(stats):
+		amt = 0.0
+		fx["ammo_saved"] = true
+	if max_mag > 0.0:
+		entry["mag"] = clampf(float(entry.get("mag", 0.0)) - amt, 0.0, max_mag)
+	# 11. broadcast
+	if not fx.has("origin"):
+		fx["origin"] = origin
+	fx["slot"] = String(slot)
+	fx["tier"] = int(entry.get("tier", 0))
+	var mods: Array = []
+	for m in entry.get("mods", []):
+		mods.append(String(m))
+	fx["mods"] = mods
+	fx["alt"] = alt
+	fx["ok"] = true
+	var net_fx: Dictionary = _plain(fx)
+	if seq > _last_ack:
+		_last_ack = seq
+	_apply_fire_fx(seq, get_owner_peer_id(), wid, net_fx)
+	if _has_remote_peers():
+		fire_fx.rpc(seq, get_owner_peer_id(), String(wid), net_fx)
+	_send_entry(slot)
+	host_fired.emit(slot, wid, fx)
+	return fx
+
+
+func _sanitize_params(params: Dictionary, slot: StringName = &"", stats: Dictionary = {}, sender: int = -1) -> Dictionary:
+	var out := {}
+	for k in params.keys():
+		var v: Variant = params[k]
+		match typeof(v):
+			TYPE_BOOL, TYPE_INT, TYPE_STRING, TYPE_STRING_NAME:
+				out[String(k)] = v
+			TYPE_VECTOR3:
+				if (v as Vector3).is_finite():
+					out[String(k)] = v
+			TYPE_FLOAT:
+				if is_finite(float(v)):
+					out[String(k)] = v
+	# Never trust the client's host_* keys; they are written below.
+	out.erase("host_hold_sec")
+	out.erase("host_charge")
+	if out.has("charge"):
+		out["charge"] = clampf(float(out["charge"]), 0.0, 1.0)
+	if out.has("hold_sec"):
+		out["hold_sec"] = clampf(float(out["hold_sec"]), 0.0, 30.0)
+	# P0-1: "catch" is only meaningful for the boomerang (rate bypass is decided in _host_fire).
+	if out.has("catch") and _kind(stats) != &"boomerang":
+		out.erase("catch")
+	var mode := _fire_mode(stats)
+	var pp := _params(stats)
+	var slam_sec := maxf(0.05, float(pp.get("slam_hold_sec", 0.7)))
+	var cs := maxf(0.01, float(stats.get("charge_sec", pp.get("charge_sec", 0.5))))
+	if mode == &"melee_charge":
+		cs = slam_sec
+	var remote := sender != -1 and sender != _my_id()
+	if remote:
+		# P0-2: clamp hold/charge to what the HOST measured since the trigger-down notice (+ tolerance);
+		# never trust client slam/charged flags.
+		var lim := _host_hold_sec(slot) + HOLD_TOLERANCE_SEC
+		if mode == &"charge" or mode == &"melee_charge" or mode == &"hold" or out.has("hold_sec"):
+			out["hold_sec"] = minf(float(out.get("hold_sec", 0.0)), lim)
+		if out.has("charge"):
+			out["charge"] = minf(float(out["charge"]), clampf(lim / cs, 0.0, 1.0))
+		out.erase("charged")
+		out.erase("slam")
+		if mode == &"melee_charge":
+			out["slam"] = not bool(out.get("quick", false)) and float(out.get("hold_sec", 0.0)) >= slam_sec
+		if mode == &"charge" or mode == &"melee_charge":
+			_host_trig_down.erase(slot)   # one release per trigger-down notice
+	if out.has("hold_sec"):
+		out["host_hold_sec"] = float(out["hold_sec"])
+	if out.has("charge"):
+		out["host_charge"] = float(out["charge"])
+	return out
+
+
+const HOLD_TOLERANCE_SEC := 0.15
+var _host_trig_down: Dictionary = {}   # host: slot -> _now() when the owner's trigger went down
+
+
+func _host_hold_sec(slot: StringName) -> float:
+	if not _host_trig_down.has(slot):
+		return 0.0
+	return maxf(0.0, _now() - float(_host_trig_down[slot]))
+
+
+## Owner: tell the host the trigger went down (charge / melee_charge / hold) so it can time the hold itself.
+func _note_trigger_down(slot: StringName) -> void:
+	if _is_server():
+		_host_trig_down[slot] = _now()
+	elif _net_ok():
+		_rpc_trigger_down.rpc_id(1, String(slot))
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_trigger_down(slot) -> void:
+	_host_trigger_down(multiplayer.get_remote_sender_id(), slot)
+
+
+## Host side of the trigger-down notice (tests call this directly to simulate a remote client).
+func _host_trigger_down(sender: int, slot) -> void:
+	if not _is_server() or sender != get_owner_peer_id():
+		return
+	var sn := StringName(str(slot))
+	if loadout == null or not loadout.has_slot(sn):
+		return
+	_host_trig_down[sn] = _now()
+
+
+## True while this entry's boomerang is flying (host-authoritative state flags written by the behavior).
+func _boomerang_in_flight(entry: Dictionary) -> bool:
+	var st: Variant = entry.get("state", {})
+	return st is Dictionary and bool((st as Dictionary).get("in_flight", false))
+
+
+func _head_pos() -> Vector3:
+	if owner_player != null and is_instance_valid(owner_player):
+		if owner_player.has_method(&"get_aim_origin"):
+			var v: Variant = owner_player.call(&"get_aim_origin")
+			if v is Vector3:
+				return v
+		if camera != null and is_instance_valid(camera) and camera.is_inside_tree():
+			return camera.global_position
+		if owner_player.is_inside_tree():
+			return owner_player.global_position + Vector3(0, 1.6, 0)
+	return global_position
+
+
+func _bucket_take(slot: StringName, stats: Dictionary, alt: bool) -> bool:
+	var key := String(slot) + ("_alt" if alt else "")
+	var mode := _fire_mode(stats)
+	# Burst caps tolerate network jitter (packets arriving bunched); sustained rate is still capped at 1.25x by the refill.
+	var cap := 2.0
+	if mode == &"auto":
+		cap = 3.0
+	elif mode == &"hold":
+		cap = 4.0
+	var refill := 0.8 * _interval(stats, alt)
+	var now := _now()
+	var b: Dictionary = _buckets.get(key, {"tokens": cap, "t": now})
+	var tokens := minf(cap, float(b["tokens"]) + (now - float(b["t"])) / maxf(0.001, refill))
+	if tokens < 1.0 - 1e-4:
+		_buckets[key] = {"tokens": tokens, "t": now}
+		return false
+	_buckets[key] = {"tokens": tokens - 1.0, "t": now}
+	return true
+
+
+# ============================================================================ fx on every peer
+@rpc("any_peer", "call_remote", "unreliable")
+func fire_fx(seq, peer, weapon_id, fx) -> void:
+	var s := multiplayer.get_remote_sender_id()
+	if s != 1 and s != 0:
+		return
+	if not (fx is Dictionary):
+		return
+	_apply_fire_fx(int(seq), int(peer), StringName(str(weapon_id)), fx)
+
+
+func _apply_fire_fx(_seq_i: int, _peer: int, wid: StringName, fx: Dictionary) -> void:
+	var is_shooter := _is_local_owner()
+	var stats: Dictionary = {}
+	var slot := StringName(str(fx.get("slot", "")))
+	if is_shooter and loadout != null and loadout.has_slot(slot) and StringName(str(_entry(slot).get("id", ""))) == wid:
+		stats = _stats(slot)
+	else:
+		var mods: Array = fx.get("mods", [])
+		var key := "%s|%d|%s" % [wid, int(fx.get("tier", 0)), ",".join(PackedStringArray(mods))]
+		if not _fx_stats_cache.has(key):
+			var sm: Array = []
+			for m in mods:
+				sm.append(StringName(str(m)))
+			_fx_stats_cache[key] = WeaponDB.compute_stats(wid, int(fx.get("tier", 0)), sm)
+		stats = _fx_stats_cache[key]
+	if not is_shooter:
+		_last_fire_t = _now()
+		_shot_count += 1
+	var beh: Script = Reg.for_stats(stats)
+	if beh != null:
+		Reg.call_static(beh, &"play_fx", [self, stats, fx, is_shooter])
+
+
+# ============================================================================ entry / loadout sync
+func _send_entry(slot: StringName) -> void:
+	if not _is_server():
+		return
+	var peer := get_owner_peer_id()
+	if peer == _my_id() or not _peer_connected(peer):
+		return
+	var net := _entry_net(slot)
+	_sent_state_hash[slot] = hash(net.get("state", {}))
+	_sync_entry.rpc_id(peer, String(slot), net, _last_ack)
+
+
+## Host: push an entry as soon as its behavior state flags change (e.g. boomerang in_flight -> returning, which
+## flips mid-flight with no fire/ack/cooldown to piggyback on). Without this a remote client keeps the stale
+## {in_flight:true, returning:false} from the throw ack and its can_fire() blocks the catch (LAN probe finding).
+func _state_sync_tick() -> void:
+	if loadout == null or _is_local_owner():
+		return
+	var peer := get_owner_peer_id()
+	if peer == _my_id() or not _peer_connected(peer):
+		return
+	for s in SLOTS:
+		var e := _entry(s)
+		if e.is_empty():
+			continue
+		var h := hash(_plain(e.get("state", {})))
+		if int(_sent_state_hash.get(s, 0)) != h:
+			_send_entry(s)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _sync_entry(slot, data, ack_seq) -> void:
+	var s := multiplayer.get_remote_sender_id()
+	if s != 1 and s != 0:
+		return
+	if loadout == null or not (data is Dictionary):
+		return
+	var sl := StringName(str(slot))
+	var e := _entry(sl)
+	if e.is_empty():
+		return
+	var ack := int(ack_seq)
+	var kept: Array = []
+	for pd in _pending:
+		if int(pd["seq"]) > ack:
+			kept.append(pd)
+	_pending = kept
+	var pend := 0.0
+	for pd2 in _pending:
+		if StringName(str(pd2["slot"])) == sl:
+			pend += float(pd2["ammo"])
+	var d: Dictionary = data
+	var st := _stats(sl)
+	var mx := float(st.get("mag", 0))
+	var host_mag := float(d.get("mag", e.get("mag", 0.0)))
+	e["mag"] = clampf(host_mag - pend, 0.0, mx) if mx > 0.0 else host_mag
+	if not (_rl.get("slot", &"") == sl):
+		e["reserve"] = float(d.get("reserve", e.get("reserve", 0.0)))
+	for k in ["energy", "charges", "cooldown"]:
+		if d.has(k):
+			e[k] = float(d[k])
+	if d.get("state", null) is Dictionary:
+		e["state"] = (d["state"] as Dictionary).duplicate(true)
+
+
+func _send_loadout() -> void:
+	if not _is_server() or loadout == null:
+		return
+	var peer := get_owner_peer_id()
+	if peer == _my_id() or not _peer_connected(peer):
+		return
+	_sync_loadout.rpc_id(peer, loadout.to_net(), String(active_slot), _sw_seq)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _sync_loadout(net, active, sw_seq) -> void:
+	var s := multiplayer.get_remote_sender_id()
+	if s != 1 and s != 0:
+		return
+	if not (net is Dictionary):
+		return
+	if loadout == null:
+		loadout = LoadoutScript.new()
+	_wire_loadout(loadout, true)   # source set (and Loadout's last-mult baseline synced) BEFORE from_net so a perked mag isn't clamped to base
+	loadout.from_net(net)
+	_pending.clear()
+	_synced = true
+	if int(sw_seq) >= _sw_seq or not loadout.has_slot(active_slot):
+		_set_active_internal(StringName(str(active)))
+	_on_active_changed(false)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_sync() -> void:
+	if not _is_server():
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	if sender != get_owner_peer_id():
+		return
+	_send_loadout()
+	_broadcast_active()
+
+
+func _client_request_sync(now: float) -> void:
+	if _synced or not _net_ok() or _sync_req_count >= 20:
+		return
+	if now - _sync_req_t < 1.0:
+		return
+	_sync_req_t = now
+	_sync_req_count += 1
+	_rpc_request_sync.rpc_id(1)
+
+
+func _broadcast_active() -> void:
+	if not _is_server():
+		return
+	var e := _entry(active_slot)
+	var wid := String(e.get("id", ""))
+	var tier := int(e.get("tier", 0))
+	if _has_remote_peers():
+		_sync_active.rpc(String(active_slot), wid, tier, _sw_seq)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _sync_active(slot, id, tier, sw_seq) -> void:
+	var s := multiplayer.get_remote_sender_id()
+	if s != 1 and s != 0:
+		return
+	_remote_id = StringName(str(id))
+	_remote_tier = int(tier)
+	var sl := StringName(str(slot))
+	if _is_local_owner():
+		if int(sw_seq) < _sw_seq:
+			return
+		if loadout != null and loadout.has_slot(sl) and sl != active_slot:
+			_set_active_internal(sl)
+			_on_active_changed(true)
+	else:
+		active_slot = sl
+		_emit_weapon_changed()
+
+
+func _after_loadout_change() -> void:
+	if loadout == null:
+		return
+	if not loadout.has_slot(active_slot):
+		_set_active_internal(_first_slot())
+	_send_loadout()
+	_broadcast_active()
+	_on_active_changed(false)
+	_write_owner_props(true)
+
+
+func _write_owner_props(force: bool = false) -> void:
+	if owner_player == null or not is_instance_valid(owner_player) or loadout == null:
+		return
+	var wid := get_active_weapon_id()
+	if not force and wid == _last_written_id:
+		return
+	_last_written_id = wid
+	if "weapon_id" in owner_player:
+		var cur: Variant = owner_player.get("weapon_id")
+		if cur is StringName:
+			owner_player.set("weapon_id", wid)
+		elif cur is String:
+			owner_player.set("weapon_id", String(wid))
+	if "loadout" in owner_player and owner_player.get("loadout") is Dictionary:
+		owner_player.set("loadout", loadout.to_summary())
+	# Tier for third-person models (ViewmodelFactory.build_world_model(weapon_id, tier)): a synced property if the
+	# Player declares one, plus meta "weapon_tier" (owner.loadout[slot].tier carries it through StateSync too).
+	var tier := int(_entry(active_slot).get("tier", 0))
+	if "weapon_tier" in owner_player and typeof(owner_player.get("weapon_tier")) == TYPE_INT:
+		owner_player.set("weapon_tier", tier)
+	owner_player.set_meta(&"weapon_tier", tier)
+	owner_player.set_meta(&"weapon_slot", active_slot)
+
+
+func _periodic_sync_tick(delta: float) -> void:
+	_periodic_t += delta
+	if _periodic_t < PERIODIC_SYNC_SEC:
+		return
+	_periodic_t = 0.0
+	if loadout == null:
+		return
+	for s in SLOTS:
+		var e := _entry(s)
+		if e.is_empty():
+			continue
+		if s == active_slot or float(e.get("cooldown", 0.0)) > 0.0:
+			_send_entry(s)
+
+
+# ============================================================================ world replication / relays
+func replicate_world(kind, data: Dictionary, _behavior = null) -> void:
+	if not _is_server() or not _has_remote_peers():
+		return
+	_world_fx.rpc(String(kind), _plain(data))
+
+
+func replicate_world_state(kind, uid, data: Dictionary, _behavior = null) -> void:
+	if not _is_server() or not _has_remote_peers():
+		return
+	_world_state.rpc(String(kind), int(uid), _plain(data))
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _world_fx(kind, data) -> void:
+	var s := multiplayer.get_remote_sender_id()
+	if (s != 1 and s != 0) or not (data is Dictionary):
+		return
+	var k := StringName(str(kind))
+	var beh: Script = Reg.for_world_kind(k, data)
+	if beh != null:
+		Reg.call_static(beh, &"replicate", [self, k, data])
+
+
+@rpc("any_peer", "call_remote", "unreliable")
+func _world_state(kind, uid, data) -> void:
+	var s := multiplayer.get_remote_sender_id()
+	if (s != 1 and s != 0) or not (data is Dictionary):
+		return
+	var d: Dictionary = (data as Dictionary).duplicate()
+	d["uid"] = int(uid)
+	d["op"] = "state"
+	d["state"] = true
+	var k := StringName(str(kind))
+	var beh: Script = Reg.for_world_kind(k, d)
+	if beh != null:
+		Reg.call_static(beh, &"replicate", [self, k, d])
+
+
+func _mp_root() -> Node:
+	if not is_inside_tree():
+		return null
+	var rp := NodePath("/root")
+	if multiplayer is SceneMultiplayer:
+		var r: NodePath = (multiplayer as SceneMultiplayer).root_path
+		if not r.is_empty():
+			rp = r
+	return get_node_or_null(rp)
+
+
+func relay_damage_dealt(target, dealt: float, crit: bool, pos: Vector3) -> void:
+	var peer := get_owner_peer_id()
+	if peer == _my_id():
+		return  # WeaponContext already emitted on this (host) bus; never re-emit.
+	if not _peer_connected(peer):
+		return
+	var root := _mp_root()
+	var path := ""
+	if root != null and target is Node and is_instance_valid(target) and (target as Node).is_inside_tree():
+		path = str(root.get_path_to(target as Node))
+	_rpc_damage_dealt.rpc_id(peer, path, dealt, crit, pos)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _rpc_damage_dealt(path, dealt, crit, pos) -> void:
+	var s := multiplayer.get_remote_sender_id()
+	if s != 1 and s != 0:
+		return
+	var t: Node = null
+	var root := _mp_root()
+	if root != null and str(path) != "":
+		t = root.get_node_or_null(NodePath(str(path)))
+	_emit_damage_dealt(t, float(dealt), bool(crit), pos if pos is Vector3 else Vector3.ZERO)
+
+
+func _emit_damage_dealt(t: Node, dealt: float, crit: bool, pos: Vector3) -> void:
+	var bus: Node = _get_autoload("EventBus")
+	if bus != null and bus.has_signal(&"damage_dealt"):
+		bus.emit_signal(&"damage_dealt", get_owner_peer_id(), t, dealt, crit, pos)
+
+
+func broadcast_kill_feed(entry: Dictionary) -> void:
+	if not _is_server():
+		return
+	var e: Dictionary = {}
+	for k in entry.keys():
+		var v: Variant = entry[k]
+		if v is Node:
+			e[k] = String((v as Node).name) if is_instance_valid(v) else ""
+		elif typeof(v) == TYPE_OBJECT:
+			continue
+		else:
+			e[k] = v
+	_emit_kill_feed(e)
+	if _has_remote_peers():
+		_rpc_kill_feed.rpc(e)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_kill_feed(entry) -> void:
+	var s := multiplayer.get_remote_sender_id()
+	if (s != 1 and s != 0) or not (entry is Dictionary):
+		return
+	_emit_kill_feed(entry)
+
+
+func _emit_kill_feed(e: Dictionary) -> void:
+	var bus: Node = _get_autoload("EventBus")
+	if bus != null and bus.has_signal(&"kill_feed"):
+		bus.emit_signal(&"kill_feed", e)
+
+
+func _on_ctx_kill(_weapon_id, _target, _headshot) -> void:
+	pass
+
+
+# ============================================================================ entry ticking / solo drone
+func _tick_entries(delta: float, now: float) -> void:
+	for s in SLOTS:
+		if not loadout.has_slot(s):
+			continue
+		var st: Dictionary = _stats(s)
+		var beh: Script = Reg.for_stats(st)
+		if beh == null or not Reg.has_fn(beh, &"tick_entry"):
+			continue
+		var firing: bool = (s == active_slot) and (now - _last_fire_t) < 0.25
+		var e: Dictionary = loadout.get_entry(s)
+		var dt := delta
+		if s == &"gadget1" or s == &"gadget2":
+			dt = delta * perk_mult(&"gadget_recharge")   # gadget recharge SPEED perk
+		Reg.call_static(beh, &"tick_entry", [e, st, dt, firing])
+		var cd := float(e.get("cooldown", 0.0))
+		if cd > 0.0:
+			_cd_max[s] = maxf(float(_cd_max.get(s, 0.0)), cd)
+		else:
+			_cd_max.erase(s)
+
+
+func _solo_drone_tick(delta: float) -> void:
+	_solo_t += delta
+	if _solo_t < SOLO_DRONE_CHECK_SEC:
+		return
+	_solo_t = 0.0
+	if not solo_drone_enabled or not combat_enabled or owner_player == null or not is_instance_valid(owner_player):
+		return
+	var players := get_tree().get_nodes_in_group(&"player")
+	if players.size() != 1 or players[0] != owner_player:
+		return
+	var beh: Script = Reg.behavior(&"deploy_drone")
+	if beh == null or not Reg.has_fn(beh, &"ensure_solo_drone"):
+		return
+	var wid: StringName = &""
+	var st: Dictionary = {}
+	var e: Dictionary = {}
+	if loadout != null:
+		for s in SLOTS:
+			if loadout.has_slot(s) and _kind(loadout.stats(s)) == &"deploy_drone":
+				wid = StringName(str(loadout.get_entry(s).get("id", "")))
+				st = loadout.stats(s)
+				e = loadout.get_entry(s)
+				break
+	if wid == &"":
+		for id in WeaponDB.all_ids():
+			var d: Dictionary = WeaponDB.get_def(id)
+			if str(d.get("kind", "")) == "deploy_drone":
+				wid = StringName(str(id))
+				break
+		if wid == &"":
+			return
+		st = WeaponDB.compute_stats(wid, 0, [])
+		if _solo_entry.is_empty():
+			_solo_entry = {"id": wid, "tier": 0, "mods": [], "mag": 0.0, "reserve": 0.0, "energy": 0.0, "charges": 0.0, "cooldown": 0.0, "state": {}}
+		e = _solo_entry
+	var ctx = Ctx.make(self, owner_player, wid, st, e)
+	Reg.call_static(beh, &"ensure_solo_drone", [ctx])
+
+
+# ============================================================================ reload
+func reload() -> bool:
+	if loadout == null or not _is_local_owner() and not _is_server():
+		return false
+	var slot := active_slot
+	if not _can_reload(slot):
+		return false
+	if not _rl.is_empty():
+		return false
+	_aiming = false
+	_cancel_charge()
+	if _is_server():
+		if not _host_begin_reload(slot):
+			return false
+		_rl = _hrl
+	else:
+		_rl = _make_reload(slot)
+		if _rl.is_empty():
+			return false
+		if _net_ok():
+			request_reload.rpc_id(1, String(slot))
+	if _is_local_owner():
+		sfx_weapon(StringName(str(_entry(slot).get("id", ""))), &"reload")
+	return true
+
+
+func _can_reload(slot: StringName) -> bool:
+	var st := _stats(slot)
+	var e := _entry(slot)
+	if st.is_empty() or e.is_empty():
+		return false
+	var mx := float(st.get("mag", 0))
+	if mx <= 0.0 or float(st.get("reload_sec", 0.0)) <= 0.0:
+		return false
+	if float(e.get("mag", 0.0)) >= mx - 1e-4:
+		return false
+	return float(e.get("reserve", 0.0)) > 0.0 or _infinite_reserve(st)
+
+
+func _make_reload(slot: StringName) -> Dictionary:
+	if not _can_reload(slot):
+		return {}
+	var st := _stats(slot)
+	var e := _entry(slot)
+	var single := str(st.get("reload_mode", _params(st).get("reload_mode", ""))) == "single"
+	var need := float(st.get("mag", 0)) - float(e.get("mag", 0.0))
+	if not _infinite_reserve(st):
+		need = minf(need, float(e.get("reserve", 0.0)))
+	var per := float(st.get("reload_per_round", _params(st).get("reload_per_round", _params(st).get("single_load_sec", 0.45))))
+	var total := float(st.get("reload_sec", 1.5))
+	var rs := perk_mult(&"reload")   # reload SPEED perk: higher = faster
+	per /= rs
+	total /= rs
+	if single:
+		total = per * ceilf(need)
+	return {"slot": slot, "total": maxf(0.01, total), "remaining": maxf(0.01, total), "single": single, "per": maxf(0.05, per),
+		"round_t": maxf(0.05, per), "loaded": 0.0, "need": ceilf(need)}
+
+
+func _host_begin_reload(slot: StringName) -> bool:
+	if _slot_block_reason(slot, false) == "downed" and slot != &"secondary":
+		return false
+	if not _hrl.is_empty():
+		return false
+	_hrl = _make_reload(slot)
+	return not _hrl.is_empty()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_reload(slot) -> void:
+	if not _is_server():
+		return
+	if multiplayer.get_remote_sender_id() != get_owner_peer_id():
+		return
+	var sl := StringName(str(slot))
+	if sl != active_slot or not _host_begin_reload(sl):
+		_send_entry(sl)
+
+
+func _move_rounds(slot: StringName, n: float) -> void:
+	var st := _stats(slot)
+	var e := _entry(slot)
+	if e.is_empty():
+		return
+	var mx := float(st.get("mag", 0))
+	var room := mx - float(e.get("mag", 0.0))
+	var take := minf(n, room)
+	if not _infinite_reserve(st):
+		take = minf(take, float(e.get("reserve", 0.0)))
+		e["reserve"] = float(e.get("reserve", 0.0)) - maxf(0.0, take)
+	e["mag"] = float(e.get("mag", 0.0)) + maxf(0.0, take)
+
+
+## Advances a reload; returns true when finished.
+func _reload_step(rl: Dictionary, delta: float) -> bool:
+	var slot := StringName(str(rl.get("slot", "")))
+	if not _can_reload(slot) and not bool(rl.get("single", false)):
+		return true
+	rl["remaining"] = float(rl["remaining"]) - delta
+	if bool(rl.get("single", false)):
+		rl["round_t"] = float(rl["round_t"]) - delta
+		while float(rl["round_t"]) <= 0.0:
+			if not _can_reload(slot):
+				return true
+			_move_rounds(slot, 1.0)
+			rl["loaded"] = float(rl["loaded"]) + 1.0
+			rl["round_t"] = float(rl["round_t"]) + float(rl["per"])
+			if not _can_reload(slot):
+				return true
+		return false
+	if float(rl["remaining"]) <= 0.0:
+		_move_rounds(slot, float(_stats(slot).get("mag", 0)))
+		return true
+	return false
+
+
+func _finish_reload_now(rl: Dictionary) -> void:
+	var slot := StringName(str(rl.get("slot", "")))
+	if bool(rl.get("single", false)):
+		return
+	_move_rounds(slot, float(_stats(slot).get("mag", 0)))
+
+
+func _host_reload_tick(delta: float) -> void:
+	if _hrl.is_empty():
+		return
+	var slot := StringName(str(_hrl.get("slot", "")))
+	var before := float(_entry(slot).get("mag", 0.0))
+	var done := _reload_step(_hrl, delta)
+	if float(_entry(slot).get("mag", 0.0)) != before or done:
+		_send_entry(slot)
+	if done:
+		if _rl == _hrl:
+			_rl = {}
+		_hrl = {}
+
+
+func _client_reload_tick(delta: float) -> void:
+	if _rl.is_empty():
+		return
+	if _reload_step(_rl, delta):
+		_rl = {}
+
+
+func _cancel_local_reload() -> void:
+	if _is_server():
+		_hrl = {}
+	_rl = {}
+
+
 func is_reloading() -> bool:
-	return _is_reloading
+	return not _rl.is_empty()
+
+
+# ============================================================================ switching
+func switch_slot(slot) -> bool:
+	var sl := StringName(str(slot))
+	if loadout == null or not loadout.has_slot(sl):
+		return false
+	if sl == active_slot:
+		return true
+	if _downed and sl != &"secondary":
+		return false
+	if _is_server():
+		_set_active_internal(sl)
+		_hrl = {}
+		_rl = {}
+		_sw_seq += 1
+		_broadcast_active()
+		_on_active_changed(true)
+		_write_owner_props(true)
+		return true
+	if not _is_local_owner():
+		return false
+	_sw_seq += 1
+	_set_active_internal(sl)
+	_rl = {}
+	_on_active_changed(true)
+	if _net_ok():
+		request_switch.rpc_id(1, String(sl), _sw_seq)
+	return true
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_switch(slot, sw_seq) -> void:
+	if not _is_server():
+		return
+	if multiplayer.get_remote_sender_id() != get_owner_peer_id():
+		return
+	var sl := StringName(str(slot))
+	_sw_seq = maxi(_sw_seq, int(sw_seq))
+	if loadout != null and loadout.has_slot(sl) and not (_downed and sl != &"secondary"):
+		_set_active_internal(sl)
+		_hrl = {}
+		_emit_weapon_changed()
+		_write_owner_props(true)
+	_broadcast_active()
+
+
+func _set_active_internal(sl: StringName) -> void:
+	active_slot = sl
+	_cancel_charge()
+	_hold_active = false
+	_buffer_until = -1.0
+	_aiming = false
+
+
+func _on_active_changed(animate_raise: bool) -> void:
+	if animate_raise:
+		_raise_t = 1.0
+		_equip_time = _now()
+		if _is_local_owner():   # 2D UI-ish cue: only the owning player hears their own equip (never the host for a peer)
+			sfx_weapon(get_active_weapon_id(), &"equip")
+	_emit_weapon_changed()
+	if _is_local_owner():
+		_swap_model()
+		var bus: Node = _get_autoload("EventBus")
+		var e := _entry(active_slot)
+		if bus != null and bus.has_signal(&"weapon_switched"):
+			bus.emit_signal(&"weapon_switched", get_active_weapon_id(), int(e.get("mag", 0.0)), int(e.get("reserve", 0.0)))
+	_refresh_mod_side_effects()
+
+
+## Owner-level side effects of mods (library_mode aggro meta on host; WeaponFX.sync_mod_effects locally).
+func _slot_mod_effects(slot: StringName) -> Dictionary:
+	var me: Variant = _stats(slot).get("mod_effects", {})
+	return me if me is Dictionary else {}
+
+
+func _refresh_mod_side_effects() -> void:
+	if owner_player == null or not is_instance_valid(owner_player):
+		return
+	# Library Mode: aggro radius multiplier from the ACTIVE weapon (host-authoritative; read by EnemyBase).
+	if _is_server():
+		var m := float(_slot_mod_effects(active_slot).get("aggro_radius_mult", 1.0))
+		if is_finite(m) and absf(m - 1.0) > 0.0001:
+			owner_player.set_meta(&"pve_aggro_radius_mult", m)
+		elif owner_player.has_meta(&"pve_aggro_radius_mult"):
+			owner_player.remove_meta(&"pve_aggro_radius_mult")
+	# Local cosmetic followers etc. (merged across all held slots; idempotent in WeaponFX).
+	if _is_local_owner() and loadout != null:
+		var merged := {}
+		for s in SLOTS:
+			if not loadout.has_slot(s):
+				continue
+			var eff := _slot_mod_effects(s)
+			for k in eff:
+				var v: Variant = eff[k]
+				if (v is float or v is int) and merged.has(k) and (merged[k] is float or merged[k] is int):
+					merged[k] = maxf(float(merged[k]), float(v))
+				else:
+					merged[k] = v
+		var fx := _wfx()
+		if fx != null and Reg.has_fn(fx, &"sync_mod_effects"):
+			fx.call(&"sync_mod_effects", owner_player, merged)
+
+
+func _emit_weapon_changed() -> void:
+	var bus: Node = _get_autoload("EventBus")
+	if bus != null and bus.has_signal(&"weapon_changed"):
+		bus.emit_signal(&"weapon_changed", get_owner_peer_id(), active_slot, get_active_weapon_id())
+
+
+func equip_weapon(weapon_id, _bypass_unlock: bool = false) -> bool:
+	if loadout == null:
+		return false
+	var sl: StringName = loadout.slot_for_id(weapon_id)
+	if sl == &"":
+		return false
+	return switch_slot(sl)
+
+
+func cycle_weapon(step: int = 1) -> bool:
+	if loadout == null:
+		return false
+	var avail: Array[StringName] = []
+	for s in CYCLE_SLOTS:
+		if loadout.has_slot(s):
+			avail.append(s)
+	if avail.is_empty():
+		return false
+	var i := avail.find(active_slot)
+	var ni := (i + (1 if step >= 0 else -1) + avail.size()) % avail.size() if i >= 0 else 0
+	return switch_slot(avail[ni])
+
+
+func get_active_slot() -> StringName:
+	return active_slot
+
+
+func set_downed(downed: bool) -> void:
+	_downed = downed
+	if downed:
+		_cancel_charge()
+		_aiming = false
+		if active_slot != &"secondary" and loadout != null and loadout.has_slot(&"secondary"):
+			switch_slot(&"secondary")
+
+
+# ============================================================================ public API (contract)
+func set_combat_enabled(enabled: bool) -> void:
+	combat_enabled = enabled
+	if not enabled:
+		_cancel_charge()
+		_aiming = false
+		_trigger_code = false
+
+
+func set_controls_enabled(enabled: bool) -> void:
+	controls_enabled = enabled
+	if not enabled:
+		_cancel_charge()
+		_aiming = false
+
+
+func set_viewmodel_visible(v: bool) -> void:
+	_viewmodel_visible = v
+	if _scale_pivot != null:
+		_scale_pivot.visible = v and _is_local_owner()
+
+
+## Programmatic trigger (tests / bots): held state, processed like the fire button.
+func set_trigger(pressed: bool) -> void:
+	_trigger_code = pressed
+
+
+func set_alt_trigger(pressed: bool) -> void:
+	_alt_code = pressed
+
+
+func set_aiming(aim: bool) -> void:
+	_aim_code = aim
+
+
+func get_active_weapon_id() -> StringName:
+	if loadout != null and loadout.has_slot(active_slot):
+		return StringName(str(loadout.get_entry(active_slot).get("id", "")))
+	return _remote_id
+
+
+func get_ammo_state() -> Dictionary:
+	var st := _stats(active_slot)
+	var e := _entry(active_slot)
+	var p := _params(st)
+	var g1 := _entry(&"gadget1")
+	var energy_max := float(p.get("battery", p.get("fuel", 0.0)))
+	var charges_max := float(p.get("charges", 0.0))
+	return {
+		"weapon_id": get_active_weapon_id(),
+		"slot": active_slot,
+		"name": str(st.get("name", "")),
+		"kind": _kind(st),
+		"fire_mode": fire_mode_label(st),
+		"fire_mode_raw": _fire_mode(st),
+		"tier": int(e.get("tier", _remote_tier)),
+		"tier_name": str(st.get("tier_name", "")),
+		"tier_color": st.get("tier_color", Color.WHITE),
+		"mag": int(floorf(float(e.get("mag", 0.0)) + 1e-4)),
+		"mag_f": float(e.get("mag", 0.0)),
+		"reserve": int(float(e.get("reserve", 0.0))),
+		"mag_size": int(st.get("mag", 0)),
+		"max_mag": int(st.get("mag", 0)),
+		"max_reserve": int(st.get("reserve", 0)),
+		"infinite_reserve": _infinite_reserve(st),
+		"energy": float(e.get("energy", 0.0)),
+		"energy_max": energy_max,
+		"max_energy": energy_max,
+		"charges": float(e.get("charges", 0.0)),
+		"charges_max": charges_max,
+		"max_charges": charges_max,
+		"cooldown": float(e.get("cooldown", 0.0)),
+		"cooldown_max": float(_cd_max.get(active_slot, float(e.get("cooldown", 0.0)))),
+		"reload_sec": float(st.get("reload_sec", 0.0)) / perk_mult(&"reload"),
+		"is_reloading": is_reloading(),
+		"reload_remaining": float(_rl.get("remaining", 0.0)),
+		"reload_total": float(_rl.get("total", 0.0)),
+		"charge": get_charge_progress(),
+		"grenade_type": StringName(str(g1.get("id", ""))),
+		"grenade_count": int(float(g1.get("mag", 0.0))),
+	}
 
 
 func is_aiming() -> bool:
-	return _is_aiming
+	return _aiming
 
 
 func get_ads_blend() -> float:
 	return _ads_blend
 
 
-func get_crosshair_target_info() -> Dictionary:
-	var phys_frame: int = Engine.get_physics_frames()
-	if phys_frame == _cached_crosshair_phys_frame and not _cached_crosshair_info.is_empty():
-		return _cached_crosshair_info.duplicate()
-
-	var info: Dictionary = {
-		"kind": &"none",
-		"name": "",
-		"hp": 0.0,
-		"max_hp": 0.0,
-		"shield": 0.0,
-		"max_shield": 0.0,
-		"is_boss": false,
-	}
-	var aim: Dictionary = _get_aim_ray_basis()
-	var origin: Vector3 = aim["origin"] as Vector3
-	var dir: Vector3 = aim["dir"] as Vector3
-	if origin.is_finite() and dir.is_finite() and dir.length_squared() > 1e-6:
-		var hit: Dictionary = _cast_player_ray(origin, dir, MAX_HITSCAN_RANGE)
-		if not hit.is_empty():
-			var collider: Object = hit.get("collider", null)
-			var enemy_node: Node = _find_crosshair_enemy_node(collider)
-			if enemy_node != null and is_instance_valid(enemy_node):
-				var is_alive_enemy: bool = true
-				if enemy_node.has_method(&"is_alive"):
-					is_alive_enemy = bool(enemy_node.call(&"is_alive"))
-				elif "is_dead" in enemy_node:
-					is_alive_enemy = not bool(enemy_node.get("is_dead"))
-				if is_alive_enemy:
-					info["kind"] = &"enemy"
-					info["name"] = _resolve_entity_display_name(enemy_node, false)
-					info["hp"] = maxf(0.0, float(enemy_node.get("hp"))) if "hp" in enemy_node else 0.0
-					info["max_hp"] = maxf(0.0, float(enemy_node.get("max_hp"))) if "max_hp" in enemy_node else 0.0
-					info["shield"] = maxf(0.0, float(enemy_node.get("shield"))) if "shield" in enemy_node else 0.0
-					info["max_shield"] = maxf(0.0, float(enemy_node.get("max_shield"))) if "max_shield" in enemy_node else 0.0
-					info["is_boss"] = (
-						enemy_node.is_in_group(&"boss")
-						or ("is_boss" in enemy_node and bool(enemy_node.get("is_boss")))
-					)
-			else:
-				var ally_node: Node = _find_crosshair_ally_node(collider)
-				if ally_node != null and is_instance_valid(ally_node):
-					info["kind"] = &"ally"
-					info["name"] = _resolve_entity_display_name(ally_node, true)
-
-	_cached_crosshair_phys_frame = phys_frame
-	_cached_crosshair_info = info
-	return info.duplicate()
-
-
 func get_charge_progress() -> float:
-	if _active_weapon_id != SchemasScript.WEAPON_LORENTZ_RAILGUN:
+	if not _charging:
 		return 0.0
-	var spec: SchemasScript.WeaponSpec = _specs[_active_weapon_id]
-	if spec.charge_sec <= 1e-4:
-		return 1.0
-	return clampf(_railgun_charge_sec / spec.charge_sec, 0.0, 1.0)
+	var st := _stats(_charge_slot)
+	var p := _params(st)
+	if _fire_mode(st) == &"melee_charge":
+		return clampf(_charge_t / maxf(0.05, float(p.get("slam_hold_sec", 0.7))), 0.0, 1.0)
+	return clampf(_charge_t / maxf(0.01, float(st.get("charge_sec", p.get("charge_sec", 0.5)))), 0.0, 1.0)
 
 
 func start_railgun_charge() -> bool:
-	if not combat_enabled or _is_player_in_vehicle():
-		_railgun_charging = false
-		_railgun_charge_sec = 0.0
-		_railgun_charge_from_input = false
-		_update_railgun_charge_visuals(0.0)
+	var st := _stats(active_slot)
+	if _fire_mode(st) != &"charge":
 		return false
-	if _active_weapon_id != SchemasScript.WEAPON_LORENTZ_RAILGUN:
-		return false
-	if _is_reloading or _fire_cooldown > 0.0:
-		return false
-	var ammo: Dictionary = _read_ammo(_active_weapon_id)
-	if int(ammo["mag"]) <= 0:
-		_play_sfx_2d(&"sfx_weapon_dry_fire")
-		if int(ammo["reserve"]) > 0:
-			reload()
-		return false
-	if not _railgun_charging:
-		_railgun_charging = true
-		_railgun_charge_sec = 0.0
-		_railgun_charge_from_input = false
-		_play_sfx_2d(&"sfx_railgun_charge")
-	return true
+	_begin_charge(st)
+	return _charging
 
 
-func update_railgun_charge(delta: float) -> bool:
-	if not combat_enabled or _is_player_in_vehicle():
-		_railgun_charging = false
-		_railgun_charge_sec = 0.0
-		_railgun_charge_from_input = false
-		_update_railgun_charge_visuals(0.0)
-		return false
-	if not _railgun_charging or _active_weapon_id != SchemasScript.WEAPON_LORENTZ_RAILGUN:
-		return false
-	if not is_finite(delta) or delta <= 0.0:
-		return false
-	var spec: SchemasScript.WeaponSpec = _specs[_active_weapon_id]
-	_railgun_charge_sec = minf(_railgun_charge_sec + delta, spec.charge_sec)
-	_update_railgun_charge_visuals(get_charge_progress())
-	if _railgun_charge_sec >= spec.charge_sec:
-		_railgun_charging = false
-		_railgun_charge_sec = 0.0
-		_railgun_charge_from_input = false
-		_update_railgun_charge_visuals(0.0)
-		return _discharge_active_weapon()
+func update_railgun_charge(_a = null, _b = null) -> void:
+	pass
+
+
+func fire_primary() -> bool:
+	var st := _stats(active_slot)
+	var p: Dictionary = {}
+	var mode := _fire_mode(st)
+	if mode == &"charge":
+		p = _charge_release_params(st) if _charging else {"charge": 1.0, "hold_sec": float(st.get("charge_sec", 0.5))}
+		_cancel_charge()
+	elif mode == &"melee_charge":
+		p = _charge_release_params(st) if _charging else {"slam": false, "hold_sec": 0.0, "charge": 0.0}
+		_cancel_charge()
+	return _try_fire(active_slot, p, false)
+
+
+func fire_secondary() -> bool:
+	var st := _stats(active_slot)
+	if _has_alt(st):
+		return _try_fire(active_slot, {}, true)
 	return false
 
 
-func get_weapon_mesh_node(weapon_id: StringName) -> Node3D:
-	return _weapon_models.get(weapon_id, null) as Node3D
+func fire_secondary_at(_target = null) -> bool:
+	return fire_secondary()
 
 
-func get_muzzle_world_position() -> Vector3:
-	var muzzle: Marker3D = _weapon_muzzles.get(_active_weapon_id, null) as Marker3D
-	if muzzle != null and muzzle.is_inside_tree():
-		return muzzle.global_position
-	var aim: Dictionary = _get_aim_ray_basis()
-	return (aim["origin"] as Vector3) + (aim["dir"] as Vector3) * 0.45
+func throw_grenade() -> bool:
+	return _try_fire(&"gadget1", {}, false)
 
 
-func get_active_grenade_type() -> StringName:
-	var gs: Node = _game_state()
-	if gs != null:
-		var gid: Variant = gs.get(&"active_grenade_id")
-		if gid is StringName and SchemasScript.ALL_GRENADE_IDS.has(gid):
-			return gid
-	return _fallback_grenade_id
+func toggle_grenade_type() -> bool:
+	return _try_fire(&"gadget2", {}, false)
 
 
 func get_grenade_count() -> int:
-	var gs: Node = _game_state()
-	if gs != null:
-		return int(gs.get(&"grenade_count"))
-	return _fallback_grenade_count
+	return int(float(_entry(&"gadget1").get("mag", 0.0)))
+
+
+func get_active_grenade_type() -> StringName:
+	return StringName(str(_entry(&"gadget1").get("id", "")))
 
 
 func get_active_vfx_count() -> int:
-	return _active_vfx.size()
+	return 0
 
 
 func get_active_rail_trail_count() -> int:
-	var count: int = 0
-	for entry: Dictionary in _active_vfx:
-		if StringName(entry.get("kind", &"")) == &"rail_trail":
-			count += 1
-	return count
+	return 0
+
+
+func get_weapon_mesh_node(weapon_id = null) -> Node3D:
+	if weapon_id == null or StringName(str(weapon_id)) == _model_id:
+		return _model
+	for k in _models.keys():
+		if String(k).begins_with(String(weapon_id) + "|"):
+			return _models[k] as Node3D
+	return null
+
+
+static func compute_expected_damage(weapon_id, weakpoint: bool = false, frozen: bool = false, shielded: bool = false) -> float:
+	var st: Dictionary = WeaponDB.compute_stats(StringName(str(weapon_id)), 0, [])
+	var base := float(WeaponDB.expected_damage(StringName(str(weapon_id)), 0, []))
+	if weakpoint:
+		base *= float(st.get("weakpoint_mult", 1.0))
+	if frozen:
+		base *= float(st.get("frozen_mult", 1.0))
+	if shielded:
+		base *= float(st.get("shield_mult", 1.0))
+	return base
 
 
 func apply_look_sway(delta_yaw: float, delta_pitch: float) -> void:
 	if not is_finite(delta_yaw) or not is_finite(delta_pitch):
 		return
-	_sway_offset.x = clampf(_sway_offset.x - delta_yaw * 0.22, -0.045, 0.045)
-	_sway_offset.y = clampf(_sway_offset.y - delta_pitch * 0.18, -0.035, 0.035)
+	_sway.x = clampf(_sway.x - delta_yaw * 0.22, -0.045, 0.045)
+	_sway.y = clampf(_sway.y - delta_pitch * 0.18, -0.035, 0.035)
 
 
-func update_locomotion_state(speed_norm: float, is_grounded: bool, is_sliding: bool) -> void:
-	_loco_speed_norm = clampf(speed_norm, 0.0, 1.5) if is_finite(speed_norm) else 0.0
-	_loco_grounded = is_grounded
-	_loco_sliding = is_sliding
+func update_locomotion_state(speed_norm: float, grounded: bool, sliding: bool) -> void:
+	_loco_speed = clampf(speed_norm, 0.0, 1.5) if is_finite(speed_norm) else 0.0
+	_loco_grounded = grounded
+	_loco_sliding = sliding
 
 
-func equip_weapon(weapon_id: StringName, bypass_unlock: bool = false) -> bool:
-	if not SchemasScript.ALL_WEAPON_IDS.has(weapon_id) or not _specs.has(weapon_id):
-		return false
-
-	var gs: Node = _game_state()
-	if gs != null:
-		var unlocked: bool = bool(gs.call(&"has_weapon", weapon_id))
-		if not unlocked and not bypass_unlock:
-			return false
-		_cancel_transient_actions()
-		_active_weapon_id = weapon_id
-		if unlocked:
-			# GameState.set_active_weapon ALREADY emits EventBus.weapon_switched ONCE.
-			gs.call(&"set_active_weapon", weapon_id)
-		else:
-			# Bypass unlock: ensure default ammo exists, update active_weapon_id, emit ONCE.
-			var cur_ammo: Dictionary = gs.call(&"get_weapon_ammo", weapon_id)
-			var spec: SchemasScript.WeaponSpec = _specs[weapon_id]
-			if int(cur_ammo.get("mag", 0)) == 0 and int(cur_ammo.get("reserve", 0)) == 0:
-				gs.call(&"set_weapon_ammo", weapon_id, spec.mag_size, spec.max_reserve)
-				cur_ammo = {"mag": spec.mag_size, "reserve": spec.max_reserve}
-			gs.set(&"active_weapon_id", weapon_id)
-			var bus: Node = _event_bus()
-			if bus != null:
-				bus.emit_signal(
-					&"weapon_switched",
-					weapon_id,
-					int(cur_ammo["mag"]),
-					int(cur_ammo["reserve"])
-				)
-	else:
-		_cancel_transient_actions()
-		_active_weapon_id = weapon_id
-		var ammo: Dictionary = _read_ammo(weapon_id)
-		var bus_no_gs: Node = _event_bus()
-		if bus_no_gs != null:
-			bus_no_gs.emit_signal(
-				&"weapon_switched",
-				weapon_id,
-				int(ammo["mag"]),
-				int(ammo["reserve"])
-			)
-
-	_apply_active_weapon_visibility()
-	_raise_timer = _raise_duration
-	if _event_bus() == null:
-		_play_sfx_2d(&"sfx_weapon_switch")
-	return true
-
-
-func cycle_weapon(step: int = 1) -> StringName:
-	var unlocked: Array[StringName] = _get_unlocked_weapons()
-	if unlocked.is_empty():
-		return _active_weapon_id
-	var cur_idx: int = unlocked.find(_active_weapon_id)
-	if cur_idx < 0:
-		cur_idx = 0
-	var count: int = unlocked.size()
-	var dir_step: int = 1 if step >= 0 else -1
-	var next_idx: int = (cur_idx + dir_step + count) % count
-	var target_id: StringName = unlocked[next_idx]
-	if target_id != _active_weapon_id:
-		equip_weapon(target_id, false)
-	return _active_weapon_id
-
-
-func fire_primary() -> bool:
-	if not combat_enabled or _is_player_in_vehicle():
-		return false
-	if _is_reloading or _fire_cooldown > 0.0:
-		return false
-	_railgun_charging = false
-	_railgun_charge_sec = 0.0
-	_railgun_charge_from_input = false
-	_update_railgun_charge_visuals(0.0)
-	return _discharge_active_weapon()
-
-
-func fire_secondary() -> bool:
-	var aim: Dictionary = _get_aim_ray_basis()
-	return _execute_secondary_arc_pin(aim["origin"] as Vector3, aim["dir"] as Vector3)
-
-
-func fire_secondary_at(aim_world_pos: Vector3) -> bool:
-	if not aim_world_pos.is_finite():
-		return false
-	var aim: Dictionary = _get_aim_ray_basis()
-	var aim_origin: Vector3 = aim["origin"] as Vector3
-	if not aim_origin.is_finite():
-		return false
-	var to_target: Vector3 = aim_world_pos - aim_origin
-	if to_target.length_squared() <= 1e-8:
-		return false
-	return _execute_secondary_arc_pin(aim_origin, to_target.normalized())
-
-
-func _execute_secondary_arc_pin(aim_origin: Vector3, aim_dir: Vector3) -> bool:
-	if not combat_enabled or _is_player_in_vehicle():
-		return false
-	if _active_weapon_id != SchemasScript.WEAPON_COIL_NAILER:
-		return false
-	if _is_reloading or _secondary_cooldown > 0.0:
-		return false
-	if not aim_origin.is_finite() or not aim_dir.is_finite() or aim_dir.length_squared() <= 1e-8:
-		return false
-	var norm_dir: Vector3 = aim_dir.normalized()
-
-	var ammo: Dictionary = _read_ammo(_active_weapon_id)
-	var mag: int = int(ammo["mag"])
-	var reserve: int = int(ammo["reserve"])
-	if mag < ARC_PIN_AMMO_COST:
-		_play_sfx_2d(&"sfx_weapon_dry_fire")
-		if reserve > 0:
-			reload()
-		return false
-
-	mag -= ARC_PIN_AMMO_COST
-	_write_ammo(_active_weapon_id, mag, reserve)
-	_secondary_cooldown = ARC_PIN_COOLDOWN_SEC
-	_shot_seq_id += 1
-
-	var muzzle_pos: Vector3 = get_muzzle_world_position()
-
-	var hit: Dictionary = {}
-	var hit_end: Vector3 = aim_origin + norm_dir * ARC_PIN_RANGE_M
-	var space_state: PhysicsDirectSpaceState3D = _get_space_state()
-	if space_state != null:
-		var arc_exclude: Array[RID] = _get_owner_exclude_rids()
-		for _arc_step: int in range(RAY_PASSTHROUGH_MAX_STEPS):
-			var arc_q: PhysicsRayQueryParameters3D = PhysicsLayersScript.make_ray_query(
-				aim_origin,
-				hit_end,
-				PhysicsLayersScript.MASK_PROJ_PLAYER,
-				arc_exclude,
-				true,
-				true
-			)
-			arc_q.hit_from_inside = true
-			var arc_hit: Dictionary = space_state.intersect_ray(arc_q)
-			if arc_hit.is_empty():
-				break
-			var arc_rid: Variant = arc_hit.get("rid", RID())
-			var arc_col: Object = arc_hit.get("collider", null)
-			if arc_col == null or not is_instance_valid(arc_col) or _is_non_combat_area(arc_col):
-				if arc_rid is RID and (arc_rid as RID).is_valid() and not arc_exclude.has(arc_rid as RID):
-					arc_exclude.append(arc_rid as RID)
-					continue
-				break
-			if _is_same_or_related_to_owner(arc_col):
-				if arc_rid is RID and (arc_rid as RID).is_valid() and not arc_exclude.has(arc_rid as RID):
-					arc_exclude.append(arc_rid as RID)
-					continue
-				break
-			hit = arc_hit
-			break
-
-	if not hit.is_empty():
-		hit_end = hit.get("position", hit_end)
-		var resolved: Dictionary = _resolve_hit_target(hit.get("collider", null))
-		var target_owner: Node = resolved["owner"]
-		var is_wp: bool = bool(resolved["is_weakpoint"])
-		if target_owner != null and is_instance_valid(target_owner):
-			var primary_id: int = target_owner.get_instance_id()
-			var target_wet: bool = _is_target_wet(target_owner)
-			if is_wp:
-				_notify_weakpoint_hit(target_owner, hit_end)
-			else:
-				_clear_weakpoint_hit(target_owner)
-			if target_owner.has_method(&"apply_damage"):
-				var oc: float = _get_overcharge_multiplier()
-				var arc_dmg: float = ARC_PIN_DAMAGE * oc if oc > 1.0 else ARC_PIN_DAMAGE
-				target_owner.call(&"apply_damage", arc_dmg, hit_end, _owner_player, &"emp", is_wp)
-			if is_instance_valid(target_owner) and target_owner.has_method(&"apply_emp"):
-				target_owner.call(&"apply_emp", ARC_PIN_STUN_SEC, 0.0, _owner_player)
-			if target_wet:
-				_chain_arc_pin_shock(hit_end, primary_id)
-
-	_spawn_beam_vfx(
-		muzzle_pos,
-		hit_end,
-		0.018,
-		COL_CRYO_CYAN.lerp(COL_GOLD_HDR, 0.35),
-		3.6,
-		ARC_BEAM_DURATION_SEC,
-		&"arc_beam"
-	)
-
-	_trigger_weapon_kick(0.055, 0.032, 0.008, 0.16)
-	_led_flare_timer = 0.25
-	_flash_muzzle(COL_CRYO_CYAN, 2.6)
-
-	var bus: Node = _event_bus()
-	if bus != null:
-		bus.emit_signal(&"weapon_fired", _active_weapon_id, muzzle_pos, mag, reserve)
-	else:
-		_play_sfx_3d(&"sfx_coil_arc_pin", muzzle_pos)
-	return true
-
-
-func reload() -> bool:
-	if not combat_enabled or _is_player_in_vehicle() or _is_reloading:
-		return false
-	var spec: SchemasScript.WeaponSpec = _specs.get(_active_weapon_id, null)
-	if spec == null:
-		return false
-	var ammo: Dictionary = _read_ammo(_active_weapon_id)
-	var mag: int = int(ammo["mag"])
-	var reserve: int = int(ammo["reserve"])
-	if mag >= spec.mag_size or reserve <= 0:
-		return false
-
-	_railgun_charging = false
-	_railgun_charge_sec = 0.0
-	_railgun_charge_from_input = false
-	_update_railgun_charge_visuals(0.0)
-	_is_reloading = true
-	_reload_total = maxf(0.1, spec.reload_sec)
-	_reload_remaining = _reload_total
-	_play_sfx_2d(&"sfx_weapon_reload")
-	return true
-
-
-func toggle_grenade_type() -> StringName:
-	var gs: Node = _game_state()
-	var new_id: StringName
-	if gs != null and gs.has_method(&"toggle_grenade_type"):
-		new_id = gs.call(&"toggle_grenade_type") as StringName
-	else:
-		if _fallback_grenade_id == SchemasScript.GRENADE_EMP:
-			_fallback_grenade_id = SchemasScript.GRENADE_THERMITE
-		else:
-			_fallback_grenade_id = SchemasScript.GRENADE_EMP
-		new_id = _fallback_grenade_id
-	_play_sfx_2d(&"sfx_weapon_switch")
-	return new_id
-
-
-func throw_grenade() -> bool:
-	if not combat_enabled or _is_player_in_vehicle() or _grenade_cooldown > 0.0:
-		return false
-	var count: int = get_grenade_count()
-	if count <= 0:
-		_play_sfx_2d(&"sfx_weapon_dry_fire")
-		return false
-
-	var gtype: StringName = get_active_grenade_type()
-	var gs: Node = _game_state()
-	if gs != null:
-		gs.set(&"grenade_count", maxi(0, count - 1))
-	else:
-		_fallback_grenade_count = maxi(0, count - 1)
-	_grenade_cooldown = GRENADE_THROW_COOLDOWN_SEC
-
-	var aim: Dictionary = _get_aim_ray_basis()
-	var origin: Vector3 = (aim["origin"] as Vector3) + (aim["dir"] as Vector3) * 0.65
-	var velocity: Vector3 = (aim["dir"] as Vector3) * GRENADE_THROW_SPEED + Vector3.UP * GRENADE_THROW_UP_SPEED
-
-	_play_sfx_3d(&"sfx_grenade_throw", origin)
-
-	var pm: Node = _get_projectile_manager()
-	if pm != null and pm.has_method(&"spawn_grenade"):
-		pm.call(&"spawn_grenade", origin, velocity, gtype, _owner_player)
-		return true
-
-	# Standalone ballistic grenade with world-space Layer-1 visual orb
-	var orb: MeshInstance3D = _spawn_grenade_orb(origin, gtype)
-	_active_grenades.append({
-		"pos": origin,
-		"vel": velocity,
-		"type": gtype,
-		"fuse": GRENADE_FUSE_SEC,
-		"node": orb,
-	})
-	return true
-
-
-func detonate_grenade_at(world_pos: Vector3, grenade_type: StringName = &"") -> int:
-	var fallback_pos: Vector3 = global_position if is_inside_tree() else position
-	var safe_pos: Vector3 = world_pos if world_pos.is_finite() else fallback_pos
-	var gtype: StringName = grenade_type if grenade_type != &"" else get_active_grenade_type()
-
-	var pm: Node = _get_projectile_manager()
-	if gtype == SchemasScript.GRENADE_EMP:
-		var hit_count: int = 0
-		if pm != null and pm.has_method(&"detonate_emp"):
-			hit_count = int(pm.call(
-				&"detonate_emp", safe_pos, GRENADE_EMP_RADIUS, GRENADE_EMP_STUN_SEC, GRENADE_EMP_DAMAGE, _owner_player
-			))
-		else:
-			var targets: Array[Node3D] = _find_radius_targets(safe_pos, GRENADE_EMP_RADIUS, true)
-			for target: Node3D in targets:
-				if target.has_method(&"apply_emp"):
-					target.call(&"apply_emp", GRENADE_EMP_STUN_SEC, GRENADE_EMP_DAMAGE, _owner_player)
-					hit_count += 1
-				elif target.has_method(&"apply_damage"):
-					target.call(&"apply_damage", GRENADE_EMP_DAMAGE, safe_pos, _owner_player, &"emp", false)
-					hit_count += 1
-			_start_global_emp_wave(safe_pos)
-			_spawn_blast_sphere_vfx(safe_pos, GRENADE_EMP_RADIUS * 0.45, COL_CRYO_CYAN, 3.4, EMP_WAVE_DURATION_SEC, &"emp_ring")
-			var bus: Node = _event_bus()
-			if bus != null:
-				bus.emit_signal(&"emp_detonated", safe_pos, GRENADE_EMP_RADIUS)
-			else:
-				_play_sfx_3d(&"sfx_emp_blast", safe_pos)
-		_add_proximity_trauma(safe_pos, 22.0, 0.45)
-		return hit_count
-
-	# Thermite blast
-	var therm_hits: int = 0
-	if pm != null and pm.has_method(&"detonate_thermite"):
-		therm_hits = int(pm.call(
-			&"detonate_thermite", safe_pos, GRENADE_THERMITE_RADIUS, GRENADE_THERMITE_DAMAGE, _owner_player
-		))
-	else:
-		var targets_t: Array[Node3D] = _find_radius_targets(safe_pos, GRENADE_THERMITE_RADIUS, true)
-		for target_t: Node3D in targets_t:
-			if target_t.has_method(&"apply_damage"):
-				target_t.call(&"apply_damage", GRENADE_THERMITE_DAMAGE, safe_pos, _owner_player, &"thermite", false)
-				therm_hits += 1
-		_spawn_blast_sphere_vfx(safe_pos, GRENADE_THERMITE_RADIUS * 0.35, COL_THERMITE_ORANGE, 4.2, THERMITE_FLASH_DURATION_SEC, &"thermite_flash")
-		_play_sfx_3d(&"sfx_grenade_thermite", safe_pos)
-	_add_proximity_trauma(safe_pos, 18.0, 0.50)
-	return therm_hits
-
-
-# ==============================================================================
-# Input, Physics & Viewmodel Animation Loops
-# ==============================================================================
-
-func _unhandled_input(event: InputEvent) -> void:
-	if not combat_enabled or _is_player_in_vehicle():
-		return
-
-	if event.is_action_pressed(&"weapon_1"):
-		equip_weapon(SchemasScript.WEAPON_COIL_NAILER, false)
-	elif event.is_action_pressed(&"weapon_2"):
-		equip_weapon(SchemasScript.WEAPON_CRYO_SCATTER, false)
-	elif event.is_action_pressed(&"weapon_3"):
-		equip_weapon(SchemasScript.WEAPON_ZUCROW_CARBINE, false)
-	elif event.is_action_pressed(&"weapon_4"):
-		equip_weapon(SchemasScript.WEAPON_LORENTZ_RAILGUN, false)
-	elif event.is_action_pressed(&"weapon_next"):
-		if not _is_cyberdeck_visor_active():
-			cycle_weapon(1)
-	elif event.is_action_pressed(&"weapon_prev"):
-		if not _is_cyberdeck_visor_active():
-			cycle_weapon(-1)
-	elif event.is_action_pressed(&"reload"):
-		reload()
-	elif event.is_action_pressed(&"toggle_grenade"):
-		toggle_grenade_type()
-	elif event.is_action_pressed(&"throw_grenade"):
-		throw_grenade()
-	elif event.is_action_pressed(&"fire_primary"):
-		if not (event is InputEventMouseButton) or _can_accept_interactive_mouse_fire():
-			var spec_p: SchemasScript.WeaponSpec = _specs.get(_active_weapon_id, null)
-			if spec_p != null and not spec_p.is_full_auto and _active_weapon_id != SchemasScript.WEAPON_LORENTZ_RAILGUN:
-				_fire_input_buffer = FIRE_BUFFER_SEC
-	elif event.is_action_pressed(&"fire_secondary"):
-		if not (event is InputEventMouseButton) or _can_accept_interactive_mouse_fire():
-			if _active_weapon_id == SchemasScript.WEAPON_COIL_NAILER:
-				fire_secondary()
-
-
-func _physics_process(delta: float) -> void:
-	if not is_finite(delta) or delta <= 0.0:
-		return
-
-	if _fire_cooldown > 0.0:
-		_fire_cooldown = maxf(0.0, _fire_cooldown - delta)
-	if _secondary_cooldown > 0.0:
-		_secondary_cooldown = maxf(0.0, _secondary_cooldown - delta)
-	if _grenade_cooldown > 0.0:
-		_grenade_cooldown = maxf(0.0, _grenade_cooldown - delta)
-	if _spread_heat > 0.0:
-		_spread_heat = maxf(0.0, _spread_heat - 3.5 * delta)
-
-	if _is_reloading:
-		_reload_remaining -= delta
-		if _reload_remaining <= 0.0:
-			_complete_reload()
-
-	# Interactive primary fire, semi-auto input buffer, ADS focus & railgun charge handling
-	var can_mouse_fire: bool = _can_accept_interactive_mouse_fire()
-	if combat_enabled and not _is_player_in_vehicle():
-		_is_aiming = (
-			not _is_reloading
-			and _supports_aim_focus()
-			and can_mouse_fire
-			and Input.is_action_pressed(&"fire_secondary")
-		)
-		var spec: SchemasScript.WeaponSpec = _specs.get(_active_weapon_id, null)
-		if spec != null:
-			if _active_weapon_id == SchemasScript.WEAPON_LORENTZ_RAILGUN:
-				_fire_input_buffer = 0.0
-				if can_mouse_fire and Input.is_action_pressed(&"fire_primary") and not _is_reloading and _fire_cooldown <= 0.0:
-					if not _railgun_charging:
-						if start_railgun_charge():
-							_railgun_charge_from_input = true
-					else:
-						update_railgun_charge(delta)
-				elif _railgun_charging and _railgun_charge_from_input:
-					_railgun_charging = false
-					_railgun_charge_sec = 0.0
-					_railgun_charge_from_input = false
-					_update_railgun_charge_visuals(0.0)
-			elif spec.is_full_auto:
-				_fire_input_buffer = 0.0
-				if can_mouse_fire and Input.is_action_pressed(&"fire_primary"):
-					fire_primary()
-			else:
-				if can_mouse_fire and Input.is_action_just_pressed(&"fire_primary"):
-					_fire_input_buffer = FIRE_BUFFER_SEC
-				elif not can_mouse_fire:
-					_fire_input_buffer = 0.0
-				if _fire_input_buffer > 0.0 and not _is_reloading and _fire_cooldown <= 0.0:
-					if fire_primary():
-						_fire_input_buffer = 0.0
-				if _fire_input_buffer > 0.0:
-					_fire_input_buffer = maxf(0.0, _fire_input_buffer - delta)
-	else:
-		_is_aiming = false
-		_fire_input_buffer = 0.0
-
-	_step_active_grenades(delta)
-	_step_global_emp_wave(delta)
-	_step_active_vfx(delta)
-
-
-func _process(delta: float) -> void:
-	if not is_finite(delta) or delta <= 0.0:
-		return
-
-	var decay: float = 1.0 - exp(-12.0 * delta)
-	_sway_offset = _sway_offset.lerp(Vector2.ZERO, decay)
-	_recoil_z = lerpf(_recoil_z, 0.0, 1.0 - exp(-16.0 * delta))
-	_recoil_pitch = lerpf(_recoil_pitch, 0.0, 1.0 - exp(-14.0 * delta))
-
-	var ads_target: float = 1.0 if (_is_aiming and combat_enabled and not _is_player_in_vehicle() and not _is_reloading) else 0.0
-	_ads_blend = lerpf(_ads_blend, ads_target, 1.0 - exp(-ADS_BLEND_SPEED * delta))
-	if absf(_ads_blend - ads_target) < 0.001:
-		_ads_blend = ads_target
-	if _ads_blend > 0.0 or _ads_fov_applied:
-		if _aim_camera != null and is_instance_valid(_aim_camera) and _aim_camera.has_method(&"set_fov_modifier"):
-			_aim_camera.call(&"set_fov_modifier", ADS_FOV_OFFSET_DEG * _ads_blend)
-		_ads_fov_applied = (_ads_blend > 0.0)
-
-	if _raise_timer > 0.0:
-		_raise_timer = maxf(0.0, _raise_timer - delta)
-	if _pump_timer > 0.0:
-		_pump_timer = maxf(0.0, _pump_timer - delta)
-	if _led_flare_timer > 0.0:
-		_led_flare_timer = maxf(0.0, _led_flare_timer - delta)
-	if _muzzle_flash_timer > 0.0:
-		_muzzle_flash_timer = maxf(0.0, _muzzle_flash_timer - delta)
-		var flash_alive: bool = (_muzzle_flash_timer > 0.0)
-		var flash_t: float = clampf(_muzzle_flash_timer / MUZZLE_FLASH_DURATION_SEC, 0.0, 1.0)
-		if _muzzle_light != null:
-			_muzzle_light.visible = flash_alive
-			if flash_alive:
-				_muzzle_light.light_energy = _muzzle_flash_base_energy * flash_t
-		if _muzzle_flash_mesh != null:
-			_muzzle_flash_mesh.visible = flash_alive
-			if flash_alive:
-				var s_cur: float = _muzzle_flash_base_scale * lerpf(0.45, 1.0, flash_t)
-				_muzzle_flash_mesh.scale = Vector3.ONE * s_cur
-				if _muzzle_flash_mat != null:
-					var c_f: Color = _muzzle_flash_base_color
-					c_f.a = 0.95 * flash_t
-					_muzzle_flash_mat.albedo_color = c_f
-					_muzzle_flash_mat.emission_energy_multiplier = _muzzle_flash_base_energy * 2.4 * flash_t
-	else:
-		if _muzzle_light != null and _muzzle_light.visible:
-			_muzzle_light.visible = false
-		if _muzzle_flash_mesh != null and _muzzle_flash_mesh.visible:
-			_muzzle_flash_mesh.visible = false
-
-	_update_dynamic_weapon_materials()
-	_update_animated_parts()
-	_update_pose_transform(delta)
-
-
-# ==============================================================================
-# Core Firing & Damage Resolution
-# ==============================================================================
-
-func _discharge_active_weapon() -> bool:
-	var spec: SchemasScript.WeaponSpec = _specs.get(_active_weapon_id, null)
-	if spec == null:
-		return false
-
-	var ammo: Dictionary = _read_ammo(_active_weapon_id)
-	var mag: int = int(ammo["mag"])
-	var reserve: int = int(ammo["reserve"])
-	if mag <= 0:
-		_play_sfx_2d(&"sfx_weapon_dry_fire")
-		if reserve > 0:
-			reload()
-		return false
-
-	mag -= 1
-	_write_ammo(_active_weapon_id, mag, reserve)
-	_fire_cooldown = 1.0 / maxf(0.1, spec.fire_rate_hz)
-	_shot_seq_id += 1
-
-	var aim: Dictionary = _get_aim_ray_basis()
-	var aim_origin: Vector3 = aim["origin"]
-	var aim_dir: Vector3 = aim["dir"]
-	var muzzle_pos: Vector3 = get_muzzle_world_position()
-
-	match _active_weapon_id:
-		SchemasScript.WEAPON_COIL_NAILER:
-			_fire_coil_nailer(spec, aim_origin, aim_dir, muzzle_pos)
-			_trigger_weapon_kick(0.042, 0.018, 0.005, 0.08)
-			_flash_muzzle(COL_AMBER_LED, 2.0)
-		SchemasScript.WEAPON_CRYO_SCATTER:
-			_fire_cryo_scatter(spec, aim_origin, aim_dir, muzzle_pos)
-			_pump_timer = 0.42
-			_led_flare_timer = 0.22
-			_trigger_weapon_kick(0.085, 0.055, 0.012, 0.24)
-			_flash_muzzle(COL_CRYO_CYAN, 2.4)
-		SchemasScript.WEAPON_ZUCROW_CARBINE:
-			_fire_zucrow_carbine(spec, aim_origin, aim_dir, muzzle_pos)
-			_led_flare_timer = 0.12
-			_trigger_weapon_kick(0.032, 0.014, 0.008, 0.06)
-			_flash_muzzle(COL_PLASMA_BLUE, 1.9)
-		SchemasScript.WEAPON_LORENTZ_RAILGUN:
-			_fire_lorentz_railgun(spec, aim_origin, aim_dir, muzzle_pos)
-			_led_flare_timer = 0.35
-			_trigger_weapon_kick(0.115, 0.085, 0.010, 0.42)
-			_flash_muzzle(COL_GOLD_HDR, 3.4)
-
-	_spread_heat = clampf(_spread_heat + 0.28, 0.0, 1.0)
-
-	var bus: Node = _event_bus()
-	if bus != null:
-		bus.emit_signal(&"weapon_fired", _active_weapon_id, muzzle_pos, mag, reserve)
-	else:
-		_play_sfx_3d(spec.sfx_patch_id, muzzle_pos)
-	return true
-
-
-func _resolve_projectile_launch(
-	aim_origin: Vector3,
-	aim_dir: Vector3,
-	muzzle_pos: Vector3
-) -> Dictionary:
-	var aim_hit: Dictionary = _cast_player_ray(aim_origin, aim_dir, MAX_HITSCAN_RANGE)
-	var aim_point: Vector3 = aim_origin + aim_dir * 100.0
-	if not aim_hit.is_empty():
-		var hp_var: Variant = aim_hit.get("position", aim_point)
-		if hp_var is Vector3 and (hp_var as Vector3).is_finite():
-			aim_point = hp_var as Vector3
-
-	var spawn_origin: Vector3 = muzzle_pos
-	var use_eye_origin: bool = (aim_origin.distance_to(aim_point) < 1.5)
-	if not use_eye_origin:
-		var eye_to_muzzle: Vector3 = muzzle_pos - aim_origin
-		if eye_to_muzzle.length_squared() > 0.0004:
-			var space_state: PhysicsDirectSpaceState3D = _get_space_state()
-			if space_state != null:
-				var ob_exclude: Array[RID] = _get_owner_exclude_rids()
-				for _ob_step: int in range(RAY_PASSTHROUGH_MAX_STEPS):
-					var ob_q: PhysicsRayQueryParameters3D = PhysicsLayersScript.make_ray_query(
-						aim_origin,
-						muzzle_pos,
-						PhysicsLayersScript.MASK_PROJ_PLAYER,
-						ob_exclude,
-						true,
-						true
-					)
-					ob_q.hit_from_inside = true
-					var ob_hit: Dictionary = space_state.intersect_ray(ob_q)
-					if ob_hit.is_empty():
-						break
-					var ob_col: Object = ob_hit.get("collider", null)
-					if ob_col == null or not is_instance_valid(ob_col) or _is_non_combat_area(ob_col):
-						var ob_rid: Variant = ob_hit.get("rid", RID())
-						if ob_rid is RID and (ob_rid as RID).is_valid():
-							ob_exclude.append(ob_rid as RID)
-							continue
-						break
-					use_eye_origin = true
-					break
-	if use_eye_origin:
-		spawn_origin = aim_origin
-
-	var to_aim: Vector3 = aim_point - spawn_origin
-	var base_dir: Vector3 = to_aim.normalized() if to_aim.length_squared() > 1e-6 else aim_dir
-	return {
-		"origin": spawn_origin,
-		"dir": base_dir,
-	}
-
-
-func _fire_coil_nailer(
-	spec: SchemasScript.WeaponSpec,
-	aim_origin: Vector3,
-	aim_dir: Vector3,
-	muzzle_pos: Vector3
-) -> void:
-	var oc: float = _get_overcharge_multiplier()
-	var dmg: float = spec.damage * oc if oc > 1.0 else spec.damage
-	var pm: Node = _get_projectile_manager()
-	if pm != null and pm.has_method(&"spawn_projectile"):
-		var launch: Dictionary = _resolve_projectile_launch(aim_origin, aim_dir, muzzle_pos)
-		var spawn_origin: Vector3 = launch["origin"]
-		var base_dir: Vector3 = launch["dir"]
-		var pm_shot_dir: Vector3 = _apply_bloom_spread(base_dir, spec.spread_deg)
-		pm.call(
-			&"spawn_projectile",
-			spawn_origin,
-			pm_shot_dir,
-			spec.muzzle_speed,
-			dmg,
-			_owner_player,
-			true,
-			&"kinetic",
-			{"crit_multiplier": spec.crit_multiplier, "weapon_id": spec.id}
-		)
-		return
-
-	var shot_dir: Vector3 = _apply_bloom_spread(aim_dir, spec.spread_deg)
-	var hit: Dictionary = _cast_player_ray(aim_origin, shot_dir, MAX_HITSCAN_RANGE)
-	if not hit.is_empty():
-		_apply_hit_damage(hit, dmg, &"kinetic")
-
-
-func _fire_cryo_scatter(
-	spec: SchemasScript.WeaponSpec,
-	aim_origin: Vector3,
-	aim_dir: Vector3,
-	muzzle_pos: Vector3
-) -> void:
-	var oc: float = _get_overcharge_multiplier()
-	var dmg: float = spec.damage * oc if oc > 1.0 else spec.damage
-	var pellet_count: int = maxi(1, spec.pellet_count)
-	var pm: Node = _get_projectile_manager()
-	if pm != null and pm.has_method(&"spawn_projectile"):
-		var launch: Dictionary = _resolve_projectile_launch(aim_origin, aim_dir, muzzle_pos)
-		var spawn_origin: Vector3 = launch["origin"]
-		var base_dir: Vector3 = launch["dir"]
-		var pm_pellet_dirs: Array[Vector3] = _build_scatter_directions(base_dir, pellet_count, spec.spread_deg)
-		for p_dir: Vector3 in pm_pellet_dirs:
-			pm.call(
-				&"spawn_projectile",
-				spawn_origin,
-				p_dir,
-				spec.muzzle_speed,
-				dmg,
-				_owner_player,
-				true,
-				&"cryo",
-				{
-					"applies_cryo": true,
-					"cryo_stacks": 1.0,
-					"cryo_shot_id": _shot_seq_id,
-					"weapon_id": spec.id,
-				}
-			)
-		return
-
-	# Standalone Jolt fallback: every hitting pellet deals 14.0 cryo dmg,
-	# and each unique enemy receives EXACTLY 1.0 cryo stack per shot (2 shots -> BRITTLE_FROZEN).
-	var pellet_dirs: Array[Vector3] = _build_scatter_directions(aim_dir, pellet_count, spec.spread_deg)
-	var cryo_applied_ids: Dictionary = {}
-	var shot_wp_ids: Dictionary = {}
-	for p_dir: Vector3 in pellet_dirs:
-		var hit: Dictionary = _cast_player_ray(aim_origin, p_dir, CRYO_FALLBACK_RANGE)
-		if hit.is_empty():
-			continue
-		var resolved: Dictionary = _resolve_hit_target(hit.get("collider", null))
-		var target_owner: Node = resolved["owner"]
-		var is_wp: bool = bool(resolved["is_weakpoint"])
-		var hit_pos: Vector3 = hit.get("position", aim_origin + p_dir * 4.0)
-		if target_owner == null or not is_instance_valid(target_owner):
-			continue
-		var oid: int = target_owner.get_instance_id()
-		if is_wp:
-			shot_wp_ids[oid] = true
-			_notify_weakpoint_hit(target_owner, hit_pos)
-		elif not shot_wp_ids.has(oid):
-			_clear_weakpoint_hit(target_owner)
-		if target_owner.has_method(&"apply_damage"):
-			target_owner.call(&"apply_damage", dmg, hit_pos, _owner_player, &"cryo", is_wp)
-		if is_instance_valid(target_owner) and target_owner.has_method(&"apply_cryo"):
-			if not cryo_applied_ids.has(oid):
-				cryo_applied_ids[oid] = true
-				target_owner.call(&"apply_cryo", 1.0, _owner_player)
-
-
-func _fire_zucrow_carbine(
-	spec: SchemasScript.WeaponSpec,
-	aim_origin: Vector3,
-	aim_dir: Vector3,
-	muzzle_pos: Vector3
-) -> void:
-	var oc: float = _get_overcharge_multiplier()
-	var dmg: float = spec.damage * oc if oc > 1.0 else spec.damage
-	var pm: Node = _get_projectile_manager()
-	if pm != null and pm.has_method(&"spawn_projectile"):
-		var launch: Dictionary = _resolve_projectile_launch(aim_origin, aim_dir, muzzle_pos)
-		var spawn_origin: Vector3 = launch["origin"]
-		var base_dir: Vector3 = launch["dir"]
-		var pm_shot_dir: Vector3 = _apply_bloom_spread(base_dir, spec.spread_deg)
-		pm.call(
-			&"spawn_projectile",
-			spawn_origin,
-			pm_shot_dir,
-			spec.muzzle_speed,
-			dmg,
-			_owner_player,
-			true,
-			&"plasma",
-			{
-				"shield_multiplier": spec.shield_multiplier,
-				"crit_multiplier": spec.crit_multiplier,
-				"weapon_id": spec.id,
-			}
-		)
-		return
-
-	var shot_dir: Vector3 = _apply_bloom_spread(aim_dir, spec.spread_deg)
-	var hit: Dictionary = _cast_player_ray(aim_origin, shot_dir, MAX_HITSCAN_RANGE)
-	if not hit.is_empty():
-		_apply_hit_damage(hit, dmg, &"plasma")
-
-
-func _fire_lorentz_railgun(
-	spec: SchemasScript.WeaponSpec,
-	aim_origin: Vector3,
-	aim_dir: Vector3,
-	muzzle_pos: Vector3
-) -> void:
-	var oc: float = _get_overcharge_multiplier()
-	var dmg: float = spec.damage * oc if oc > 1.0 else spec.damage
-	var beam_end: Vector3 = aim_origin + aim_dir * MAX_HITSCAN_RANGE
-	var pm: Node = _get_projectile_manager()
-	if pm != null and pm.has_method(&"fire_hitscan_rail"):
-		var hits_var: Variant
-		if _pm_rail_accepts_visual_origin(pm):
-			hits_var = pm.call(
-				&"fire_hitscan_rail",
-				aim_origin,
-				aim_dir,
-				MAX_HITSCAN_RANGE,
-				dmg,
-				_owner_player,
-				spec.pierce_count,
-				true,
-				&"railgun",
-				muzzle_pos
-			)
-		else:
-			hits_var = pm.call(
-				&"fire_hitscan_rail",
-				aim_origin,
-				aim_dir,
-				MAX_HITSCAN_RANGE,
-				dmg,
-				_owner_player,
-				spec.pierce_count,
-				true,
-				&"railgun"
-			)
-		# ProjectileManager.fire_hitscan_rail already spawns its pooled gold rail trail;
-		# only spawn WeaponRig's fallback beam if a minimal stub PM has no trail spawner.
-		if not pm.has_method(&"_spawn_trail"):
-			if hits_var is Array and not (hits_var as Array).is_empty():
-				var last_hit: Variant = (hits_var as Array)[(hits_var as Array).size() - 1]
-				if last_hit is Dictionary and last_hit.has("position"):
-					var lp: Variant = last_hit["position"]
-					if lp is Vector3 and (lp as Vector3).is_finite():
-						beam_end = lp as Vector3
-			_spawn_beam_vfx(muzzle_pos, beam_end, 0.028, COL_GOLD_HDR, 3.8, RAIL_TRAIL_DURATION_SEC, &"rail_trail")
-		return
-
-	# Standalone Jolt piercing loop: penetrates up to spec.pierce_count (3) unique damageable targets,
-	# terminates immediately on solid non-damageable static wall geometry.
-	var space_state: PhysicsDirectSpaceState3D = _get_space_state()
-	if space_state != null:
-		var exclude_rids: Array[RID] = _get_owner_exclude_rids()
-		var damaged_owner_ids: Dictionary = {}
-		var pierced_count: int = 0
-		var ray_from: Vector3 = aim_origin
-		var ray_end: Vector3 = aim_origin + aim_dir * MAX_HITSCAN_RANGE
-		var max_pierce: int = maxi(1, spec.pierce_count)
-
-		for _step: int in range(RAY_PASSTHROUGH_MAX_STEPS):
-			if pierced_count >= max_pierce:
-				break
-			if ray_from.distance_squared_to(ray_end) <= 0.0025:
-				break
-			var query: PhysicsRayQueryParameters3D = PhysicsLayersScript.make_ray_query(
-				ray_from, ray_end, PhysicsLayersScript.MASK_PROJ_PLAYER, exclude_rids, true, true
-			)
-			var hit: Dictionary = space_state.intersect_ray(query)
-			if hit.is_empty():
-				break
-			var hit_pos: Vector3 = hit.get("position", ray_end)
-			var hit_rid: Variant = hit.get("rid", RID())
-			if hit_rid is RID and (hit_rid as RID).is_valid():
-				exclude_rids.append(hit_rid as RID)
-
-			var collider: Object = hit.get("collider", null)
-			if collider == null or not is_instance_valid(collider) or _is_non_combat_area(collider):
-				continue
-			var resolved: Dictionary = _resolve_hit_target(collider)
-			var target_owner: Node = resolved["owner"]
-			var is_wp: bool = bool(resolved["is_weakpoint"])
-
-			if target_owner == null or not target_owner.has_method(&"apply_damage"):
-				# Solid world static wall / obstacle halts the rail slug immediately.
-				beam_end = hit_pos
-				break
-
-			var oid: int = target_owner.get_instance_id()
-			if not damaged_owner_ids.has(oid):
-				var use_hit_pos: Vector3 = hit_pos
-				if not is_wp:
-					# Targeted area-only probe along the same ray for a recessed weakpoint Area3D
-					# sitting inside this enemy's body collider (preserves 1 pierce slot & 1 damage call).
-					var wp_probe_from: Vector3 = hit_pos - aim_dir * 0.05
-					var wp_probe_to: Vector3 = hit_pos + aim_dir * 1.50
-					var wp_exclude: Array[RID] = _get_owner_exclude_rids()
-					for _wp_step: int in range(12):
-						var wp_q: PhysicsRayQueryParameters3D = PhysicsLayersScript.make_ray_query(
-							wp_probe_from,
-							wp_probe_to,
-							PhysicsLayersScript.MASK_PROJ_PLAYER,
-							wp_exclude,
-							true,
-							false
-						)
-						wp_q.hit_from_inside = true
-						var wp_hit: Dictionary = space_state.intersect_ray(wp_q)
-						if wp_hit.is_empty():
-							break
-						var wp_rid: Variant = wp_hit.get("rid", RID())
-						if wp_rid is RID and (wp_rid as RID).is_valid():
-							wp_exclude.append(wp_rid as RID)
-						var wp_collider: Object = wp_hit.get("collider", null)
-						if wp_collider == null or not is_instance_valid(wp_collider) or _is_non_combat_area(wp_collider):
-							continue
-						var wp_res: Dictionary = _resolve_hit_target(wp_collider)
-						var wp_owner: Node = wp_res["owner"]
-						if bool(wp_res["is_weakpoint"]) and wp_owner != null and wp_owner.get_instance_id() == oid:
-							is_wp = true
-							var raw_wp_pos: Variant = wp_hit.get("position", hit_pos)
-							if raw_wp_pos is Vector3 and (raw_wp_pos as Vector3).is_finite():
-								use_hit_pos = raw_wp_pos as Vector3
-							if wp_rid is RID and (wp_rid as RID).is_valid():
-								exclude_rids.append(wp_rid as RID)
-							break
-						if wp_owner != null and wp_owner.get_instance_id() != oid:
-							break
-
-				damaged_owner_ids[oid] = true
-				if is_wp:
-					_notify_weakpoint_hit(target_owner, use_hit_pos)
-				else:
-					_clear_weakpoint_hit(target_owner)
-				target_owner.call(&"apply_damage", dmg, use_hit_pos, _owner_player, &"railgun", is_wp)
-				pierced_count += 1
-				beam_end = use_hit_pos
-
-			ray_from = hit_pos + aim_dir * 0.02
-
-	_spawn_beam_vfx(muzzle_pos, beam_end, 0.028, COL_GOLD_HDR, 3.8, RAIL_TRAIL_DURATION_SEC, &"rail_trail")
-
-
-func _apply_hit_damage(hit: Dictionary, base_damage: float, damage_type: StringName) -> void:
-	var collider: Object = hit.get("collider", null)
-	var hit_pos: Vector3 = hit.get("position", Vector3.ZERO)
-	var resolved: Dictionary = _resolve_hit_target(collider)
-	var target_owner: Node = resolved["owner"]
-	var is_wp: bool = bool(resolved["is_weakpoint"])
-	if target_owner == null or not target_owner.has_method(&"apply_damage"):
-		return
-	if is_wp:
-		_notify_weakpoint_hit(target_owner, hit_pos)
-	else:
-		_clear_weakpoint_hit(target_owner)
-	target_owner.call(&"apply_damage", base_damage, hit_pos, _owner_player, damage_type, is_wp)
-
-
-func _resolve_hit_target(collider: Object) -> Dictionary:
-	var result: Dictionary = {
-		"owner": null,
-		"is_weakpoint": false,
-		"weakpoint_multiplier": 2.0,
-	}
-	if collider == null or not is_instance_valid(collider) or not (collider is Node) or _is_non_combat_area(collider):
-		return result
-
-	var node: Node = collider as Node
-	var is_wp: bool = node.is_in_group(&"weakpoint") or (
-		node.has_meta(&"is_weakpoint") and bool(node.get_meta(&"is_weakpoint"))
-	)
-	result["is_weakpoint"] = is_wp
-	if node.has_meta(&"weakpoint_multiplier"):
-		result["weakpoint_multiplier"] = float(node.get_meta(&"weakpoint_multiplier", 2.0))
-
-	# 1. Explicit damage_owner metadata
-	if node.has_meta(&"damage_owner"):
-		var raw_owner: Variant = node.get_meta(&"damage_owner")
-		if is_instance_valid(raw_owner) and raw_owner is Node:
-			result["owner"] = raw_owner
-			return result
-		if raw_owner is NodePath:
-			var resolved_path: Node = node.get_node_or_null(raw_owner as NodePath)
-			if resolved_path != null:
-				result["owner"] = resolved_path
-				return result
-
-	# 2. Walk up parents (max 4 hops) for first node implementing apply_damage
-	var cur: Node = node
-	for _hop: int in range(5):
-		if cur == null:
-			break
-		if cur.has_method(&"apply_damage"):
-			result["owner"] = cur
-			return result
-		cur = cur.get_parent()
-
-	return result
-
-
-func _notify_weakpoint_hit(target_owner: Node, hit_pos: Vector3) -> void:
-	if _cyberdeck != null and _cyberdeck.has_method(&"register_weakpoint_hit"):
-		_cyberdeck.call(&"register_weakpoint_hit", target_owner, hit_pos)
-
-
-func _clear_weakpoint_hit(target_owner: Node) -> void:
-	if _cyberdeck != null and _cyberdeck.has_method(&"clear_weakpoint_hit"):
-		_cyberdeck.call(&"clear_weakpoint_hit", target_owner)
-
-
-func _is_target_wet(target: Node) -> bool:
-	if _get_effective_rain_wetness() > WET_THRESHOLD:
-		return true
-	if target == null:
-		return false
-	if target.has_method(&"is_wet") and bool(target.call(&"is_wet")):
-		return true
-	if target.has_meta(&"is_wet") and bool(target.get_meta(&"is_wet")):
-		return true
-	return false
-
-
-func _chain_arc_pin_shock(origin_pos: Vector3, primary_id: int) -> void:
-	var candidates: Array[Node3D] = _find_radius_targets(origin_pos, ARC_PIN_CHAIN_RADIUS, false)
-	var filtered: Array[Node3D] = []
-	for cand: Node3D in candidates:
-		if not is_instance_valid(cand) or not cand.is_inside_tree():
-			continue
-		if cand.get_instance_id() == primary_id:
-			continue
-		var dead_var: Variant = cand.get(&"is_dead")
-		if dead_var is bool and bool(dead_var):
-			continue
-		filtered.append(cand)
-
-	filtered.sort_custom(func(a: Node3D, b: Node3D) -> bool:
-		return a.global_position.distance_squared_to(origin_pos) < b.global_position.distance_squared_to(origin_pos)
-	)
-
-	var chained: int = 0
-	var oc: float = _get_overcharge_multiplier()
-	var chain_dmg: float = ARC_PIN_DAMAGE * oc if oc > 1.0 else ARC_PIN_DAMAGE
-	for target: Node3D in filtered:
-		if chained >= ARC_PIN_MAX_CHAINS:
-			break
-		if not is_instance_valid(target) or not target.is_inside_tree():
-			continue
-		var t_pos: Vector3 = target.global_position
-		if target.has_method(&"apply_damage"):
-			target.call(&"apply_damage", chain_dmg, t_pos, _owner_player, &"emp", false)
-		if is_instance_valid(target) and target.has_method(&"apply_emp"):
-			target.call(&"apply_emp", ARC_PIN_STUN_SEC, 0.0, _owner_player)
-		_spawn_beam_vfx(
-			origin_pos,
-			t_pos + Vector3.UP * 0.6,
-			0.014,
-			COL_CRYO_CYAN,
-			3.5,
-			ARC_BEAM_DURATION_SEC,
-			&"arc_beam"
-		)
-		chained += 1
-
-
-func _find_radius_targets(center: Vector3, radius: float, include_props: bool) -> Array[Node3D]:
-	var out: Array[Node3D] = []
-	var seen_ids: Dictionary = {}
-	var player_id: int = _owner_player.get_instance_id() if _owner_player != null else -1
-
-	# 1. Jolt SphereShape3D spatial query
-	var space_state: PhysicsDirectSpaceState3D = _get_space_state()
-	if space_state != null:
-		var shape := SphereShape3D.new()
-		shape.radius = radius
-		var query := PhysicsShapeQueryParameters3D.new()
-		query.shape = shape
-		query.transform = Transform3D(Basis.IDENTITY, center)
-		var mask_bits: int = PhysicsLayersScript.ENEMIES_NPCS | PhysicsLayersScript.VEHICLES
-		if include_props:
-			mask_bits |= PhysicsLayersScript.DYNAMIC_PROPS
-		query.collision_mask = mask_bits
-		query.exclude = _get_owner_exclude_rids()
-		query.collide_with_areas = false
-		query.collide_with_bodies = true
-		var hits: Array[Dictionary] = space_state.intersect_shape(query, 32)
-		for h: Dictionary in hits:
-			var resolved: Dictionary = _resolve_hit_target(h.get("collider", null))
-			var target_node: Node = resolved["owner"]
-			if is_instance_valid(target_node) and target_node is Node3D:
-				var tid: int = target_node.get_instance_id()
-				if tid != player_id and not seen_ids.has(tid):
-					seen_ids[tid] = true
-					out.append(target_node as Node3D)
-
-	# 2. Group union (&"enemies" and &"vehicles") for reliable distance checks
+func get_crosshair_target_info() -> Dictionary:
+	var frame := Engine.get_physics_frames()
+	if frame == _crosshair_frame and not _crosshair_info.is_empty():
+		return _crosshair_info.duplicate()
+	var info := {"kind": &"none", "name": "", "hp": 0.0, "max_hp": 0.0, "shield": 0.0, "max_shield": 0.0, "is_boss": false}
 	if is_inside_tree():
-		var radius_sq: float = radius * radius
-		for grp: StringName in [&"enemies", &"vehicles"]:
-			for node: Node in get_tree().get_nodes_in_group(grp):
-				if not is_instance_valid(node) or not (node is Node3D):
-					continue
-				var n3d: Node3D = node as Node3D
-				var nid: int = n3d.get_instance_id()
-				if nid == player_id or seen_ids.has(nid):
-					continue
-				if n3d.global_position.distance_squared_to(center) <= radius_sq:
-					seen_ids[nid] = true
-					out.append(n3d)
+		var aim := _aim()
+		var origin: Vector3 = aim[0]
+		var dir: Vector3 = aim[1]
+		var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * 200.0, 0x9D | 2)
+		q.collide_with_areas = true
+		if owner_player is CollisionObject3D:
+			q.exclude = [(owner_player as CollisionObject3D).get_rid()]
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty():
+			var col: Object = hit.get("collider", null)
+			var enemy := _find_enemy(col)
+			if enemy != null:
+				info["kind"] = &"enemy"
+				info["name"] = _display_name(enemy)
+				for k in ["hp", "max_hp", "shield", "max_shield"]:
+					if k in enemy:
+						info[k] = maxf(0.0, float(enemy.get(k)))
+				info["is_boss"] = enemy.is_in_group(&"boss") or ("is_boss" in enemy and bool(enemy.get("is_boss")))
+			else:
+				var ally := _find_ally(col)
+				if ally != null:
+					info["kind"] = &"ally"
+					info["name"] = _display_name(ally)
+	_crosshair_frame = frame
+	_crosshair_info = info
+	return info.duplicate()
 
-	return out
+
+func _find_enemy(col: Object) -> Node:
+	var n: Node = col as Node
+	var depth := 0
+	while n != null and depth < 8:
+		if "damage_owner" in n:
+			var d: Variant = n.get("damage_owner")
+			if d is Node and is_instance_valid(d):
+				n = d
+		if n.is_in_group(&"enemies"):
+			var alive := true
+			if n.has_method(&"is_alive"):
+				alive = bool(n.call(&"is_alive"))
+			elif "is_dead" in n:
+				alive = not bool(n.get("is_dead"))
+			return n if alive else null
+		n = n.get_parent()
+		depth += 1
+	return null
 
 
-func _step_active_grenades(delta: float) -> void:
-	if _active_grenades.is_empty():
+func _find_ally(col: Object) -> Node:
+	var n: Node = col as Node
+	var depth := 0
+	while n != null and depth < 6:
+		if n.is_in_group(&"player") and n != owner_player:
+			return n
+		n = n.get_parent()
+		depth += 1
+	return null
+
+
+func _display_name(n: Node) -> String:
+	for k in ["display_name", "enemy_name", "nickname"]:
+		if k in n:
+			var v := str(n.get(k))
+			if v != "":
+				return v
+	return String(n.name)
+
+
+# ============================================================================ shop / host API
+func _host_only(fn: String) -> bool:
+	if _is_server():
+		return true
+	push_warning("WeaponRig.%s is host-only; ignored on client" % fn)
+	return false
+
+
+func give_weapon(slot, id = null, tier: int = 0) -> bool:
+	if not _host_only("give_weapon") or loadout == null:
+		return false
+	if id == null:
+		return false
+	var ok: bool = loadout.give(slot, id, tier)
+	if ok:
+		_after_loadout_change()
+	return ok
+
+
+func refill_ammo(fraction: float = 1.0) -> void:
+	if not _host_only("refill_ammo") or loadout == null:
 		return
-	var space_state: PhysicsDirectSpaceState3D = _get_space_state()
-	var exclude_rids: Array[RID] = _get_owner_exclude_rids()
-
-	for i: int in range(_active_grenades.size() - 1, -1, -1):
-		var g: Dictionary = _active_grenades[i]
-		var pos: Vector3 = g["pos"]
-		var vel: Vector3 = g["vel"]
-		var fuse: float = float(g["fuse"]) - delta
-		vel.y -= GRENADE_GRAVITY * delta
-		var next_pos: Vector3 = pos + vel * delta
-		var detonate_now: bool = (fuse <= 0.0)
-		var detonate_pos: Vector3 = next_pos
-
-		if not detonate_now and space_state != null and pos.distance_squared_to(next_pos) > 1e-6:
-			var mask_bits: int = (
-				PhysicsLayersScript.WORLD_STATIC
-				| PhysicsLayersScript.VEHICLES
-				| PhysicsLayersScript.ENEMIES_NPCS
-				| PhysicsLayersScript.DYNAMIC_PROPS
-			)
-			var query: PhysicsRayQueryParameters3D = PhysicsLayersScript.make_ray_query(
-				pos, next_pos, mask_bits, exclude_rids, false, true
-			)
-			var hit: Dictionary = space_state.intersect_ray(query)
-			if not hit.is_empty():
-				var hit_pos: Vector3 = hit.get("position", next_pos)
-				var hit_normal: Vector3 = hit.get("normal", Vector3.UP)
-				var collider: Object = hit.get("collider", null)
-				var resolved: Dictionary = _resolve_hit_target(collider)
-				if resolved["owner"] != null:
-					detonate_now = true
-					detonate_pos = hit_pos
-				else:
-					# Bounce off floor/wall with energy loss
-					next_pos = hit_pos + hit_normal * 0.08
-					vel = vel.bounce(hit_normal) * 0.45
-
-		g["pos"] = next_pos
-		g["vel"] = vel
-		g["fuse"] = fuse
-		var orb: Node3D = g.get("node", null) as Node3D
-		if orb != null and is_instance_valid(orb):
-			orb.global_position = next_pos
-
-		if detonate_now:
-			if orb != null and is_instance_valid(orb):
-				orb.queue_free()
-			var gtype: StringName = g["type"]
-			_active_grenades.remove_at(i)
-			detonate_grenade_at(detonate_pos, gtype)
+	var f := maxf(0.0, fraction)
+	while f > 0.0:
+		loadout.refill(minf(1.0, f))
+		f -= 1.0
+	for s in SLOTS:
+		_send_entry(s)
 
 
-# ==============================================================================
-# Headless-Safe Shader Globals & World-Space Layer-1 VFX
-# ==============================================================================
+## slot: StringName slot, int index into SLOTS (0 primary .. 5 gadget2) or a held weapon id. Refills ONLY that slot.
+func refill_slot(slot, fraction: float = 1.0) -> bool:
+	if not _host_only("refill_slot") or loadout == null:
+		return false
+	var sl := _resolve_slot(slot)
+	var e := _entry(sl)
+	if e.is_empty():
+		return false
+	var st := _stats(sl)
+	var p := _params(st)
+	var mx := float(st.get("mag", 0))
+	var mr := float(st.get("reserve", 0))
+	var f := maxf(0.0, fraction)
+	if _infinite_reserve(st):
+		e["mag"] = mx
+	elif mr > 0.0:
+		e["reserve"] = minf(mr, float(e.get("reserve", 0.0)) + ceilf(mr * f))
+		if f >= 1.0:
+			e["mag"] = mx
+	elif mx > 0.0:
+		e["mag"] = minf(mx, float(e.get("mag", 0.0)) + ceilf(mx * f))
+	if f >= 1.0:
+		e["energy"] = float(p.get("battery", p.get("fuel", e.get("energy", 0.0))))
+		e["charges"] = float(p.get("charges", e.get("charges", 0.0)))
+	_send_entry(sl)
+	return true
 
-func _get_effective_rain_wetness() -> float:
-	var gs: Node = _game_state()
-	if gs != null:
-		var val: Variant = gs.get(&"rain_wetness")
-		if val is float and is_finite(val):
-			return clampf(val as float, 0.0, 1.0)
-	var raw: Variant = RenderingServer.global_shader_parameter_get(&"global_rain_wetness")
-	if raw is float and is_finite(raw):
-		return clampf(raw as float, 0.0, 1.0)
-	return 0.65
+
+## slot_or_id: slot name, SLOTS index or a held weapon id (e.g. &"textbook_grenade"). Capped at the carry max.
+func add_charges(slot_or_id, n: int = 1) -> bool:
+	if not _host_only("add_charges") or loadout == null:
+		return false
+	var sl := _resolve_slot(slot_or_id)
+	var e := _entry(sl)
+	if e.is_empty() or n <= 0:
+		return false
+	var st := _stats(sl)
+	var p := _params(st)
+	if p.has("charges") and float(st.get("mag", 0)) <= 0.0:
+		e["charges"] = minf(float(p["charges"]), float(e.get("charges", 0.0)) + n)
+	else:
+		e["mag"] = minf(float(st.get("mag", 0)), float(e.get("mag", 0.0)) + n)
+	_send_entry(sl)
+	return true
 
 
-func _set_global_emp_wave(val: Vector4) -> void:
-	if not is_finite(val.x) or not is_finite(val.y) or not is_finite(val.z) or not is_finite(val.w):
+func apply_mod(slot, mod_id, roll: float = -1.0) -> bool:
+	if not _host_only("apply_mod") or loadout == null:
+		return false
+	var sl := _resolve_slot(slot)
+	if sl == &"":
+		return false
+	var ok: bool = loadout.apply_mod(sl, mod_id)
+	if ok:
+		if roll >= 0.0:
+			_store_roll(sl, StringName(str(mod_id)), roll)
+		_after_loadout_change()
+	return ok
+
+
+func set_mod_roll(slot, mod_id, roll: float) -> bool:
+	if not _host_only("set_mod_roll") or loadout == null:
+		return false
+	var sl := _resolve_slot(slot)
+	if _entry(sl).is_empty():
+		return false
+	_store_roll(sl, StringName(str(mod_id)), roll)
+	_send_entry(sl)
+	return true
+
+
+func _store_roll(sl: StringName, mid: StringName, roll: float) -> void:
+	var e := _entry(sl)
+	if e.is_empty():
 		return
-	# Guard against headless Dummy renderer where global_shader_parameter_get returns null.
-	if RenderingServer.global_shader_parameter_get(&"global_emp_wave") != null:
-		RenderingServer.global_shader_parameter_set(&"global_emp_wave", val)
+	var state: Dictionary = e.get("state", {})
+	var rolls: Dictionary = state.get("mod_rolls", {})
+	rolls[String(mid)] = roll
+	state["mod_rolls"] = rolls
+	e["state"] = state
+	loadout.invalidate(sl)
 
 
-func _start_global_emp_wave(origin: Vector3) -> void:
-	if not is_inside_tree():
-		return
-	_emp_wave_active = true
-	_emp_wave_origin = origin
-	_emp_wave_elapsed = 0.0
-	_set_global_emp_wave(Vector4(origin.x, origin.y, origin.z, 0.5))
+func upgrade_weapon(slot) -> bool:
+	if not _host_only("upgrade_weapon") or loadout == null:
+		return false
+	var ok: bool = loadout.upgrade(slot)
+	if ok:
+		_after_loadout_change()
+	return ok
 
 
-func _step_global_emp_wave(delta: float) -> void:
-	if not _emp_wave_active:
-		return
-	_emp_wave_elapsed += delta
-	if _emp_wave_elapsed >= EMP_WAVE_DURATION_SEC:
-		_emp_wave_active = false
-		_set_global_emp_wave(Vector4(0.0, 0.0, 0.0, -1.0))
-		return
-	var t: float = clampf(_emp_wave_elapsed / EMP_WAVE_DURATION_SEC, 0.0, 1.0)
-	var radius: float = lerpf(0.5, EMP_WAVE_MAX_RADIUS, t)
-	_set_global_emp_wave(Vector4(_emp_wave_origin.x, _emp_wave_origin.y, _emp_wave_origin.z, radius))
+func get_loadout() -> Dictionary:
+	return loadout.to_net() if loadout != null else {}
 
 
-func _get_world_vfx_parent() -> Node:
-	if not is_inside_tree():
-		return null
-	if _owner_player != null and is_instance_valid(_owner_player):
-		var p: Node = _owner_player.get_parent()
-		if p != null and p.is_inside_tree():
-			return p
-	var cur_scene: Node = get_tree().current_scene
-	if cur_scene != null:
-		return cur_scene
-	return get_tree().root
+func set_loadout(d = null) -> bool:
+	if not _host_only("set_loadout"):
+		return false
+	if d == null:
+		loadout = null
+		_init_loadout()
+	elif d is Dictionary:
+		loadout = LoadoutScript.from_dict(d)
+	elif d is RefCounted and (d as RefCounted).has_method(&"to_net"):
+		loadout = d
+	else:
+		return false
+	_wire_loadout(loadout)
+	_hrl = {}
+	_rl = {}
+	_buckets.clear()
+	_pending.clear()
+	_after_loadout_change()
+	return true
 
 
-func _spawn_beam_vfx(
-	from_pos: Vector3,
-	to_pos: Vector3,
-	radius: float,
-	col: Color,
-	emission_energy: float,
-	duration_sec: float,
-	kind: StringName
-) -> void:
-	var world_parent: Node = _get_world_vfx_parent()
-	if world_parent == null:
-		return
-	if not from_pos.is_finite() or not to_pos.is_finite():
-		return
-	var delta_v: Vector3 = to_pos - from_pos
-	var length: float = delta_v.length()
-	if length < 0.02:
-		return
-
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = radius
-	cyl.bottom_radius = radius
-	cyl.height = length
-	cyl.radial_segments = 8
-	cyl.rings = 1
-
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(col.r, col.g, col.b, 0.95)
-	mat.emission_enabled = true
-	mat.emission = col
-	mat.emission_energy_multiplier = emission_energy
-	mat.vertex_color_use_as_albedo = false
-
-	var mesh_inst := MeshInstance3D.new()
-	mesh_inst.name = "VFX_" + String(kind)
-	mesh_inst.mesh = cyl
-	mesh_inst.material_override = mat
-	mesh_inst.layers = WORLD_VFX_LAYER_MASK
-	mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	world_parent.add_child(mesh_inst)
-
-	var dir: Vector3 = delta_v / length
-	var up_ref: Vector3 = Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.98 else Vector3.RIGHT
-	var x_axis: Vector3 = up_ref.cross(dir).normalized()
-	var z_axis: Vector3 = x_axis.cross(dir).normalized()
-	mesh_inst.global_transform = Transform3D(Basis(x_axis, dir, z_axis), (from_pos + to_pos) * 0.5)
-
-	_active_vfx.append({
-		"node": mesh_inst,
-		"mat": mat,
-		"elapsed": 0.0,
-		"duration": duration_sec,
-		"base_energy": emission_energy,
-		"kind": kind,
-		"grow_scale": false,
-	})
-
-
-func _spawn_blast_sphere_vfx(
-	world_pos: Vector3,
-	max_radius: float,
-	col: Color,
-	emission_energy: float,
-	duration_sec: float,
-	kind: StringName
-) -> void:
-	var world_parent: Node = _get_world_vfx_parent()
-	if world_parent == null or not world_pos.is_finite():
-		return
-
-	var sph := SphereMesh.new()
-	sph.radius = 1.0
-	sph.height = 2.0
-	sph.radial_segments = 16
-	sph.rings = 8
-
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(col.r, col.g, col.b, 0.55)
-	mat.emission_enabled = true
-	mat.emission = col
-	mat.emission_energy_multiplier = emission_energy
-	mat.vertex_color_use_as_albedo = false
-
-	var mesh_inst := MeshInstance3D.new()
-	mesh_inst.name = "VFX_" + String(kind)
-	mesh_inst.mesh = sph
-	mesh_inst.material_override = mat
-	mesh_inst.layers = WORLD_VFX_LAYER_MASK
-	mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	world_parent.add_child(mesh_inst)
-	mesh_inst.global_position = world_pos
-	mesh_inst.scale = Vector3.ONE * 0.25
-
-	_active_vfx.append({
-		"node": mesh_inst,
-		"mat": mat,
-		"elapsed": 0.0,
-		"duration": duration_sec,
-		"base_energy": emission_energy,
-		"kind": kind,
-		"grow_scale": true,
-		"max_radius": max_radius,
-	})
-
-
-func _spawn_grenade_orb(origin: Vector3, gtype: StringName) -> MeshInstance3D:
-	var world_parent: Node = _get_world_vfx_parent()
-	if world_parent == null:
-		return null
-	var sph := SphereMesh.new()
-	sph.radius = 0.08
-	sph.height = 0.16
-	var col: Color = COL_CRYO_CYAN if gtype == SchemasScript.GRENADE_EMP else COL_THERMITE_ORANGE
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = COL_OBSIDIAN
-	mat.metallic = 0.75
-	mat.roughness = 0.30
-	mat.emission_enabled = true
-	mat.emission = col
-	mat.emission_energy_multiplier = 2.2
-	mat.vertex_color_use_as_albedo = false
-
-	var orb := MeshInstance3D.new()
-	orb.name = "GrenadeOrb"
-	orb.mesh = sph
-	orb.material_override = mat
-	orb.layers = WORLD_VFX_LAYER_MASK
-	orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	world_parent.add_child(orb)
-	orb.global_position = origin
-	return orb
-
-
-func _step_active_vfx(delta: float) -> void:
-	for i: int in range(_active_vfx.size() - 1, -1, -1):
-		var entry: Dictionary = _active_vfx[i]
-		var elapsed: float = float(entry["elapsed"]) + delta
-		var duration: float = maxf(0.01, float(entry["duration"]))
-		entry["elapsed"] = elapsed
-		var node: MeshInstance3D = entry["node"] as MeshInstance3D
-		if elapsed >= duration or node == null or not is_instance_valid(node):
-			if node != null and is_instance_valid(node):
-				node.queue_free()
-			_active_vfx.remove_at(i)
+func get_loadout_view() -> Array:
+	var out: Array = []
+	for s in SLOTS:
+		var e := _entry(s)
+		if e.is_empty():
+			out.append({"slot": s, "id": &"", "name": "", "tier": 0, "empty": true, "active": s == active_slot,
+				"charges": 0, "charges_max": 0, "cooldown": 0.0, "cooldown_max": 0.0, "cooldown_frac": 0.0, "fire_mode": ""})
 			continue
-
-		var t: float = clampf(elapsed / duration, 0.0, 1.0)
-		var inv_t: float = 1.0 - t
-		var mat: StandardMaterial3D = entry["mat"] as StandardMaterial3D
-		if mat != null:
-			mat.albedo_color.a = inv_t * (0.55 if bool(entry["grow_scale"]) else 0.95)
-			mat.emission_energy_multiplier = float(entry["base_energy"]) * inv_t
-
-		if bool(entry["grow_scale"]):
-			var rad: float = lerpf(0.25, float(entry["max_radius"]), t)
-			node.scale = Vector3.ONE * rad
-		else:
-			var thin: float = maxf(0.15, inv_t)
-			node.scale = Vector3(thin, 1.0, thin)
-
-
-# ==============================================================================
-# Internal Helpers (Ammo, Aim, Spread, Camera Kick, Reload)
-# ==============================================================================
-
-func _complete_reload() -> void:
-	_is_reloading = false
-	_reload_remaining = 0.0
-	var spec: SchemasScript.WeaponSpec = _specs.get(_active_weapon_id, null)
-	if spec == null:
-		return
-	var ammo: Dictionary = _read_ammo(_active_weapon_id)
-	var mag: int = int(ammo["mag"])
-	var reserve: int = int(ammo["reserve"])
-	var needed: int = maxi(0, spec.mag_size - mag)
-	var load_amount: int = mini(needed, reserve)
-	_write_ammo(_active_weapon_id, mag + load_amount, reserve - load_amount)
-
-
-func _cancel_transient_actions() -> void:
-	_is_reloading = false
-	_reload_remaining = 0.0
-	_fire_cooldown = 0.0
-	_fire_input_buffer = 0.0
-	_secondary_cooldown = 0.0
-	_spread_heat = 0.0
-	_railgun_charging = false
-	_railgun_charge_sec = 0.0
-	_railgun_charge_from_input = false
-	_is_aiming = false
-	_ads_blend = 0.0
-	if _ads_fov_applied:
-		_ads_fov_applied = false
-		if _aim_camera != null and is_instance_valid(_aim_camera) and _aim_camera.has_method(&"set_fov_modifier"):
-			_aim_camera.call(&"set_fov_modifier", 0.0)
-	_muzzle_flash_timer = 0.0
-	if _muzzle_light != null and is_instance_valid(_muzzle_light):
-		_muzzle_light.visible = false
-	if _muzzle_flash_mesh != null and is_instance_valid(_muzzle_flash_mesh):
-		_muzzle_flash_mesh.visible = false
-	_update_railgun_charge_visuals(0.0)
-
-
-func _read_ammo(weapon_id: StringName) -> Dictionary:
-	var gs: Node = _game_state()
-	if gs != null and gs.has_method(&"get_weapon_ammo"):
-		return gs.call(&"get_weapon_ammo", weapon_id) as Dictionary
-	return _fallback_ammo.get(weapon_id, {"mag": 0, "reserve": 0}) as Dictionary
-
-
-func _write_ammo(weapon_id: StringName, mag: int, reserve: int) -> void:
-	var safe_mag: int = maxi(0, mag)
-	var safe_res: int = maxi(0, reserve)
-	_fallback_ammo[weapon_id] = {"mag": safe_mag, "reserve": safe_res}
-	var gs: Node = _game_state()
-	if gs != null and gs.has_method(&"set_weapon_ammo"):
-		gs.call(&"set_weapon_ammo", weapon_id, safe_mag, safe_res)
-
-
-func _get_unlocked_weapons() -> Array[StringName]:
-	var gs: Node = _game_state()
-	if gs == null:
-		var all_ids: Array[StringName] = []
-		all_ids.assign(SchemasScript.ALL_WEAPON_IDS)
-		return all_ids
-	var result: Array[StringName] = []
-	for wid: StringName in SchemasScript.ALL_WEAPON_IDS:
-		if bool(gs.call(&"has_weapon", wid)):
-			result.append(wid)
-	return result
-
-
-func _get_projectile_manager() -> Node:
-	if not is_inside_tree():
-		return null
-	return get_tree().get_first_node_in_group(&"projectile_manager")
-
-
-func _is_cyberdeck_visor_active() -> bool:
-	if _cyberdeck != null and _cyberdeck.has_method(&"is_visor_active"):
-		return bool(_cyberdeck.call(&"is_visor_active"))
-	return false
-
-
-func _is_player_in_vehicle() -> bool:
-	if _owner_player != null and _owner_player.has_method(&"is_in_vehicle"):
-		return bool(_owner_player.call(&"is_in_vehicle"))
-	var gs: Node = _game_state()
-	if gs != null:
-		return bool(gs.get(&"is_in_vehicle"))
-	return false
-
-
-func _get_aim_ray_basis() -> Dictionary:
-	if _aim_camera != null and is_instance_valid(_aim_camera) and _aim_camera.is_inside_tree():
-		var origin: Vector3 = _aim_camera.global_position
-		var dir: Vector3 = -_aim_camera.global_transform.basis.z
-		if _aim_camera.has_method(&"get_aim_direction"):
-			var raw_dir: Variant = _aim_camera.call(&"get_aim_direction")
-			if raw_dir is Vector3 and (raw_dir as Vector3).is_finite() and (raw_dir as Vector3).length_squared() > 1e-6:
-				dir = (raw_dir as Vector3).normalized()
-		elif dir.length_squared() > 1e-6:
-			dir = dir.normalized()
-		if dir.length_squared() > 1e-6:
-			return {"origin": origin, "dir": dir}
-	var in_tree: bool = is_inside_tree()
-	var fallback_dir: Vector3 = -global_transform.basis.z if in_tree else -transform.basis.z
-	if fallback_dir.length_squared() <= 1e-6:
-		fallback_dir = Vector3.FORWARD
-	var fallback_origin: Vector3 = global_position if in_tree else position
-	return {"origin": fallback_origin, "dir": fallback_dir.normalized()}
-
-
-func _can_accept_interactive_mouse_fire() -> bool:
-	if DisplayServer.get_name() == "headless":
-		return true
-	if _aim_camera == null or not is_instance_valid(_aim_camera):
-		return true
-	if _aim_camera.has_method(&"is_mouse_captured"):
-		if not bool(_aim_camera.call(&"is_mouse_captured")):
-			return false
-	if _aim_camera.has_method(&"is_recapture_click_guarded"):
-		if bool(_aim_camera.call(&"is_recapture_click_guarded")):
-			return false
-	return true
-
-
-func _supports_aim_focus() -> bool:
-	return WEAPON_ADS_OFFSETS.has(_active_weapon_id)
-
-
-func _pm_rail_accepts_visual_origin(pm: Node) -> bool:
-	if pm == null or not is_instance_valid(pm):
-		return false
-	for m_dict: Dictionary in pm.get_method_list():
-		if String(m_dict.get("name", "")) == "fire_hitscan_rail":
-			var args_v: Variant = m_dict.get("args", [])
-			if args_v is Array:
-				return (args_v as Array).size() >= 9
-			return false
-	return false
-
-
-func _is_same_or_related_to_owner(collider: Object) -> bool:
-	if _owner_player == null or not is_instance_valid(_owner_player):
-		return false
-	if not is_instance_valid(collider) or not (collider is Node):
-		return false
-	var cnode: Node = collider as Node
-	return cnode == _owner_player or _owner_player.is_ancestor_of(cnode)
-
-
-func _find_crosshair_enemy_node(collider: Object) -> Node:
-	if not is_instance_valid(collider) or not (collider is Node):
-		return null
-	var resolved: Dictionary = _resolve_hit_target(collider)
-	var owner_n: Variant = resolved.get("owner", null)
-	if is_instance_valid(owner_n) and owner_n is Node:
-		var onode: Node = owner_n as Node
-		if onode.is_in_group(&"enemies") or onode.is_in_group(&"boss"):
-			return onode
-	var cur: Node = collider as Node
-	for _hop: int in range(6):
-		if cur == null or not is_instance_valid(cur):
-			break
-		if cur.is_in_group(&"enemies") or cur.is_in_group(&"boss"):
-			return cur
-		cur = cur.get_parent()
-	return null
-
-
-func _find_crosshair_ally_node(collider: Object) -> Node:
-	if not is_instance_valid(collider) or not (collider is Node):
-		return null
-	var cur: Node = collider as Node
-	for _hop: int in range(6):
-		if cur == null or not is_instance_valid(cur):
-			break
-		if (
-			cur.is_in_group(&"mentor_npcs")
-			or cur.is_in_group(&"professor_witt_npc")
-			or cur.is_in_group(&"story_ally_npc")
-			or cur.is_in_group(&"allies")
-			or cur.is_in_group(&"friendly_npc")
-		):
-			return cur
-		cur = cur.get_parent()
-	return null
-
-
-func _resolve_entity_display_name(node: Node, is_ally: bool) -> String:
-	if node == null or not is_instance_valid(node):
-		return ""
-	if "boss_display_name" in node:
-		var bname: String = String(node.get("boss_display_name")).strip_edges()
-		if not bname.is_empty():
-			return bname
-	if "display_name" in node:
-		var dname: String = String(node.get("display_name")).strip_edges()
-		if not dname.is_empty():
-			return dname
-	if is_ally:
-		if node.is_in_group(&"professor_witt_npc"):
-			return "PROFESSOR WITT"
-		return String(node.name).to_upper()
-	if "enemy_type" in node:
-		var etype: StringName = StringName(node.get("enemy_type"))
-		match etype:
-			&"enemy_panopticon_drone", &"panopticon_drone":
-				return "PANOPTICON DRONE"
-			&"enemy_star_stalker", &"starship_enforcer":
-				return "MK-IV STAR-STALKER"
-			&"enemy_hotbox_mortar", &"hotbox_mortar":
-				return "HOTBOX MORTAR"
-			&"enemy_boiler_hound", &"heavy_quad_mech":
-				return "BOILER-HOUND ENFORCER"
-			&"boss_pete_omega", &"pete_omega_boss":
-				return "PETE-OMEGA"
-			_:
-				if etype != &"":
-					return String(etype).replace("_", " ").to_upper()
-	return String(node.name).to_upper()
-
-
-func _get_space_state() -> PhysicsDirectSpaceState3D:
-	if not is_inside_tree():
-		return null
-	var w3d: World3D = get_world_3d()
-	if w3d == null:
-		return null
-	return w3d.direct_space_state
-
-
-func _get_owner_exclude_rids() -> Array[RID]:
-	var out: Array[RID] = []
-	if is_instance_valid(_owner_player) and _owner_player is CollisionObject3D:
-		out.append((_owner_player as CollisionObject3D).get_rid())
+		var st := _stats(s)
+		var p := _params(st)
+		var is_gadget := s == &"gadget1" or s == &"gadget2"
+		var charges := float(e.get("charges", 0.0)) if p.has("charges") else float(e.get("mag", 0.0))
+		var charges_max := float(p.get("charges", st.get("mag", 0)))
+		var cd := float(e.get("cooldown", 0.0))
+		var cdm := float(_cd_max.get(s, cd))
+		var v := {
+			"slot": s, "id": StringName(str(e.get("id", ""))), "name": str(st.get("name", "")),
+			"nickname": str(st.get("nickname", "")), "tier": int(e.get("tier", 0)),
+			"tier_name": str(st.get("tier_name", "")), "tier_color": st.get("tier_color", Color.WHITE),
+			"mag": int(float(e.get("mag", 0.0))), "reserve": int(float(e.get("reserve", 0.0))),
+			"mag_size": int(st.get("mag", 0)), "energy": float(e.get("energy", 0.0)),
+			"charges": int(charges) if is_gadget or p.has("charges") else 0,
+			"charges_max": int(charges_max) if is_gadget or p.has("charges") else 0,
+			"cooldown": cd, "cooldown_max": cdm, "cooldown_frac": clampf(cd / cdm, 0.0, 1.0) if cdm > 0.0 else 0.0,
+			"fire_mode": fire_mode_label(st), "kind": _kind(st),
+			"active": s == active_slot, "empty": false, "mods": (e.get("mods", []) as Array).duplicate(),
+		}
+		out.append(v)
 	return out
 
 
-func _is_non_combat_area(collider: Object) -> bool:
-	if collider == null or not is_instance_valid(collider) or not (collider is Area3D):
-		return false
-	var area_node: Node = collider as Node
-	if area_node.is_in_group(&"weakpoint") or (
-		area_node.has_meta(&"is_weakpoint") and bool(area_node.get_meta(&"is_weakpoint"))
-	):
-		return false
-	# Skip all non-weakpoint Area3D triggers (coronas, callboxes, doors, NPCs, vehicle entry).
-	return true
+func get_slot_entry(slot) -> Dictionary:
+	return _entry(StringName(str(slot))).duplicate(true)
 
 
-func _cast_player_ray(origin: Vector3, dir: Vector3, max_dist: float) -> Dictionary:
-	var space_state: PhysicsDirectSpaceState3D = _get_space_state()
-	if space_state == null:
-		return {}
-	var exclude_rids: Array[RID] = _get_owner_exclude_rids()
-	var ray_end: Vector3 = origin + dir * max_dist
-	for _step: int in range(RAY_PASSTHROUGH_MAX_STEPS):
-		var query: PhysicsRayQueryParameters3D = PhysicsLayersScript.make_ray_query(
-			origin,
-			ray_end,
-			PhysicsLayersScript.MASK_PROJ_PLAYER,
-			exclude_rids,
-			true,
-			true
-		)
-		query.hit_from_inside = true
-		var hit: Dictionary = space_state.intersect_ray(query)
-		if hit.is_empty():
-			return {}
-		var collider: Object = hit.get("collider", null)
-		if collider == null or not is_instance_valid(collider) or _is_non_combat_area(collider) or _is_same_or_related_to_owner(collider):
-			var hit_rid: Variant = hit.get("rid", RID())
-			if hit_rid is RID and (hit_rid as RID).is_valid() and not exclude_rids.has(hit_rid as RID):
-				exclude_rids.append(hit_rid as RID)
-				continue
-			return {}
-		return hit
-	return {}
+func get_stats(slot = null) -> Dictionary:
+	var sl := active_slot if slot == null else StringName(str(slot))
+	return _stats(sl).duplicate(true)
 
 
-func _apply_bloom_spread(base_dir: Vector3, max_spread_deg: float) -> Vector3:
-	# First aimed shot (zero bloom heat) is dead-center; sustained fire blooms up to max_spread_deg.
-	if max_spread_deg <= 0.001 or _spread_heat <= 0.05:
-		return base_dir
-	var ads_tighten: float = lerpf(1.0, 0.45, _ads_blend)
-	var spread_rad: float = deg_to_rad(max_spread_deg * _spread_heat * 0.65 * ads_tighten)
-	var angle: float = fmod(float(_shot_seq_id) * 2.3999632, TAU)
-	var basis_frame: Basis = MathGeoScript.compute_up_stabilized_frame(base_dir, Vector3.UP)
-	var offset: Vector3 = (basis_frame.x * cos(angle) + basis_frame.y * sin(angle)) * tan(spread_rad)
-	return (base_dir + offset).normalized()
-
-
-func _build_scatter_directions(base_dir: Vector3, pellet_count: int, spread_deg: float) -> Array[Vector3]:
-	var dirs: Array[Vector3] = [base_dir]
-	if pellet_count <= 1:
-		return dirs
-	var frame: Basis = MathGeoScript.compute_up_stabilized_frame(base_dir, Vector3.UP)
-	var ring_count: int = pellet_count - 1
-	var max_rad: float = deg_to_rad(spread_deg)
-	for i: int in range(ring_count):
-		var angle: float = TAU * float(i) / float(ring_count)
-		var ring_factor: float = 0.55 if (i % 2 == 0) else 0.90
-		var tan_r: float = tan(max_rad * ring_factor)
-		var d: Vector3 = (base_dir + (frame.x * cos(angle) + frame.y * sin(angle)) * tan_r).normalized()
-		dirs.append(d)
-	return dirs
-
-
-func _trigger_weapon_kick(
-	vm_kick_z: float,
-	cam_pitch_rad: float,
-	cam_yaw_mag: float,
-	trauma: float
-) -> void:
-	_recoil_z = minf(_recoil_z + vm_kick_z, 0.14)
-	_recoil_pitch = minf(_recoil_pitch + cam_pitch_rad * 2.2, 0.28)
-	var yaw_sign: float = 1.0 if (_shot_seq_id % 2 == 0) else -1.0
-	if _aim_camera != null and is_instance_valid(_aim_camera):
-		if _aim_camera.has_method(&"add_recoil_kick"):
-			_aim_camera.call(&"add_recoil_kick", cam_pitch_rad, yaw_sign * cam_yaw_mag)
-		if _aim_camera.has_method(&"add_trauma"):
-			_aim_camera.call(&"add_trauma", trauma)
-
-
-func _flash_muzzle(col: Color, energy: float) -> void:
-	_muzzle_flash_timer = MUZZLE_FLASH_DURATION_SEC
-	_muzzle_flash_base_color = col
-	_muzzle_flash_base_energy = energy
-	match _active_weapon_id:
-		SchemasScript.WEAPON_LORENTZ_RAILGUN:
-			_muzzle_flash_base_scale = 1.45
-		SchemasScript.WEAPON_CRYO_SCATTER:
-			_muzzle_flash_base_scale = 1.25
-		SchemasScript.WEAPON_ZUCROW_CARBINE:
-			_muzzle_flash_base_scale = 1.05
-		_:
-			_muzzle_flash_base_scale = 0.95
-
-	var muzzle_local: Vector3 = Vector3(0.0, 0.0, -0.45)
-	var muzzle: Marker3D = _weapon_muzzles.get(_active_weapon_id, null) as Marker3D
-	if muzzle != null:
-		if muzzle.is_inside_tree() and _pose_pivot != null and _pose_pivot.is_inside_tree():
-			muzzle_local = _pose_pivot.to_local(muzzle.global_position)
-		else:
-			muzzle_local = muzzle.position
-
-	if _muzzle_light != null:
-		_muzzle_light.light_color = col
-		_muzzle_light.light_energy = energy
-		_muzzle_light.position = muzzle_local
-		_muzzle_light.visible = true
-
-	if _muzzle_flash_mesh != null:
-		_muzzle_flash_mesh.position = muzzle_local + Vector3(0.0, 0.0, -0.025)
-		_muzzle_flash_mesh.rotation = Vector3(0.0, 0.0, randf_range(0.0, TAU))
-		_muzzle_flash_mesh.scale = Vector3.ONE * _muzzle_flash_base_scale
-		if _muzzle_flash_mat != null:
-			_muzzle_flash_mat.albedo_color = Color(col.r, col.g, col.b, 0.95)
-			_muzzle_flash_mat.emission = col
-			_muzzle_flash_mat.emission_energy_multiplier = energy * 2.4
-		_muzzle_flash_mesh.visible = true
-
-
-func _add_proximity_trauma(blast_pos: Vector3, max_dist: float, max_trauma: float) -> void:
-	if not is_inside_tree():
+func _emit_ammo_if_changed() -> void:
+	var e := _entry(active_slot)
+	var cur := [active_slot, int(float(e.get("mag", 0.0))), int(float(e.get("reserve", 0.0)))]
+	if cur == _last_ammo_emit:
 		return
-	if _aim_camera == null or not is_instance_valid(_aim_camera) or not _aim_camera.is_inside_tree() or not _aim_camera.has_method(&"add_trauma"):
+	_last_ammo_emit = cur
+	var bus: Node = _get_autoload("EventBus")
+	if bus != null and bus.has_signal(&"ammo_changed"):
+		bus.emit_signal(&"ammo_changed", get_owner_peer_id(), int(cur[1]), int(cur[2]))
+
+
+# ============================================================================ rig services for behaviors
+func sfx_weapon(weapon_id, event, pos = null) -> void:
+	var ad: Node = _get_autoload("AudioDirector")
+	if ad != null and ad.has_method(&"play_weapon"):
+		ad.call(&"play_weapon", StringName(str(weapon_id)), StringName(str(event)), pos, {})
+
+
+func sfx(id, pos = null, opts: Dictionary = {}) -> void:
+	var ad: Node = _get_autoload("AudioDirector")
+	if ad != null and ad.has_method(&"play_sfx"):
+		ad.call(&"play_sfx", StringName(str(id)), pos, opts)
+
+
+func add_trauma(amount: float) -> void:
+	if _is_local_owner() and camera != null and is_instance_valid(camera) and camera.has_method(&"add_trauma"):
+		camera.call(&"add_trauma", amount)
+
+
+func apply_recoil(stats: Dictionary, mult: float = 1.0) -> void:
+	if not _is_local_owner():
 		return
-	var dist: float = _aim_camera.global_position.distance_to(blast_pos)
-	if dist < max_dist:
-		var factor: float = 1.0 - (dist / max_dist)
-		_aim_camera.call(&"add_trauma", max_trauma * factor)
+	var r: Variant = stats.get("recoil", {})
+	var rc: Dictionary = r if r is Dictionary else {}
+	var m := mult * (0.6 if _ads_blend > 0.5 else 1.0)
+	var pitch := float(rc.get("pitch", 0.8)) * m
+	var yaw := float(rc.get("yaw", 0.3)) * m
+	if camera != null and is_instance_valid(camera):
+		if camera.has_method(&"add_recoil_kick"):
+			camera.call(&"add_recoil_kick", deg_to_rad(pitch), deg_to_rad(randf_range(-yaw, yaw)))
+		if camera.has_method(&"add_trauma"):
+			camera.call(&"add_trauma", float(rc.get("trauma", 0.05)) * m)
+	_recoil_z = minf(_recoil_z + float(rc.get("kick", 0.03)) * m, 0.12)
+	_recoil_pitch = minf(_recoil_pitch + deg_to_rad(pitch) * 0.6, 0.35)
 
 
-# ==============================================================================
-# Viewmodel Pose, Animation & Dynamic Emissive Materials
-# ==============================================================================
-
-func _apply_active_weapon_visibility() -> void:
-	for wid_var: Variant in _weapon_models.keys():
-		var wid: StringName = wid_var
-		var model: Node3D = _weapon_models[wid] as Node3D
-		if model != null:
-			model.visible = (wid == _active_weapon_id)
-
-
-func _update_pose_immediate() -> void:
-	if _pose_pivot == null:
+func flash_muzzle(color: Color = Color(1.0, 0.75, 0.35), scale_f: float = 1.0) -> void:
+	_last_flash_t = _now()
+	if not _is_local_owner() or _flash_mesh == null:
 		return
-	var rest_pos: Vector3 = WEAPON_REST_OFFSETS.get(_active_weapon_id, Vector3(0.22, -0.20, -0.44))
-	_pose_pivot.position = rest_pos
-	_pose_pivot.rotation = Vector3.ZERO
+	_flash_until = _now() + 0.05
+	# Preferred: G's WeaponFX viewmodel flash at the model's Muzzle marker (preset colour/scale per weapon).
+	var fx_ok := false
+	var wfx: Script = _wfx()
+	if wfx != null and _model != null and is_instance_valid(_model):
+		var mz := _model.find_child("Muzzle", true, false) as Node3D
+		if mz != null:
+			var pre: Variant = wfx.call(&"muzzle_preset", StringName(str(_model_id).get_slice("|", 0))) if Reg.has_fn(wfx, &"muzzle_preset") else null
+			if pre is Dictionary and (pre as Dictionary).has("color"):
+				color = Color((pre as Dictionary)["color"]) if not ((pre as Dictionary)["color"] is Color) else (pre as Dictionary)["color"]
+				scale_f *= float((pre as Dictionary).get("scale", 1.0))
+			if Reg.has_fn(wfx, &"viewmodel_muzzle_flash"):
+				fx_ok = wfx.call(&"viewmodel_muzzle_flash", mz, color, scale_f) != null
+	_flash_mat.albedo_color = Color(color.r, color.g, color.b, 0.95)
+	_flash_mat.emission = color
+	_flash_light.light_color = color
+	_flash_light.light_energy = 2.5 * scale_f
+	_flash_mesh.scale = Vector3.ONE * scale_f * randf_range(0.85, 1.15)
+	_flash_mesh.rotation.z = randf() * TAU
+	_flash_mesh.visible = not fx_ok
+	_flash_light.visible = true
+	_place_flash()
 
 
-func _update_pose_transform(delta: float) -> void:
-	if _pose_pivot == null:
+func get_muzzle_world_position() -> Vector3:
+	if _is_local_owner() and _model != null and is_instance_valid(_model) and _model.is_inside_tree():
+		var mz := _model.find_child("Muzzle", true, false) as Node3D
+		if mz != null:
+			return _vm_to_world(mz.global_position)
+	if not _is_local_owner():
+		return get_remote_muzzle_position()
+	var aim := _aim()
+	var o: Vector3 = aim[0]
+	var d: Vector3 = aim[1]
+	var right := d.cross(Vector3.UP).normalized() if absf(d.dot(Vector3.UP)) < 0.99 else Vector3.RIGHT
+	return o + d * 0.45 + right * 0.12 - Vector3.UP * 0.1
+
+
+func _vm_to_world(p: Vector3) -> Vector3:
+	var cam3 := camera as Camera3D
+	if cam3 == null or not cam3.is_inside_tree() or not cam3.has_method(&"get_viewmodel_camera"):
+		return p
+	var vmc: Variant = cam3.call(&"get_viewmodel_camera")
+	if not (vmc is Camera3D) or not is_instance_valid(vmc):
+		return p
+	var vf := (vmc as Camera3D).fov
+	if absf(vf - cam3.fov) < 0.01 or vf <= 1.0:
+		return p
+	var xf := cam3.global_transform
+	var lp := xf.affine_inverse() * p
+	var k := tan(deg_to_rad(cam3.fov) * 0.5) / tan(deg_to_rad(vf) * 0.5)
+	lp.x *= k
+	lp.y *= k
+	return xf * lp
+
+
+func get_remote_muzzle_position(origin = null) -> Vector3:
+	var head := _head_pos()
+	if origin is Vector3:
+		head = origin
+	var fwd := Vector3.FORWARD
+	if owner_player != null and is_instance_valid(owner_player):
+		if owner_player.has_method(&"get_aim_direction"):
+			var d: Variant = owner_player.call(&"get_aim_direction")
+			if d is Vector3 and (d as Vector3).length_squared() > 1e-6:
+				fwd = (d as Vector3).normalized()
+		elif owner_player.is_inside_tree():
+			fwd = -owner_player.global_basis.z
+	var right := fwd.cross(Vector3.UP).normalized() if absf(fwd.dot(Vector3.UP)) < 0.99 else Vector3.RIGHT
+	var up := right.cross(fwd).normalized()
+	return head + fwd * 0.55 + right * 0.18 - up * 0.22
+
+
+# ============================================================================ viewmodel / presentation
+func _ensure_viewmodel() -> void:
+	if _scale_pivot != null or not is_inside_tree():
 		return
-	var rest_pos: Vector3 = WEAPON_REST_OFFSETS.get(_active_weapon_id, Vector3(0.22, -0.20, -0.44))
-	if _ads_blend > 0.0 and WEAPON_ADS_OFFSETS.has(_active_weapon_id):
-		var ads_pos: Vector3 = WEAPON_ADS_OFFSETS[_active_weapon_id] as Vector3
-		rest_pos = rest_pos.lerp(ads_pos, _ads_blend)
-
-	var motion_damp: float = lerpf(1.0, 0.35, _ads_blend)
-
-	# Locomotion weapon bob
-	var bob_pos := Vector3.ZERO
-	if _loco_grounded and not _loco_sliding and _loco_speed_norm > 0.05:
-		_loco_bob_phase = fmod(_loco_bob_phase + delta * lerpf(8.5, 13.5, clampf(_loco_speed_norm, 0.0, 1.0)), TAU * 64.0)
-		var amp: float = clampf(_loco_speed_norm, 0.0, 1.2) * motion_damp
-		bob_pos.x = cos(_loco_bob_phase * 0.5) * 0.012 * amp
-		bob_pos.y = absf(sin(_loco_bob_phase * 0.5)) * -0.014 * amp
-
-	# Raise & reload dip offsets
-	var raise_t: float = clampf(_raise_timer / maxf(0.01, _raise_duration), 0.0, 1.0)
-	var reload_dip: float = 0.0
-	if _is_reloading:
-		var rel_prog: float = 1.0 - clampf(_reload_remaining / maxf(0.01, _reload_total), 0.0, 1.0)
-		reload_dip = sin(rel_prog * PI)
-
-	var slide_roll: float = (deg_to_rad(-9.0) if _loco_sliding else 0.0) * motion_damp
-	var target_pos: Vector3 = rest_pos + bob_pos + Vector3(
-		_sway_offset.x * motion_damp,
-		_sway_offset.y * motion_damp - raise_t * 0.18 - reload_dip * 0.14,
-		_recoil_z + raise_t * 0.08
-	)
-	var target_rot := Vector3(
-		_recoil_pitch - raise_t * 0.55 - reload_dip * 0.42,
-		_sway_offset.x * 1.4 * motion_damp,
-		-_sway_offset.x * 2.2 * motion_damp + slide_roll + reload_dip * 0.25
-	)
-
-	var alpha: float = 1.0 - exp(-20.0 * delta)
-	_pose_pivot.position = _pose_pivot.position.lerp(target_pos, alpha)
-	_pose_pivot.rotation = _pose_pivot.rotation.lerp(target_rot, alpha)
-
-
-func _update_animated_parts() -> void:
-	if _cryo_pump_slide != null:
-		var pump_offset_z: float = 0.0
-		if _pump_timer > 0.0:
-			var pt: float = clampf(1.0 - (_pump_timer / 0.42), 0.0, 1.0)
-			pump_offset_z = sin(pt * PI) * 0.065
-		_cryo_pump_slide.position.z = _cryo_pump_base_pos.z + pump_offset_z
-
-	if _railgun_battery_pack != null:
-		var eject_y: float = 0.0
-		if _is_reloading and _active_weapon_id == SchemasScript.WEAPON_LORENTZ_RAILGUN:
-			var rt: float = 1.0 - clampf(_reload_remaining / maxf(0.01, _reload_total), 0.0, 1.0)
-			eject_y = -sin(rt * PI) * 0.09
-		_railgun_battery_pack.position.y = _railgun_battery_base_pos.y + eject_y
-
-
-func _update_dynamic_weapon_materials() -> void:
-	if _nailer_led_mat != null:
-		if _led_flare_timer > 0.0 and _active_weapon_id == SchemasScript.WEAPON_COIL_NAILER:
-			_nailer_led_mat.emission = COL_CRYO_CYAN.lerp(COL_GOLD_HDR, 0.3)
-			_nailer_led_mat.emission_energy_multiplier = 2.8
-		else:
-			_nailer_led_mat.emission = COL_AMBER_LED
-			_nailer_led_mat.emission_energy_multiplier = 1.25
-
-	if _cryo_glow_mat != null:
-		var flare_c: float = 2.8 if (_led_flare_timer > 0.0 and _active_weapon_id == SchemasScript.WEAPON_CRYO_SCATTER) else 1.25
-		_cryo_glow_mat.emission_energy_multiplier = flare_c
-
-	if _zucrow_core_mat != null:
-		var flare_z: float = 3.0 if (_led_flare_timer > 0.0 and _active_weapon_id == SchemasScript.WEAPON_ZUCROW_CARBINE) else 1.35
-		_zucrow_core_mat.emission_energy_multiplier = flare_z
-
-
-func _update_railgun_charge_visuals(charge_norm: float) -> void:
-	var c: float = clampf(charge_norm, 0.0, 1.0)
-	if _railgun_cap_mat != null:
-		_railgun_cap_mat.emission_energy_multiplier = lerpf(1.15, 3.4, c)
-	if _railgun_reticle_mat != null:
-		_railgun_reticle_mat.emission_energy_multiplier = lerpf(1.15, 2.8, c)
-
-
-# ==============================================================================
-# Procedural Multi-Surface 3D Viewmodel Builders (ArrayMesh + ARRAY_COLOR)
-# ==============================================================================
-
-func _build_all_viewmodels() -> void:
 	_scale_pivot = Node3D.new()
 	_scale_pivot.name = "ViewmodelScalePivot"
 	_scale_pivot.scale = Vector3.ONE * viewmodel_scale
 	_scale_pivot.visible = _viewmodel_visible
 	add_child(_scale_pivot)
-
 	_pose_pivot = Node3D.new()
 	_pose_pivot.name = "WeaponPosePivot"
 	_scale_pivot.add_child(_pose_pivot)
-
-	_muzzle_light = OmniLight3D.new()
-	_muzzle_light.name = "MuzzleFlashLight"
-	_muzzle_light.visible = false
-	_muzzle_light.omni_range = 3.5
-	_muzzle_light.shadow_enabled = false
-	_muzzle_light.light_volumetric_fog_energy = 0.0
-	_pose_pivot.add_child(_muzzle_light)
-
-	_muzzle_flash_mat = StandardMaterial3D.new()
-	_muzzle_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_muzzle_flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_muzzle_flash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_muzzle_flash_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_muzzle_flash_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	_muzzle_flash_mat.albedo_color = Color(COL_AMBER_LED.r, COL_AMBER_LED.g, COL_AMBER_LED.b, 0.95)
-	_muzzle_flash_mat.emission_enabled = true
-	_muzzle_flash_mat.emission = COL_AMBER_LED
-	_muzzle_flash_mat.emission_energy_multiplier = 4.5
-
-	_muzzle_flash_mesh = MeshInstance3D.new()
-	_muzzle_flash_mesh.name = "MuzzleFlashStar"
-	_muzzle_flash_mesh.mesh = _build_muzzle_flash_mesh()
-	_muzzle_flash_mesh.material_override = _muzzle_flash_mat
-	_muzzle_flash_mesh.layers = VIEWMODEL_LAYER_MASK
-	_muzzle_flash_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_muzzle_flash_mesh.visible = false
-	_pose_pivot.add_child(_muzzle_flash_mesh)
-
-	var weapon_fallbacks: Dictionary = {
-		SchemasScript.WEAPON_COIL_NAILER: Callable(self, &"_build_coil_nailer_model"),
-		SchemasScript.WEAPON_CRYO_SCATTER: Callable(self, &"_build_cryo_scatter_model"),
-		SchemasScript.WEAPON_ZUCROW_CARBINE: Callable(self, &"_build_zucrow_carbine_model"),
-		SchemasScript.WEAPON_LORENTZ_RAILGUN: Callable(self, &"_build_lorentz_railgun_model"),
-	}
-	var registry: Node = get_node_or_null("/root/AssetRegistry") if is_inside_tree() else null
-
-	for wid_var: Variant in weapon_fallbacks.keys():
-		var wid: StringName = wid_var as StringName
-		var fallback_cb: Callable = weapon_fallbacks[wid] as Callable
-		var model: Node3D = null
-		if registry != null and registry.has_method(&"instantiate_visual"):
-			model = registry.call(&"instantiate_visual", wid, fallback_cb) as Node3D
-		if model == null:
-			model = fallback_cb.call() as Node3D
-		_weapon_models[wid] = model
-		_pose_pivot.add_child(model)
-		_stamp_viewmodel_subtree(model)
-		_bind_weapon_parts(wid, model, registry)
+	_flash_light = OmniLight3D.new()
+	_flash_light.name = "MuzzleFlashLight"
+	_flash_light.visible = false
+	_flash_light.omni_range = 3.5
+	_flash_light.shadow_enabled = false
+	_flash_light.light_volumetric_fog_energy = 0.0
+	_pose_pivot.add_child(_flash_light)
+	_flash_mat = StandardMaterial3D.new()
+	_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_flash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_flash_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_flash_mat.no_depth_test = true
+	_flash_mat.emission_enabled = true
+	_flash_mat.emission_energy_multiplier = 4.5
+	_flash_mesh = MeshInstance3D.new()
+	_flash_mesh.name = "MuzzleFlashStar"
+	_flash_mesh.mesh = _build_flash_mesh()
+	_flash_mesh.material_override = _flash_mat
+	_flash_mesh.layers = VIEWMODEL_LAYER
+	_flash_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_flash_mesh.visible = false
+	_pose_pivot.add_child(_flash_mesh)
+	if camera != null and is_instance_valid(camera) and camera.has_method(&"register_viewmodel_subtree"):
+		camera.call(&"register_viewmodel_subtree", _scale_pivot)
+	_swap_model()
 
 
-func _build_muzzle_flash_mesh() -> ArrayMesh:
+func _build_flash_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-
-	# 3 longitudinal diamond fins spaced at 60 deg around the barrel axis (-Z forward).
-	var fin_len: float = 0.24
-	var fin_mid_z: float = -0.055
-	var fin_half_w: float = 0.062
-	for i: int in range(3):
-		var ang: float = float(i) * (PI / 3.0)
-		var axis: Vector3 = Vector3(cos(ang), sin(ang), 0.0) * fin_half_w
-		var p_base := Vector3(0.0, 0.0, 0.015)
-		var p_tip := Vector3(0.0, 0.0, -fin_len)
-		var p_left: Vector3 = Vector3(0.0, 0.0, fin_mid_z) - axis
-		var p_right: Vector3 = Vector3(0.0, 0.0, fin_mid_z) + axis
-		st.add_vertex(p_base)
-		st.add_vertex(p_right)
-		st.add_vertex(p_tip)
-		st.add_vertex(p_base)
-		st.add_vertex(p_tip)
-		st.add_vertex(p_left)
-
-	# 4-pointed radial star in the XY plane near the muzzle tip for crisp FPS silhouette.
-	var star_z: float = -0.025
-	var star_r: float = 0.095
-	var star_in: float = 0.022
-	for j: int in range(4):
-		var a0: float = float(j) * (PI * 0.5)
-		var a_prev: float = a0 - PI * 0.25
-		var a_next: float = a0 + PI * 0.25
-		var p_center := Vector3(0.0, 0.0, star_z)
-		var p_spike := Vector3(cos(a0) * star_r, sin(a0) * star_r, star_z)
-		var p_side_a := Vector3(cos(a_prev) * star_in, sin(a_prev) * star_in, star_z)
-		var p_side_b := Vector3(cos(a_next) * star_in, sin(a_next) * star_in, star_z)
-		st.add_vertex(p_center)
-		st.add_vertex(p_side_a)
-		st.add_vertex(p_spike)
-		st.add_vertex(p_center)
-		st.add_vertex(p_spike)
-		st.add_vertex(p_side_b)
-
-	st.generate_normals()
+	var pts := 8
+	for i in pts:
+		var a0 := TAU * float(i) / pts
+		var a1 := TAU * float(i + 1) / pts
+		var r_out := 0.09 if i % 2 == 0 else 0.05
+		st.add_vertex(Vector3.ZERO)
+		st.add_vertex(Vector3(cos(a0), sin(a0), 0.0) * r_out)
+		st.add_vertex(Vector3(cos(a1), sin(a1), 0.0) * 0.035)
+	# forward spike
+	st.add_vertex(Vector3(-0.025, 0, 0))
+	st.add_vertex(Vector3(0.025, 0, 0))
+	st.add_vertex(Vector3(0, 0, -0.16))
+	st.add_vertex(Vector3(0, -0.025, 0))
+	st.add_vertex(Vector3(0, 0.025, 0))
+	st.add_vertex(Vector3(0, 0, -0.16))
 	return st.commit()
 
 
-func _find_weapon_socket(model: Node3D, socket_name: StringName, registry: Node) -> Marker3D:
-	if model == null:
-		return null
-	if registry != null and registry.has_method(&"get_socket"):
-		var found: Variant = registry.call(&"get_socket", model, socket_name)
-		if found is Marker3D:
-			return found as Marker3D
-	return model.find_child(String(socket_name), true, false) as Marker3D
+## Owner's equipped skin for `wid` (shop item 4 / H1's WeaponSkins): owner meta "weapon_skins" keyed by weapon id
+## (contract) or, as ShopService._write_skin currently writes it, by slot name. Unknown skins -> &"".
+const SKINS_PATH := "res://entities/weapons/viewmodels/WeaponSkins.gd"
+static var _skins_script: Script = null
 
 
-func _collect_mesh_instances_recursive(node: Node, out: Array[MeshInstance3D]) -> void:
-	if node is MeshInstance3D:
-		out.append(node as MeshInstance3D)
-	for child: Node in node.get_children():
-		_collect_mesh_instances_recursive(child, out)
+func _skin_for(wid: StringName) -> StringName:
+	if wid == &"" or owner_player == null or not is_instance_valid(owner_player) or not owner_player.has_meta(&"weapon_skins"):
+		return &""
+	var d: Variant = owner_player.get_meta(&"weapon_skins")
+	if not (d is Dictionary):
+		return &""
+	var raw: Variant = (d as Dictionary).get(String(wid), (d as Dictionary).get(wid, null))
+	if raw == null:
+		var sl: StringName = StringName(str(loadout.slot_for_id(wid))) if loadout != null else &""
+		if sl != &"":
+			raw = (d as Dictionary).get(String(sl), (d as Dictionary).get(sl, null))
+	if not (raw is String or raw is StringName):
+		return &""
+	var sid := StringName(str(raw))
+	if _skins_script == null and ResourceLoader.exists(SKINS_PATH):
+		_skins_script = load(SKINS_PATH) as Script
+	if _skins_script != null and Reg.has_fn(_skins_script, &"has_skin"):
+		return sid if bool(Reg.call_static(_skins_script, &"has_skin", [wid, sid])) else &""
+	return &""
 
 
-func _bind_unique_emissive_override(
-	root: Node,
-	target_mat_names: Array[String],
-	fallback_node_name: String = ""
-) -> StandardMaterial3D:
-	if root == null:
-		return null
-	var meshes: Array[MeshInstance3D] = []
-	_collect_mesh_instances_recursive(root, meshes)
-
-	var shared_dup: StandardMaterial3D = null
-	for mi: MeshInstance3D in meshes:
-		if mi.mesh == null:
-			continue
-		for s: int in range(mi.mesh.get_surface_count()):
-			var src_mat: Material = mi.get_surface_override_material(s)
-			if src_mat == null:
-				src_mat = mi.mesh.surface_get_material(s)
-			if src_mat is StandardMaterial3D and target_mat_names.has(src_mat.resource_name):
-				if shared_dup == null:
-					shared_dup = (src_mat as StandardMaterial3D).duplicate() as StandardMaterial3D
-					shared_dup.emission_enabled = true
-				mi.set_surface_override_material(s, shared_dup)
-
-	if shared_dup == null and not fallback_node_name.is_empty():
-		var fb_mi := root.find_child(fallback_node_name, true, false) as MeshInstance3D
-		if fb_mi != null and fb_mi.mesh != null:
-			for s: int in range(fb_mi.mesh.get_surface_count()):
-				var fb_mat: Material = fb_mi.get_surface_override_material(s)
-				if fb_mat == null:
-					fb_mat = fb_mi.mesh.surface_get_material(s)
-				if fb_mat is StandardMaterial3D and (fb_mat as StandardMaterial3D).emission_enabled:
-					if shared_dup == null:
-						shared_dup = (fb_mat as StandardMaterial3D).duplicate() as StandardMaterial3D
-					fb_mi.set_surface_override_material(s, shared_dup)
-
-	return shared_dup
+## Rebuild the viewmodel if the owner's skin meta changed (ShopService can call this after a cosmetic purchase).
+func refresh_skin() -> void:
+	if _is_local_owner():
+		_swap_model()
 
 
-func _bind_weapon_parts(wid: StringName, model: Node3D, registry: Node) -> void:
-	if model == null:
+func _swap_model() -> void:
+	if _pose_pivot == null:
 		return
-	var muzzle: Marker3D = _find_weapon_socket(model, &"Socket_Muzzle", registry)
-	if muzzle != null:
-		_weapon_muzzles[wid] = muzzle
-
-	var optic: Marker3D = _find_weapon_socket(model, &"Socket_Optic", registry)
-	if optic == null:
-		optic = _find_weapon_socket(model, &"Socket_Sight", registry)
-	if optic != null:
-		_weapon_optics[wid] = optic
-
-	match wid:
-		SchemasScript.WEAPON_COIL_NAILER:
-			var led_override: StandardMaterial3D = _bind_unique_emissive_override(
-				model,
-				["Mat_emissive_amber"],
-				"EmissiveChargeBar"
-			)
-			if led_override != null:
-				_nailer_led_mat = led_override
-		SchemasScript.WEAPON_CRYO_SCATTER:
-			var pump_node := model.find_child("PumpSlide", true, false) as Node3D
-			if pump_node != null:
-				_cryo_pump_slide = pump_node
-				_cryo_pump_base_pos = _cryo_pump_slide.position
-			var cryo_override: StandardMaterial3D = _bind_unique_emissive_override(
-				model,
-				["Mat_emissive_cyan"]
-			)
-			if cryo_override != null:
-				_cryo_glow_mat = cryo_override
-		SchemasScript.WEAPON_ZUCROW_CARBINE:
-			var zucrow_override: StandardMaterial3D = _bind_unique_emissive_override(
-				model,
-				["Mat_emissive_plasma_blue"]
-			)
-			if zucrow_override != null:
-				_zucrow_core_mat = zucrow_override
-		SchemasScript.WEAPON_LORENTZ_RAILGUN:
-			var bat_node := model.find_child("BatteryPack", true, false) as Node3D
-			if bat_node != null:
-				_railgun_battery_pack = bat_node
-				_railgun_battery_base_pos = _railgun_battery_pack.position
-			var cap_override: StandardMaterial3D = _bind_unique_emissive_override(
-				model,
-				["Mat_railgun_cap_gold"]
-			)
-			if cap_override != null:
-				_railgun_cap_mat = cap_override
-			var ret_override: StandardMaterial3D = _bind_unique_emissive_override(
-				model,
-				["Mat_railgun_reticle_gold"]
-			)
-			if ret_override != null:
-				_railgun_reticle_mat = ret_override
+	var wid := get_active_weapon_id()
+	var tier := int(_entry(active_slot).get("tier", 0))
+	var skin := _skin_for(wid)
+	var key := "%s|%d|%s" % [wid, tier, skin]
+	if key == _model_key and _model != null and is_instance_valid(_model):
+		return
+	if _model != null and is_instance_valid(_model):
+		_model.visible = false
+	_model = null
+	_model_key = key
+	_model_id = wid
+	if wid == &"":
+		return
+	if _models.has(key) and is_instance_valid(_models[key]):
+		_model = _models[key]
+	else:
+		var vmf: Script = _vmf()
+		var m: Node3D = null
+		if vmf != null:
+			var r: Variant = vmf.call(&"build_viewmodel", wid, tier, skin) if skin != &"" else vmf.call(&"build_viewmodel", wid, tier)
+			if r is Node3D:
+				m = r
+		if m == null:
+			m = _placeholder_model()
+		m.name = "VM_" + String(wid)
+		_pose_pivot.add_child(m)
+		_models[key] = m
+		_model = m
+		if camera != null and is_instance_valid(camera) and camera.has_method(&"register_viewmodel_subtree"):
+			camera.call(&"register_viewmodel_subtree", m)
+	_model.visible = true
+	if not _poses.has(wid):
+		var vmf2: Script = _vmf()
+		var pz: Variant = vmf2.call(&"pose", wid) if vmf2 != null else null
+		_poses[wid] = pz if pz is Dictionary else {}
+	if _pose_pivot != null:
+		_pose_pivot.position = _pose_vec(wid, "rest", Vector3(0.22, -0.20, -0.44))
 
 
-func _stamp_viewmodel_subtree(node: Node) -> void:
-	if node is VisualInstance3D:
-		(node as VisualInstance3D).layers = VIEWMODEL_LAYER_MASK
-	if node is GeometryInstance3D:
-		(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for child: Node in node.get_children():
-		_stamp_viewmodel_subtree(child)
-
-
-func _make_pbr_mat(
-	albedo: Color,
-	metallic: float,
-	roughness: float,
-	emission_col: Color = Color.BLACK,
-	emission_energy: float = 0.0,
-	alpha: float = 1.0,
-	unshaded: bool = false
-) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(albedo.r, albedo.g, albedo.b, alpha)
-	mat.metallic = metallic
-	mat.roughness = roughness
-	mat.vertex_color_use_as_albedo = false
-	if emission_energy > 0.0:
-		mat.emission_enabled = true
-		mat.emission = emission_col
-		mat.emission_energy_multiplier = emission_energy
-	if alpha < 0.999:
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	if unshaded:
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	return mat
-
-
-func _build_coil_nailer_model() -> Node3D:
+func _placeholder_model() -> Node3D:
 	var root := Node3D.new()
-	root.name = "Model_coil_nailer_2k1"
-
-	var mat_obsidian: StandardMaterial3D = _make_pbr_mat(COL_OBSIDIAN, 0.25, 0.62)
-	var mat_gunmetal: StandardMaterial3D = _make_pbr_mat(COL_GUNMETAL, 0.78, 0.34)
-	var mat_copper: StandardMaterial3D = _make_pbr_mat(COL_COPPER, 0.92, 0.24)
-	var mat_gold: StandardMaterial3D = _make_pbr_mat(COL_OLD_GOLD, 0.85, 0.28)
-	var mat_silver: StandardMaterial3D = _make_pbr_mat(COL_STEEL_LIGHT, 0.88, 0.25)
-	_nailer_led_mat = _make_pbr_mat(COL_AMBER_LED, 0.10, 0.25, COL_AMBER_LED, 1.25)
-
-	var v_obs: Color = MathGeoScript.pack_vertex_color(0.88, 0.08, 0.0, 0.0)
-	var v_gun: Color = MathGeoScript.pack_vertex_color(0.92, 0.05, 0.0, 0.25)
-	var v_cop: Color = MathGeoScript.pack_vertex_color(0.95, 0.04, 0.0, 0.50)
-	var v_cap: Color = MathGeoScript.pack_vertex_color(0.90, 0.06, 0.0, 0.35)
-	var v_gld: Color = MathGeoScript.pack_vertex_color(0.96, 0.02, 0.0, 0.75)
-	var v_led: Color = MathGeoScript.pack_vertex_color(1.00, 0.00, 0.0, 1.00)
-
-	var mesh := ArrayMesh.new()
-
-	# Surface 0: Obsidian receiver, tilted grip, nail-strip magazine
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_box(st, Vector3(0.0, 0.0, -0.04), Vector3(0.056, 0.072, 0.22), v_obs)
-	_append_box(st, Vector3(0.0, -0.078, 0.032), Vector3(0.044, 0.115, 0.052), v_obs, Vector3(deg_to_rad(16.0), 0.0, 0.0))
-	_append_box(st, Vector3(0.0, -0.072, -0.105), Vector3(0.032, 0.095, 0.046), v_obs, Vector3(deg_to_rad(-18.0), 0.0, 0.0))
-	_commit_surface(st, mesh, mat_obsidian)
-
-	# Surface 1: Twin magnetic gunmetal shroud rails + top breech plate
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_box(st, Vector3(0.0, 0.048, -0.16), Vector3(0.038, 0.016, 0.26), v_gun)
-	_append_box(st, Vector3(0.0, -0.020, -0.18), Vector3(0.034, 0.016, 0.24), v_gun)
-	_append_cylinder(st, Vector3(0.0, 0.018, -0.20), 0.014, 0.014, 0.25, 10, Vector3.FORWARD, v_gun)
-	_commit_surface(st, mesh, mat_gunmetal)
-
-	# Surface 2: 6 electromagnetic copper coil windings along barrel
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i: int in range(6):
-		var z_coil: float = -0.11 - float(i) * 0.032
-		_append_cylinder(st, Vector3(0.0, 0.018, z_coil), 0.024, 0.024, 0.020, 12, Vector3.FORWARD, v_cop)
-	_commit_surface(st, mesh, mat_copper)
-
-	# Surface 3: Dual ECE 20001 electrolytic capacitor cans + silver top vents
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_cylinder(st, Vector3(-0.040, 0.012, -0.065), 0.015, 0.015, 0.066, 10, Vector3.UP, v_cap)
-	_append_cylinder(st, Vector3(0.040, 0.012, -0.065), 0.015, 0.015, 0.066, 10, Vector3.UP, v_cap)
-	_commit_surface(st, mesh, mat_silver)
-
-	# Surface 4: Old Gold U-bracket iron sight + side busbars
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_box(st, Vector3(-0.015, 0.064, -0.26), Vector3(0.005, 0.018, 0.012), v_gld)
-	_append_box(st, Vector3(0.015, 0.064, -0.26), Vector3(0.005, 0.018, 0.012), v_gld)
-	_append_box(st, Vector3(0.0, 0.056, -0.26), Vector3(0.034, 0.005, 0.012), v_gld)
-	_append_box(st, Vector3(-0.031, 0.024, -0.04), Vector3(0.006, 0.010, 0.18), v_gld)
-	_append_box(st, Vector3(0.031, 0.024, -0.04), Vector3(0.006, 0.010, 0.18), v_gld)
-	_commit_surface(st, mesh, mat_gold)
-
-	# Surface 5: 4-segment Amber LED capacitor bar + front sight bead
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for s: int in range(4):
-		var z_seg: float = 0.025 - float(s) * 0.022
-		_append_box(st, Vector3(0.0, 0.042, z_seg), Vector3(0.026, 0.008, 0.014), v_led)
-	_append_box(st, Vector3(0.0, 0.063, -0.26), Vector3(0.005, 0.009, 0.006), v_led)
-	_commit_surface(st, mesh, _nailer_led_mat)
-
-	var body_inst := MeshInstance3D.new()
-	body_inst.name = "CoilNailerMesh"
-	body_inst.mesh = mesh
-	root.add_child(body_inst)
-
-	var muzzle := Marker3D.new()
-	muzzle.name = "Socket_Muzzle"
-	muzzle.position = Vector3(0.0, 0.018, -0.34)
-	root.add_child(muzzle)
-	_weapon_muzzles[SchemasScript.WEAPON_COIL_NAILER] = muzzle
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.06, 0.09, 0.42)
+	mi.mesh = bm
+	mi.layers = VIEWMODEL_LAYER
+	root.add_child(mi)
+	var mz := Marker3D.new()
+	mz.name = "Muzzle"
+	mz.position = Vector3(0, 0.02, -0.23)
+	root.add_child(mz)
 	return root
 
 
-func _build_cryo_scatter_model() -> Node3D:
-	var root := Node3D.new()
-	root.name = "Model_cryo_scatter_12"
-
-	var mat_obsidian: StandardMaterial3D = _make_pbr_mat(COL_OBSIDIAN, 0.25, 0.60)
-	var mat_gunmetal: StandardMaterial3D = _make_pbr_mat(COL_GUNMETAL, 0.80, 0.34)
-	var mat_gold: StandardMaterial3D = _make_pbr_mat(COL_OLD_GOLD, 0.86, 0.28)
-	var mat_frost: StandardMaterial3D = _make_pbr_mat(COL_FROST_WHITE, 0.35, 0.28, COL_CRYO_CYAN, 0.55)
-	_cryo_glow_mat = _make_pbr_mat(COL_CRYO_CYAN, 0.15, 0.22, COL_CRYO_CYAN, 1.25)
-
-	var v_obs: Color = MathGeoScript.pack_vertex_color(0.86, 0.12, 0.0, 0.0)
-	var v_gun: Color = MathGeoScript.pack_vertex_color(0.92, 0.10, 0.0, 0.25)
-	var v_frs: Color = MathGeoScript.pack_vertex_color(0.96, 0.25, 0.0, 0.50)
-	var v_gld: Color = MathGeoScript.pack_vertex_color(0.95, 0.04, 0.0, 0.75)
-	var v_cyn: Color = MathGeoScript.pack_vertex_color(1.00, 0.00, 0.0, 1.00)
-
-	var mesh := ArrayMesh.new()
-	var st := SurfaceTool.new()
-
-	# Surface 0: Heavy shotgun receiver, stock stub & pistol grip
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_box(st, Vector3(0.0, 0.008, -0.05), Vector3(0.072, 0.086, 0.28), v_obs)
-	_append_box(st, Vector3(0.0, -0.015, 0.145), Vector3(0.056, 0.076, 0.14), v_obs)
-	_append_box(st, Vector3(0.0, -0.082, 0.055), Vector3(0.044, 0.11, 0.052), v_obs, Vector3(deg_to_rad(18.0), 0.0, 0.0))
-	_commit_surface(st, mesh, mat_obsidian)
-
-	# Surface 1: Twin parallel barrels + wide flared choke muzzle
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_cylinder(st, Vector3(-0.022, 0.028, -0.31), 0.017, 0.017, 0.42, 12, Vector3.FORWARD, v_gun)
-	_append_cylinder(st, Vector3(0.022, 0.028, -0.31), 0.017, 0.017, 0.42, 12, Vector3.FORWARD, v_gun)
-	_append_box(st, Vector3(0.0, 0.028, -0.505), Vector3(0.088, 0.048, 0.058), v_gun)
-	_commit_surface(st, mesh, mat_gunmetal)
-
-	# Surface 2: Frosted LN2 Cryo tank canister under/left of receiver
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_cylinder(st, Vector3(-0.044, -0.036, -0.14), 0.028, 0.028, 0.24, 12, Vector3.FORWARD, v_frs)
-	_commit_surface(st, mesh, mat_frost)
-
-	# Surface 3: Old Gold pressure straps + top ghost-ring rail
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_cylinder(st, Vector3(-0.044, -0.036, -0.08), 0.031, 0.031, 0.018, 12, Vector3.FORWARD, v_gld)
-	_append_cylinder(st, Vector3(-0.044, -0.036, -0.20), 0.031, 0.031, 0.018, 12, Vector3.FORWARD, v_gld)
-	_append_box(st, Vector3(0.0, 0.056, -0.12), Vector3(0.024, 0.010, 0.24), v_gld)
-	_commit_surface(st, mesh, mat_gold)
-
-	# Surface 4: Twin bright Cyan coolant feed tubes + frost vent strips
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_cylinder(st, Vector3(-0.044, 0.002, -0.24), 0.007, 0.007, 0.24, 8, Vector3.FORWARD, v_cyn)
-	_append_cylinder(st, Vector3(0.042, 0.014, -0.24), 0.006, 0.006, 0.22, 8, Vector3.FORWARD, v_cyn)
-	_append_box(st, Vector3(-0.045, 0.028, -0.505), Vector3(0.006, 0.024, 0.038), v_cyn)
-	_append_box(st, Vector3(0.045, 0.028, -0.505), Vector3(0.006, 0.024, 0.038), v_cyn)
-	_commit_surface(st, mesh, _cryo_glow_mat)
-
-	var body_inst := MeshInstance3D.new()
-	body_inst.name = "CryoScatterMesh"
-	body_inst.mesh = mesh
-	root.add_child(body_inst)
-
-	# Animated PumpSlide forend child node
-	_cryo_pump_slide = Node3D.new()
-	_cryo_pump_slide.name = "PumpSlide"
-	root.add_child(_cryo_pump_slide)
-
-	var pump_mesh := ArrayMesh.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_box(st, Vector3(0.0, -0.018, -0.32), Vector3(0.070, 0.042, 0.16), v_gun)
-	for r: int in range(4):
-		var z_rib: float = -0.265 - float(r) * 0.034
-		_append_box(st, Vector3(0.0, -0.022, z_rib), Vector3(0.076, 0.034, 0.012), v_obs)
-	_commit_surface(st, pump_mesh, mat_gunmetal)
-
-	var pump_inst := MeshInstance3D.new()
-	pump_inst.name = "PumpSlideMesh"
-	pump_inst.mesh = pump_mesh
-	_cryo_pump_slide.add_child(pump_inst)
-
-	var muzzle := Marker3D.new()
-	muzzle.name = "Socket_Muzzle"
-	muzzle.position = Vector3(0.0, 0.028, -0.54)
-	root.add_child(muzzle)
-	_weapon_muzzles[SchemasScript.WEAPON_CRYO_SCATTER] = muzzle
-	return root
+func _pose_vec(wid: StringName, key: String, def: Vector3) -> Vector3:
+	var p: Dictionary = _poses.get(wid, {})
+	var v: Variant = p.get(key, def)
+	return v if v is Vector3 else def
 
 
-func _build_zucrow_carbine_model() -> Node3D:
-	var root := Node3D.new()
-	root.name = "Model_zucrow_carbine"
-
-	var mat_obsidian: StandardMaterial3D = _make_pbr_mat(COL_OBSIDIAN, 0.28, 0.56)
-	var mat_gunmetal: StandardMaterial3D = _make_pbr_mat(COL_GUNMETAL, 0.82, 0.30)
-	var mat_gold: StandardMaterial3D = _make_pbr_mat(COL_OLD_GOLD, 0.88, 0.25)
-	_zucrow_core_mat = _make_pbr_mat(COL_PLASMA_BLUE, 0.12, 0.18, COL_PLASMA_BLUE, 1.35)
-	var mat_holo: StandardMaterial3D = _make_pbr_mat(COL_CRYO_CYAN, 0.0, 0.1, COL_CRYO_CYAN, 1.05, 0.42, true)
-
-	var v_obs: Color = MathGeoScript.pack_vertex_color(0.88, 0.05, 0.0, 0.0)
-	var v_gun: Color = MathGeoScript.pack_vertex_color(0.92, 0.05, 0.0, 0.25)
-	var v_gld: Color = MathGeoScript.pack_vertex_color(0.96, 0.02, 0.0, 0.60)
-	var v_pls: Color = MathGeoScript.pack_vertex_color(1.00, 0.00, 0.0, 1.00)
-
-	var mesh := ArrayMesh.new()
-	var st := SurfaceTool.new()
-
-	# Surface 0: Aerospace Obsidian carbine body, rear battery mag & angled foregrip
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_box(st, Vector3(0.0, 0.005, -0.08), Vector3(0.062, 0.080, 0.32), v_obs)
-	_append_box(st, Vector3(0.0, -0.075, 0.05), Vector3(0.042, 0.105, 0.050), v_obs, Vector3(deg_to_rad(15.0), 0.0, 0.0))
-	_append_box(st, Vector3(0.0, -0.078, -0.06), Vector3(0.036, 0.110, 0.056), v_obs, Vector3(deg_to_rad(-8.0), 0.0, 0.0))
-	_append_box(st, Vector3(0.0, -0.052, -0.30), Vector3(0.034, 0.068, 0.036), v_obs, Vector3(deg_to_rad(-24.0), 0.0, 0.0))
-	_commit_surface(st, mesh, mat_obsidian)
-
-	# Surface 1: Gunmetal barrel shroud + 4 radial accelerator heat-sink fins
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_box(st, Vector3(0.0, 0.038, -0.34), Vector3(0.046, 0.018, 0.28), v_gun)
-	_append_box(st, Vector3(0.0, -0.018, -0.34), Vector3(0.042, 0.016, 0.26), v_gun)
-	for f: int in range(4):
-		var z_fin: float = -0.25 - float(f) * 0.052
-		_append_box(st, Vector3(0.0, 0.012, z_fin), Vector3(0.064, 0.056, 0.010), v_gun)
-	_commit_surface(st, mesh, mat_gunmetal)
-
-	# Surface 2: Old Gold side rails + hooded top telemetry optic frame
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_box(st, Vector3(-0.034, 0.022, -0.14), Vector3(0.008, 0.012, 0.36), v_gld)
-	_append_box(st, Vector3(0.034, 0.022, -0.14), Vector3(0.008, 0.012, 0.36), v_gld)
-	_append_box(st, Vector3(-0.022, 0.070, -0.08), Vector3(0.006, 0.038, 0.072), v_gld)
-	_append_box(st, Vector3(0.022, 0.070, -0.08), Vector3(0.006, 0.038, 0.072), v_gld)
-	_append_box(st, Vector3(0.0, 0.088, -0.08), Vector3(0.050, 0.006, 0.072), v_gld)
-	_commit_surface(st, mesh, mat_gold)
-
-	# Surface 3: Exposed glowing Plasma accelerator core cylinder
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_cylinder(st, Vector3(0.0, 0.012, -0.34), 0.016, 0.016, 0.30, 12, Vector3.FORWARD, v_pls)
-	_commit_surface(st, mesh, _zucrow_core_mat)
-
-	# Surface 4: Translucent holographic reticle lens
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_box(st, Vector3(0.0, 0.068, -0.08), Vector3(0.038, 0.028, 0.004), v_pls)
-	_commit_surface(st, mesh, mat_holo)
-
-	var body_inst := MeshInstance3D.new()
-	body_inst.name = "ZucrowCarbineMesh"
-	body_inst.mesh = mesh
-	root.add_child(body_inst)
-
-	var muzzle := Marker3D.new()
-	muzzle.name = "Socket_Muzzle"
-	muzzle.position = Vector3(0.0, 0.014, -0.50)
-	root.add_child(muzzle)
-	_weapon_muzzles[SchemasScript.WEAPON_ZUCROW_CARBINE] = muzzle
-	return root
+func _place_flash() -> void:
+	if _model == null or _flash_mesh == null:
+		return
+	var mz := _model.find_child("Muzzle", true, false) as Node3D
+	if mz == null:
+		return
+	_flash_mesh.global_transform = Transform3D(mz.global_basis.orthonormalized(), mz.global_position)
+	_flash_light.global_position = mz.global_position
 
 
-func _build_lorentz_railgun_model() -> Node3D:
-	var root := Node3D.new()
-	root.name = "Model_lorentz_railgun"
-
-	var mat_obsidian: StandardMaterial3D = _make_pbr_mat(COL_OBSIDIAN, 0.30, 0.54)
-	var mat_copper_rail: StandardMaterial3D = _make_pbr_mat(COL_COPPER.lerp(COL_STEEL_LIGHT, 0.35), 0.94, 0.22)
-	var mat_gold: StandardMaterial3D = _make_pbr_mat(COL_OLD_GOLD, 0.88, 0.24)
-	_railgun_cap_mat = _make_pbr_mat(COL_GOLD_HDR, 0.25, 0.20, COL_GOLD_HDR, 1.15)
-	_railgun_reticle_mat = _make_pbr_mat(COL_GOLD_HDR, 0.0, 0.15, COL_GOLD_HDR, 1.15, 0.55, true)
-	var mat_battery_stripe: StandardMaterial3D = _make_pbr_mat(COL_AMBER_LED, 0.15, 0.35, COL_AMBER_LED, 1.20)
-
-	var v_obs: Color = MathGeoScript.pack_vertex_color(0.86, 0.06, 0.0, 0.0)
-	var v_ral: Color = MathGeoScript.pack_vertex_color(0.95, 0.04, 0.0, 0.35)
-	var v_gld: Color = MathGeoScript.pack_vertex_color(0.96, 0.02, 0.0, 0.70)
-	var v_cap: Color = MathGeoScript.pack_vertex_color(1.00, 0.00, 0.0, 1.00)
-
-	var mesh := ArrayMesh.new()
-	var st := SurfaceTool.new()
-
-	# Surface 0: Heavy Obsidian receiver, rear stock frame & grip
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_box(st, Vector3(0.0, 0.006, -0.02), Vector3(0.084, 0.098, 0.28), v_obs)
-	_append_box(st, Vector3(0.0, -0.012, 0.175), Vector3(0.064, 0.086, 0.14), v_obs)
-	_append_box(st, Vector3(0.0, -0.086, 0.055), Vector3(0.046, 0.115, 0.054), v_obs, Vector3(deg_to_rad(14.0), 0.0, 0.0))
-	_commit_surface(st, mesh, mat_obsidian)
-
-	# Surface 1: Exposed parallel twin upper & lower electromagnetic rails (len 0.58m)
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_box(st, Vector3(0.0, 0.032, -0.40), Vector3(0.028, 0.018, 0.58), v_ral)
-	_append_box(st, Vector3(0.0, -0.018, -0.40), Vector3(0.028, 0.018, 0.58), v_ral)
-	_commit_surface(st, mesh, mat_copper_rail)
-
-	# Surface 2: 5 Old Gold #CFB991 structural yoke clamps + top dual-post sight frame
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for y_idx: int in range(5):
-		var z_yoke: float = -0.18 - float(y_idx) * 0.11
-		_append_box(st, Vector3(-0.026, 0.007, z_yoke), Vector3(0.012, 0.072, 0.024), v_gld)
-		_append_box(st, Vector3(0.026, 0.007, z_yoke), Vector3(0.012, 0.072, 0.024), v_gld)
-		_append_box(st, Vector3(0.0, 0.044, z_yoke), Vector3(0.064, 0.008, 0.024), v_gld)
-	_append_box(st, Vector3(-0.026, 0.080, -0.08), Vector3(0.007, 0.046, 0.056), v_gld)
-	_append_box(st, Vector3(0.026, 0.080, -0.08), Vector3(0.007, 0.046, 0.056), v_gld)
-	_commit_surface(st, mesh, mat_gold)
-
-	# Surface 3: Left & right HDR Old Gold capacitor banks (ramps 1.8 -> 9.0 on charge)
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_box(st, Vector3(-0.048, 0.012, -0.22), Vector3(0.016, 0.042, 0.24), v_cap)
-	_append_box(st, Vector3(0.048, 0.012, -0.22), Vector3(0.016, 0.042, 0.24), v_cap)
-	_append_box(st, Vector3(0.0, 0.007, -0.40), Vector3(0.010, 0.012, 0.54), v_cap)
-	_commit_surface(st, mesh, _railgun_cap_mat)
-
-	# Surface 4: Holographic charge reticle optic
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_box(st, Vector3(0.0, 0.080, -0.08), Vector3(0.044, 0.026, 0.004), v_cap)
-	_commit_surface(st, mesh, _railgun_reticle_mat)
-
-	var body_inst := MeshInstance3D.new()
-	body_inst.name = "LorentzRailgunMesh"
-	body_inst.mesh = mesh
-	root.add_child(body_inst)
-
-	# Animated 48V Spin E-Scooter BatteryPack on left-rear bay
-	_railgun_battery_pack = Node3D.new()
-	_railgun_battery_pack.name = "BatteryPack"
-	root.add_child(_railgun_battery_pack)
-
-	var bat_mesh := ArrayMesh.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_box(st, Vector3(-0.062, -0.006, 0.02), Vector3(0.036, 0.068, 0.145), v_obs)
-	_commit_surface(st, bat_mesh, mat_obsidian)
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_box(st, Vector3(-0.082, 0.002, 0.02), Vector3(0.005, 0.022, 0.125), v_cap)
-	_commit_surface(st, bat_mesh, mat_battery_stripe)
-
-	var bat_inst := MeshInstance3D.new()
-	bat_inst.name = "SpinBatteryMesh"
-	bat_inst.mesh = bat_mesh
-	_railgun_battery_pack.add_child(bat_inst)
-
-	var muzzle := Marker3D.new()
-	muzzle.name = "Socket_Muzzle"
-	muzzle.position = Vector3(0.0, 0.008, -0.70)
-	root.add_child(muzzle)
-	_weapon_muzzles[SchemasScript.WEAPON_LORENTZ_RAILGUN] = muzzle
-	return root
+func _update_presentation(delta: float) -> void:
+	var now := _now()
+	# flash
+	if _flash_mesh != null and _flash_mesh.visible:
+		if now >= _flash_until:
+			_flash_mesh.visible = false
+			_flash_light.visible = false
+		else:
+			_place_flash()
+	# ads blend + fov
+	var target_ads := 1.0 if _aiming else 0.0
+	_ads_blend = lerpf(_ads_blend, target_ads, 1.0 - exp(-ADS_SPEED * delta))
+	if absf(_ads_blend - target_ads) < 0.002:
+		_ads_blend = target_ads
+	var wid := get_active_weapon_id()
+	if camera != null and is_instance_valid(camera) and camera.has_method(&"set_fov_modifier"):
+		var ads_fov := 0.0
+		var pd: Dictionary = _poses.get(wid, {})
+		ads_fov = float(pd.get("ads_fov", -12.0))
+		camera.call(&"set_fov_modifier", ads_fov * _ads_blend)
+	# sprint
+	var firing := (now - _last_fire_t) < 0.35
+	var sprint_target := 1.0 if (_loco_speed >= 0.9 and _loco_grounded and not _loco_sliding and not _aiming and not firing and _rl.is_empty() and not _charging) else 0.0
+	_sprint_blend = lerpf(_sprint_blend, sprint_target, 1.0 - exp(-9.0 * delta))
+	# recoil decay
+	_recoil_z = lerpf(_recoil_z, 0.0, 1.0 - exp(-14.0 * delta))
+	_recoil_pitch = lerpf(_recoil_pitch, 0.0, 1.0 - exp(-12.0 * delta))
+	_raise_t = maxf(0.0, _raise_t - delta / RAISE_SEC)
+	_sway = _sway.lerp(Vector2.ZERO, 1.0 - exp(-6.0 * delta))
+	if _pose_pivot == null:
+		return
+	var rest := _pose_vec(wid, "rest", Vector3(0.22, -0.20, -0.44))
+	var ads := _pose_vec(wid, "ads", rest)
+	var base := rest.lerp(ads, _ads_blend)
+	var damp := lerpf(1.0, 0.3, _ads_blend)
+	var bob := Vector3.ZERO
+	if _loco_grounded and not _loco_sliding and _loco_speed > 0.05:
+		_bob_phase = fmod(_bob_phase + delta * lerpf(8.5, 13.5, clampf(_loco_speed, 0.0, 1.0)), TAU * 64.0)
+		var amp := clampf(_loco_speed, 0.0, 1.2) * damp * (1.0 + _sprint_blend * 0.6)
+		bob.x = cos(_bob_phase * 0.5) * 0.012 * amp
+		bob.y = absf(sin(_bob_phase * 0.5)) * -0.014 * amp
+	var raise_e := _raise_t * _raise_t
+	var dip := 0.0
+	if not _rl.is_empty():
+		var tot := maxf(0.01, float(_rl.get("total", 1.0)))
+		dip = sin(clampf(1.0 - float(_rl.get("remaining", 0.0)) / tot, 0.0, 1.0) * PI)
+		if bool(_rl.get("single", false)):
+			dip = maxf(dip, 0.6)
+	var slide_roll := (deg_to_rad(-9.0) if _loco_sliding else 0.0) * damp
+	var sp := _pose_vec(wid, "sprint_pos", Vector3(-0.04, -0.05, 0.03))
+	var sr := _pose_vec(wid, "sprint_rot", Vector3(-12.0, 38.0, 10.0))
+	var target_pos := base + bob + sp * _sprint_blend + Vector3(
+		_sway.x * damp,
+		_sway.y * damp - raise_e * 0.18 - dip * 0.12,
+		_recoil_z + raise_e * 0.08)
+	var target_rot := Vector3(
+		_recoil_pitch - raise_e * 0.55 - dip * 0.35 + deg_to_rad(sr.x) * _sprint_blend,
+		_sway.x * 1.4 * damp + deg_to_rad(sr.y) * _sprint_blend,
+		-_sway.x * 2.2 * damp + slide_roll + dip * 0.22 + deg_to_rad(sr.z) * _sprint_blend)
+	var a := 1.0 - exp(-20.0 * delta)
+	_pose_pivot.position = _pose_pivot.position.lerp(target_pos, a)
+	_pose_pivot.rotation = _pose_pivot.rotation.lerp(target_rot, a)
+	if _scale_pivot != null:
+		_scale_pivot.visible = _viewmodel_visible
+	_animate_model(delta, now)
 
 
-static func _commit_surface(st: SurfaceTool, mesh: ArrayMesh, mat: Material) -> void:
-	st.index()
-	var surf_idx: int = mesh.get_surface_count()
-	st.commit(mesh)
-	mesh.surface_set_material(surf_idx, mat)
+func _anim_state(now: float) -> Dictionary:
+	var st := _stats(active_slot)
+	var e := _entry(active_slot)
+	var p := _params(st)
+	var iv := _interval(st, false) if not st.is_empty() else 0.3
+	var reload_t := -1.0
+	if not _rl.is_empty():
+		if bool(_rl.get("single", false)):
+			reload_t = clampf(float(_rl.get("loaded", 0.0)) / maxf(1.0, float(_rl.get("need", 1.0))), 0.0, 1.0)
+		else:
+			reload_t = clampf(1.0 - float(_rl.get("remaining", 0.0)) / maxf(0.01, float(_rl.get("total", 1.0))), 0.0, 1.0)
+	var bat := float(p.get("battery", p.get("fuel", 0.0)))
+	var mx := float(st.get("mag", 0))
+	# energy 0..1 always present: battery weapons (mag 0, e.g. tesla) use entry.energy; mag weapons (grill fuel,
+	# nailer, slide rule...) use mag fraction; otherwise full.
+	var energy := 1.0
+	if bat > 0.0 and (mx <= 0.0 or float(e.get("energy", 0.0)) > 0.0):
+		energy = float(e.get("energy", 0.0)) / bat
+	elif mx > 0.0:
+		energy = float(e.get("mag", 0.0)) / mx
+	var heat := 0.0
+	var stv: Variant = e.get("state", {})
+	if stv is Dictionary:
+		heat = float((stv as Dictionary).get("heat", 0.0))
+	var over := 0.0
+	if _charging and _fire_mode(st) == &"charge":
+		var cs := maxf(0.01, float(st.get("charge_sec", p.get("charge_sec", 0.5))))
+		var osec := float(p.get("overcharge_sec", 0.0))
+		if osec > cs:
+			over = clampf((_charge_t - cs) / (osec - cs), 0.0, 1.0)
+	return {
+		"fire_t": clampf((now - _last_fire_t) / maxf(0.05, iv), 0.0, 1.0),
+		"reload_t": reload_t,
+		"charge": get_charge_progress(),
+		"heat": heat,
+		"energy": clampf(energy, 0.0, 1.0),
+		"equip_t": clampf((now - _equip_time) / RAISE_SEC, 0.0, 1.0),
+		"firing": (now - _last_fire_t) < maxf(0.12, iv * 1.5),
+		"ads": _ads_blend,
+		"charges": float(e.get("charges", e.get("mag", 0.0))) if p.has("charges") else float(e.get("mag", 0.0)),
+		"charges_max": float(p.get("charges", mx)),
+		"mag": float(e.get("mag", 0.0)),
+		"mag_size": mx,
+		"overcharge": over,
+		"tier": int(e.get("tier", 0)),
+		"sprint": _sprint_blend,
+		"alt_t": clampf((now - _last_alt_t) / 0.45, 0.0, 1.0),
+		"in_flight": bool((stv as Dictionary).get("in_flight", false)) if stv is Dictionary else false,
+		"cooldown_frac": _cooldown_frac(active_slot),
+		"shots": _shot_count,
+	}
 
 
-static func _append_quad_cw(
-	st: SurfaceTool,
-	p0: Vector3,
-	p1: Vector3,
-	p2: Vector3,
-	p3: Vector3,
-	normal: Vector3,
-	vcol: Color
-) -> void:
-	# Godot 4 CW outward winding when (p1 - p0).cross(p3 - p0) aligns with normal:
-	# Tri 1: (p0, p3, p2), Tri 2: (p0, p2, p1).
-	st.set_normal(normal)
-	st.set_uv(Vector2(0.0, 0.0))
-	st.set_color(vcol)
-	st.add_vertex(p0)
-
-	st.set_normal(normal)
-	st.set_uv(Vector2(0.0, 1.0))
-	st.set_color(vcol)
-	st.add_vertex(p3)
-
-	st.set_normal(normal)
-	st.set_uv(Vector2(1.0, 1.0))
-	st.set_color(vcol)
-	st.add_vertex(p2)
-
-	st.set_normal(normal)
-	st.set_uv(Vector2(0.0, 0.0))
-	st.set_color(vcol)
-	st.add_vertex(p0)
-
-	st.set_normal(normal)
-	st.set_uv(Vector2(1.0, 1.0))
-	st.set_color(vcol)
-	st.add_vertex(p2)
-
-	st.set_normal(normal)
-	st.set_uv(Vector2(1.0, 0.0))
-	st.set_color(vcol)
-	st.add_vertex(p1)
+func _cooldown_frac(s: StringName) -> float:
+	var e := _entry(s)
+	var cd := float(e.get("cooldown", 0.0))
+	if cd <= 0.0:
+		return 0.0
+	var cdm := float(_cd_max.get(s, cd))
+	return clampf(cd / cdm, 0.0, 1.0) if cdm > 0.0 else 0.0
 
 
-static func _append_box(
-	st: SurfaceTool,
-	center: Vector3,
-	size: Vector3,
-	vcol: Color,
-	rot_euler: Vector3 = Vector3.ZERO
-) -> void:
-	var h: Vector3 = size * 0.5
-	var b: Basis = Basis.from_euler(rot_euler)
-	var xf := Transform3D(b, center)
-
-	var faces: Array = [
-		[Vector3(-h.x, -h.y, h.z), Vector3(h.x, -h.y, h.z), Vector3(h.x, h.y, h.z), Vector3(-h.x, h.y, h.z), Vector3.BACK],
-		[Vector3(h.x, -h.y, -h.z), Vector3(-h.x, -h.y, -h.z), Vector3(-h.x, h.y, -h.z), Vector3(h.x, h.y, -h.z), Vector3.FORWARD],
-		[Vector3(h.x, -h.y, h.z), Vector3(h.x, -h.y, -h.z), Vector3(h.x, h.y, -h.z), Vector3(h.x, h.y, h.z), Vector3.RIGHT],
-		[Vector3(-h.x, -h.y, -h.z), Vector3(-h.x, -h.y, h.z), Vector3(-h.x, h.y, h.z), Vector3(-h.x, h.y, -h.z), Vector3.LEFT],
-		[Vector3(-h.x, h.y, h.z), Vector3(h.x, h.y, h.z), Vector3(h.x, h.y, -h.z), Vector3(-h.x, h.y, -h.z), Vector3.UP],
-		[Vector3(-h.x, -h.y, -h.z), Vector3(h.x, -h.y, -h.z), Vector3(h.x, -h.y, h.z), Vector3(-h.x, -h.y, h.z), Vector3.DOWN],
-	]
-	for face: Array in faces:
-		var p0: Vector3 = xf * (face[0] as Vector3)
-		var p1: Vector3 = xf * (face[1] as Vector3)
-		var p2: Vector3 = xf * (face[2] as Vector3)
-		var p3: Vector3 = xf * (face[3] as Vector3)
-		var n: Vector3 = (b * (face[4] as Vector3)).normalized()
-		_append_quad_cw(st, p0, p1, p2, p3, n, vcol)
-
-
-static func _append_cylinder(
-	st: SurfaceTool,
-	center: Vector3,
-	radius_top: float,
-	radius_bot: float,
-	length: float,
-	segments: int,
-	axis: Vector3,
-	vcol: Color
-) -> void:
-	var segs: int = maxi(6, segments)
-	var a: Vector3 = axis.normalized()
-	var ref: Vector3 = Vector3.UP if absf(a.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT
-	var r_vec: Vector3 = ref.cross(a).normalized()
-	var f_vec: Vector3 = a.cross(r_vec).normalized()
-	# Verify right-handed (r_vec x f_vec = +a)
-	if r_vec.cross(f_vec).dot(a) < 0.0:
-		f_vec = -f_vec
-
-	var half_l: float = length * 0.5
-	var bot_c: Vector3 = center - a * half_l
-	var top_c: Vector3 = center + a * half_l
-
-	for i: int in range(segs):
-		var t0: float = TAU * float(i) / float(segs)
-		var t1: float = TAU * float(i + 1) / float(segs)
-		var d0: Vector3 = r_vec * cos(t0) + f_vec * sin(t0)
-		var d1: Vector3 = r_vec * cos(t1) + f_vec * sin(t1)
-		var n_side: Vector3 = (d0 + d1).normalized()
-
-		var b0: Vector3 = bot_c + d0 * radius_bot
-		var b1: Vector3 = bot_c + d1 * radius_bot
-		var p1_top: Vector3 = top_c + d1 * radius_top
-		var p0_top: Vector3 = top_c + d0 * radius_top
-		_append_quad_cw(st, b0, b1, p1_top, p0_top, n_side, vcol)
-
-		# Top cap (CW outward +a): (top_c, p1_top, p0_top)
-		st.set_normal(a)
-		st.set_uv(Vector2(0.5, 0.5))
-		st.set_color(vcol)
-		st.add_vertex(top_c)
-		st.set_normal(a)
-		st.set_uv(Vector2(0.5 + 0.5 * cos(t1), 0.5 + 0.5 * sin(t1)))
-		st.set_color(vcol)
-		st.add_vertex(p1_top)
-		st.set_normal(a)
-		st.set_uv(Vector2(0.5 + 0.5 * cos(t0), 0.5 + 0.5 * sin(t0)))
-		st.set_color(vcol)
-		st.add_vertex(p0_top)
-
-		# Bottom cap (CW outward -a): (bot_c, b0, b1)
-		st.set_normal(-a)
-		st.set_uv(Vector2(0.5, 0.5))
-		st.set_color(vcol)
-		st.add_vertex(bot_c)
-		st.set_normal(-a)
-		st.set_uv(Vector2(0.5 + 0.5 * cos(t0), 0.5 + 0.5 * sin(t0)))
-		st.set_color(vcol)
-		st.add_vertex(b0)
-		st.set_normal(-a)
-		st.set_uv(Vector2(0.5 + 0.5 * cos(t1), 0.5 + 0.5 * sin(t1)))
-		st.set_color(vcol)
-		st.add_vertex(b1)
+func _animate_model(delta: float, now: float) -> void:
+	if _model == null or not is_instance_valid(_model):
+		return
+	var vmf: Script = _vmf()
+	if vmf == null:
+		return
+	vmf.call(&"animate", _model_id, _model, _anim_state(now), delta)

@@ -1,0 +1,61 @@
+{
+  "id": "tesla_arc_rifle",
+  "name": "Tesla-Coil Arc Rifle",
+  "nickname": "Tesla Coil-umbus",
+  "slot": "primary",
+  "kind": "beam",
+  "fire_mode": "hold",
+  "damage_type": "emp",
+  "damage": 9,
+  "pellets": 1,
+  "rpm": 1200,
+  "mag": 0,
+  "reserve": 0,
+  "infinite_reserve": true,
+  "reload_sec": 0,
+  "ammo_per_shot": 0,
+  "range_m": 15,
+  "spread_deg": 0,
+  "ads_spread_mult": 1.0,
+  "crit_mult": 1.0,
+  "shield_mult": 1.0,
+  "frozen_mult": 1.0,
+  "muzzle_speed": 0,
+  "charge_sec": 0,
+  "recoil": { "kick": 0.002, "pitch": 0.05, "yaw": 0.05, "trauma": 0.015 },
+  "price": 1400,
+  "starter": false,
+  "flavor": "Nikola would be proud. Or sue. Possibly both.",
+  "feel": "A crackling violet bolt with a 60 Hz hum. Arcs leap between enemies and the screen gets a faint ozone tint.",
+  "color": "#9B5CFF",
+  "color2": "#E3D4FF",
+  "sfx": {
+    "fire": "wpn_tesla_zap",
+    "fire_alt": "",
+    "charge": "",
+    "reload": "wpn_tesla_recharge",
+    "dry": "wpn_tesla_empty",
+    "equip": "wpn_tesla_equip",
+    "impact": "wpn_tesla_impact",
+    "loop": "wpn_tesla_loop",
+    "stun": "wpn_tesla_stun"
+  },
+  "params": { "tick_hz": 20, "battery": 100, "drain_per_sec": 12, "recharge_per_sec": 25, "recharge_delay": 1.0, "chains": 2, "chain_radius": 6, "chain_falloff": 0.6, "stun_hold_sec": 3.0, "stun_sec": 0.75, "wet_bonus_chains": 2 },
+  "perks": {
+    "senior": {
+      "id": "alternating_current",
+      "name": "Alternating Current",
+      "desc": "Chain arcs deal 80% damage instead of 60%. Westinghouse called; you didn't pick up.",
+      "params": { "chain_falloff": 0.8 },
+      "overrides": { "chain_falloff": 0.8 }
+    },
+    "grad": {
+      "id": "war_of_the_currents",
+      "name": "War of the Currents",
+      "desc": "The beam chains to 2 more targets (4 total) and a held target is stunned after 1.5 s instead of 3 s.",
+      "params": { "chains_bonus": 2, "stun_hold_sec": 1.5 },
+      "overrides": { "chains": 4, "stun_hold_sec": 1.5 }
+    }
+  },
+  "notes": "Energy weapon: no mag/reserve; uses entry.energy against params.battery (scaled by tier like mag). damage = per tick at tick_hz (9 x 20 = 180 DPS). rpm 1200 = tick_hz*60 for fire_interval consistency. ammo_per_shot 0 because drain is per second (0.6 per tick)."
+}

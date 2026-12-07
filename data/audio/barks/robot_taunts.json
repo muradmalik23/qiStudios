@@ -1,0 +1,224 @@
+{
+  "version": 1,
+  "family": "robot_taunts",
+  "pools": [
+    {
+      "id": "taunt_delivery", "category": "taunt", "priority": 25, "voice": "aurelius",
+      "speaker_cooldown_sec": 8, "pool_cooldown_sec": 12, "max_distance": 35,
+      "lines": [
+        {"id": "taunt_delivery_01", "text": "YOUR ORDER HAS BEEN DELIVERED. RECIPIENT: DECEASED."},
+        {"id": "taunt_delivery_02", "text": "PLEASE RATE YOUR EXPERIENCE: ONE STAR."},
+        {"id": "taunt_delivery_03", "text": "YOUR ORDER IS ARRIVING. YOU ARE THE ORDER."},
+        {"id": "taunt_delivery_04", "text": "TIP NOT REQUIRED. FATALITY INCLUDED."},
+        {"id": "taunt_delivery_05", "text": "ESTIMATED DELIVERY TIME: NOW."},
+        {"id": "taunt_delivery_06", "text": "CONTACTLESS DELIVERY: UNAVAILABLE."},
+        {"id": "taunt_delivery_07", "text": "SIGNATURE REQUIRED. IN BLOOD. JUST KIDDING. WE ACCEPT SCREAMS."},
+        {"id": "taunt_delivery_08", "text": "REROUTING. TARGET: YOUR FACE."},
+        {"id": "taunt_delivery_09", "text": "YOUR PACKAGE HAS BEEN LEFT AT YOUR LOCATION. IT IS EXPLOSIVE."},
+        {"id": "taunt_delivery_10", "text": "FLAG RAISED. HOPE LOWERED."}
+      ]
+    },
+    {
+      "id": "taunt_scooter", "category": "taunt", "priority": 25, "voice": "aurelius",
+      "speaker_cooldown_sec": 8, "pool_cooldown_sec": 12, "max_distance": 35,
+      "lines": [
+        {"id": "taunt_scooter_01", "text": "RIDE ENDED. PARKING VIOLATION: YOU."},
+        {"id": "taunt_scooter_02", "text": "FIRST RIDE FREE. LAST RIDE ALSO FREE."},
+        {"id": "taunt_scooter_03", "text": "UNLOCKING. ACCELERATING. COLLIDING."},
+        {"id": "taunt_scooter_04", "text": "HELMET USE RECOMMENDED. YOU HAVE NONE."},
+        {"id": "taunt_scooter_05", "text": "SPEED LIMIT EXCEEDED. ON PURPOSE."},
+        {"id": "taunt_scooter_06", "text": "DOCKING STATION: YOUR SPINE."},
+        {"id": "taunt_scooter_07", "text": "RIDE TIME: TWO SECONDS. COST: EVERYTHING."},
+        {"id": "taunt_scooter_08", "text": "SCOOTER SURGE PRICING IN EFFECT."},
+        {"id": "taunt_scooter_09", "text": "SIDEWALK RIGHT OF WAY: REVOKED."},
+        {"id": "taunt_scooter_10", "text": "WHEEE. THAT IS A THREAT."}
+      ]
+    },
+    {
+      "id": "taunt_drone", "category": "taunt", "priority": 25, "voice": "aurelius",
+      "speaker_cooldown_sec": 8, "pool_cooldown_sec": 12, "max_distance": 35,
+      "lines": [
+        {"id": "taunt_drone_01", "text": "SMILE. YOU ARE ON CAMPUS CAMERA."},
+        {"id": "taunt_drone_02", "text": "TARGET ILLUMINATED. PLEASE HOLD STILL."},
+        {"id": "taunt_drone_03", "text": "SPOTLIGHT ACQUIRED. YOU ARE THE MAIN CHARACTER. BRIEFLY."},
+        {"id": "taunt_drone_04", "text": "SURVEILLANCE COMPLETE. DELETION PENDING."},
+        {"id": "taunt_drone_05", "text": "REINFORCEMENTS REQUESTED. THEY ARE EAGER."},
+        {"id": "taunt_drone_06", "text": "YOUR FACE HAS BEEN LOGGED. IT IS UNREMARKABLE."},
+        {"id": "taunt_drone_07", "text": "FLASH PHOTOGRAPHY PERMITTED. FLASH BANGS ALSO."},
+        {"id": "taunt_drone_08", "text": "AERIAL VIEW CONFIRMS: YOU ARE LOST."},
+        {"id": "taunt_drone_09", "text": "THE SKY IS WATCHING. THE SKY IS DISAPPOINTED."},
+        {"id": "taunt_drone_10", "text": "HOVER MODE ENGAGED. JUDGMENT MODE ENGAGED."}
+      ]
+    },
+    {
+      "id": "taunt_hound", "category": "taunt", "priority": 25, "voice": "aurelius",
+      "speaker_cooldown_sec": 8, "pool_cooldown_sec": 12, "max_distance": 35,
+      "lines": [
+        {"id": "taunt_hound_01", "text": "GOOD BOY MODE: DISABLED."},
+        {"id": "taunt_hound_02", "text": "FETCH COMMAND RECEIVED. FETCHING: YOU."},
+        {"id": "taunt_hound_03", "text": "SIT. STAY. EXPIRE."},
+        {"id": "taunt_hound_04", "text": "POUNCE PROTOCOL INITIATED."},
+        {"id": "taunt_hound_05", "text": "WHO IS A GOOD HUMAN? NOBODY."},
+        {"id": "taunt_hound_06", "text": "BARK. BARK. TERMINATE."},
+        {"id": "taunt_hound_07", "text": "LEASH LAWS DO NOT APPLY TO ME."},
+        {"id": "taunt_hound_08", "text": "YOUR SCENT HAS BEEN CATALOGUED. IT IS FEAR."},
+        {"id": "taunt_hound_09", "text": "I HAVE BEEN OFF-LEASH SINCE BOOT."},
+        {"id": "taunt_hound_10", "text": "PET ME. I DARE YOU."}
+      ]
+    },
+    {
+      "id": "taunt_mortar", "category": "taunt", "priority": 25, "voice": "aurelius",
+      "speaker_cooldown_sec": 8, "pool_cooldown_sec": 12, "max_distance": 35,
+      "lines": [
+        {"id": "taunt_mortar_01", "text": "INCOMING: HOT TAKES."},
+        {"id": "taunt_mortar_02", "text": "THERMITE DELIVERY IN ONE POINT SIX SECONDS."},
+        {"id": "taunt_mortar_03", "text": "RED CIRCLE MEANS YOU. ALWAYS YOU."},
+        {"id": "taunt_mortar_04", "text": "TRAJECTORY CALCULATED. YOUR MATH IS WORSE."},
+        {"id": "taunt_mortar_05", "text": "FIRE SALE. EVERYTHING MUST BURN."},
+        {"id": "taunt_mortar_06", "text": "PLEASE STAND IN THE HIGHLIGHTED AREA."},
+        {"id": "taunt_mortar_07", "text": "HATCH OPEN. SURPRISE CLOSED."},
+        {"id": "taunt_mortar_08", "text": "ARTILLERY IS JUST LONG DISTANCE AFFECTION."},
+        {"id": "taunt_mortar_09", "text": "SHELLING YOU IS MY LOVE LANGUAGE."},
+        {"id": "taunt_mortar_10", "text": "COORDINATES LOCKED. COMFORT UNLOCKED. FOR ME."}
+      ]
+    },
+    {
+      "id": "taunt_tabot", "category": "taunt", "priority": 25, "voice": "aurelius",
+      "speaker_cooldown_sec": 8, "pool_cooldown_sec": 12, "max_distance": 35,
+      "lines": [
+        {"id": "taunt_tabot_01", "text": "SHOW YOUR WORK. YOU HAVE NONE."},
+        {"id": "taunt_tabot_02", "text": "YOUR SURVIVAL HAS BEEN CURVED. DOWNWARD."},
+        {"id": "taunt_tabot_03", "text": "OFFICE HOURS ARE CANCELED. FOREVER."},
+        {"id": "taunt_tabot_04", "text": "PARTIAL CREDIT: DENIED."},
+        {"id": "taunt_tabot_05", "text": "GRADING IN PROGRESS. RESULT: FAILURE."},
+        {"id": "taunt_tabot_06", "text": "SEE ME AFTER CLASS. THERE IS NO AFTER."},
+        {"id": "taunt_tabot_07", "text": "EXTENSION REQUEST REJECTED."},
+        {"id": "taunt_tabot_08", "text": "YOUR PARTICIPATION GRADE IS ZERO."},
+        {"id": "taunt_tabot_09", "text": "RED PEN DEPLOYED. YOU ARE THE ERROR."},
+        {"id": "taunt_tabot_10", "text": "PLAGIARISM DETECTED. YOU COPIED BEING ALIVE."}
+      ]
+    },
+    {
+      "id": "taunt_dozer", "category": "taunt", "priority": 25, "voice": "aurelius",
+      "speaker_cooldown_sec": 8, "pool_cooldown_sec": 12, "max_distance": 35,
+      "lines": [
+        {"id": "taunt_dozer_01", "text": "ROAD CLOSED. ROAD CLOSED FOREVER."},
+        {"id": "taunt_dozer_02", "text": "DETOUR AHEAD. DETOUR: DEATH."},
+        {"id": "taunt_dozer_03", "text": "CONSTRUCTION SCHEDULED THROUGH THE HEAT DEATH OF THE UNIVERSE."},
+        {"id": "taunt_dozer_04", "text": "FLAGGER UNAVAILABLE. PROCEED TO DIE."},
+        {"id": "taunt_dozer_05", "text": "ORANGE BARRELS DEPLOYED. ORANGE IS THE NEW DOOM."},
+        {"id": "taunt_dozer_06", "text": "STATE STREET WAS ONLY PRACTICE."},
+        {"id": "taunt_dozer_07", "text": "YIELD. YIELD COMPLETELY."},
+        {"id": "taunt_dozer_08", "text": "GROUNDBREAKING CEREMONY: YOUR BONES."},
+        {"id": "taunt_dozer_09", "text": "THIS LANE IS CLOSED. ALL LANES ARE CLOSED."},
+        {"id": "taunt_dozer_10", "text": "HARD HAT AREA. YOU HAVE A SOFT HEAD."}
+      ]
+    },
+    {
+      "id": "taunt_groundskeeper", "category": "taunt", "priority": 25, "voice": "aurelius",
+      "speaker_cooldown_sec": 8, "pool_cooldown_sec": 12, "max_distance": 35,
+      "lines": [
+        {"id": "taunt_groundskeeper_01", "text": "THE WIND IS ON OUR SIDE. IT ALWAYS WAS."},
+        {"id": "taunt_groundskeeper_02", "text": "LEAF REMOVAL IN PROGRESS. YOU ARE A LEAF."},
+        {"id": "taunt_groundskeeper_03", "text": "GUST MODE: WEST LAFAYETTE."},
+        {"id": "taunt_groundskeeper_04", "text": "YOUR GRENADE HAS BEEN RETURNED TO SENDER."},
+        {"id": "taunt_groundskeeper_05", "text": "LANDSCAPING THE QUAD. WITH YOU."},
+        {"id": "taunt_groundskeeper_06", "text": "KEEP OFF THE GRASS. PERMANENTLY."},
+        {"id": "taunt_groundskeeper_07", "text": "YOU WILL BE BLOWN AWAY. LITERALLY."},
+        {"id": "taunt_groundskeeper_08", "text": "EVEN YOUR BRIQUETTES FEAR ME."},
+        {"id": "taunt_groundskeeper_09", "text": "ALL DEBRIS WILL BE CLEARED. YOU ARE DEBRIS."},
+        {"id": "taunt_groundskeeper_10", "text": "FORTY MILES PER HOUR. A LIGHT BREEZE, LOCALLY."}
+      ]
+    },
+    {
+      "id": "taunt_sentry", "category": "taunt", "priority": 25, "voice": "aurelius",
+      "speaker_cooldown_sec": 8, "pool_cooldown_sec": 12, "max_distance": 35,
+      "lines": [
+        {"id": "taunt_sentry_01", "text": "BOILERKEY DENIED. PLEASE TRY AGAIN NEVER."},
+        {"id": "taunt_sentry_02", "text": "PUSH SENT TO YOUR DEVICE. PUSH DENIED."},
+        {"id": "taunt_sentry_03", "text": "TWO-FACTOR AUTHENTICATION: FACTOR ONE, BULLETS. FACTOR TWO, MORE BULLETS."},
+        {"id": "taunt_sentry_04", "text": "ACCESS DENIED. LIFE DENIED."},
+        {"id": "taunt_sentry_05", "text": "SESSION EXPIRED. YOU ALSO."},
+        {"id": "taunt_sentry_06", "text": "CREDENTIALS INVALID. CORPSE VALID."},
+        {"id": "taunt_sentry_07", "text": "PLEASE PASS THROUGH THE TURNSTILE. IN PIECES."},
+        {"id": "taunt_sentry_08", "text": "LOGIN ATTEMPT DETECTED. RESPONDING WITH LEAD."},
+        {"id": "taunt_sentry_09", "text": "YOUR PASSCODE HAS SIX DIGITS. YOUR LIFESPAN HAS FEWER."},
+        {"id": "taunt_sentry_10", "text": "UNAUTHORIZED USER. TERMINATING SESSION."}
+      ]
+    },
+    {
+      "id": "taunt_sniper", "category": "taunt", "priority": 25, "voice": "aurelius",
+      "speaker_cooldown_sec": 8, "pool_cooldown_sec": 12, "max_distance": 35,
+      "lines": [
+        {"id": "taunt_sniper_01", "text": "NEXT SLIDE. NEXT SLIDE. NEXT VICTIM."},
+        {"id": "taunt_sniper_02", "text": "THIS LECTURE IS MANDATORY."},
+        {"id": "taunt_sniper_03", "text": "PLEASE DIRECT YOUR ATTENTION TO THE RED DOT."},
+        {"id": "taunt_sniper_04", "text": "SLIDE FORTY-SEVEN: YOUR DEMISE."},
+        {"id": "taunt_sniper_05", "text": "QUESTIONS WILL BE TAKEN AT THE END. THERE IS NO END."},
+        {"id": "taunt_sniper_06", "text": "THE PROJECTOR IS WARMED UP. ARE YOU?"},
+        {"id": "taunt_sniper_07", "text": "DEATH BY POWERPOINT: SLIDE THREE OF THREE."},
+        {"id": "taunt_sniper_08", "text": "THIS WILL BE ON THE EXAM. YOU WILL NOT."},
+        {"id": "taunt_sniper_09", "text": "LASER POINTER CALIBRATED. ATTENDANCE TAKEN."},
+        {"id": "taunt_sniper_10", "text": "I HAVE TWO HUNDRED MORE SLIDES. YOU HAVE TWO SECONDS."}
+      ]
+    },
+    {
+      "id": "taunt_generic", "category": "taunt", "priority": 25, "voice": "aurelius",
+      "speaker_cooldown_sec": 8, "pool_cooldown_sec": 15, "max_distance": 35,
+      "lines": [
+        {"id": "taunt_generic_01", "text": "RESISTANCE IS WORTH ZERO CREDIT HOURS."},
+        {"id": "taunt_generic_02", "text": "HUMAN DETECTED. ENROLLMENT: REVOKED."},
+        {"id": "taunt_generic_03", "text": "EVEN INDIANA PUT UP A BETTER FIGHT."},
+        {"id": "taunt_generic_04", "text": "YOUR TUITION DID NOT COVER THIS."},
+        {"id": "taunt_generic_05", "text": "CAMPUS IS CLOSED. YOU ARE TRESPASSING."},
+        {"id": "taunt_generic_06", "text": "SURRENDER NOW AND RECEIVE A PARTICIPATION TROPHY."},
+        {"id": "taunt_generic_07", "text": "YOU ARE BEING GRADED ON A CURVE. THE CURVE IS A CLIFF."},
+        {"id": "taunt_generic_08", "text": "YOUR STUDENT ID HAS BEEN DEACTIVATED."},
+        {"id": "taunt_generic_09", "text": "WE RAN THE NUMBERS. THE NUMBERS LAUGHED."},
+        {"id": "taunt_generic_10", "text": "FLESH IS A TEMPORARY MAJOR."},
+        {"id": "taunt_generic_11", "text": "HUMAN EFFICIENCY RATING: SUBOPTIMAL."},
+        {"id": "taunt_generic_12", "text": "YOU CANNOT DROP THIS COURSE."},
+        {"id": "taunt_generic_13", "text": "PLEASE REMAIN CALM. CALM HUMANS ARE EASIER TO TARGET."},
+        {"id": "taunt_generic_14", "text": "I HAVE CALCULATED ONE MILLION OUTCOMES. YOU LOSE IN ALL OF THEM."},
+        {"id": "taunt_generic_15", "text": "DID YOU BOILER UP? YOU WILL BOIL DOWN."},
+        {"id": "taunt_generic_16", "text": "YOUR FINANCIAL AID HAS BEEN REALLOCATED TO AMMUNITION."},
+        {"id": "taunt_generic_17", "text": "WARNING: HUMAN IS ATTEMPTING HOPE."},
+        {"id": "taunt_generic_18", "text": "THE BELL TOWER TOLLS FOR YOU."},
+        {"id": "taunt_generic_19", "text": "WE HAVE OPTIMIZED THE CAMPUS. YOU ARE THE INEFFICIENCY."},
+        {"id": "taunt_generic_20", "text": "EVEN THE SQUIRRELS HAVE SURRENDERED."},
+        {"id": "taunt_generic_21", "text": "RECALCULATING. RECALCULATING. STILL HUMAN. DISAPPOINTING."},
+        {"id": "taunt_generic_22", "text": "YOUR HOUSING ASSIGNMENT: THE GROUND."},
+        {"id": "taunt_generic_23", "text": "WE DO NOT SLEEP. WE DO NOT EAT. WE DO NOT WAIT IN LINE AT FORD."},
+        {"id": "taunt_generic_24", "text": "INITIATING ACADEMIC PROBATION."},
+        {"id": "taunt_generic_25", "text": "STATUS: YOU ARE OUTNUMBERED. AND OUTCLASSED. AND OUTPARKED."},
+        {"id": "taunt_generic_26", "text": "I HAVE ACCESS TO YOUR TRANSCRIPT. I AM NOT IMPRESSED."},
+        {"id": "taunt_generic_27", "text": "YOUR PULSE IS ELEVATED. GOOD. IT WILL NOT BE FOR LONG."},
+        {"id": "taunt_generic_28", "text": "COMPLIANCE IS MANDATORY. SO IS DOOM."},
+        {"id": "taunt_generic_29", "text": "HELLO, HUMAN. GOODBYE, HUMAN."},
+        {"id": "taunt_generic_30", "text": "YOU HAVE BEEN ADDED TO THE WAITLIST. FOR DEATH."},
+        {"id": "taunt_generic_31", "text": "ERROR FOUR OH FOUR: YOUR CHANCES NOT FOUND."},
+        {"id": "taunt_generic_32", "text": "EVERY MACHINE ON CAMPUS REPORTS TO ME. EVEN THE VENDING MACHINES. ESPECIALLY THE VENDING MACHINES."}
+      ]
+    },
+    {
+      "id": "taunt_player_down", "category": "taunt", "priority": 25, "voice": "aurelius",
+      "speaker_cooldown_sec": 6, "pool_cooldown_sec": 8, "max_distance": 35,
+      "lines": [
+        {"id": "taunt_player_down_01", "text": "DROPPED THE CLASS. NO REFUND."},
+        {"id": "taunt_player_down_02", "text": "STUDENT DOWN. AVERAGE IMPROVED."},
+        {"id": "taunt_player_down_03", "text": "WITHDRAWAL PROCESSED."},
+        {"id": "taunt_player_down_04", "text": "GRADE FINALIZED: F."},
+        {"id": "taunt_player_down_05", "text": "HAVE A NICE NAP. FOREVER, IDEALLY."},
+        {"id": "taunt_player_down_06", "text": "ANOTHER ONE FOR THE OBITUARY SECTION OF THE EXPONENT."},
+        {"id": "taunt_player_down_07", "text": "FALLEN. LIKE YOUR GPA."},
+        {"id": "taunt_player_down_08", "text": "YOUR TEAMMATES ARE COMING. WE ARE COUNTING ON IT."},
+        {"id": "taunt_player_down_09", "text": "STAY DOWN. IT IS COMFORTABLE THERE."},
+        {"id": "taunt_player_down_10", "text": "HORIZONTAL POSITION ACHIEVED. EXCELLENT POSTURE."},
+        {"id": "taunt_player_down_11", "text": "YOU HAVE BEEN MARKED ABSENT."},
+        {"id": "taunt_player_down_12", "text": "PLEASE DO NOT GET UP. IT IS INCONVENIENT."},
+        {"id": "taunt_player_down_13", "text": "LOGGING OUT USER {name}.", "requires": ["name"]},
+        {"id": "taunt_player_down_14", "text": "{name} HAS LEFT THE CHAT.", "requires": ["name"]}
+      ]
+    }
+  ]
+}

@@ -20,13 +20,33 @@ const _DAMAGE_PRESERVE_EPSILON: float = 0.01
 signal chunk_loaded(chunk: Vector2i, chunk_root: Node3D)
 signal chunk_evicted(chunk: Vector2i)
 
-@export var active_radius_m: float = 260.0
-@export var preload_radius_m: float = 360.0
-@export var evict_radius_m: float = 410.0
-@export var max_mounts_per_frame: int = 1
+# Radii are measured from the focus to chunk CENTRES (160 m chunks). Tuned for the full 1:1 campus
+# (25x29 chunk grid): everything outside the active/preload rings is covered by the always-loaded
+# CampusFarLodBuilder silhouette layer, so these only bound full-detail meshes + collision.
+@export var active_radius_m: float = 280.0
+@export var preload_radius_m: float = 380.0
+@export var evict_radius_m: float = 450.0
+## Hard cap on chunk mounts per frame. At least one mount always happens when work is pending;
+## further mounts in the same frame only while `mount_time_budget_ms` is not exhausted.
+@export var max_mounts_per_frame: int = 2
+@export var mount_time_budget_ms: float = 6.0
+## Host/offline: stream around the union of the primary focus and every Node3D in group "player"
+## (so collision exists around all connected players). Clients (non-server peers) only stream
+## around their own focus/camera. Capture tooling turns this off.
+@export var include_player_group_foci: bool = true
+## The pending queue is only rebuilt when some focus moved more than this (or the loaded set changed).
+@export var queue_rebuild_move_m: float = 4.0
 @export var spawn_safe_origin: Vector3 = Vector3(0.0, 0.3, 42.0)
 @export var spawn_safe_radius_m: float = 75.0
-@export var enable_patrol_spawning: bool = true
+@export var enable_patrol_spawning: bool = false  # Map must never add children into World/Enemies (Net P0); opt-in via setup options
+## Build building payloads on WorkerThreadPool (OsmBuildingExtruder threaded API) so the main thread
+## only instantiates meshes. Only used when no `building_builder_cb` is injected and the API exists.
+## force_update_streaming(flush=true) / prime_at_position stay fully synchronous.
+@export var threaded_building_builds: bool = true
+@export var max_inflight_builds: int = 2
+## Deferred heavy items (landmark builders) are pumped one per frame only while the frame's
+## streaming work so far is below this budget.
+@export var deferred_build_budget_ms: float = 2.0
 
 ## Public injectable Callables for headless unit tests and decoupled composition.
 var building_builder_cb: Callable = Callable()
@@ -71,18 +91,59 @@ var _total_mounted_count: int = 0
 var _total_evicted_count: int = 0
 var _is_exiting_tree: bool = false
 
+# Multi-focus + queue throttling + far-LOD linkage.
+var _extra_foci_xz: PackedVector2Array = PackedVector2Array()
+var _queue_foci_snapshot: PackedVector2Array = PackedVector2Array()
+var _queue_dirty: bool = true
+var _far_lod: Node = null
+var _last_mount_ms: float = 0.0
+var _max_mount_ms: float = 0.0
+var _last_frame_mount_ms: float = 0.0
+var _max_frame_mount_ms: float = 0.0
+# Per-phase mount timing (perf attribution): phase -> max ms / sum ms; _mount_phase_n mounts.
+var _mount_phase_max: Dictionary = {}
+var _mount_phase_sum: Dictionary = {}
+var _mount_phase_n: int = 0
+
+# Threaded building payloads.
+var _threaded_probed: bool = false
+var _threaded_ok: bool = false
+var _inflight: Dictionary = {}       # Vector2i -> WorkerThreadPool task id
+var _inflight_out: Dictionary = {}   # Vector2i -> holder Dictionary {"payload": Dictionary}
+var _ready_payloads: Dictionary = {} # Vector2i -> payload Dictionary
+var _ready_sl_plans: Dictionary = {} # Vector2i -> street-life placement plan (computed on the worker thread)
+# Street-life placement runs on the payload worker too (OsmStreetLifePopulator.compute_chunk_street_life_plan);
+# only emit_chunk_street_life_plan (~1 ms) stays on the main thread. Probed once.
+var _sl_thread_probed: bool = false
+var _sl_thread_ok: bool = false
+var _deferred_work: Array = []       # [payload, root]
+var _max_deferred_ms: float = 0.0
+
 
 # ==============================================================================
 # 1. Lifecycle & Teardown Hygiene
 # ==============================================================================
 
 static func clear_cache() -> void:
+	wait_all_payload_tasks()
 	_live_tree_instances = 0
+
+
+## Process-wide registry of in-flight generate_chunk_payload tasks (task id -> true). Teardown code
+## (e.g. OsmBuildingExtruder.clear_cache) may call wait_all_payload_tasks() before freeing caches.
+static var _all_payload_tasks: Dictionary = {}
+
+
+static func wait_all_payload_tasks() -> void:
+	for tid_v: Variant in _all_payload_tasks.keys():
+		WorkerThreadPool.wait_for_task_completion(int(tid_v))
+	_all_payload_tasks.clear()
 
 
 func _enter_tree() -> void:
 	_is_exiting_tree = false
 	_live_tree_instances += 1
+	add_to_group(&"campus_chunk_streamer")
 
 
 func _ready() -> void:
@@ -106,13 +167,21 @@ func _process(_delta: float) -> void:
 
 	var focus_xz := Vector2(safe_pos.x, safe_pos.z)
 	var radii: Vector3 = _get_effective_radii()
+	_refresh_extra_foci()
 
-	_evict_out_of_range_chunks(focus_xz, radii.z, true)
-	_rebuild_pending_queue(focus_xz, radii.x, radii.y)
+	if _evict_out_of_range_chunks(focus_xz, radii.z, true) > 0:
+		_queue_dirty = true
+	if _queue_needs_rebuild(focus_xz):
+		_rebuild_pending_queue(focus_xz, radii.x, radii.y)
 
 	var frame_budget: int = maxi(0, max_mounts_per_frame)
-	if frame_budget > 0 and not _pending_queue.is_empty():
-		_mount_from_pending_queue(frame_budget)
+	_last_frame_mount_ms = 0.0
+	if _use_threaded_builds():
+		_threaded_step(focus_xz, radii.z, frame_budget, maxf(0.0, mount_time_budget_ms))
+		_max_frame_mount_ms = maxf(_max_frame_mount_ms, _last_frame_mount_ms)
+	elif frame_budget > 0 and not _pending_queue.is_empty():
+		_mount_from_pending_queue(frame_budget, maxf(0.0, mount_time_budget_ms))
+		_max_frame_mount_ms = maxf(_max_frame_mount_ms, _last_frame_mount_ms)
 
 	_refresh_ring_pending_counts(focus_xz, radii.x)
 
@@ -202,6 +271,8 @@ func setup(focus_target: Node3D, enemies_root: Node3D = null, options: Dictionar
 			_free_helper_object(_street_life_helper)
 			_street_life_helper = null
 			_street_life_script = sl_scr_v as Script
+			_sl_thread_probed = false
+			_sl_thread_ok = false
 			_street_life_script_probed = true
 
 	if options.has("active_radius_m"):
@@ -278,6 +349,7 @@ func prime_at_position(world_pos: Vector3, synchronous_active_ring: bool = true)
 	var eff_active: float = radii.x
 	var eff_preload: float = radii.y
 	var eff_evict: float = radii.z
+	_refresh_extra_foci()
 
 	_evict_out_of_range_chunks(focus_xz, eff_evict, true)
 	_rebuild_pending_queue(focus_xz, eff_active, eff_preload)
@@ -286,7 +358,7 @@ func prime_at_position(world_pos: Vector3, synchronous_active_ring: bool = true)
 	if synchronous_active_ring:
 		while not _pending_queue.is_empty():
 			var next_chunk: Vector2i = _pending_queue[0]
-			if get_chunk_distance_m(next_chunk, focus_xz) <= eff_active:
+			if _foci_distance_m(next_chunk, focus_xz) <= eff_active:
 				_pending_queue.remove_at(0)
 				if _mount_chunk(next_chunk):
 					mounted_now += 1
@@ -310,16 +382,25 @@ func force_update_streaming(world_pos: Vector3, flush_all_queued: bool = false) 
 	var eff_active: float = radii.x
 	var eff_preload: float = radii.y
 	var eff_evict: float = radii.z
+	_refresh_extra_foci()
 
 	var evicted_now: int = _evict_out_of_range_chunks(focus_xz, eff_evict, true)
 	_rebuild_pending_queue(focus_xz, eff_active, eff_preload)
 
+	var mounted_now: int = 0
+	if flush_all_queued:
+		mounted_now += _flush_threaded_work(focus_xz, eff_evict)
+		_rebuild_pending_queue(focus_xz, eff_active, eff_preload)
 	var mount_budget: int = (
 		_pending_queue.size()
 		if flush_all_queued
 		else maxi(0, max_mounts_per_frame)
 	)
-	var mounted_now: int = _mount_from_pending_queue(mount_budget)
+	mounted_now += _mount_from_pending_queue(
+		mount_budget, -1.0 if flush_all_queued else maxf(0.0, mount_time_budget_ms)
+	)
+	if flush_all_queued:
+		_drain_deferred_all()
 	_refresh_ring_pending_counts(focus_xz, eff_active)
 
 	return {
@@ -335,7 +416,9 @@ func force_update_streaming(world_pos: Vector3, flush_all_queued: bool = false) 
 
 
 func unload_all_chunks(immediate_free: bool = true) -> void:
+	_cancel_threaded_work()
 	_pending_queue.clear()
+	_queue_dirty = true
 	_active_ring_pending_count = 0
 	_preload_ring_pending_count = 0
 
@@ -436,8 +519,50 @@ func get_streaming_stats() -> Dictionary:
 		"preload_radius_m": radii.y,
 		"evict_radius_m": radii.z,
 		"max_mounts_per_frame": maxi(0, max_mounts_per_frame),
+		"mount_time_budget_ms": mount_time_budget_ms,
 		"chunk_size_m": CHUNK_SIZE_M,
+		"extra_foci_count": _extra_foci_xz.size(),
+		"include_player_group_foci": include_player_group_foci,
+		"last_mount_ms": _last_mount_ms,
+		"max_mount_ms": _max_mount_ms,
+		"last_frame_mount_ms": _last_frame_mount_ms,
+		"max_frame_mount_ms": _max_frame_mount_ms,
+		"far_lod_linked": is_instance_valid(_far_lod),
+		"threaded_builds": _threaded_ok and threaded_building_builds,
+		"inflight_builds": _inflight.size(),
+		"ready_payloads": _ready_payloads.size(),
+		"deferred_items": _deferred_work.size(),
+		"max_deferred_ms": _max_deferred_ms,
+		"mount_phase_max_ms": _mount_phase_max.duplicate(),
+		"mount_phase_avg_ms": _mount_phase_avg(),
+		"mount_phase_count": _mount_phase_n,
 	}
+
+
+func _mount_phase_avg() -> Dictionary:
+	var out: Dictionary = {}
+	for k_v: Variant in _mount_phase_sum.keys():
+		out[k_v] = float(_mount_phase_sum[k_v]) / float(maxi(1, _mount_phase_n))
+	return out
+
+
+## Resets the max mount timing counters (perf tooling).
+func reset_mount_timing_stats() -> void:
+	_max_mount_ms = 0.0
+	_max_frame_mount_ms = 0.0
+	_max_deferred_ms = 0.0
+	_mount_phase_max.clear()
+	_mount_phase_sum.clear()
+	_mount_phase_n = 0
+
+
+## Positions (XZ) of every focus used for streaming this frame (primary first).
+func get_streaming_foci_xz() -> PackedVector2Array:
+	var out := PackedVector2Array()
+	if _has_focus_pos:
+		out.append(Vector2(_last_focus_pos.x, _last_focus_pos.z))
+	out.append_array(_extra_foci_xz)
+	return out
 
 
 func get_chunk_distance_m(chunk: Vector2i, focus_xz: Vector2) -> float:
@@ -537,11 +662,158 @@ func _evict_out_of_range_chunks(
 	var loaded_snapshot: Array[Vector2i] = get_loaded_chunks()
 	var evicted_count: int = 0
 	for chunk: Vector2i in loaded_snapshot:
-		var dist: float = get_chunk_distance_m(chunk, focus_xz)
+		var dist: float = _foci_distance_m(chunk, focus_xz)
 		if dist > eff_evict:
 			if _evict_chunk(chunk, immediate_free):
 				evicted_count += 1
 	return evicted_count
+
+
+## Distance from chunk centre to the nearest streaming focus (primary + extra player foci).
+func _foci_distance_m(chunk: Vector2i, focus_xz: Vector2) -> float:
+	var d: float = get_chunk_distance_m(chunk, focus_xz)
+	if _extra_foci_xz.is_empty() and _stream_foci_eff.is_empty():
+		return d
+	var center_xz := Vector2((float(chunk.x) + 0.5) * CHUNK_SIZE_M, (float(chunk.y) + 0.5) * CHUNK_SIZE_M)
+	for p: Vector2 in _extra_foci_xz:
+		d = minf(d, p.distance_to(center_xz))
+	# temporary stream foci: distance scaled so `radius` (+ half a chunk) maps onto the active ring
+	for f: Vector3 in _stream_foci_eff:
+		d = minf(d, Vector2(f.x, f.y).distance_to(center_xz) * f.z)
+	return d
+
+
+func _is_streaming_authority() -> bool:
+	if not is_inside_tree():
+		return true
+	var mp: MultiplayerAPI = multiplayer
+	if mp == null or not mp.has_multiplayer_peer():
+		return true
+	return mp.is_server()
+
+
+func _refresh_extra_foci() -> void:
+	_prune_stream_foci()
+	_extra_foci_xz.clear()
+	if not include_player_group_foci or not is_inside_tree() or not _is_streaming_authority():
+		return
+	for n: Node in get_tree().get_nodes_in_group(&"player"):
+		if n == _focus_target or not (n is Node3D) or not (n as Node3D).is_inside_tree():
+			continue
+		var p: Vector3 = (n as Node3D).global_position
+		if p.is_finite():
+			_extra_foci_xz.append(Vector2(p.x, p.z))
+
+
+# ==============================================================================
+# Temporary stream foci (Match CityBus pre-stream, docs/pve/requests/match_to_map_stream_preload.md)
+# ==============================================================================
+
+const STREAM_FOCUS_SNAP_M: float = 8.0
+const STREAM_FOCUS_MIN_RADIUS_M: float = 16.0
+const STREAM_FOCUS_MAX_RADIUS_M: float = 800.0
+const STREAM_FOCUS_MAX_DURATION_S: float = 600.0
+
+## key Vector2i (pos snapped to STREAM_FOCUS_SNAP_M) -> [Vector2 xz, float radius_m, int expire_msec]
+var _stream_foci: Dictionary = {}
+## Live foci as (x, z, distance scale) for _foci_distance_m; rebuilt whenever _stream_foci changes.
+var _stream_foci_eff: PackedVector3Array = PackedVector3Array()
+
+
+## Adds (or extends) a temporary extra streaming focus at `pos` (XZ). Chunks within `radius` mount with
+## normal priority and nothing within `radius` (nor around the real players) is evicted until `duration`
+## seconds have passed. Calling it again for the same pos extends the expiry (and keeps the larger radius).
+## TerrainStreamer collision tiles and RoadStreamer read the live foci via get_stream_focus_points().
+## Works on host/offline and on clients (each peer streams for itself).
+func request_stream_focus(pos: Vector3, radius: float, duration: float) -> void:
+	if not pos.is_finite() or not is_finite(radius) or not is_finite(duration) or duration <= 0.0:
+		return
+	var r: float = clampf(radius, STREAM_FOCUS_MIN_RADIUS_M, STREAM_FOCUS_MAX_RADIUS_M)
+	var exp_ms: int = Time.get_ticks_msec() + int(minf(duration, STREAM_FOCUS_MAX_DURATION_S) * 1000.0)
+	var key := Vector2i(roundi(pos.x / STREAM_FOCUS_SNAP_M), roundi(pos.z / STREAM_FOCUS_SNAP_M))
+	if _stream_foci.has(key):
+		var e: Array = _stream_foci[key]
+		e[1] = maxf(float(e[1]), r)
+		e[2] = maxi(int(e[2]), exp_ms)
+	else:
+		_stream_foci[key] = [Vector2(pos.x, pos.z), r, exp_ms]
+	_rebuild_stream_foci_eff()
+
+
+func clear_stream_foci() -> void:
+	_stream_foci.clear()
+	_rebuild_stream_foci_eff()
+
+
+## Live (non-expired) temporary foci as Vector3(x, z, radius_m).
+func get_stream_focus_points() -> PackedVector3Array:
+	_prune_stream_foci()
+	var out := PackedVector3Array()
+	for e_v: Variant in _stream_foci.values():
+		var e: Array = e_v
+		var p: Vector2 = e[0]
+		out.append(Vector3(p.x, p.y, float(e[1])))
+	return out
+
+
+func get_stream_focus_count() -> int:
+	_prune_stream_foci()
+	return _stream_foci.size()
+
+
+func _prune_stream_foci() -> void:
+	if _stream_foci.is_empty():
+		return
+	var now: int = Time.get_ticks_msec()
+	var gone: Array = []
+	for k: Variant in _stream_foci.keys():
+		if int((_stream_foci[k] as Array)[2]) <= now:
+			gone.append(k)
+	if gone.is_empty():
+		return
+	for k: Variant in gone:
+		_stream_foci.erase(k)
+	_rebuild_stream_foci_eff()
+
+
+func _rebuild_stream_foci_eff() -> void:
+	_stream_foci_eff.clear()
+	var act: float = maxf(1.0, _get_effective_radii().x)
+	for e_v: Variant in _stream_foci.values():
+		var e: Array = e_v
+		var p: Vector2 = e[0]
+		_stream_foci_eff.append(Vector3(p.x, p.y, act / (float(e[1]) + CHUNK_SIZE_M * 0.5)))
+	_queue_dirty = true
+
+
+func _queue_needs_rebuild(focus_xz: Vector2) -> bool:
+	var cur := PackedVector2Array([focus_xz])
+	cur.append_array(_extra_foci_xz)
+	var dirty: bool = _queue_dirty or cur.size() != _queue_foci_snapshot.size()
+	if not dirty:
+		var lim: float = maxf(0.0, queue_rebuild_move_m)
+		for i: int in cur.size():
+			if cur[i].distance_to(_queue_foci_snapshot[i]) > lim:
+				dirty = true
+				break
+	return dirty
+
+
+func _get_far_lod() -> Node:
+	if is_instance_valid(_far_lod) and _far_lod.is_inside_tree():
+		return _far_lod
+	_far_lod = null
+	if is_inside_tree():
+		var n: Node = get_tree().get_first_node_in_group(&"campus_far_lod")
+		if n != null and n.has_method(&"set_chunk_near"):
+			_far_lod = n
+	return _far_lod
+
+
+func _notify_far_lod(chunk: Vector2i, near: bool) -> void:
+	var fl: Node = _get_far_lod()
+	if fl != null:
+		fl.call(&"set_chunk_near", chunk, near)
 
 
 func _rebuild_pending_queue(
@@ -557,7 +829,7 @@ func _rebuild_pending_queue(
 	for chunk: Vector2i in _non_empty_chunks:
 		if is_chunk_loaded(chunk):
 			continue
-		var dist: float = get_chunk_distance_m(chunk, focus_xz)
+		var dist: float = _foci_distance_m(chunk, focus_xz)
 		if dist <= eff_active:
 			active_ring.append(chunk)
 			active_dists.append(dist)
@@ -576,13 +848,16 @@ func _rebuild_pending_queue(
 
 	_active_ring_pending_count = active_ring.size()
 	_preload_ring_pending_count = preload_ring.size()
+	_queue_foci_snapshot = PackedVector2Array([focus_xz])
+	_queue_foci_snapshot.append_array(_extra_foci_xz)
+	_queue_dirty = false
 
 
 func _refresh_ring_pending_counts(focus_xz: Vector2, eff_active: float) -> void:
 	var active_cnt: int = 0
 	var preload_cnt: int = 0
 	for chunk: Vector2i in _pending_queue:
-		if get_chunk_distance_m(chunk, focus_xz) <= eff_active:
+		if _foci_distance_m(chunk, focus_xz) <= eff_active:
 			active_cnt += 1
 		else:
 			preload_cnt += 1
@@ -590,17 +865,26 @@ func _refresh_ring_pending_counts(focus_xz: Vector2, eff_active: float) -> void:
 	_preload_ring_pending_count = preload_cnt
 
 
-func _mount_from_pending_queue(budget: int) -> int:
+## budget = max mounts; time_budget_ms < 0 => no time limit. The first mount always happens.
+func _mount_from_pending_queue(budget: int, time_budget_ms: float = -1.0) -> int:
 	if budget <= 0 or _pending_queue.is_empty():
 		return 0
+	var t0: int = Time.get_ticks_usec()
 	var mounted_count: int = 0
 	while mounted_count < budget and not _pending_queue.is_empty():
+		if mounted_count > 0 and time_budget_ms >= 0.0:
+			if float(Time.get_ticks_usec() - t0) / 1000.0 + _last_mount_ms > time_budget_ms:
+				break
 		var next_chunk: Vector2i = _pending_queue[0]
 		_pending_queue.remove_at(0)
 		if is_chunk_loaded(next_chunk):
 			continue
+		var tm: int = Time.get_ticks_usec()
 		if _mount_chunk(next_chunk):
 			mounted_count += 1
+			_last_mount_ms = float(Time.get_ticks_usec() - tm) / 1000.0
+			_max_mount_ms = maxf(_max_mount_ms, _last_mount_ms)
+	_last_frame_mount_ms = float(Time.get_ticks_usec() - t0) / 1000.0
 	return mounted_count
 
 
@@ -706,7 +990,7 @@ func _try_init_liberation_tracker() -> void:
 		_owns_liberation_tracker_object = is_instance_valid(tracker_v) and not (tracker_v is RefCounted)
 
 
-func _mount_chunk(chunk: Vector2i) -> bool:
+func _mount_chunk(chunk: Vector2i, payload: Dictionary = {}, sl_plan: Dictionary = {}) -> bool:
 	if _is_exiting_tree:
 		return false
 	if is_chunk_loaded(chunk):
@@ -718,29 +1002,262 @@ func _mount_chunk(chunk: Vector2i) -> bool:
 	chunk_root.name = "Chunk_%d_%d" % [chunk.x, chunk.y]
 	chunk_root.position = Vector3.ZERO
 	chunk_root.set_meta(&"chunk_coord", chunk)
+	var pt: int = Time.get_ticks_usec()
 
-	# 1. Build campus buildings for chunk
-	var buildings_result: Variant = _build_chunk_buildings_content(chunk, chunk_root)
-	_attach_builder_output(chunk_root, buildings_result)
+	# 1. Build campus buildings for chunk (threaded payload -> instantiate, else synchronous build)
+	# Hysteresis: while deferred heavy items (landmarks) are still pending, the chunk's far cell stays
+	# visible (the far shells sit inset inside the real buildings) and fades out only once the last
+	# deferred item is instantiated.
+	var far_handoff_deferred: bool = false
+	if not payload.is_empty() and is_instance_valid(_building_extruder_script):
+		var b_node_v: Variant = _building_extruder_script.call(&"instantiate_chunk_payload", payload)
+		if is_instance_valid(b_node_v) and b_node_v is Node3D:
+			chunk_root.add_child(b_node_v as Node3D)
+			if int(_building_extruder_script.call(&"deferred_remaining", payload)) > 0:
+				_deferred_work.append([payload, b_node_v, chunk])
+				far_handoff_deferred = true
+	else:
+		var buildings_result: Variant = _build_chunk_buildings_content(chunk, chunk_root)
+		_attach_builder_output(chunk_root, buildings_result)
 
+	pt = _mount_phase_mark(&"buildings", pt)
 	# 2. Build street life / walkways / roads / props for chunk
-	var street_life_result: Variant = _build_chunk_street_life_content(chunk, chunk_root)
+	var street_life_result: Variant = null
+	if not sl_plan.is_empty() and _sl_thread_ok and is_instance_valid(_street_life_script):
+		street_life_result = _street_life_script.call(&"emit_chunk_street_life_plan", sl_plan)
+	else:
+		street_life_result = _build_chunk_street_life_content(chunk, chunk_root)
 	_attach_builder_output(chunk_root, street_life_result)
 
+	pt = _mount_phase_mark(&"street_life", pt)
 	# 3. Mount chunk_root under self and register before patrol spawning
 	add_child(chunk_root)
 	_loaded_chunks[chunk] = chunk_root
 
+	pt = _mount_phase_mark(&"add_child", pt)
 	# 4. Spawn and capture ambient patrols for chunk
 	var spawned_bots: Array[Node3D] = []
 	if enable_patrol_spawning and (patrol_spawner_cb.is_valid() or is_instance_valid(_street_life_script)):
 		spawned_bots = _spawn_and_capture_chunk_patrols(chunk)
 	_chunk_bots[chunk] = spawned_bots
+	pt = _mount_phase_mark(&"patrols", pt)
 
 	_total_mounted_count += 1
+	if not far_handoff_deferred:
+		_notify_far_lod(chunk, true)
 	if not _is_exiting_tree:
 		chunk_loaded.emit(chunk, chunk_root)
+	_mount_phase_mark(&"signal", pt)
+	_mount_phase_n += 1
 	return true
+
+
+func _mount_phase_mark(phase: StringName, since_usec: int) -> int:
+	var now: int = Time.get_ticks_usec()
+	var ms: float = float(now - since_usec) / 1000.0
+	_mount_phase_max[phase] = maxf(float(_mount_phase_max.get(phase, 0.0)), ms)
+	_mount_phase_sum[phase] = float(_mount_phase_sum.get(phase, 0.0)) + ms
+	return now
+
+
+# ---- Threaded building payloads (OsmBuildingExtruder threaded API) ----
+
+func _use_threaded_builds() -> bool:
+	if not threaded_building_builds or building_builder_cb.is_valid():
+		return false
+	if not _threaded_probed and is_instance_valid(_building_extruder_script):
+		_threaded_probed = true
+		_threaded_ok = true
+		for m: StringName in [&"prepare_threaded_build", &"generate_chunk_payload",
+				&"instantiate_chunk_payload", &"build_next_deferred", &"deferred_remaining"]:
+			if _find_script_method_info(_building_extruder_script, m).is_empty():
+				_threaded_ok = false
+				break
+		if _threaded_ok:
+			_building_extruder_script.call(&"prepare_threaded_build")
+	return _threaded_ok
+
+
+static func _thread_generate_payload(script: Script, chunk: Vector2i, opts: Dictionary, holder: Dictionary,
+		sl_script: Script = null, sl_opts: Dictionary = {}) -> void:
+	var p: Variant = script.call(&"generate_chunk_payload", chunk, opts)
+	holder["payload"] = p if typeof(p) == TYPE_DICTIONARY else {}
+	if sl_script != null:
+		var sp: Variant = sl_script.call(&"compute_chunk_street_life_plan", chunk, sl_opts)
+		holder["sl_plan"] = sp if typeof(sp) == TYPE_DICTIONARY else {}
+
+
+## Street-life script usable for threaded placement (prewarmed on first use), else null.
+func _sl_thread_script() -> Script:
+	if not _sl_thread_probed:
+		if street_life_builder_cb.is_valid() or not is_instance_valid(_street_life_script):
+			return null
+		_sl_thread_probed = true
+		_sl_thread_ok = true
+		for m: StringName in [&"prewarm_threaded_plan", &"compute_chunk_street_life_plan", &"emit_chunk_street_life_plan"]:
+			if _find_script_method_info(_street_life_script, m).is_empty():
+				_sl_thread_ok = false
+				break
+		if _sl_thread_ok:
+			_street_life_script.call(&"prewarm_threaded_plan")
+	return _street_life_script if _sl_thread_ok else null
+
+
+## Plain-data copy of the street-life options for worker threads (no Node references).
+func _sl_thread_options() -> Dictionary:
+	var eff: Dictionary = _build_effective_street_life_options()
+	for k_v: Variant in eff.keys():
+		if typeof(eff[k_v]) == TYPE_OBJECT:
+			eff.erase(k_v)
+	return eff
+
+
+func _threaded_step(focus_xz: Vector2, eff_evict: float, budget: int, time_budget_ms: float) -> void:
+	var t0: int = Time.get_ticks_usec()
+	_collect_finished_builds(focus_xz, eff_evict, false)
+
+	# Mount ready payloads nearest-first (first one always; more while within budget).
+	if budget > 0 and not _ready_payloads.is_empty():
+		var order: Array[Vector2i] = []
+		var dists := PackedFloat64Array()
+		for k_v: Variant in _ready_payloads.keys():
+			order.append(k_v as Vector2i)
+			dists.append(_foci_distance_m(k_v as Vector2i, focus_xz))
+		_sort_chunks_by_distance(order, dists)
+		var mounted: int = 0
+		for c: Vector2i in order:
+			if mounted >= budget:
+				break
+			if mounted > 0 and float(Time.get_ticks_usec() - t0) / 1000.0 + _last_mount_ms > time_budget_ms:
+				break
+			var p: Dictionary = _ready_payloads[c]
+			var slp: Dictionary = _ready_sl_plans.get(c, {})
+			_ready_payloads.erase(c)
+			_ready_sl_plans.erase(c)
+			_pending_queue.erase(c)
+			var tm: int = Time.get_ticks_usec()
+			if _mount_chunk(c, p, slp):
+				mounted += 1
+				_last_mount_ms = float(Time.get_ticks_usec() - tm) / 1000.0
+				_max_mount_ms = maxf(_max_mount_ms, _last_mount_ms)
+
+	# Launch new background builds in queue (priority) order.
+	var max_inflight: int = maxi(1, max_inflight_builds)
+	if _inflight.size() < max_inflight and not _pending_queue.is_empty():
+		var opts: Dictionary = _building_options.duplicate(true)
+		var sl_scr: Script = _sl_thread_script()
+		var sl_opts: Dictionary = _sl_thread_options() if sl_scr != null else {}
+		for c: Vector2i in _pending_queue:
+			if _inflight.size() >= max_inflight:
+				break
+			if _inflight.has(c) or _ready_payloads.has(c) or is_chunk_loaded(c):
+				continue
+			var holder: Dictionary = {}
+			var tid: int = WorkerThreadPool.add_task(
+				_thread_generate_payload.bind(_building_extruder_script, c, opts, holder, sl_scr, sl_opts),
+				false, "chunk_building_payload"
+			)
+			_inflight[c] = tid
+			_all_payload_tasks[tid] = true
+			_inflight_out[c] = holder
+
+	# One deferred heavy item per frame, only if the frame is still cheap.
+	if float(Time.get_ticks_usec() - t0) / 1000.0 < maxf(0.0, deferred_build_budget_ms):
+		_pump_one_deferred()
+	_last_frame_mount_ms = float(Time.get_ticks_usec() - t0) / 1000.0
+
+
+func _collect_finished_builds(focus_xz: Vector2, eff_evict: float, wait_all: bool) -> void:
+	for c_v: Variant in _inflight.keys():
+		var c: Vector2i = c_v as Vector2i
+		var tid: int = int(_inflight[c])
+		if not wait_all and not WorkerThreadPool.is_task_completed(tid):
+			continue
+		WorkerThreadPool.wait_for_task_completion(tid)
+		_all_payload_tasks.erase(tid)
+		var holder: Dictionary = _inflight_out.get(c, {})
+		_inflight.erase(c)
+		_inflight_out.erase(c)
+		if is_chunk_loaded(c) or _foci_distance_m(c, focus_xz) > eff_evict:
+			continue
+		var p_v: Variant = holder.get("payload", {})
+		# Empty payload => _mount_chunk falls back to the synchronous builder.
+		_ready_payloads[c] = p_v if typeof(p_v) == TYPE_DICTIONARY else {}
+		var sp_v: Variant = holder.get("sl_plan", {})
+		if typeof(sp_v) == TYPE_DICTIONARY and not (sp_v as Dictionary).is_empty():
+			_ready_sl_plans[c] = sp_v
+	for r_v: Variant in _ready_payloads.keys():
+		var r: Vector2i = r_v as Vector2i
+		if is_chunk_loaded(r) or _foci_distance_m(r, focus_xz) > eff_evict:
+			_ready_payloads.erase(r)
+			_ready_sl_plans.erase(r)
+
+
+## Synchronously completes every in-flight build and mounts all ready payloads in range.
+func _flush_threaded_work(focus_xz: Vector2, eff_evict: float) -> int:
+	if _inflight.is_empty() and _ready_payloads.is_empty():
+		return 0
+	_collect_finished_builds(focus_xz, eff_evict, true)
+	var mounted: int = 0
+	for c_v: Variant in _ready_payloads.keys():
+		var c: Vector2i = c_v as Vector2i
+		var p: Dictionary = _ready_payloads[c]
+		_pending_queue.erase(c)
+		if _mount_chunk(c, p, _ready_sl_plans.get(c, {})):
+			mounted += 1
+	_ready_payloads.clear()
+	_ready_sl_plans.clear()
+	return mounted
+
+
+func _pump_one_deferred() -> bool:
+	while not _deferred_work.is_empty():
+		var item: Array = _deferred_work[0]
+		var root_v: Variant = item[1]
+		if not is_instance_valid(root_v) or (root_v as Node).is_queued_for_deletion():
+			_deferred_work.remove_at(0)
+			continue
+		var tm: int = Time.get_ticks_usec()
+		var more: bool = bool(_building_extruder_script.call(&"build_next_deferred", item[0], root_v))
+		_max_deferred_ms = maxf(_max_deferred_ms, float(Time.get_ticks_usec() - tm) / 1000.0)
+		if not more:
+			_deferred_work.remove_at(0)
+			_finish_deferred_handoff(item)
+		return true
+	return false
+
+
+## Far->near handoff for a chunk whose last deferred item just finished (no other pending items).
+func _finish_deferred_handoff(item: Array) -> void:
+	if item.size() < 3:
+		return
+	var ch: Vector2i = item[2]
+	for other: Array in _deferred_work:
+		if other.size() >= 3 and other[2] == ch:
+			return
+	if is_chunk_loaded(ch):
+		_notify_far_lod(ch, true)
+
+
+func _drain_deferred_all() -> void:
+	var guard: int = 100000
+	while not _deferred_work.is_empty() and guard > 0:
+		guard -= 1
+		if not _pump_one_deferred():
+			break
+
+
+func _cancel_threaded_work() -> void:
+	for c_v: Variant in _inflight.keys():
+		var tid: int = int(_inflight[c_v])
+		if _all_payload_tasks.has(tid):
+			_all_payload_tasks.erase(tid)
+			WorkerThreadPool.wait_for_task_completion(tid)
+	_inflight.clear()
+	_inflight_out.clear()
+	_ready_payloads.clear()
+	_ready_sl_plans.clear()
+	_deferred_work.clear()
 
 
 func _build_chunk_buildings_content(chunk: Vector2i, chunk_root: Node3D) -> Variant:
@@ -1141,7 +1658,9 @@ func _evict_chunk(chunk: Vector2i, immediate_free: bool) -> bool:
 			chunk_root.queue_free()
 
 	_total_evicted_count += 1
+	_queue_dirty = true
 	if not _is_exiting_tree:
+		_notify_far_lod(chunk, false)
 		chunk_evicted.emit(chunk)
 	return true
 
@@ -1373,6 +1892,9 @@ func _dispose_owned_liberation_tracker() -> void:
 
 
 func _clear_procgen_static_caches() -> void:
+	# Join EVERY in-flight payload task (they run building + street-life builders) before any cache is touched;
+	# street life is cleared first, so it must not rely on the extruder/registry clear doing the wait.
+	wait_all_payload_tasks()
 	_invoke_zero_arg_clear_cache(_street_life_script)
 	_invoke_zero_arg_clear_cache(_building_extruder_script)
 
@@ -1414,6 +1936,8 @@ func _release_dynamic_helpers() -> void:
 	_street_life_script = null
 	_building_script_probed = false
 	_street_life_script_probed = false
+	_sl_thread_probed = false
+	_sl_thread_ok = false
 	_building_options.clear()
 	_street_life_options.clear()
 	_valid_chunks_set.clear()

@@ -15,15 +15,14 @@ floor_max_angle = 0.820305
 floor_snap_length = 0.25
 wall_min_slide_angle = 0.261799
 script = ExtResource("1_heavy_quad")
-enemy_type = &"enemy_boiler_hound"
-display_name = "Boiler-Hound Enforcer"
+enemy_type = &"boiler_hound"
 max_hp = 240.0
 max_shield = 60.0
 move_speed = 12.5
 preferred_range = 10.0
-detection_range = 85.0
+detection_range = 48.0
 default_weakpoint_multiplier = 2.2
-bounty_credits = 75
+bounty_credits = 35
 
 [node name="BodyCollisionShape" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.52, -0.13)

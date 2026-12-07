@@ -1,0 +1,62 @@
+{
+  "id": "grade_curve_revolver",
+  "name": "Grade-Curve Revolver",
+  "nickname": "The Curve",
+  "slot": "secondary",
+  "kind": "hitscan",
+  "fire_mode": "semi",
+  "damage_type": "kinetic",
+  "damage": 95,
+  "pellets": 1,
+  "rpm": 120,
+  "mag": 6,
+  "reserve": 36,
+  "infinite_reserve": false,
+  "reload_sec": 2.1,
+  "ammo_per_shot": 1,
+  "range_m": 65,
+  "spread_deg": 0.6,
+  "ads_spread_mult": 0.3,
+  "crit_mult": 2.0,
+  "shield_mult": 1.0,
+  "frozen_mult": 1.0,
+  "muzzle_speed": 0,
+  "charge_sec": 0,
+  "recoil": { "kick": 0.05, "pitch": 4.5, "yaw": 0.8, "trauma": 0.16 },
+  "price": 1100,
+  "starter": false,
+  "flavor": "Five shots of hope, one shot of grace.",
+  "feel": "A heavy boom. The curve shot fires a red ink \"A+\" stamp decal.",
+  "color": "#D7263D",
+  "color2": "#CFB991",
+  "sfx": {
+    "fire": "wpn_revolver_fire",
+    "fire_alt": "",
+    "charge": "",
+    "reload": "wpn_revolver_load_round",
+    "dry": "wpn_dry_fire",
+    "equip": "wpn_revolver_equip",
+    "impact": "wpn_revolver_impact",
+    "curve_fire": "wpn_revolver_curve",
+    "stamp": "wpn_revolver_stamp",
+    "cylinder_spin": "wpn_revolver_spin"
+  },
+  "params": { "curve_chamber": 6, "curve_crit": 2.5, "curve_kill_refund": 2, "single_load_sec": 0.35, "reload_mode": "single", "reload_per_round": 0.35 },
+  "perks": {
+    "senior": {
+      "id": "extra_credit",
+      "name": "Extra Credit",
+      "desc": "The curve shot pierces 1 extra target. Group projects finally pay off.",
+      "params": { "curve_pierce": 1 },
+      "overrides": {}
+    },
+    "grad": {
+      "id": "bell_curve",
+      "name": "Bell Curve",
+      "desc": "Chambers 5 AND 6 are curve shots. Statistically, a third of the class now gets an A.",
+      "params": { "curve_chambers": [5, 6] },
+      "overrides": {}
+    }
+  },
+  "notes": "Lead ruling #2: reload_mode single, reload_per_round 0.35 s (balance pass: was 0.45); rig loops per round and firing interrupts. reload_sec 2.1 = full cylinder (6 x 0.35, balance pass; GDD 2.0). Curve chamber = 6th shot of the cylinder (state.chamber index)."
+}

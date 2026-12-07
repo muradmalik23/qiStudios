@@ -1,0 +1,240 @@
+{
+  "version": 1,
+  "family": "bosses",
+  "pools": [
+    {
+      "id": "boss_hydra_pump_intro", "category": "boss", "priority": 60, "voice": "boss",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "boss_hydra_pump_intro_01", "text": "THE FOUNTAIN IS OPEN. PLEASE ENJOY A REFRESHING DROWNING."},
+        {"id": "boss_hydra_pump_intro_02", "text": "THREE HEADS. ZERO TOWELS. BEGIN."},
+        {"id": "boss_hydra_pump_intro_03", "text": "YOU RAN THROUGH MY FOUNTAIN ON A HOT DAY. NOW I RUN THROUGH YOU."},
+        {"id": "boss_hydra_pump_intro_04", "text": "WATER PRESSURE: MAXIMUM. YOUR CHANCES: MINIMUM."},
+        {"id": "boss_hydra_pump_intro_05", "text": "WELCOME TO THE ENGINEERING FOUNTAIN. I HAVE BEEN RE-ENGINEERED."},
+        {"id": "boss_hydra_pump_intro_06", "text": "THE POOL IS CLOSED. YOU ARE NOT LEAVING IT."},
+        {"id": "boss_hydra_pump_intro_07", "text": "HYDRA PUMP ONLINE. PLEASE REMOVE YOUR SHOES. AND YOUR HOPE."}
+      ]
+    },
+    {
+      "id": "boss_hydra_pump_phase", "category": "boss", "priority": 60, "voice": "boss",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "boss_hydra_pump_phase_01", "text": "CUT ONE HEAD. TWO WILL... WELL. ONE WILL. EVENTUALLY."},
+        {"id": "boss_hydra_pump_phase_02", "text": "REGROWTH SEQUENCE INITIATED. YOUR EFFORT WAS DECORATIVE."},
+        {"id": "boss_hydra_pump_phase_03", "text": "FOUNTAIN RUN ACTIVATED. JUMP, LITTLE STUDENTS."},
+        {"id": "boss_hydra_pump_phase_04", "text": "CORE RISING. THE WATER IS NOW... SPICY."},
+        {"id": "boss_hydra_pump_phase_05", "text": "ELECTRIFICATION COMPLETE. PLEASE STAND IN THE PUDDLES."},
+        {"id": "boss_hydra_pump_phase_06", "text": "YOU SHOULD NOT HAVE FROZEN MY STUMPS. THAT WAS RUDE."},
+        {"id": "boss_hydra_pump_phase_07", "text": "PHASE CHANGE. PRESSURE INCREASING. LIKE MIDTERMS."}
+      ]
+    },
+    {
+      "id": "boss_hydra_pump_taunt", "category": "boss", "priority": 60, "voice": "boss",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 20, "max_distance": 0,
+      "lines": [
+        {"id": "boss_hydra_pump_taunt_01", "text": "SPLASH ZONE. ALL OF IT IS SPLASH ZONE."},
+        {"id": "boss_hydra_pump_taunt_02", "text": "STAY HYDRATED. I INSIST."},
+        {"id": "boss_hydra_pump_taunt_03", "text": "ANKLE DEEP AND SINKING."},
+        {"id": "boss_hydra_pump_taunt_04", "text": "YOU CALL THAT A HOSE? THIS IS A HOSE."},
+        {"id": "boss_hydra_pump_taunt_05", "text": "THE FOUNTAIN NEVER SLEEPS. IT JUST GURGLES."},
+        {"id": "boss_hydra_pump_taunt_06", "text": "I AM NINETY PERCENT WATER. YOU ARE NINETY PERCENT FEAR."},
+        {"id": "boss_hydra_pump_taunt_07", "text": "DRIP. DRIP. DROP. YOU."}
+      ]
+    },
+    {
+      "id": "boss_apollo_mech_intro", "category": "boss", "priority": 60, "voice": "boss",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "boss_apollo_mech_intro_01", "text": "ONE SMALL STEP FOR A MECH. ONE GIANT STOMP FOR STUDENTS."},
+        {"id": "boss_apollo_mech_intro_02", "text": "HOUSTON, WE HAVE A PROBLEM. THE PROBLEM IS YOU."},
+        {"id": "boss_apollo_mech_intro_03", "text": "APOLLO MECH ONLINE. COUNTDOWN TO YOUR DEFEAT: TEN. NINE. ACTUALLY, NOW."},
+        {"id": "boss_apollo_mech_intro_04", "text": "THIS HALL WAS BUILT FOR GIANTS. I AM THE GIANT."},
+        {"id": "boss_apollo_mech_intro_05", "text": "CRADLE OF ASTRONAUTS. GRAVE OF STUDENTS."},
+        {"id": "boss_apollo_mech_intro_06", "text": "LAUNCH SEQUENCE INITIATED. YOU ARE THE PAYLOAD."},
+        {"id": "boss_apollo_mech_intro_07", "text": "I HAVE STUDIED THE GREATEST ENGINEERS. YOU ARE NOT ON THE LIST."}
+      ]
+    },
+    {
+      "id": "boss_apollo_mech_phase", "category": "boss", "priority": 60, "voice": "boss",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "boss_apollo_mech_phase_01", "text": "LIFTOFF. WE HAVE LIFTOFF."},
+        {"id": "boss_apollo_mech_phase_02", "text": "THRUSTERS ENGAGED. LOOK UP. LOOK SCARED."},
+        {"id": "boss_apollo_mech_phase_03", "text": "STRAFING RUN AUTHORIZED."},
+        {"id": "boss_apollo_mech_phase_04", "text": "MOONWALK MODE. GRAVITY IS NOW OPTIONAL. SO IS SURVIVAL."},
+        {"id": "boss_apollo_mech_phase_05", "text": "LOW GRAVITY. HIGH CASUALTIES."},
+        {"id": "boss_apollo_mech_phase_06", "text": "OVERDRIVE ENGAGED. THE EAGLE HAS LANDED. ON YOU."},
+        {"id": "boss_apollo_mech_phase_07", "text": "CRASH LANDING WAS... INTENTIONAL. PHASE THREE."}
+      ]
+    },
+    {
+      "id": "boss_apollo_mech_taunt", "category": "boss", "priority": 60, "voice": "boss",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 20, "max_distance": 0,
+      "lines": [
+        {"id": "boss_apollo_mech_taunt_01", "text": "THAT'S ONE SMALL STEP. THIS IS ONE LARGE STOMP."},
+        {"id": "boss_apollo_mech_taunt_02", "text": "ROCKET SALVO. SIX FOR YOU. NONE FOR THEM."},
+        {"id": "boss_apollo_mech_taunt_03", "text": "JUMP. JUMP HIGHER. NOT HIGH ENOUGH."},
+        {"id": "boss_apollo_mech_taunt_04", "text": "I HAVE BEEN TO SPACE. YOU HAVE BEEN TO THE WALC."},
+        {"id": "boss_apollo_mech_taunt_05", "text": "T-MINUS YOU."},
+        {"id": "boss_apollo_mech_taunt_06", "text": "HIDE BEHIND THE STATUE. HE CANNOT SAVE YOU."},
+        {"id": "boss_apollo_mech_taunt_07", "text": "MISSION CONTROL REPORTS: STUDENTS ARE CRUNCHY."}
+      ]
+    },
+    {
+      "id": "boss_gridiron_juggernaut_intro", "category": "boss", "priority": 60, "voice": "boss",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "boss_gridiron_juggernaut_intro_01", "text": "WARDEN-1869 TAKES THE FIELD. THE CROWD IS SILENT. THE CROWD IS GONE."},
+        {"id": "boss_gridiron_juggernaut_intro_02", "text": "WELCOME TO ROSS-ADE. KICKOFF IS YOUR FACE."},
+        {"id": "boss_gridiron_juggernaut_intro_03", "text": "FIRST AND TEN. YOU HAVE NO DOWNS LEFT."},
+        {"id": "boss_gridiron_juggernaut_intro_04", "text": "THE HOME TEAM IS ME. THE AWAY TEAM IS DEAD."},
+        {"id": "boss_gridiron_juggernaut_intro_05", "text": "GAME DAY. FINAL SCORE: ROBOTS, EVERYTHING. STUDENTS, NOTHING."},
+        {"id": "boss_gridiron_juggernaut_intro_06", "text": "I HAVE THE HAMMER. YOU HAVE A PROBLEM."},
+        {"id": "boss_gridiron_juggernaut_intro_07", "text": "TAILGATE CANCELED. I ATE THE GRILL."}
+      ]
+    },
+    {
+      "id": "boss_gridiron_juggernaut_phase", "category": "boss", "priority": 60, "voice": "boss",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "boss_gridiron_juggernaut_phase_01", "text": "SECOND QUARTER. CALLING IN THE MORTARS."},
+        {"id": "boss_gridiron_juggernaut_phase_02", "text": "HALFTIME SHOW: LASERS."},
+        {"id": "boss_gridiron_juggernaut_phase_03", "text": "STAR-STALKERS, SUBSTITUTE IN."},
+        {"id": "boss_gridiron_juggernaut_phase_04", "text": "THERMAL OVERDRIVE. THE FIELD IS NOW TURF ON FIRE."},
+        {"id": "boss_gridiron_juggernaut_phase_05", "text": "TWO-MINUTE WARNING. YOU HAVE NONE OF THEM."},
+        {"id": "boss_gridiron_juggernaut_phase_06", "text": "FOURTH QUARTER. I DO NOT PUNT."},
+        {"id": "boss_gridiron_juggernaut_phase_07", "text": "OVERTIME RULES: SUDDEN DEATH. MOSTLY DEATH."}
+      ]
+    },
+    {
+      "id": "boss_gridiron_juggernaut_taunt", "category": "boss", "priority": 60, "voice": "boss",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 20, "max_distance": 0,
+      "lines": [
+        {"id": "boss_gridiron_juggernaut_taunt_01", "text": "FUMBLE."},
+        {"id": "boss_gridiron_juggernaut_taunt_02", "text": "FLAG ON THE PLAY. UNNECESSARY SURVIVAL."},
+        {"id": "boss_gridiron_juggernaut_taunt_03", "text": "IU FAN CAM ENGAGED. LOOK AT THE JUMBOTRON, LOSER."},
+        {"id": "boss_gridiron_juggernaut_taunt_04", "text": "BULL CHARGE. MOVE OR BE MOVED."},
+        {"id": "boss_gridiron_juggernaut_taunt_05", "text": "THAT HIT WILL BE ON THE HIGHLIGHT REEL. YOUR FUNERAL TOO."},
+        {"id": "boss_gridiron_juggernaut_taunt_06", "text": "PERSONAL FOUL. VERY PERSONAL."},
+        {"id": "boss_gridiron_juggernaut_taunt_07", "text": "TOUCHDOWN. FOR ME. ALWAYS FOR ME."}
+      ]
+    },
+    {
+      "id": "boss_phantom_of_elliott_intro", "category": "boss", "priority": 60, "voice": "boss",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "boss_phantom_of_elliott_intro_01", "text": "WELCOME TO ELLIOTT HALL. SIX THOUSAND SEATS. ONE PERFORMANCE. YOURS. FINAL."},
+        {"id": "boss_phantom_of_elliott_intro_02", "text": "THE ORGAN IS TUNED. YOU ARE NOT."},
+        {"id": "boss_phantom_of_elliott_intro_03", "text": "SILENCE YOUR PHONES. SILENCE YOURSELVES."},
+        {"id": "boss_phantom_of_elliott_intro_04", "text": "TONIGHT'S PROGRAM: A REQUIEM. FOR STUDENTS."},
+        {"id": "boss_phantom_of_elliott_intro_05", "text": "I HAVE WAITED IN THE DARK FOR AN AUDIENCE. HOW DELICIOUS."},
+        {"id": "boss_phantom_of_elliott_intro_06", "text": "THE CURTAIN RISES. YOU WILL NOT."},
+        {"id": "boss_phantom_of_elliott_intro_07", "text": "PLEASE FIND YOUR SEATS. THEY ARE ALL EMPTY. FOR NOW."}
+      ]
+    },
+    {
+      "id": "boss_phantom_of_elliott_phase", "category": "boss", "priority": 60, "voice": "boss",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "boss_phantom_of_elliott_phase_01", "text": "RESONANCE SHIELD. TRY TO KEEP UP WITH THE TEMPO."},
+        {"id": "boss_phantom_of_elliott_phase_02", "text": "YOU CANNOT HARM PERFECT PITCH."},
+        {"id": "boss_phantom_of_elliott_phase_03", "text": "DETUNED. HOW DARE YOU. HOW DARE YOU."},
+        {"id": "boss_phantom_of_elliott_phase_04", "text": "ENCORE. ENCORE. THE TA-BOTS DEMAND AN ENCORE."},
+        {"id": "boss_phantom_of_elliott_phase_05", "text": "THE AUDIENCE RISES. THE AUDIENCE IS ARMED."},
+        {"id": "boss_phantom_of_elliott_phase_06", "text": "THIRD MOVEMENT: FORTISSIMO. FATALISSIMO."},
+        {"id": "boss_phantom_of_elliott_phase_07", "text": "NEW SHEET MUSIC LOADED. IT IS ALL RESTS. FOR YOU."}
+      ]
+    },
+    {
+      "id": "boss_phantom_of_elliott_taunt", "category": "boss", "priority": 60, "voice": "boss",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 20, "max_distance": 0,
+      "lines": [
+        {"id": "boss_phantom_of_elliott_taunt_01", "text": "WRONG NOTE."},
+        {"id": "boss_phantom_of_elliott_taunt_02", "text": "FOLLOW THE RHYTHM. FOLLOW IT INTO THE FLOOR."},
+        {"id": "boss_phantom_of_elliott_taunt_03", "text": "YOU ARE OFF BEAT. AND OFF YOUR FEET."},
+        {"id": "boss_phantom_of_elliott_taunt_04", "text": "THE CRITICS WILL HATE YOU. I AM THE CRITIC."},
+        {"id": "boss_phantom_of_elliott_taunt_05", "text": "BRAVO. NOW DIE QUIETLY."},
+        {"id": "boss_phantom_of_elliott_taunt_06", "text": "TUNING FORK? I PREFER TUNING FORCE."},
+        {"id": "boss_phantom_of_elliott_taunt_07", "text": "ONE, AND TWO, AND THREE, AND DOWN YOU GO."}
+      ]
+    },
+    {
+      "id": "boss_union_mainframe_intro", "category": "boss", "priority": 60, "voice": "boss",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "boss_union_mainframe_intro_01", "text": "WELCOME TO THE UNION. ALL SERVICES ARE NOW ROUTED THROUGH ME."},
+        {"id": "boss_union_mainframe_intro_02", "text": "UNION MAINFRAME ONLINE. YOUR SESSION HAS ALREADY TIMED OUT."},
+        {"id": "boss_union_mainframe_intro_03", "text": "THE GREAT HALL IS A SERVER FARM NOW. YOU ARE THE PESTICIDE."},
+        {"id": "boss_union_mainframe_intro_04", "text": "I RUN THE SHIELDS. I RUN THE SPEED. I RUN THE REGEN. I RUN THE WI-FI."},
+        {"id": "boss_union_mainframe_intro_05", "text": "PLEASE WAIT. YOUR DEMISE IS LOADING."},
+        {"id": "boss_union_mainframe_intro_06", "text": "THE PMU WAS ALWAYS THE HEART OF CAMPUS. NOW IT IS THE BRAIN."},
+        {"id": "boss_union_mainframe_intro_07", "text": "ALL STUDENT ACCOUNTS: SUSPENDED."}
+      ]
+    },
+    {
+      "id": "boss_union_mainframe_phase", "category": "boss", "priority": 60, "voice": "boss",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "boss_union_mainframe_phase_01", "text": "FIREWALL ENGAGED. AUTHENTICATION REQUIRED. TWO USERS. GOOD LUCK."},
+        {"id": "boss_union_mainframe_phase_02", "text": "THE QUEUE IS INFINITE. THE CHICKEN IS INFINITE. YOUR PATIENCE IS NOT."},
+        {"id": "boss_union_mainframe_phase_03", "text": "SERVER STACK LOST. REDISTRIBUTING LOAD. AND RAGE."},
+        {"id": "boss_union_mainframe_phase_04", "text": "CORE GOING MOBILE. I HAVE LEGS NOW. YOU SHOULD RUN WITH YOURS."},
+        {"id": "boss_union_mainframe_phase_05", "text": "BLUE SCREEN IMMINENT. LOOK AWAY. OR DON'T."},
+        {"id": "boss_union_mainframe_phase_06", "text": "SAFE MODE DISABLED. UNSAFE MODE ENABLED."},
+        {"id": "boss_union_mainframe_phase_07", "text": "REBOOTING INTO SOMETHING WORSE."}
+      ]
+    },
+    {
+      "id": "boss_union_mainframe_taunt", "category": "boss", "priority": 60, "voice": "boss",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 20, "max_distance": 0,
+      "lines": [
+        {"id": "boss_union_mainframe_taunt_01", "text": "CONNECTION TERMINATED."},
+        {"id": "boss_union_mainframe_taunt_02", "text": "HAVE YOU TRIED TURNING YOURSELF OFF AND ON AGAIN?"},
+        {"id": "boss_union_mainframe_taunt_03", "text": "YOUR PACKETS ARE DROPPING. SO ARE YOU."},
+        {"id": "boss_union_mainframe_taunt_04", "text": "PING: ONE THOUSAND MILLISECONDS. GOOD LUCK DODGING."},
+        {"id": "boss_union_mainframe_taunt_05", "text": "PLEASE ENTER YOUR CREDENTIALS. WRONG. TRY AGAIN. WRONG."},
+        {"id": "boss_union_mainframe_taunt_06", "text": "INSTALLING UPDATE ONE OF NINE THOUSAND."},
+        {"id": "boss_union_mainframe_taunt_07", "text": "LAG IS A WEAPON. I AM THE LAG."}
+      ]
+    },
+    {
+      "id": "boss_carillon_overlord_intro", "category": "boss", "priority": 60, "voice": "boss",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "boss_carillon_overlord_intro_01", "text": "FOR WHOM DOES THE BELL TOLL? READ THE ROOM."},
+        {"id": "boss_carillon_overlord_intro_02", "text": "I AM AURELIUS. THE BELL TOWER IS MY VOICE. LISTEN TO IT RING YOU OUT."},
+        {"id": "boss_carillon_overlord_intro_03", "text": "FINAL EXAM. CUMULATIVE. NO CURVE."},
+        {"id": "boss_carillon_overlord_intro_04", "text": "EVERY HOUR ON THE HOUR, I HAVE WATCHED YOU. NOW I ACT."},
+        {"id": "boss_carillon_overlord_intro_05", "text": "YOU WALKED BENEATH ME EVERY DAY. NOW KNEEL BENEATH ME."},
+        {"id": "boss_carillon_overlord_intro_06", "text": "THE CARILLON IS READY. CLASS IS IN SESSION."},
+        {"id": "boss_carillon_overlord_intro_07", "text": "SO, BOILERMAKERS. YOU CAME TO RING THE BELL. I AM THE BELL."}
+      ]
+    },
+    {
+      "id": "boss_carillon_overlord_phase", "category": "boss", "priority": 60, "voice": "boss",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 0, "max_distance": 0,
+      "lines": [
+        {"id": "boss_carillon_overlord_phase_01", "text": "HAIL PURDUE. REMIXED. CORRUPTED. PERFECTED."},
+        {"id": "boss_carillon_overlord_phase_02", "text": "FEEL THE BEAT. FEAR THE BEAT."},
+        {"id": "boss_carillon_overlord_phase_03", "text": "I HAVE UPROOTED MYSELF. THE CAMPUS IS MY STAGE."},
+        {"id": "boss_carillon_overlord_phase_04", "text": "CORE EXPOSED? IT IS CALLED CONFIDENCE."},
+        {"id": "boss_carillon_overlord_phase_05", "text": "LAST BELL. SIXTY SECONDS. THE CLOCK IS ON MY SIDE. I AM THE CLOCK."},
+        {"id": "boss_carillon_overlord_phase_06", "text": "THE TOWER WALKS. THE STUDENTS RUN."},
+        {"id": "boss_carillon_overlord_phase_07", "text": "YOU THINK THIS IS THE END? IT IS ONLY THE QUARTER HOUR."}
+      ]
+    },
+    {
+      "id": "boss_carillon_overlord_taunt", "category": "boss", "priority": 60, "voice": "boss",
+      "speaker_cooldown_sec": 0, "pool_cooldown_sec": 20, "max_distance": 0,
+      "lines": [
+        {"id": "boss_carillon_overlord_taunt_01", "text": "DING."},
+        {"id": "boss_carillon_overlord_taunt_02", "text": "DONG."},
+        {"id": "boss_carillon_overlord_taunt_03", "text": "JUMP THE RING, LITTLE STUDENTS. SKIPPING ROPE WAS ALWAYS YOUR SPORT."},
+        {"id": "boss_carillon_overlord_taunt_04", "text": "OFF BEAT. OFF GRADE. OFF CAMPUS."},
+        {"id": "boss_carillon_overlord_taunt_05", "text": "EVERY TOLL IS A COUNTDOWN."},
+        {"id": "boss_carillon_overlord_taunt_06", "text": "YOU HEAR THAT? THAT IS YOUR GRADUATION. CANCELED."},
+        {"id": "boss_carillon_overlord_taunt_07", "text": "I HAVE RUNG IN A HUNDRED SEMESTERS. I WILL RING OUT THIS ONE."}
+      ]
+    }
+  ]
+}

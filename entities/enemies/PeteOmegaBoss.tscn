@@ -16,7 +16,7 @@ floor_max_angle = 0.820305
 floor_snap_length = 0.35
 wall_min_slide_angle = 0.261799
 script = ExtResource("1_pete_boss")
-enemy_type = &"boss_pete_omega"
+enemy_type = &"gridiron_juggernaut"
 max_hp = 4200.0
 max_shield = 800.0
 move_speed = 7.0
@@ -24,10 +24,10 @@ preferred_range = 7.5
 detection_range = 120.0
 default_weakpoint_multiplier = 2.0
 weakpoint_kill_ram_refund = 1.5
-bounty_credits = 500
+bounty_credits = 1500
 can_be_staggered = false
 is_boss = true
-boss_display_name = "PETE-OMEGA"
+boss_display_name = "GRIDIRON JUGGERNAUT"
 death_despawn_delay_sec = 3.0
 
 [node name="BodyCollisionShape" type="CollisionShape3D" parent="."]

@@ -110,16 +110,19 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
+	# LEGACY (BOILER DOWN): music is owned by audio/music/MusicDirector.gd via AudioDirector.
+	# This sequencer must NEVER autostart; callers that still want it must call start() explicitly.
 	_ensure_player()
 	if auto_connect_event_bus:
 		_connect_event_bus()
-	start()
 
 
 func _exit_tree() -> void:
 	_disconnect_event_bus()
 	stop()
-	if _player != null:
+	if _player != null and is_instance_valid(_player):
+		_player.stop()
+		_park_generator(_player.stream)
 		_player.stream = null
 
 
@@ -541,3 +544,21 @@ func _render_live_chunk(frame_count: int) -> PackedVector2Array:
 		out[i] = Vector2(sl if is_finite(sl) else 0.0, sr if is_finite(sr) else 0.0)
 
 	return out
+
+
+## Exit-crash guard (see MusicDirector._graveyard): AudioStreamGeneratorPlayback keeps a raw pointer to its
+## AudioStreamGenerator and the audio thread reads it during the stop fade-out, so a stopped generator is
+## parked here ~0.5 s instead of being freed together with the player / stream = null.
+static var _parked_generators: Array = []
+
+
+static func _park_generator(s: AudioStream) -> void:
+	var now := Time.get_ticks_msec()
+	var i := 0
+	while i < _parked_generators.size():
+		if now >= int(_parked_generators[i][1]):
+			_parked_generators.remove_at(i)
+		else:
+			i += 1
+	if s is AudioStreamGenerator:
+		_parked_generators.append([s, now + 500])

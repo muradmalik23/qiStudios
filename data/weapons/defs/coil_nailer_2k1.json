@@ -1,0 +1,60 @@
+{
+  "id": "coil_nailer_2k1",
+  "name": "2k1 Coil-Nailer",
+  "nickname": "The C-Minus",
+  "slot": "primary",
+  "kind": "projectile",
+  "fire_mode": "semi",
+  "damage_type": "kinetic",
+  "damage": 42,
+  "pellets": 1,
+  "rpm": 330,
+  "mag": 18,
+  "reserve": 108,
+  "infinite_reserve": false,
+  "reload_sec": 1.25,
+  "ammo_per_shot": 1,
+  "range_m": 70,
+  "spread_deg": 0.8,
+  "ads_spread_mult": 0.4,
+  "crit_mult": 2.0,
+  "shield_mult": 1.0,
+  "frozen_mult": 3.0,
+  "muzzle_speed": 180,
+  "charge_sec": 0,
+  "recoil": { "kick": 0.02, "pitch": 0.8, "yaw": 0.2, "trauma": 0.08 },
+  "price": 600,
+  "starter": false,
+  "flavor": "Built in ECE 20001. Passed with a C-minus, which is engineering for 'works.'",
+  "feel": "A sharp \"TCHK\" and copper sparks. Nails stay stuck in walls for 10 s.",
+  "color": "#E8833A",
+  "color2": "#FFD9A0",
+  "sfx": {
+    "fire": "wpn_nailer_fire",
+    "fire_alt": "wpn_nailer_arcpin",
+    "charge": "",
+    "reload": "wpn_nailer_reload",
+    "dry": "wpn_dry_fire",
+    "equip": "wpn_nailer_equip",
+    "impact": "wpn_nailer_impact",
+    "chain_zap": "wpn_nailer_chain"
+  },
+  "params": { "alt_damage": 45, "alt_cost": 2, "alt_chains": 3, "alt_chain_radius": 10, "alt_stun": 1.5, "alt_cooldown": 0.45, "nail_stick_sec": 10 },
+  "perks": {
+    "senior": {
+      "id": "lab_partner",
+      "name": "Lab Partner",
+      "desc": "Arc-Pin chains to 1 extra target (4 chains after the primary). Someone has to do the actual work.",
+      "params": { "alt_chains_bonus": 1 },
+      "overrides": { "alt_chains": 4 }
+    },
+    "grad": {
+      "id": "kirchhoffs_law",
+      "name": "Kirchhoff's Law",
+      "desc": "What goes in must come out: an Arc-Pin that kills anything refunds its 2 nails and resets the Arc-Pin cooldown.",
+      "params": { "kill_refund": 2, "reset_alt_cooldown": true },
+      "overrides": {}
+    }
+  },
+  "notes": "frozen_mult 3.0 = GDD '3x vs frozen' (behavior applies it only when target is frozen and EnemyBase did not already shatter-multiply; see C). Arc-pin chains = number of targets after the first. Projectile speed 180 m/s from legacy spec."
+}

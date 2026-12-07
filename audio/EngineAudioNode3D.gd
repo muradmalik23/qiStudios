@@ -171,6 +171,7 @@ func _exit_tree() -> void:
 	if is_instance_valid(_player):
 		if _player.playing:
 			_player.stop()
+		_park_generator(_player.stream)
 		_player.stream = null
 	_live_gain_smooth = 0.0
 	_smooth_gain = 0.0
@@ -1458,3 +1459,21 @@ static func _brass_tone(phase: float) -> float:
 	var s3: float = s * (4.0 * c * c - 1.0)
 	var s4: float = 4.0 * s * c * (2.0 * c * c - 1.0)
 	return 0.58 * s + 0.25 * s2 + 0.12 * s3 + 0.05 * s4
+
+
+## Exit-crash guard (see MusicDirector._graveyard): AudioStreamGeneratorPlayback keeps a raw pointer to its
+## AudioStreamGenerator and the audio thread reads it during the stop fade-out, so a stopped generator is
+## parked here ~0.5 s instead of being freed together with the player / stream = null.
+static var _parked_generators: Array = []
+
+
+static func _park_generator(s: AudioStream) -> void:
+	var now := Time.get_ticks_msec()
+	var i := 0
+	while i < _parked_generators.size():
+		if now >= int(_parked_generators[i][1]):
+			_parked_generators.remove_at(i)
+		else:
+			i += 1
+	if s is AudioStreamGenerator:
+		_parked_generators.append([s, now + 500])

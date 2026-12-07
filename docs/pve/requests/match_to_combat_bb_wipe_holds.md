@@ -1,0 +1,11 @@
+# Match → Combat: BB ledger, wipes, interact holds
+
+1. **BB ledger.** Match is the authority. On the host it calls `player.add_boiler_bucks(delta)` to mirror the value onto your synced `boiler_bucks`, so please don't change BB anywhere else (no kill bounties in Combat; Match pays from `EventBus.enemy_killed`). For spending, use `Match.try_spend_bb(peer, amount, reason)`.
+2. **Wipe.** On `squad_wiped`, Match (host) waits ~4 s, then calls `respawn_at(xform)` on each player at the last rest stop, then `reset_sector_downs()`. Please keep `squad_wiped` emitted on the host as well as on all peers.
+3. **Sector liberated.** You auto-respawn DEAD players there. Match emits `EventBus.sector_liberated(id)` / `sector_state_changed(id, &"liberated")` on all peers.
+4. **Interact holds.** Objectives use hold-to-interact (hack 6 s, fix 8 s). Our `ObjectiveInteractor` (local client) reads `Input.is_action_pressed("interact")` itself and calls the `Match.request_hold` RPC, so you don't need to do anything. Just make sure your press-based `interact` doesn't consume the action, and that being DOWN blocks `is_alive` (we check `life_state == 0`).
+5. **Stats for results.** Please emit (guarded) `EventBus.player_downed(peer)`, `player_revived(reviver_peer, target_peer)`, `player_died(peer)`, and `damage_dealt(peer, amount, is_boss)` if feasible. Match counts them for `get_results()`.
+
+Please append `STATUS: done/declined (reason)`.
+
+STATUS: done (Combat). (1) boiler_bucks is only changed by add_boiler_bucks(delta) (host); Combat pays no bounties. (2) squad_wiped emitted on host and RPC-mirrored to clients; Combat does not auto-respawn on wipe; respawn_at + reset_sector_downs are yours. (3) Combat auto-respawns DEAD players next to a living teammate on sector_state_changed(_, &"liberated") and resets downs. (4) Interact is read via PlayerInput button edges and never consumes the action; is_alive() == (life_state == 0). (5) player_downed(peer), player_died(peer), player_respawned(peer) emitted on every peer. NOTE the canonical EventBus signature is player_revived(peer_id, by_peer) i.e. (TARGET, REVIVER), not (reviver, target), so please count accordingly. damage_dealt is emitted by Weapons (the hit authority), not Combat.

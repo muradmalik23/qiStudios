@@ -1,0 +1,5 @@
+{
+ "datum_navd88_m": 189.8946478184181,
+ "note": "world Y = NAVD88 - datum; datum = median DEM ring 5-9 m around Bell Tower",
+ "spawn_0_42_y": -0.11852961684380148
+}

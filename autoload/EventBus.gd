@@ -1,6 +1,13 @@
 extends Node
-## Frozen Wave 1 Global EventBus Signal Spine (Autoload #1).
-## Declares all 19 docs/03 §3.3 signals + all 12 R3/R4 zero-coupling signals (31 total).
+## BOILER DOWN global EventBus (Autoload #1). Co-op PvE signals live in the
+## "BOILER DOWN co-op PvE" block at the bottom (ARCHITECTURE §4).
+## DEPRECATED (story, no emitters remain): mission_started, mission_objective_updated,
+## mission_completed, advisor_message, advisor_dismissed, audio_log_collected,
+## ending_triggered, minigame_completed, stunt_jump_completed, npc_interaction_started.
+## They are kept only because legacy listeners (HUDController, MenusOverlay,
+## AudioSynthesizer, MinimapSubViewport, PanopticonEyeController, HackableTerminal)
+## still reference them directly; removing them would be a parse error. Delete once
+## those listeners are retired.
 ## IMPORTANT: Must NOT declare `class_name` (would collide with [autoload] EventBus singleton).
 
 @warning_ignore_start("unused_signal")
@@ -71,5 +78,37 @@ signal minigame_completed(minigame_id: StringName, score: int, medal: String, re
 signal stunt_jump_completed(jump_id: StringName, distance_m: float, reward_grit: int, total_completed: int)
 signal custom_waypoint_changed(active: bool, world_pos: Vector3, label: String)
 signal npc_interaction_started(npc_id: StringName, display_name: String)
+
+# ==============================================================================
+# BOILER DOWN — PvE LAN co-op (docs/pve/ARCHITECTURE.md §4)
+# Emitted on host; mirrored to clients via the emitter's RPC where noted.
+# ==============================================================================
+# Players / life
+signal player_spawned(peer_id: int, node: Node)
+signal player_downed(peer_id: int)
+signal player_revived(peer_id: int, by_peer: int)
+signal player_died(peer_id: int)
+signal player_respawned(peer_id: int)
+signal squad_wiped()
+signal local_player_ready(node: Node)  # client-side: your own player exists (HUD binds here)
+# Economy / combat feedback
+signal currency_changed(peer_id: int, amount: int)
+signal enemy_killed(enemy_type: StringName, killer_peer: int, pos: Vector3, bounty: int, weakpoint: bool)
+signal damage_dealt(peer_id: int, target: Node, amount: float, crit: bool, pos: Vector3)
+signal player_hurt(peer_id: int, amount: float, from_pos: Vector3)
+signal weapon_changed(peer_id: int, slot: StringName, weapon_id: StringName)
+signal ammo_changed(peer_id: int, mag: int, reserve: int)
+# Match flow
+signal match_state_changed(state: StringName)  # lobby|intro|sector|boss|extract|results|failed
+signal sector_state_changed(sector_id: StringName, state: StringName, progress: float)  # locked|contested|liberated
+signal objective_changed(text: String, progress: float)
+signal rest_stop_state_changed(stop_id: StringName, state: StringName)  # occupied|capturing|open|raided|closed
+signal boss_spawned(boss_id: StringName, display_name: String)
+signal boss_defeated(boss_id: StringName)
+# Voice / feed / settings
+signal announcer_line(line_id: StringName, text: String)
+signal bark(speaker: StringName, line_id: StringName, text: String, pos: Vector3)
+signal kill_feed(entry: Dictionary)  # {killer, weapon, victim, headshot}
+signal settings_changed(section: StringName, key: StringName, value: Variant)
 
 @warning_ignore_restore("unused_signal")

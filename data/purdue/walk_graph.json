@@ -1,0 +1,1311 @@
+{
+ "version": 1,
+ "node_count": 57798,
+ "edge_count": 60368,
+ "kinds": {
+  "0": "footway",
+  "1": "sidewalk",
+  "2": "crosswalk",
+  "3": "plaza",
+  "4": "stairs"
+ },
+ "kind_counts": {
+  "0": 29083,
+  "1": 22248,
+  "2": 5673,
+  "3": 328,
+  "4": 466
+ },
+ "poi": {
+  "res_3rd_and_west": {
+   "node": 14069,
+   "kind": "residence",
+   "name": "3rd and West",
+   "building_code": "3RDW"
+  },
+  "res_aspire_at_discovery_park": {
+   "node": 56556,
+   "kind": "residence",
+   "name": "Aspire at Discovery Park",
+   "building_code": "ASPN"
+  },
+  "res_cary_quadrangle_east": {
+   "node": 31422,
+   "kind": "residence",
+   "name": "Cary Quadrangle East (CQE)",
+   "building_code": "CQE"
+  },
+  "res_cary_quadrangle_northeast": {
+   "node": 31435,
+   "kind": "residence",
+   "name": "Cary Quadrangle Northeast (CQNE)",
+   "building_code": "CQNE"
+  },
+  "res_cary_quadrangle_northwest": {
+   "node": 31436,
+   "kind": "residence",
+   "name": "Cary Quadrangle Northwest (CQNW)",
+   "building_code": "CQNW"
+  },
+  "res_cary_quadrangle_south": {
+   "node": 31452,
+   "kind": "residence",
+   "name": "Cary Quadrangle South (CQS)",
+   "building_code": "CQS"
+  },
+  "res_cary_quadrangle_west": {
+   "node": 31438,
+   "kind": "residence",
+   "name": "Cary Quadrangle West (CQW)",
+   "building_code": "CQW"
+  },
+  "res_duhme_residence_hall": {
+   "node": 6704,
+   "kind": "residence",
+   "name": "Duhme (Ophelia) Residence Hall",
+   "building_code": "DUHM"
+  },
+  "res_earhart_hall": {
+   "node": 8010,
+   "kind": "residence",
+   "name": "Earhart Hall",
+   "building_code": "ERHT"
+  },
+  "res_fairway_cooperative": {
+   "node": 6918,
+   "kind": "residence",
+   "name": "Fairway Cooperative",
+   "building_code": ""
+  },
+  "res_first_street_towers_central": {
+   "node": 32092,
+   "kind": "residence",
+   "name": "First Street Towers, Central (FSTC)",
+   "building_code": "FSTC"
+  },
+  "res_first_street_towers_east": {
+   "node": 55924,
+   "kind": "residence",
+   "name": "First Street Towers, East (FSTE)",
+   "building_code": "FSTE"
+  },
+  "res_first_street_towers_west": {
+   "node": 56527,
+   "kind": "residence",
+   "name": "First Street Towers, West (FSTW)",
+   "building_code": "FSTW"
+  },
+  "res_fowler_memorial_house": {
+   "node": 56008,
+   "kind": "residence",
+   "name": "Fowler Memorial House",
+   "building_code": "FWLR"
+  },
+  "res_frieda_parker_hall": {
+   "node": 40335,
+   "kind": "residence",
+   "name": "Frieda Parker Hall",
+   "building_code": "FPKR"
+  },
+  "res_harrison_hall": {
+   "node": 32198,
+   "kind": "residence",
+   "name": "Harrison Hall",
+   "building_code": "HARR"
+  },
+  "res_hawkins_hall": {
+   "node": 40378,
+   "kind": "residence",
+   "name": "Hawkins Hall",
+   "building_code": "HAWK"
+  },
+  "res_hillenbrand_hall": {
+   "node": 32109,
+   "kind": "residence",
+   "name": "Hillenbrand Hall",
+   "building_code": "HILL"
+  },
+  "res_hilltop_apartments": {
+   "node": 34271,
+   "kind": "residence",
+   "name": "Hilltop Apartments",
+   "building_code": ""
+  },
+  "res_honors_college_and_residences_south": {
+   "node": 30869,
+   "kind": "residence",
+   "name": "Honors College And Residences South",
+   "building_code": "HCRS"
+  },
+  "res_honors_college_and_residences_north": {
+   "node": 56671,
+   "kind": "residence",
+   "name": "Honors College and Residences North",
+   "building_code": "HCRN"
+  },
+  "res_mccutcheon_hall": {
+   "node": 14357,
+   "kind": "residence",
+   "name": "McCutcheon Hall",
+   "building_code": "MCUT"
+  },
+  "res_meredith_hall": {
+   "node": 31853,
+   "kind": "residence",
+   "name": "Meredith Hall",
+   "building_code": "MRDH"
+  },
+  "res_meredith_hall_south": {
+   "node": 51068,
+   "kind": "residence",
+   "name": "Meredith Hall South",
+   "building_code": "MRDS"
+  },
+  "res_owen_residence_hall": {
+   "node": 18055,
+   "kind": "residence",
+   "name": "Owen (Richard) Residence Hall (OWEN)",
+   "building_code": "OWEN"
+  },
+  "res_shealy_residence_hall": {
+   "node": 30926,
+   "kind": "residence",
+   "name": "Shealy (Frances M.) Residence Hall",
+   "building_code": "SHLY"
+  },
+  "res_shoemaker_cooperative": {
+   "node": 30536,
+   "kind": "residence",
+   "name": "Shoemaker Cooperative",
+   "building_code": ""
+  },
+  "res_shreve_hall": {
+   "node": 14143,
+   "kind": "residence",
+   "name": "Shreve Hall",
+   "building_code": "SHRV"
+  },
+  "res_south_hall": {
+   "node": 7600,
+   "kind": "residence",
+   "name": "South Hall",
+   "building_code": "SOUTH"
+  },
+  "res_tarkington_residence_hall": {
+   "node": 7308,
+   "kind": "residence",
+   "name": "Tarkington (Newton Booth) Residence Hall (TARK)",
+   "building_code": "TARK"
+  },
+  "res_twin_pines_cooperative": {
+   "node": 29150,
+   "kind": "residence",
+   "name": "Twin Pines Cooperative",
+   "building_code": ""
+  },
+  "res_wiley_residence_hall": {
+   "node": 7308,
+   "kind": "residence",
+   "name": "Wiley (Harvey W.) Residence Hall (WILY)",
+   "building_code": "WILY"
+  },
+  "res_windsor_halls": {
+   "node": 30951,
+   "kind": "residence",
+   "name": "Windsor Halls",
+   "building_code": "WNDS"
+  },
+  "res_winifred_parker_hall": {
+   "node": 56459,
+   "kind": "residence",
+   "name": "Winifred Parker Hall",
+   "building_code": "WPKR"
+  },
+  "dining_earhart": {
+   "node": 8010,
+   "kind": "dining",
+   "name": "Earhart Dining Court",
+   "building_code": "ERHT"
+  },
+  "dining_ford": {
+   "node": 56192,
+   "kind": "dining",
+   "name": "Ford Dining Court",
+   "building_code": "FORD"
+  },
+  "dining_hillenbrand": {
+   "node": 32109,
+   "kind": "dining",
+   "name": "Hillenbrand Dining Court",
+   "building_code": "HILL"
+  },
+  "dining_wiley": {
+   "node": 31083,
+   "kind": "dining",
+   "name": "Wiley Dining Court",
+   "building_code": "WDCT"
+  },
+  "dining_windsor": {
+   "node": 30951,
+   "kind": "dining",
+   "name": "Windsor Dining Court",
+   "building_code": "WNDS"
+  },
+  "bld_rolling_bowl": {
+   "node": 4683,
+   "kind": "academic",
+   "name": "Rolling Bowl",
+   "building_code": ""
+  },
+  "bld_panda_express": {
+   "node": 36514,
+   "kind": "academic",
+   "name": "Panda Express",
+   "building_code": ""
+  },
+  "bld_chipotle": {
+   "node": 36631,
+   "kind": "academic",
+   "name": "Chipotle",
+   "building_code": ""
+  },
+  "bld_west_lafayette_public_library": {
+   "node": 13014,
+   "kind": "academic",
+   "name": "West Lafayette Public Library",
+   "building_code": ""
+  },
+  "bld_mack": {
+   "node": 34031,
+   "kind": "academic",
+   "name": "Mackey Arena",
+   "building_code": "MACK"
+  },
+  "bld_ellt": {
+   "node": 40230,
+   "kind": "academic",
+   "name": "Elliott Hall of Music (ELLT)",
+   "building_code": "ELLT"
+  },
+  "bld_phys": {
+   "node": 29103,
+   "kind": "academic",
+   "name": "Physics Building (PHYS)",
+   "building_code": "PHYS"
+  },
+  "bld_hovd": {
+   "node": 56790,
+   "kind": "academic",
+   "name": "Hovde Hall of Administration (HOVD)",
+   "building_code": "HOVD"
+  },
+  "bld_jimmy_john_s": {
+   "node": 12677,
+   "kind": "academic",
+   "name": "Jimmy John's",
+   "building_code": ""
+  },
+  "bld_mcdonald_s": {
+   "node": 17166,
+   "kind": "academic",
+   "name": "McDonald's",
+   "building_code": ""
+  },
+  "bld_triple_xxx_family_restaurant": {
+   "node": 40581,
+   "kind": "academic",
+   "name": "Triple XXX Family Restaurant",
+   "building_code": ""
+  },
+  "bld_henni_s_hair_shop": {
+   "node": 4670,
+   "kind": "academic",
+   "name": "Henni's Hair Shop",
+   "building_code": ""
+  },
+  "bld_wendy_s": {
+   "node": 4238,
+   "kind": "academic",
+   "name": "Wendy's",
+   "building_code": ""
+  },
+  "bld_chase": {
+   "node": 36579,
+   "kind": "academic",
+   "name": "Chase",
+   "building_code": ""
+  },
+  "bld_brwn": {
+   "node": 30627,
+   "kind": "academic",
+   "name": "Brown Laboratory of Chemistry (BRWN)",
+   "building_code": "BRWN"
+  },
+  "bld_arms": {
+   "node": 29387,
+   "kind": "academic",
+   "name": "Neil Armstrong Hall of Engineering (ARMS)",
+   "building_code": "ARMS"
+  },
+  "bld_rhph": {
+   "node": 29366,
+   "kind": "academic",
+   "name": "Heine Pharmacy (RHPH)",
+   "building_code": "RHPH"
+  },
+  "bld_uch": {
+   "node": 28521,
+   "kind": "academic",
+   "name": "Union Club Hotel",
+   "building_code": "UCH"
+  },
+  "bld_stew": {
+   "node": 13406,
+   "kind": "academic",
+   "name": "Stewart Center (STEW)",
+   "building_code": "STEW"
+  },
+  "bld_knoy": {
+   "node": 42304,
+   "kind": "academic",
+   "name": "Knoy Hall (KNOY)",
+   "building_code": "KNOY"
+  },
+  "bld_jnsn": {
+   "node": 5507,
+   "kind": "academic",
+   "name": "Johnson Hall of Nursing (JNSN)",
+   "building_code": "JNSN"
+  },
+  "bld_wthr": {
+   "node": 28767,
+   "kind": "academic",
+   "name": "R. B. Wetherill Laboratory of Chemistry (WTHR)",
+   "building_code": "WTHR"
+  },
+  "bld_pmu": {
+   "node": 41840,
+   "kind": "academic",
+   "name": "Purdue Memorial Union (PMU)",
+   "building_code": "PMU"
+  },
+  "bld_dsai": {
+   "node": 17794,
+   "kind": "academic",
+   "name": "Hall of Data Science and AI (DSAI)",
+   "building_code": "DSAI"
+  },
+  "bld_gris": {
+   "node": 30617,
+   "kind": "academic",
+   "name": "Grissom Hall",
+   "building_code": "GRIS"
+  },
+  "bld_hamp": {
+   "node": 29111,
+   "kind": "academic",
+   "name": "Hampton Hall of Civil Engineering (HAMP)",
+   "building_code": "HAMP"
+  },
+  "bld_frny": {
+   "node": 56392,
+   "kind": "academic",
+   "name": "Forney Hall of Chemical Engineering (FRNY)",
+   "building_code": "FRNY"
+  },
+  "bld_schm": {
+   "node": 2852,
+   "kind": "academic",
+   "name": "Schleman Hall (SCHM)",
+   "building_code": "SCHM"
+  },
+  "bld_haas": {
+   "node": 3115,
+   "kind": "academic",
+   "name": "Haas (Felix) Hall (HAAS)",
+   "building_code": "HAAS"
+  },
+  "bld_potr": {
+   "node": 30669,
+   "kind": "academic",
+   "name": "Potter Engineering Center (POTR)",
+   "building_code": "POTR"
+  },
+  "bld_ar": {
+   "node": 29455,
+   "kind": "academic",
+   "name": "Armory (AR)",
+   "building_code": "AR"
+  },
+  "bld_mthw": {
+   "node": 40174,
+   "kind": "academic",
+   "name": "Matthews Hall (MTHW)",
+   "building_code": "MTHW"
+  },
+  "bld_psyc": {
+   "node": 33907,
+   "kind": "academic",
+   "name": "Psychological Sciences Building (PSYC)",
+   "building_code": "PSYC"
+  },
+  "bld_brng": {
+   "node": 56635,
+   "kind": "academic",
+   "name": "Beering Hall (BRNG)",
+   "building_code": "BRNG"
+  },
+  "bld_math": {
+   "node": 33876,
+   "kind": "academic",
+   "name": "Mathematical Sciences Building (MATH)",
+   "building_code": "MATH"
+  },
+  "bld_ston": {
+   "node": 40109,
+   "kind": "academic",
+   "name": "Stone Hall (STON)",
+   "building_code": "STON"
+  },
+  "bld_yong": {
+   "node": 56612,
+   "kind": "academic",
+   "name": "Young Hall (YONG)",
+   "building_code": "YONG"
+  },
+  "bld_pao": {
+   "node": 33353,
+   "kind": "academic",
+   "name": "Yue-Kong Pao Hall",
+   "building_code": "PAO"
+  },
+  "bld_nlsn": {
+   "node": 33031,
+   "kind": "academic",
+   "name": "Philip E. Nelson Hall of Food Science (NLSN)",
+   "building_code": "NLSN"
+  },
+  "bld_rawl": {
+   "node": 5737,
+   "kind": "academic",
+   "name": "Rawls Hall",
+   "building_code": "RAWL"
+  },
+  "bld_soil": {
+   "node": 32751,
+   "kind": "academic",
+   "name": "National Soil Erosion Laboratory (SOIL)",
+   "building_code": "SOIL"
+  },
+  "bld_life_science_plant_and_soils_laboratory": {
+   "node": 10240,
+   "kind": "academic",
+   "name": "Life Science Plant and Soils Laboratory",
+   "building_code": ""
+  },
+  "bld_smth": {
+   "node": 10294,
+   "kind": "academic",
+   "name": "Smith Hall",
+   "building_code": "SMTH"
+  },
+  "bld_hlab": {
+   "node": 10071,
+   "kind": "academic",
+   "name": "Herrick Laboratories",
+   "building_code": "HLAB"
+  },
+  "bld_bchm": {
+   "node": 32797,
+   "kind": "academic",
+   "name": "Biochemistry Building",
+   "building_code": "BCHM"
+  },
+  "bld_agad": {
+   "node": 33253,
+   "kind": "academic",
+   "name": "Agricultural Administration Building",
+   "building_code": "AGAD"
+  },
+  "bld_lily": {
+   "node": 10266,
+   "kind": "academic",
+   "name": "Lilly Hall",
+   "building_code": "LILY"
+  },
+  "bld_life_science_ranges": {
+   "node": 40103,
+   "kind": "academic",
+   "name": "Life Science Ranges (Greenhouse and Service Building)",
+   "building_code": ""
+  },
+  "bld_wslr": {
+   "node": 33270,
+   "kind": "academic",
+   "name": "Whistler Hall",
+   "building_code": "WSLR"
+  },
+  "bld_hort": {
+   "node": 33164,
+   "kind": "academic",
+   "name": "Horticulture",
+   "building_code": "HORT"
+  },
+  "bld_university_book_store": {
+   "node": 4808,
+   "kind": "academic",
+   "name": "University Book Store",
+   "building_code": ""
+  },
+  "bld_mjis": {
+   "node": 10059,
+   "kind": "academic",
+   "name": "Martin C. Jischke Hall of Biomedical Engineering",
+   "building_code": "MJIS"
+  },
+  "bld_kran": {
+   "node": 33525,
+   "kind": "academic",
+   "name": "Krannert School of Management",
+   "building_code": "KRAN"
+  },
+  "bld_dauc": {
+   "node": 33373,
+   "kind": "academic",
+   "name": "Dauch Alumni Center",
+   "building_code": "DAUC"
+  },
+  "bld_abe": {
+   "node": 48983,
+   "kind": "academic",
+   "name": "Agricultural and Biological Engineering (ABE)",
+   "building_code": "ABE"
+  },
+  "bld_aqtc": {
+   "node": 31718,
+   "kind": "academic",
+   "name": "Morgan J. Burke Boilermaker Aquatic Center",
+   "building_code": "AQTC"
+  },
+  "bld_purdue_football_performance_complex": {
+   "node": 41165,
+   "kind": "academic",
+   "name": "Purdue Football Performance Complex",
+   "building_code": ""
+  },
+  "bld_lamb": {
+   "node": 34170,
+   "kind": "academic",
+   "name": "Lambert (Ward L.) Fieldhouse and Gymnasium",
+   "building_code": "LAMB"
+  },
+  "bld_bres": {
+   "node": 41100,
+   "kind": "academic",
+   "name": "Drew and Brittany Brees Student-Athletic Academic Center (BRES)",
+   "building_code": "BRES"
+  },
+  "bld_crec": {
+   "node": 31809,
+   "kind": "academic",
+   "name": "France A. C\u00f3rdova Recreational Sports Center",
+   "building_code": "CREC"
+  },
+  "bld_msee": {
+   "node": 30504,
+   "kind": "academic",
+   "name": "Materials Science and Electrical Engineering (MSEE)",
+   "building_code": "MSEE"
+  },
+  "bld_bhee": {
+   "node": 29553,
+   "kind": "academic",
+   "name": "Max W & Maileen Brown Family Hall of Electrical Engineering (BHEE)",
+   "building_code": "BHEE"
+  },
+  "bld_me": {
+   "node": 36346,
+   "kind": "academic",
+   "name": "Mechanical Engineering (ME)",
+   "building_code": "ME"
+  },
+  "bld_hiks": {
+   "node": 52193,
+   "kind": "academic",
+   "name": "Hicks Undergraduate Library (HIKS)",
+   "building_code": "HIKS"
+  },
+  "bld_univ": {
+   "node": 55909,
+   "kind": "academic",
+   "name": "University Hall (UNIV)",
+   "building_code": "UNIV"
+  },
+  "bld_smal": {
+   "node": 31866,
+   "kind": "academic",
+   "name": "Smalley Center",
+   "building_code": "SMAL"
+  },
+  "bld_bcc": {
+   "node": 31195,
+   "kind": "academic",
+   "name": "Black Cultural Center (BCC)",
+   "building_code": "BCC"
+  },
+  "bld_pufd": {
+   "node": 37779,
+   "kind": "academic",
+   "name": "Purdue Fire Department",
+   "building_code": "PUFD"
+  },
+  "bld_bind": {
+   "node": 5338,
+   "kind": "academic",
+   "name": "Bindley Bioscience Center",
+   "building_code": "BIND"
+  },
+  "bld_brck": {
+   "node": 32380,
+   "kind": "academic",
+   "name": "Birck Nanotechnology Center",
+   "building_code": "BRCK"
+  },
+  "bld_lwsn": {
+   "node": 29199,
+   "kind": "academic",
+   "name": "Lawson Hall (LWSN)",
+   "building_code": "LWSN"
+  },
+  "bld_mann": {
+   "node": 9725,
+   "kind": "academic",
+   "name": "Mann Hall",
+   "building_code": "MANN"
+  },
+  "bld_mrrt": {
+   "node": 29211,
+   "kind": "academic",
+   "name": "Marriot Hall",
+   "building_code": "MRRT"
+  },
+  "bld_mrgn": {
+   "node": 38778,
+   "kind": "academic",
+   "name": "Morgan Center for Entrepreneurship (MRGN)",
+   "building_code": "MRGN"
+  },
+  "bld_tel": {
+   "node": 40160,
+   "kind": "academic",
+   "name": "Telecommunications Building (TEL)",
+   "building_code": "TEL"
+  },
+  "bld_tery": {
+   "node": 40057,
+   "kind": "academic",
+   "name": "Purdue Police Department",
+   "building_code": "TERY"
+  },
+  "bld_margerum_city_hall": {
+   "node": 56092,
+   "kind": "academic",
+   "name": "Margerum City Hall",
+   "building_code": ""
+  },
+  "bld_wdct": {
+   "node": 31083,
+   "kind": "academic",
+   "name": "Wiley Dining Court (WDCT)",
+   "building_code": "WDCT"
+  },
+  "bld_crossfit": {
+   "node": 37036,
+   "kind": "academic",
+   "name": "CrossFit",
+   "building_code": ""
+  },
+  "bld_crosswalk_commons": {
+   "node": 46066,
+   "kind": "academic",
+   "name": "Crosswalk Commons",
+   "building_code": ""
+  },
+  "bld_schwartz_tennis_center": {
+   "node": 12887,
+   "kind": "academic",
+   "name": "Schwartz Tennis Center",
+   "building_code": ""
+  },
+  "bld_hilton_garden_inn": {
+   "node": 12854,
+   "kind": "academic",
+   "name": "Hilton Garden Inn",
+   "building_code": ""
+  },
+  "bld_la_hacienda": {
+   "node": 37038,
+   "kind": "academic",
+   "name": "La Hacienda",
+   "building_code": ""
+  },
+  "bld_village_bottle_shoppe": {
+   "node": 4046,
+   "kind": "academic",
+   "name": "Village Bottle Shoppe",
+   "building_code": ""
+  },
+  "bld_purdue_crew": {
+   "node": 55724,
+   "kind": "academic",
+   "name": "Purdue Crew",
+   "building_code": ""
+  },
+  "bld_better_world_market": {
+   "node": 22534,
+   "kind": "academic",
+   "name": "Better World Market",
+   "building_code": ""
+  },
+  "bld_hock": {
+   "node": 32752,
+   "kind": "academic",
+   "name": "Hockmeyer Hall of Structural Biology (HOCK)",
+   "building_code": "HOCK"
+  },
+  "bld_dlr": {
+   "node": 32621,
+   "kind": "academic",
+   "name": "Hall for Discovery and Learning Research (DLR)",
+   "building_code": "DLR"
+  },
+  "bld_pvab": {
+   "node": 35680,
+   "kind": "academic",
+   "name": "Purdue Village Administration Building",
+   "building_code": "PVAB"
+  },
+  "bld_hanley_hall": {
+   "node": 56007,
+   "kind": "academic",
+   "name": "Hanley Hall",
+   "building_code": ""
+  },
+  "bld_trec": {
+   "node": 31744,
+   "kind": "academic",
+   "name": "Turf Recreation Exercise Center",
+   "building_code": "TREC"
+  },
+  "bld_ford": {
+   "node": 56192,
+   "kind": "academic",
+   "name": "Ford Dining Court",
+   "building_code": "FORD"
+  },
+  "bld_slay": {
+   "node": 6843,
+   "kind": "academic",
+   "name": "Slayter Center for Performing Arts",
+   "building_code": "SLAY"
+  },
+  "bld_west_lafayette_junior_senior_high_school": {
+   "node": 51136,
+   "kind": "academic",
+   "name": "West Lafayette Junior-Senior High School",
+   "building_code": ""
+  },
+  "bld_west_lafayette_city_building": {
+   "node": 23215,
+   "kind": "academic",
+   "name": "West Lafayette City Building",
+   "building_code": ""
+  },
+  "bld_ohana_eats": {
+   "node": 11557,
+   "kind": "academic",
+   "name": "Ohana Eats",
+   "building_code": ""
+  },
+  "bld_veterinary_pathology_building": {
+   "node": 10371,
+   "kind": "academic",
+   "name": "Veterinary Pathology Building",
+   "building_code": ""
+  },
+  "bld_equine_health_sciences_annex": {
+   "node": 22815,
+   "kind": "academic",
+   "name": "Equine Health Sciences Annex",
+   "building_code": ""
+  },
+  "bld_animal_holding_facility": {
+   "node": 35708,
+   "kind": "academic",
+   "name": "Animal Holding Facility",
+   "building_code": ""
+  },
+  "bld_islamic_societyof_greater_lafayette": {
+   "node": 40192,
+   "kind": "academic",
+   "name": "Islamic Societyof Greater Lafayette",
+   "building_code": ""
+  },
+  "bld_alpha_tau_omega_fraternity_gamma_omicron": {
+   "node": 41420,
+   "kind": "academic",
+   "name": "Alpha Tau Omega Fraternity - Gamma Omicron",
+   "building_code": ""
+  },
+  "bld_alpha_kappa_lambda": {
+   "node": 9214,
+   "kind": "academic",
+   "name": "Alpha Kappa Lambda",
+   "building_code": ""
+  },
+  "bld_507_ministry": {
+   "node": 33630,
+   "kind": "academic",
+   "name": "507 Ministry",
+   "building_code": ""
+  },
+  "bld_wang": {
+   "node": 12893,
+   "kind": "academic",
+   "name": "Wang Hall (WANG)",
+   "building_code": "WANG"
+  },
+  "bld_aacc": {
+   "node": 50847,
+   "kind": "academic",
+   "name": "Asian American and Asian Resource and Cultural Center (AACC)",
+   "building_code": "AACC"
+  },
+  "bld_nacc": {
+   "node": 50822,
+   "kind": "academic",
+   "name": "Native American Educational and Cultural Center (NACC)",
+   "building_code": "NACC"
+  },
+  "bld_lcc": {
+   "node": 50841,
+   "kind": "academic",
+   "name": "Latino Cultural Center (LCC)",
+   "building_code": "LCC"
+  },
+  "bld_cl50": {
+   "node": 42334,
+   "kind": "academic",
+   "name": "Class of 1950 Lecture Hall (CL50)",
+   "building_code": "CL50"
+  },
+  "bld_prce": {
+   "node": 2831,
+   "kind": "academic",
+   "name": "Pierce Hall (PRCE)",
+   "building_code": "PRCE"
+  },
+  "bld_krch": {
+   "node": 56456,
+   "kind": "academic",
+   "name": "Krach Leadership Center (KRCH)",
+   "building_code": "KRCH"
+  },
+  "bld_bail": {
+   "node": 11807,
+   "kind": "academic",
+   "name": "Ralph & Bettye Bailey Hall",
+   "building_code": "BAIL"
+  },
+  "bld_purdue_university_daniel_turf_center": {
+   "node": 1873,
+   "kind": "academic",
+   "name": "Purdue University Daniel Turf Center",
+   "building_code": ""
+  },
+  "bld_walc": {
+   "node": 44755,
+   "kind": "academic",
+   "name": "Wilmeth Active Learning Center (WALC)",
+   "building_code": "WALC"
+  },
+  "bld_purdue_drug_discovery_facility": {
+   "node": 56573,
+   "kind": "academic",
+   "name": "Purdue Drug Discovery Facility",
+   "building_code": ""
+  },
+  "bld_riverside_skating_center": {
+   "node": 882,
+   "kind": "academic",
+   "name": "Riverside Skating Center",
+   "building_code": ""
+  },
+  "bld_hlab_2": {
+   "node": 21650,
+   "kind": "academic",
+   "name": "Ray W. Herrick Laboratories",
+   "building_code": "HLAB"
+  },
+  "bld_hampton_inn_suites_west_lafayette": {
+   "node": 40769,
+   "kind": "academic",
+   "name": "Hampton Inn & Suites West Lafayette",
+   "building_code": ""
+  },
+  "bld_happy_hollow_shelter_4": {
+   "node": 18078,
+   "kind": "academic",
+   "name": "Happy Hollow Shelter 4",
+   "building_code": ""
+  },
+  "bld_happy_hollow_shelter_3": {
+   "node": 18065,
+   "kind": "academic",
+   "name": "Happy Hollow Shelter 3",
+   "building_code": ""
+  },
+  "bld_happy_hollow_shelter_2": {
+   "node": 18071,
+   "kind": "academic",
+   "name": "Happy Hollow Shelter 2",
+   "building_code": ""
+  },
+  "bld_happy_hollow_shelter_1": {
+   "node": 55548,
+   "kind": "academic",
+   "name": "Happy Hollow Shelter 1",
+   "building_code": ""
+  },
+  "bld_happy_hollow_shelter_east": {
+   "node": 12530,
+   "kind": "academic",
+   "name": "Happy Hollow Shelter East",
+   "building_code": ""
+  },
+  "bld_bidc": {
+   "node": 9187,
+   "kind": "academic",
+   "name": "Bechtel Innovation Design Center (BIDC)",
+   "building_code": "BIDC"
+  },
+  "bld_flex": {
+   "node": 22026,
+   "kind": "academic",
+   "name": "Flex Lab (FLEX)",
+   "building_code": "FLEX"
+  },
+  "bld_faith_west_community_center": {
+   "node": 19990,
+   "kind": "academic",
+   "name": "Faith West Community Center",
+   "building_code": ""
+  },
+  "bld_west_lafayette_intermediate_school": {
+   "node": 22515,
+   "kind": "academic",
+   "name": "West Lafayette Intermediate School",
+   "building_code": ""
+  },
+  "bld_conv": {
+   "node": 41748,
+   "kind": "academic",
+   "name": "Convergence Center for Innovation and Collaboration (CONV)",
+   "building_code": "CONV"
+  },
+  "bld_dudl": {
+   "node": 45790,
+   "kind": "academic",
+   "name": "Dudley Hall & Lambertus Hall (DUDL/LMBS)",
+   "building_code": "DUDL"
+  },
+  "bld_scho": {
+   "node": 20276,
+   "kind": "academic",
+   "name": "Purdue Center for Regional Development (SCHO)",
+   "building_code": "SCHO"
+  },
+  "bld_phi_kappa_tau": {
+   "node": 42812,
+   "kind": "academic",
+   "name": "Phi Kappa Tau",
+   "building_code": ""
+  },
+  "bld_chas": {
+   "node": 40225,
+   "kind": "academic",
+   "name": "Chaney-Hale Hall of Science (CHAS)",
+   "building_code": "CHAS"
+  },
+  "bld_joyful_journeys": {
+   "node": 42768,
+   "kind": "academic",
+   "name": "Joyful Journeys",
+   "building_code": ""
+  },
+  "bld_purdue_university_early_care_and_education_cente": {
+   "node": 23665,
+   "kind": "academic",
+   "name": "Purdue University Early Care and Education Center",
+   "building_code": ""
+  },
+  "bld_sel": {
+   "node": 24106,
+   "kind": "academic",
+   "name": "Switzer Engineering Laboratories (SEL)",
+   "building_code": "SEL"
+  },
+  "bld_west_lafayette_community_school_corporation": {
+   "node": 23169,
+   "kind": "academic",
+   "name": "West Lafayette Community School Corporation",
+   "building_code": ""
+  },
+  "bld_crtn": {
+   "node": 32870,
+   "kind": "academic",
+   "name": "Creighton Hall of Animal Sciences (CRTN)",
+   "building_code": "CRTN"
+  },
+  "bld_lyle": {
+   "node": 32879,
+   "kind": "academic",
+   "name": "Lyles-Porter Hall (LYLE)",
+   "building_code": "LYLE"
+  },
+  "bld_mri_modular_facility": {
+   "node": 8729,
+   "kind": "academic",
+   "name": "MRI Modular Facility (MRI1)",
+   "building_code": ""
+  },
+  "bld_zundo_family_dentistry": {
+   "node": 51072,
+   "kind": "academic",
+   "name": "Zundo Family Dentistry",
+   "building_code": ""
+  },
+  "bld_rail": {
+   "node": 39639,
+   "kind": "academic",
+   "name": "American Railway Building (RAIL)",
+   "building_code": "RAIL"
+  },
+  "bld_the_caretaker_s_cottage": {
+   "node": 44942,
+   "kind": "academic",
+   "name": "The Caretaker's Cottage",
+   "building_code": ""
+  },
+  "bld_hagl": {
+   "node": 26679,
+   "kind": "academic",
+   "name": "Marc and Sharon Hagle Hall (HAGL)",
+   "building_code": "HAGL"
+  },
+  "bld_pgsc": {
+   "node": 11665,
+   "kind": "academic",
+   "name": "Purdue Graduate Student Center",
+   "building_code": "PGSC"
+  },
+  "bld_david_and_bonnie_brunner_farm_animal_hospital": {
+   "node": 21466,
+   "kind": "academic",
+   "name": "David and Bonnie Brunner Farm Animal Hospital",
+   "building_code": ""
+  },
+  "bld_purdue_student_farm": {
+   "node": 37610,
+   "kind": "academic",
+   "name": "Purdue Student Farm",
+   "building_code": ""
+  },
+  "bld_the_pete_dye_clubhouse": {
+   "node": 15409,
+   "kind": "academic",
+   "name": "The Pete Dye Clubhouse",
+   "building_code": ""
+  },
+  "bld_sc": {
+   "node": 41793,
+   "kind": "academic",
+   "name": "Stanley Coulter Hall (SC)",
+   "building_code": "SC"
+  },
+  "bld_hans": {
+   "node": 32807,
+   "kind": "academic",
+   "name": "Hansen Hall",
+   "building_code": "HANS"
+  },
+  "bld_charles_j_lynn_hall_of_veterinary_medicine": {
+   "node": 56926,
+   "kind": "academic",
+   "name": "Charles J. Lynn Hall of Veterinary Medicine",
+   "building_code": ""
+  },
+  "bld_wabash_landing_mall": {
+   "node": 12845,
+   "kind": "academic",
+   "name": "Wabash Landing Mall",
+   "building_code": ""
+  },
+  "plaza_academy_park": {
+   "node": 42342,
+   "kind": "plaza",
+   "name": "Academy Park",
+   "building_code": ""
+  },
+  "plaza_bell_tower_area": {
+   "node": 17574,
+   "kind": "plaza",
+   "name": "Bell Tower Area",
+   "building_code": ""
+  },
+  "plaza_centennial_mall": {
+   "node": 17748,
+   "kind": "plaza",
+   "name": "Centennial Mall",
+   "building_code": ""
+  },
+  "plaza_centennial_mall_south": {
+   "node": 17722,
+   "kind": "plaza",
+   "name": "Centennial Mall South",
+   "building_code": ""
+  },
+  "plaza_de_bedout_plaza": {
+   "node": 30631,
+   "kind": "plaza",
+   "name": "De Bedout Plaza",
+   "building_code": ""
+  },
+  "plaza_founders_park": {
+   "node": 28760,
+   "kind": "plaza",
+   "name": "Founders Park",
+   "building_code": ""
+  },
+  "plaza_memorial_mall": {
+   "node": 2737,
+   "kind": "plaza",
+   "name": "Memorial Mall",
+   "building_code": ""
+  },
+  "plaza_purdue_mall": {
+   "node": 55593,
+   "kind": "plaza",
+   "name": "Purdue Mall",
+   "building_code": ""
+  },
+  "plaza_spitzer_court": {
+   "node": 9003,
+   "kind": "plaza",
+   "name": "Spitzer Court",
+   "building_code": ""
+  },
+  "plaza_stadium_mall": {
+   "node": 2489,
+   "kind": "plaza",
+   "name": "Stadium Mall",
+   "building_code": ""
+  },
+  "plaza_freedom_square": {
+   "node": 55609,
+   "kind": "plaza",
+   "name": "Freedom Square",
+   "building_code": ""
+  },
+  "park_university_street_parking_garage": {
+   "node": 9244,
+   "kind": "parking",
+   "name": "University Street Parking Garage (PGU)",
+   "building_code": ""
+  },
+  "park_wood_street_garage": {
+   "node": 11440,
+   "kind": "parking",
+   "name": "Wood Street Garage (PGW)",
+   "building_code": ""
+  },
+  "park_grant_street_parking_garage": {
+   "node": 4772,
+   "kind": "parking",
+   "name": "Grant Street Parking Garage (PGG)",
+   "building_code": ""
+  },
+  "park_northwestern_parking_garage": {
+   "node": 42391,
+   "kind": "parking",
+   "name": "Northwestern Parking Garage",
+   "building_code": ""
+  },
+  "park_harrison_street_parking_garage": {
+   "node": 38768,
+   "kind": "parking",
+   "name": "Harrison Street Parking Garage",
+   "building_code": ""
+  },
+  "park_b_lot": {
+   "node": 38453,
+   "kind": "parking",
+   "name": "B Lot",
+   "building_code": ""
+  },
+  "park_fb_lot": {
+   "node": 41145,
+   "kind": "parking",
+   "name": "FB Lot",
+   "building_code": ""
+  },
+  "park_parking_garage_mccutcheon_drive": {
+   "node": 32100,
+   "kind": "parking",
+   "name": "Parking Garage, McCutcheon Drive",
+   "building_code": ""
+  },
+  "park_corec_parking_lot": {
+   "node": 48994,
+   "kind": "parking",
+   "name": "Corec Parking Lot",
+   "building_code": ""
+  },
+  "park_university_street_parking_garage_2": {
+   "node": 9244,
+   "kind": "parking",
+   "name": "University Street Parking Garage (PGU)",
+   "building_code": "PGU"
+  },
+  "park_wood_street_garage_2": {
+   "node": 11440,
+   "kind": "parking",
+   "name": "Wood Street Garage (PGW)",
+   "building_code": "PGW"
+  },
+  "park_grant_street_parking_garage_2": {
+   "node": 4772,
+   "kind": "parking",
+   "name": "Grant Street Parking Garage (PGG)",
+   "building_code": "PGG"
+  },
+  "park_northwestern_parking_garage_2": {
+   "node": 42401,
+   "kind": "parking",
+   "name": "Northwestern Parking Garage",
+   "building_code": "PGNW"
+  },
+  "park_harrison_street_parking_garage_2": {
+   "node": 49069,
+   "kind": "parking",
+   "name": "Harrison Street Parking Garage",
+   "building_code": ""
+  },
+  "park_parking_garage_mccutcheon_drive_2": {
+   "node": 32102,
+   "kind": "parking",
+   "name": "Parking Garage, McCutcheon Drive",
+   "building_code": ""
+  }
+ }
+}

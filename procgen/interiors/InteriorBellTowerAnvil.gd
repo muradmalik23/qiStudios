@@ -1,8 +1,9 @@
 class_name InteriorBellTowerAnvil
 extends RefCounted
 ## Procedural 4-Space Subterranean Climax Interior for Protocol: Boilermaker:
-##   1. Surface Bell Tower Base Vestibule & Glazed Headhouse Gallery (Y = 0.0m)
-##   2. Vertical Armored Elevator Shaft & 14-Flight Clockwise Stair Helix (0.0m -> -12.0m -> -28.0m)
+##   1. Door in the Bell Tower shaft face -> straight entrance stair -> below-grade gallery (Y = -4.0m)
+##      (nothing above grade: the real tower rises straight out of the plaza)
+##   2. Vertical Armored Elevator Shaft & 12-Flight Clockwise Stair Helix (-4.0m -> -12.0m -> -28.0m)
 ##   3. Reinforced -12.0m Bell Tower Sub-Vault & Cyan Decontamination Airlock
 ##   4. -28.0m Anvil-X Singularity Cryo-Cavern (44m Vault, LN2 Moat, 3 Radial Catwalks,
 ##      24 MultiMesh Quantum Racks, Central AURELIUS Island & Old Gold Dilution Chandelier)
@@ -21,9 +22,8 @@ const DISPLAY_NAME: String = "Bell Tower · Anvil-X Singularity Cryo-Cavern"
 const CANONICAL_WORLD_POS: Vector3 = Vector3(0.0, 0.0, 0.0)
 const CANONICAL_YAW_DEG: float = 0.0
 const INTERIOR_BOUNDS_LOCAL: AABB = AABB(Vector3(-23.0, -31.5, -31.5), Vector3(46.0, 37.0, 54.5))
-const SURFACE_BOUNDS_LOCAL: AABB = AABB(Vector3(-5.8, -0.5, -31.0), Vector3(11.6, 5.8, 37.0))
+const SURFACE_BOUNDS_LOCAL: AABB = AABB(Vector3(-5.8, -4.5, -31.0), Vector3(11.6, 7.8, 37.2))
 
-const BOILERKEY_DOOR_SCENE_PATH: String = "res://entities/interactables/BoilerKeyDoor.tscn"
 const HACKABLE_TERMINAL_SCENE_PATH: String = "res://entities/interactables/HackableTerminal.tscn"
 
 # Shaft & Stair Helix Constants (Centered at X = 0.0, Z = -25.5)
@@ -75,8 +75,8 @@ static func get_portal_specs() -> Array[Dictionary]:
 			"position": Vector3(0.0, 0.0, 6.0),
 			"local_normal": Vector3(0.0, 0.0, 1.0),
 			"normal": Vector3(0.0, 0.0, 1.0),
-			"width": 2.80,
-			"height": 3.00,
+			"width": 1.60,
+			"height": 2.60,
 			"door_socket": &"Socket_Door_BellTower_Surface",
 			"boilerkey_door": true,
 			"level": &"surface",
@@ -100,11 +100,10 @@ static func get_portal_specs() -> Array[Dictionary]:
 
 static func get_building_metadata() -> Dictionary:
 	var indoor_volumes: Array[AABB] = [
-		AABB(Vector3(-2.50, -0.40, 5.70), Vector3(5.00, 3.60, 2.40)),
-		AABB(Vector3(-5.95, -0.40, -5.25), Vector3(11.90, 5.20, 11.10)),
-		AABB(Vector3(-2.20, -0.40, -16.65), Vector3(4.40, 4.40, 11.45)),
-		AABB(Vector3(-4.95, -0.40, -20.60), Vector3(7.15, 4.40, 4.00)),
-		AABB(Vector3(-5.00, -28.60, -30.50), Vector3(10.00, 33.40, 10.05)),
+		AABB(Vector3(-1.05, -4.40, -1.75), Vector3(2.10, 7.40, 7.85)),
+		AABB(Vector3(-2.45, -4.40, -16.65), Vector3(4.90, 3.75, 14.90)),
+		AABB(Vector3(-4.95, -4.40, -20.60), Vector3(7.15, 3.75, 4.00)),
+		AABB(Vector3(-5.00, -28.60, -30.50), Vector3(10.00, 28.20, 10.05)),
 		AABB(Vector3(-16.10, -12.50, -20.60), Vector3(20.20, 5.70, 29.70)),
 		AABB(Vector3(-22.40, -30.60, -21.00), Vector3(44.80, 18.20, 43.40)),
 	]
@@ -170,7 +169,7 @@ static func build_interior(tier: int = 2, mode: StringName = &"standalone") -> N
 		InteriorKitScript.add_interior_reflection_probe(
 			lights_root,
 			"Probe_BellTower_Headhouse",
-			Vector3(0.0, 2.2, -11.5),
+			Vector3(0.0, -2.5, -11.5),
 			Vector3(12.0, 6.0, 38.0),
 			Color(0.26, 0.24, 0.21),
 			0.65
@@ -204,56 +203,6 @@ static func mount_interactables(interior_root: Node3D) -> Array[Node3D]:
 		interactables_root = Node3D.new()
 		interactables_root.name = "Interactables"
 		interior_root.add_child(interactables_root)
-
-	var door_scene: PackedScene = _load_cached_scene(BOILERKEY_DOOR_SCENE_PATH)
-	if door_scene != null:
-		var surf_sock: Marker3D = _find_socket_marker(sockets_root, interior_root, "Socket_Door_BellTower_Surface")
-		if surf_sock != null:
-			var existing_surf: Node = interactables_root.get_node_or_null("Door_BellTower_Surface")
-			if is_instance_valid(existing_surf) and existing_surf is Node3D:
-				spawned.append(existing_surf as Node3D)
-			else:
-				var surf_inst: Node = door_scene.instantiate()
-				if is_instance_valid(surf_inst) and surf_inst is Node3D:
-					var surf_door: Node3D = surf_inst as Node3D
-					surf_door.name = "Door_BellTower_Surface"
-					if surf_door.has_method(&"configure_door"):
-						surf_door.call(
-							&"configure_door",
-							&"DOOR_BELL_TOWER_SURFACE",
-							false,
-							&"",
-							"Bell Tower · Surface Vestibule"
-						)
-					else:
-						surf_door.set(&"door_id", &"DOOR_BELL_TOWER_SURFACE")
-						surf_door.set(&"is_locked", false)
-					InteriorKitScript.mount_boilerkey_door(surf_door, surf_sock, interactables_root)
-					spawned.append(surf_door)
-
-		var vault_sock: Marker3D = _find_socket_marker(sockets_root, interior_root, "Socket_Door_Anvil_SubVault")
-		if vault_sock != null:
-			var existing_vault: Node = interactables_root.get_node_or_null("Door_Anvil_SubVault")
-			if is_instance_valid(existing_vault) and existing_vault is Node3D:
-				spawned.append(existing_vault as Node3D)
-			else:
-				var vault_inst: Node = door_scene.instantiate()
-				if is_instance_valid(vault_inst) and vault_inst is Node3D:
-					var vault_door: Node3D = vault_inst as Node3D
-					vault_door.name = "Door_Anvil_SubVault"
-					if vault_door.has_method(&"configure_door"):
-						vault_door.call(
-							&"configure_door",
-							&"DOOR_ANVIL_SUBVAULT",
-							true,
-							&"",
-							"Bell Tower · Sub-Vault Blast Lock"
-						)
-					else:
-						vault_door.set(&"door_id", &"DOOR_ANVIL_SUBVAULT")
-						vault_door.set(&"is_locked", true)
-					InteriorKitScript.mount_boilerkey_door(vault_door, vault_sock, interactables_root)
-					spawned.append(vault_door)
 
 	var term_scene: PackedScene = _load_cached_scene(HACKABLE_TERMINAL_SCENE_PATH)
 	if term_scene != null:
@@ -376,7 +325,7 @@ static func _populate_standard_sockets(sockets_root: Node3D) -> void:
 	_add_marker(sockets_root, "Socket_Door_Anvil_SubVault", Vector3(-14.0, -12.0, 0.0), Vector3(-1.0, 0.0, 0.0))
 
 	# Elevator Car Stops along Shaft Center (X = 0.0, Z = -25.5)
-	_add_marker(sockets_root, "Socket_ElevatorCar_Top", Vector3(0.0, 0.0, SHAFT_CENTER_Z), Vector3(0.0, 0.0, 1.0))
+	_add_marker(sockets_root, "Socket_ElevatorCar_Top", Vector3(0.0, UPPER_Y, SHAFT_CENTER_Z), Vector3(0.0, 0.0, 1.0))
 	_add_marker(sockets_root, "Socket_ElevatorCar_Mid", Vector3(0.0, -12.0, SHAFT_CENTER_Z), Vector3(0.0, 0.0, 1.0))
 	_add_marker(sockets_root, "Socket_ElevatorCar_Bottom", Vector3(0.0, CAVERN_DECK_Y, SHAFT_CENTER_Z), Vector3(0.0, 0.0, 1.0))
 
@@ -387,41 +336,117 @@ static func _populate_standard_sockets(sockets_root: Node3D) -> void:
 
 
 # ==============================================================================
-# 3. Tier 0 & Space 1 — Surface Bell Tower Vestibule & Glazed Headhouse (Y = 0.0m)
+# 3. Tier 0 & Space 1 — Tower-Base Door, Entrance Stair & Below-Grade Gallery (Y = -4.0m)
 # ==============================================================================
+# The real Bell Tower rises straight out of the plaza, so NOTHING of this interior may stand
+# above grade. The host world portal-aligns Portal_Surface_TowerBase (0, 0, +6) onto the OSM
+# BELL tower face (BELL_portal_1), so in this local frame the 5.39m tower shaft occupies
+# X in [-2.70, +2.70], Z in [+0.61, +6.00], and BellTowerBuilder cuts a 1.60m x 2.60m door into
+# that face (hollow cavity X in [-1.10, +1.10], ceiling Y = +3.0). Inside the tower a straight
+# 1.70m stair drops 4.0m (28.4 deg) along -Z, passes under the tower's back wall below grade
+# and lands in the Y = -4.0m gallery, which leads to the shaft's SW landing L2.
+# Every roof slab here tops out at Y <= -0.05 (under the plaza paving).
+
+const UPPER_Y: float = -4.00
+const UPPER_CEIL_Y: float = -1.00
+const ENTRY_HALF_W: float = 0.85
+const ENTRY_WALL_T: float = 0.20
+const ENTRY_TOP_Z: float = 5.65
+const ENTRY_RUN: float = 7.40
+const ENTRY_BOT_Z: float = ENTRY_TOP_Z - ENTRY_RUN
+const TOWER_BACK_INNER_Z: float = 0.96
+const TOWER_BACK_OUTER_Z: float = 0.61
+const TUNNEL_CEIL_Y: float = -0.30
+const TOWER_CAVITY_CEIL_Y: float = 3.00
+
 
 static func _build_tier0_surface_threshold(
 	buckets: InteriorKitScript.SurfaceBucketSet,
 	col_root: Node3D
 ) -> void:
+	# Tier 0: only the door threshold + entrance stair well (capped at the bottom), all inside
+	# the tower shaft / below grade. No at-grade frame or apron.
+	_build_entrance_stairwell(buckets, col_root, true)
+
+
+static func _build_entrance_stairwell(
+	buckets: InteriorKitScript.SurfaceBucketSet,
+	col_root: Node3D,
+	cap_bottom: bool
+) -> void:
 	var brick_mat: Material = MaterialLibraryScript.get_brick_indoor_dry(&"default")
-	var floor_mat: Material = MaterialLibraryScript.get_terrazzo_floor(&"gold_inlay")
-	var st_brick: SurfaceTool = buckets.bucket(InteriorKitScript.BUCKET_WALLS_BRICK, brick_mat)
-	var st_floor: SurfaceTool = buckets.bucket(InteriorKitScript.BUCKET_FLOORS, floor_mat)
+	var stone_trim: Material = MaterialLibraryScript.get_limestone_indoor_dry(&"trim")
+	var floor_terrazzo: Material = MaterialLibraryScript.get_terrazzo_floor(&"gold_inlay")
+	var ceil_dark: Material = MaterialLibraryScript.get_acoustic_ceiling(&"dark_loft")
+	var dark_metal: Material = MaterialLibraryScript.get_dark_metal()
+	var st_wall: SurfaceTool = buckets.bucket(InteriorKitScript.BUCKET_WALLS_BRICK, brick_mat)
+	var st_floor: SurfaceTool = buckets.bucket(InteriorKitScript.BUCKET_FLOORS, floor_terrazzo)
+	var st_ceil: SurfaceTool = buckets.bucket(InteriorKitScript.BUCKET_CEILINGS, ceil_dark)
 
-	# Threshold vestibule recess framing (0, 0, +6.0) + standalone exterior walk-in apron to Z = +8.20m
-	InteriorKitScript.add_solid_aabb(st_brick, Vector3(-2.60, 0.0, 5.78), Vector3(-1.40, 3.60, 6.22))
-	InteriorKitScript.add_solid_aabb(st_brick, Vector3(1.40, 0.0, 5.78), Vector3(2.60, 3.60, 6.22))
-	InteriorKitScript.add_solid_aabb(st_brick, Vector3(-2.60, 3.00, 5.78), Vector3(2.60, 3.60, 6.22))
-	InteriorKitScript.add_solid_aabb(st_floor, Vector3(-2.60, -0.30, 5.20), Vector3(2.60, 0.0, 8.20))
+	var wx_in: float = ENTRY_HALF_W
+	var wx_out: float = ENTRY_HALF_W + ENTRY_WALL_T
+	var y_floor: float = UPPER_Y - 0.35
 
-	InteriorKitScript.add_static_aabb_collider(col_root, "T0_PierL", Vector3(-2.60, 0.0, 5.78), Vector3(-1.40, 3.60, 6.22))
-	InteriorKitScript.add_static_aabb_collider(col_root, "T0_PierR", Vector3(1.40, 0.0, 5.78), Vector3(2.60, 3.60, 6.22))
-	InteriorKitScript.add_static_aabb_collider(col_root, "T0_Lintel", Vector3(-1.40, 3.00, 5.78), Vector3(1.40, 3.60, 6.22))
-	InteriorKitScript.add_static_aabb_collider(col_root, "T0_Floor", Vector3(-2.60, -0.30, 5.20), Vector3(2.60, 0.0, 8.20))
+	# Door threshold slab through the tower wall (Z in [5.63, 6.05], top Y = 0.00)
+	var thr_lo := Vector3(-wx_in, -0.30, ENTRY_TOP_Z - 0.02)
+	var thr_hi := Vector3(wx_in, 0.0, 6.05)
+	InteriorKitScript.add_solid_aabb(st_floor, thr_lo, thr_hi)
+	InteriorKitScript.add_static_aabb_collider(col_root, "EntryThreshold", thr_lo, thr_hi)
 
-	InteriorKitScript.add_portal_frame_and_reveals(
+	# Straight entrance stair: Y 0.00 at the door -> Y -4.00 at Z = ENTRY_BOT_Z (28.4 deg)
+	InteriorKitScript.add_stair_flight(
 		buckets,
 		col_root,
-		null,
-		Vector3(0.0, 0.0, 6.0),
+		"EntranceStair",
+		Vector3(0.0, UPPER_Y, ENTRY_BOT_Z),
 		Vector3(0.0, 0.0, 1.0),
-		2.80,
-		3.00,
-		0.44,
-		true,
-		&""
+		wx_in * 2.0,
+		-UPPER_Y,
+		ENTRY_RUN,
+		stone_trim,
+		dark_metal,
+		true
 	)
+
+	# Side walls: below grade behind the tower; up to the tower cavity ceiling inside the shaft
+	for sx: float in [-1.0, 1.0]:
+		var xa: float = minf(sx * wx_in, sx * wx_out)
+		var xb: float = maxf(sx * wx_in, sx * wx_out)
+		var tag: String = "W" if sx < 0.0 else "E"
+		var lo_a := Vector3(xa, y_floor, ENTRY_BOT_Z)
+		var hi_a := Vector3(xb, -0.05, TOWER_BACK_OUTER_Z)
+		InteriorKitScript.add_solid_aabb(st_wall, lo_a, hi_a)
+		InteriorKitScript.add_static_aabb_collider(col_root, "EntryWallBelowGrade_%s" % tag, lo_a, hi_a)
+		var lo_b := Vector3(xa, y_floor, TOWER_BACK_OUTER_Z)
+		var hi_b := Vector3(xb, TOWER_CAVITY_CEIL_Y, ENTRY_TOP_Z)
+		InteriorKitScript.add_solid_aabb(st_wall, lo_b, hi_b)
+		InteriorKitScript.add_static_aabb_collider(col_root, "EntryWallInTower_%s" % tag, lo_b, hi_b)
+
+	# Below-grade tunnel roof (under the plaza) + header under the tower's back wall
+	var roof_lo := Vector3(-wx_out, TUNNEL_CEIL_Y, ENTRY_BOT_Z)
+	var roof_hi := Vector3(wx_out, -0.05, TOWER_BACK_OUTER_Z)
+	InteriorKitScript.add_solid_aabb(st_ceil, roof_lo, roof_hi)
+	InteriorKitScript.add_static_aabb_collider(col_root, "EntryTunnelRoof", roof_lo, roof_hi)
+	var hdr_lo := Vector3(-wx_out, TUNNEL_CEIL_Y, TOWER_BACK_OUTER_Z)
+	var hdr_hi := Vector3(wx_out, 0.04, TOWER_BACK_INNER_Z)
+	InteriorKitScript.add_solid_aabb(st_wall, hdr_lo, hdr_hi)
+	InteriorKitScript.add_static_aabb_collider(col_root, "EntryTowerBackHeader", hdr_lo, hdr_hi)
+
+	# Header between the tunnel roof and the gallery ceiling (inside the gallery's south wall)
+	var gh_lo := Vector3(-wx_out, UPPER_CEIL_Y, ENTRY_BOT_Z)
+	var gh_hi := Vector3(wx_out, TUNNEL_CEIL_Y, ENTRY_BOT_Z + 0.24)
+	InteriorKitScript.add_solid_aabb(st_wall, gh_lo, gh_hi)
+	InteriorKitScript.add_static_aabb_collider(col_root, "EntryGalleryHeader", gh_lo, gh_hi)
+
+	if cap_bottom:
+		var cap_lo := Vector3(-wx_out, y_floor, ENTRY_BOT_Z - 0.24)
+		var cap_hi := Vector3(wx_out, -0.05, ENTRY_BOT_Z)
+		InteriorKitScript.add_solid_aabb(st_wall, cap_lo, cap_hi)
+		InteriorKitScript.add_static_aabb_collider(col_root, "EntryBottomCap", cap_lo, cap_hi)
+		var pad_lo := Vector3(-wx_in, y_floor, ENTRY_BOT_Z)
+		var pad_hi := Vector3(wx_in, UPPER_Y, ENTRY_BOT_Z + 0.60)
+		InteriorKitScript.add_solid_aabb(st_floor, pad_lo, pad_hi)
+		InteriorKitScript.add_static_aabb_collider(col_root, "EntryBottomPad", pad_lo, pad_hi)
 
 
 static func _build_space1_surface_vestibule_and_headhouse(
@@ -429,138 +454,52 @@ static func _build_space1_surface_vestibule_and_headhouse(
 	col_root: Node3D,
 	open_to_shaft_stairs: bool
 ) -> void:
-	var brick_mat: Material = MaterialLibraryScript.get_brick_indoor_dry(&"default")
 	var stone_honed: Material = MaterialLibraryScript.get_limestone_indoor_dry(&"honed")
 	var stone_trim: Material = MaterialLibraryScript.get_limestone_indoor_dry(&"trim")
 	var floor_terrazzo: Material = MaterialLibraryScript.get_terrazzo_floor(&"gold_inlay")
 	var ceil_dark: Material = MaterialLibraryScript.get_acoustic_ceiling(&"dark_loft")
 	var dark_metal: Material = MaterialLibraryScript.get_dark_metal()
-	var bronze_mat: Material = MaterialLibraryScript.get_bronze_gold_metal()
-	var glass_mat: Material = MaterialLibraryScript.get_glass_atrium(false)
+	var room_h: float = UPPER_CEIL_Y - UPPER_Y
 
-	# 1A. South Bell Tower Base Vestibule: X in [-5.20, +5.20], Z in [-5.20, +5.80], Y in [0.00, 4.60]
-	# South wall thickness 0.40 spans Z in [5.80, 6.20] -> exact portal midpoint at Z = +6.00!
+	_build_entrance_stairwell(buckets, col_root, false)
+
+	# 1A. Below-grade gallery: X in [-2.20, +2.20], Z in [-16.60, ENTRY_BOT_Z], Y in [-4.00, -1.00]
 	InteriorKitScript.add_room_box_inward(
 		buckets,
 		col_root,
-		"SurfaceVestibule",
-		AABB(Vector3(-5.20, 0.0, -5.20), Vector3(10.40, 4.60, 11.00)),
+		"BelowGradeGallery",
+		AABB(Vector3(-2.20, UPPER_Y, -16.60), Vector3(4.40, room_h, ENTRY_BOT_Z + 16.60)),
 		{
-			"wall": brick_mat,
-			"north_wall": stone_honed,
+			"wall": stone_honed,
 			"floor": floor_terrazzo,
 			"ceiling": ceil_dark,
 			"reveal": stone_trim,
 			"baseboard": dark_metal,
 		},
 		[
-			{"wall": "south", "center": 0.0, "width": 2.80, "height": 3.00, "frame": false},
-			{"wall": "north", "center": 0.0, "width": 3.60, "height": 3.60, "frame": true},
+			{"wall": "south", "center": 0.0, "width": ENTRY_HALF_W * 2.0, "height": room_h, "frame": false},
 		],
-		{"wall_thickness": 0.40, "slab_thickness": 0.35}
-	)
-
-	# Flush exterior threshold pad under South BoilerKey portal (Z in [5.75, 8.20], top Y = 0.000m)
-	var st_floor: SurfaceTool = buckets.bucket(InteriorKitScript.BUCKET_FLOORS, floor_terrazzo)
-	InteriorKitScript.emit_quad_facing(
-		st_floor,
-		Vector3(-2.60, 0.0, 5.75),
-		Vector3(2.60, 0.0, 5.75),
-		Vector3(2.60, 0.0, 8.20),
-		Vector3(-2.60, 0.0, 8.20),
-		Vector3.UP,
-		1.0
-	)
-	InteriorKitScript.add_static_aabb_collider(
-		col_root,
-		"SurfacePortalThresholdFloor",
-		Vector3(-2.60, -0.35, 5.75),
-		Vector3(2.60, 0.0, 8.20)
-	)
-
-	# Surface BoilerKey portal frame facing +Z at exact (0.0, 0.0, +6.0)
-	InteriorKitScript.add_portal_frame_and_reveals(
-		buckets,
-		col_root,
-		null,
-		Vector3(0.0, 0.0, 6.0),
-		Vector3(0.0, 0.0, 1.0),
-		2.80,
-		3.00,
-		0.40,
-		true,
-		&""
-	)
-
-	# Vestibule Old Gold donor frieze & recessed ceiling troffers
-	var st_bronze: SurfaceTool = buckets.bucket(InteriorKitScript.BUCKET_METAL_BRONZE, bronze_mat)
-	InteriorKitScript.add_solid_aabb(st_bronze, Vector3(-5.18, 3.35, -5.18), Vector3(-5.14, 3.45, 5.78))
-	InteriorKitScript.add_solid_aabb(st_bronze, Vector3(5.14, 3.35, -5.18), Vector3(5.18, 3.45, 5.78))
-	InteriorKitScript.add_ceiling_troffer_grid(
-		buckets,
-		Rect2(-4.40, -4.40, 8.80, 9.40),
-		4.60,
-		2,
-		2,
-		Vector2(1.20, 0.60),
-		true,
-		2.0
-	)
-
-	# 1B. Narrow Glazed Maintenance Headhouse Gallery: X in [-2.20, +2.20], Z in [-16.60, -5.20], Y in [0.00, 4.20]
-	# Clears BellTowerBuilder's [-2.95, +2.95] North arch piers with 0.75m margin on each side!
-	InteriorKitScript.add_room_box_inward(
-		buckets,
-		col_root,
-		"HeadhouseGalleryStem",
-		AABB(Vector3(-2.20, 0.0, -16.60), Vector3(4.40, 4.20, 11.40)),
 		{
-			"wall": glass_mat,
-			"floor": floor_terrazzo,
-			"ceiling": ceil_dark,
-			"reveal": stone_trim,
-			"baseboard": dark_metal,
-		},
-		[],
-		{
-			"wall_thickness": 0.18,
+			"wall_thickness": 0.24,
 			"slab_thickness": 0.35,
-			"omit_faces": ["south", "north"],
+			"omit_faces": ["north"],
 		}
 	)
 
-	# Structural dark-steel curtain-wall mullions along Headhouse Gallery (visual inside wall plane)
-	var st_metal: SurfaceTool = buckets.bucket(InteriorKitScript.BUCKET_METAL_BRONZE, dark_metal)
-	for m_i: int in range(6):
-		var mz: float = -6.20 - float(m_i) * 1.95
-		for sx: float in [-1.0, 1.0]:
-			InteriorKitScript.add_solid_box(
-				st_metal,
-				Vector3(sx * 2.24, 2.10, mz),
-				Vector3(0.12, 4.20, 0.12)
-			)
-		InteriorKitScript.add_solid_box(
-			st_metal,
-			Vector3(0.0, 4.12, mz),
-			Vector3(4.40, 0.14, 0.12)
-		)
-
-	# 1C. North Headhouse Turn Alcove: X in [-4.95, +2.20], Z in [-20.55, -16.60], Y in [0.00, 4.20]
-	# Shifts cleanly West so the player enters the Shaft at SW Top (X in [-4.90, -2.10]) with 3.72m stair headroom!
+	# 1B. North turn alcove: X in [-4.95, +2.20], Z in [-20.55, -16.60], Y in [-4.00, -1.00]
+	# The player enters the shaft at its SW corner onto helix landing L2 (Y = -4.00m).
 	var north_alcove_omit: Array = ["north"] if open_to_shaft_stairs else []
 	var north_alcove_ops: Array = []
 	if not open_to_shaft_stairs:
-		north_alcove_ops.append({"wall": "north", "center": -3.50, "width": 2.80, "height": 3.40, "frame": true})
+		north_alcove_ops.append({"wall": "north", "center": -3.50, "width": 2.80, "height": 2.90, "frame": true})
 
 	InteriorKitScript.add_room_box_inward(
 		buckets,
 		col_root,
 		"HeadhouseNorthAlcove",
-		AABB(Vector3(-4.95, 0.0, -20.55), Vector3(7.15, 4.20, 3.95)),
+		AABB(Vector3(-4.95, UPPER_Y, -20.55), Vector3(7.15, room_h, 3.95)),
 		{
 			"wall": stone_honed,
-			"west_wall": glass_mat,
-			"east_wall": glass_mat,
 			"floor": floor_terrazzo,
 			"ceiling": ceil_dark,
 			"reveal": stone_trim,
@@ -583,18 +522,18 @@ static func _build_space1_surface_vestibule_and_headhouse(
 		-16.48,
 		-5.19,
 		-2.18,
-		0.0,
-		4.20,
+		UPPER_Y,
+		UPPER_CEIL_Y,
 		stone_honed,
 		[],
 		0.24
 	)
 	InteriorKitScript.add_ceiling_troffer_grid(
 		buckets,
-		Rect2(-1.60, -16.20, 3.20, 10.40),
-		4.20,
+		Rect2(-1.60, -16.20, 3.20, 13.80),
+		UPPER_CEIL_Y,
 		1,
-		3,
+		4,
 		Vector2(1.00, 0.55),
 		false,
 		1.9
@@ -610,12 +549,12 @@ static func _build_tier1_shaft_headhouse_shell(
 	var ceil_dark: Material = MaterialLibraryScript.get_acoustic_ceiling(&"dark_loft")
 	var dark_metal: Material = MaterialLibraryScript.get_dark_metal()
 
-	# Sealed surface-only Shaft Headhouse room for Tier 1 (Y in [0.00, 4.80], solid floor at Y = 0.00)
+	# Sealed below-grade Shaft Headhouse room for Tier 1 (Y in [-4.00, -0.80], roof slab top -0.45)
 	InteriorKitScript.add_room_box_inward(
 		buckets,
 		col_root,
 		"Tier1ShaftHeadhouse",
-		AABB(Vector3(SHAFT_X_MIN, 0.0, SHAFT_Z_MIN), Vector3(9.90, 4.80, 9.90)),
+		AABB(Vector3(SHAFT_X_MIN, UPPER_Y, SHAFT_Z_MIN), Vector3(9.90, 3.20, 9.90)),
 		{
 			"wall": stone_honed,
 			"floor": floor_epoxy,
@@ -623,12 +562,11 @@ static func _build_tier1_shaft_headhouse_shell(
 			"baseboard": dark_metal,
 		},
 		[
-			{"wall": "south", "center": -3.50, "width": 2.80, "height": 3.40, "frame": true},
+			{"wall": "south", "center": -3.50, "width": 2.80, "height": 2.90, "frame": true},
 		],
 		{"wall_thickness": 0.40, "slab_thickness": 0.35}
 	)
-	_build_elevator_cage_segment(buckets, col_root, 0.0, 4.65, "T1")
-
+	_build_elevator_cage_segment(buckets, col_root, UPPER_Y, UPPER_Y + 3.15, "T1")
 
 # ==============================================================================
 # 4. Space 2 — Vertical Armored Elevator Shaft & 14-Flight Clockwise Helix
@@ -645,16 +583,16 @@ static func _build_space2_vertical_shaft_and_helix(
 	var dark_metal: Material = MaterialLibraryScript.get_dark_metal()
 	var bronze_mat: Material = MaterialLibraryScript.get_bronze_gold_metal()
 
-	# 2A. Outer 9.90m x 9.90m Armored Shaft Shell: X in [-4.95, +4.95], Z in [-30.45, -20.55], Y in [-28.00, +4.80]
+	# 2A. Outer 9.90m x 9.90m Armored Shaft Shell: X in [-4.95, +4.95], Z in [-30.45, -20.55], Y in [-28.00, -0.80]
 	# South wall at Z = -20.55 has 3 level openings aligned with SW corner (center X = -3.50):
-	#   1) Surface Y = 0.00m (sill_y = 28.00, 2.80m x 3.40m)
+	#   1) Gallery Y = -4.00m (sill_y = 24.00, 2.80m x 2.90m)
 	#   2) Sub-Vault Y = -12.00m (sill_y = 16.00, 2.80m x 3.40m)
 	#   3) Cryo-Cavern Y = -28.00m (sill_y = 0.00, 2.80m x 3.60m)
 	InteriorKitScript.add_room_box_inward(
 		buckets,
 		col_root,
 		"VerticalArmoredShaft",
-		AABB(Vector3(SHAFT_X_MIN, CAVERN_DECK_Y, SHAFT_Z_MIN), Vector3(9.90, 32.80, 9.90)),
+		AABB(Vector3(SHAFT_X_MIN, CAVERN_DECK_Y, SHAFT_Z_MIN), Vector3(9.90, 27.20, 9.90)),
 		{
 			"wall": stone_honed,
 			"floor": floor_epoxy,
@@ -663,7 +601,7 @@ static func _build_space2_vertical_shaft_and_helix(
 			"baseboard": dark_metal,
 		},
 		[
-			{"wall": "south", "center": -3.50, "sill_y": 28.00, "width": 2.80, "height": 3.40, "frame": false},
+			{"wall": "south", "center": -3.50, "sill_y": 24.00, "width": 2.80, "height": 2.90, "frame": false},
 			{"wall": "south", "center": -3.50, "sill_y": 16.00, "width": 2.80, "height": 3.40, "frame": false},
 			{"wall": "south", "center": -3.50, "sill_y": 0.00, "width": 2.80, "height": 3.60, "frame": true},
 		],
@@ -674,10 +612,10 @@ static func _build_space2_vertical_shaft_and_helix(
 		}
 	)
 
-	# Crisp portal architrave frames at Y = 0.00m and Y = -12.00m shaft doorways (zero bottom sill protrusion!)
+	# Crisp portal architrave frames at Y = -4.00m and Y = -12.00m shaft doorways (zero bottom sill protrusion!)
 	var st_trim: SurfaceTool = buckets.bucket(InteriorKitScript.BUCKET_STONE_TRIM, stone_trim)
-	for door_y: float in [0.0, -12.0]:
-		var dh: float = 3.40
+	for door_y: float in [UPPER_Y, -12.0]:
+		var dh: float = 2.90 if door_y > -6.0 else 3.40
 		InteriorKitScript.add_solid_aabb(st_trim, Vector3(-4.98, door_y, -20.60), Vector3(-4.90, door_y + dh, -20.10))
 		InteriorKitScript.add_solid_aabb(st_trim, Vector3(-2.10, door_y, -20.60), Vector3(-1.98, door_y + dh, -20.10))
 		InteriorKitScript.add_solid_aabb(st_trim, Vector3(-4.98, door_y + dh, -20.60), Vector3(-1.98, door_y + dh + 0.14, -20.10))
@@ -693,29 +631,24 @@ static func _build_space2_vertical_shaft_and_helix(
 		InteriorKitScript.add_solid_aabb(st_metal, Vector3(SHAFT_X_MAX - 0.04, gy, SHAFT_Z_MIN), Vector3(SHAFT_X_MAX, gy + 0.14, SHAFT_Z_MAX))
 
 	# 2B. Central 4.10m x 4.10m Glazed & Steel Elevator Guide-Rail Cage (X in [-2.05, +2.05], Z in [-27.55, -23.45])
-	# Completely encloses the central elevator drop from Y = -28.00m to Y = +4.65m!
-	_build_elevator_cage_segment(buckets, col_root, CAVERN_DECK_Y, 4.65, "T2")
+	# Completely encloses the central elevator drop from Y = -28.00m to Y = -0.80m (shaft roof)
+	_build_elevator_cage_segment(buckets, col_root, CAVERN_DECK_Y, UPPER_CEIL_Y + 0.20, "T2")
 	_build_parked_elevator_cab_visual(buckets, Vector3(0.0, CAVERN_DECK_Y, SHAFT_CENTER_Z))
 
-	# 2C. Top Y = 0.00m Shaft Walkway connecting SW Entry -> West -> NW -> North -> NE (L0)
-	# Minimum clear headroom over flights below is 3.72m (at SW over L2 = -4.0m), rising to 7.72m at NE!
-	_add_shaft_slab(buckets, col_root, "ShaftTop_SW", SHAFT_X_MIN, CAGE_X_MIN, CAGE_Z_MAX, SHAFT_Z_MAX + 0.42, 0.0, floor_epoxy)
-	_add_shaft_slab(buckets, col_root, "ShaftTop_West", SHAFT_X_MIN, CAGE_X_MIN, CAGE_Z_MIN, CAGE_Z_MAX, 0.0, floor_epoxy)
-	_add_shaft_slab(buckets, col_root, "ShaftTop_NW", SHAFT_X_MIN, CAGE_X_MIN, SHAFT_Z_MIN, CAGE_Z_MAX - 4.10, 0.0, floor_epoxy)
-	_add_shaft_slab(buckets, col_root, "ShaftTop_North", CAGE_X_MIN, CAGE_X_MAX, SHAFT_Z_MIN, CAGE_Z_MIN + 2.90, 0.0, floor_epoxy)
-
-	# Safety guardrail at East edge of SW Top Platform (X = -2.09, Z in [-23.45, -20.55]) preventing drop onto Flight 1
+	# 2C. The helix now starts at SW landing L2 (Y = -4.00m), entered from the gallery alcove.
+	# Flights 0-1 / landings L0-L1 were removed with the at-grade headhouse; guard L2's open East
+	# edge (former Flight 1) against a drop onto Flight 5.
 	_add_guardrail_box(
 		buckets,
 		col_root,
-		"ShaftTop_SW_EastGuard",
-		Vector3(CAGE_X_MIN - 0.04, 0.0, CAGE_Z_MAX),
-		Vector3(CAGE_X_MIN - 0.04, 0.0, SHAFT_Z_MAX),
+		"ShaftL2_EastGuard",
+		Vector3(CAGE_X_MIN - 0.04, UPPER_Y, CAGE_Z_MAX),
+		Vector3(CAGE_X_MIN - 0.04, UPPER_Y, SHAFT_Z_MAX),
 		GUARDRAIL_HEIGHT
 	)
 
-	# 2D. Corner Landings L0..L14 (Y = 0.0, -2.0, -4.0, ..., -28.0m)
-	for l_idx: int in range(15):
+	# 2D. Corner Landings L2..L14 (Y = -4.0, -6.0, ..., -28.0m)
+	for l_idx: int in range(2, 15):
 		var ly: float = -float(l_idx) * STAIR_FLIGHT_RISE
 		var corner: int = l_idx % 4
 		var lx0: float = 0.0
@@ -744,16 +677,16 @@ static func _build_space2_vertical_shaft_and_helix(
 				lz0 = SHAFT_Z_MIN
 				lz1 = CAGE_Z_MIN
 
-		# At L6 (Y = -12.0m) extend floor pad through the South doorway (Z in [-20.55, -20.13])
-		if l_idx == 6:
+		# At L2 (Y = -4.0m) and L6 (Y = -12.0m) extend floor pad through the South doorway (Z in [-20.55, -20.13])
+		if l_idx == 2 or l_idx == 6:
 			lz1 = SHAFT_Z_MAX + 0.42
 		# L14 (Y = -28.0m) already sits on the main shaft floor slab, add flush threshold pad to Z = -20.10
 		if l_idx < 14:
 			_add_shaft_slab(buckets, col_root, "ShaftLanding_L%d" % l_idx, lx0, lx1, lz0, lz1, ly, floor_epoxy)
 
-	# 2E. 14 Continuous Clockwise Stair Flights (0.0m -> -28.0m, slope = 26.00 deg <= 28.5 deg, width = 2.84m)
+	# 2E. 12 Continuous Clockwise Stair Flights (-4.0m -> -28.0m, slope = 26.00 deg <= 28.5 deg, width = 2.84m)
 	# Bounded on both sides by flush outer shaft wall (±4.95) & elevator cage wall (±2.05) -> zero snag!
-	for f_idx: int in range(14):
+	for f_idx: int in range(2, 14):
 		var y_low: float = -float(f_idx + 1) * STAIR_FLIGHT_RISE
 		var y_high: float = -float(f_idx) * STAIR_FLIGHT_RISE
 		var side: int = f_idx % 4
@@ -1700,15 +1633,15 @@ static func _build_tier2_lighting_and_probe(lights_root: Node3D) -> void:
 	InteriorKitScript.add_interior_light(
 		lights_root,
 		"Light_01_SurfaceVestibule",
-		Vector3(0.0, 3.8, 0.6),
+		Vector3(0.0, -1.5, -5.0),
 		Color(1.0, 0.90, 0.72),
 		1.45,
-		14.0
+		9.0
 	)
 	InteriorKitScript.add_interior_light(
 		lights_root,
 		"Light_02_HeadhouseGallery",
-		Vector3(-0.8, 3.5, -14.5),
+		Vector3(-0.8, -1.5, -14.5),
 		Color(0.88, 0.94, 1.0),
 		1.30,
 		15.0

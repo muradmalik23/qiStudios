@@ -1,1193 +1,1342 @@
 class_name HovdeHallBuilder
 extends RefCounted
-## Procedural Hero Landmark Builder: Frederick L. Hovde Hall of Administration
-## Canonical campus coordinates: (-25.0, 0.0, -135.0)
-## Footprint: 64m (X) x 28m (Z) Georgian Revival Purdue red brick & Indiana limestone
-## administrative headquarters facing South (+Z) toward Bell Tower Plaza, with
-## hero-articulated East/West side wings (framed in VP03), 4-column fluted Ionic
-## portico, 9 ceremonial steps, walkable 2F Executive Balcony (LOG_BS_08), ornate
-## arched roof cupola w/ glowing beacon, Dual Plasma Auto-Turret pedestals, and
-## AURELIUS security conduits.
+## Frederick L. Hovde Hall of Administration (1937) — landmark builder (MAP team, landmarks-b).
 ##
-## Architecture:
-## - Single cached 10-surface ArrayMesh (10 draw calls) via ArchPrimitives.
-## - 19 Jolt WORLD_STATIC (0x01 / 0x00) primitive colliders (smooth steps ramp + balcony rails).
-## - 7 standardized Socket_* Marker3D anchors & 2 non-shadow-casting OmniLight3Ds.
-## - Strictly 0.0000 m^2 coplanar same-normal Z-fighting across all surfaces.
+## Contract (docs/pve/map/PLAN.md §5): `static func build(bldg: Dictionary) -> Node3D` returns a root Node3D at the
+## world origin whose children are in WORLD coordinates (Bell Tower frame, +X east, +Z south, Y = terrain datum).
+## The model is fitted to the real OSM footprint (way/75498146): a ~71 x 21 m symmetric red-brick block whose long
+## axis runs NW-SE, facing NE onto Purdue Mall / the Engineering Fountain. Raised limestone basement + 3 floors,
+## limestone water table / string course / cornice / quoins, red clay-tile hip roof, full-height limestone portico
+## with six columns, entablature and triangular pediment topped by a gold-tipped finial, broad front stair.
+##
+## This file also hosts `Kit` / `Frame`, the small procedural mesh kit shared by the landmarks-b builders
+## (PmuBuilder.gd, ElliottHallBuilder.gd, ArmstrongHallBuilder.gd preload this script and use `HK.Kit`).
 
-const _Arch := preload("res://procgen/ArchPrimitives.gd")
-const _Materials := preload("res://materials/MaterialLibrary.gd")
-const _PhysicsLayers := preload("res://core/PhysicsLayers.gd")
+const OSM_ID := "way/75498146"
+const SHADER_PATH := "res://shaders/landmark_hovde_kit.gdshader"
+const TERRAIN_PATH := "res://procgen/terrain/TerrainData.gd"
+const FRONT_HINT := Vector2(0.771, -0.637)   # facade normal (NE, toward Purdue Mall)
 
-const ASSET_ID: StringName = &"landmark_hovde_hall"
-const CANONICAL_POSITION: Vector3 = Vector3(-25.0, 0.0, -135.0)
-const FOOTPRINT_SIZE: Vector2 = Vector2(64.0, 28.0)
-const MAIN_HEIGHT_M: float = 20.3
-const TOTAL_HEIGHT_M: float = 25.85
-
-# Vertex color sub-IDs (strictly < 0.99 so brick/limestone is_default_white == 0.0)
-const _SUB_BRICK: float = 0.00
-const _SUB_LIMESTONE: float = 0.20
-const _SUB_PORTICO: float = 0.25
-const _SUB_TRIM: float = 0.30
-const _SUB_METAL: float = 0.50
-const _SUB_BRONZE: float = 0.70
-const _SUB_WINDOW: float = 0.85
-const _SUB_CYBER: float = 0.90
-
-static var _cached_mesh: ArrayMesh = null
+# Heights above base_y (m)
+const H_MAIN := 3.0          # main floor (top of front stair / portico floor)
+const H_EAVE := 15.4         # top of main cornice
+const ROOF_RISE := 4.2
+const PED_BASE := 15.85      # pediment springing (top of portico entablature)
+const PED_RISE := 4.0
 
 
-# ==============================================================================
+static func footprint_fallback() -> PackedVector2Array:
+	# OSM way/75498146 (projected with tools/map/geo.py latlon_to_world).
+	return PackedVector2Array([
+		Vector2(-15.68, -109.43), Vector2(-19.35, -106.4), Vector2(-17.48, -104.15), Vector2(-9.71, -94.78),
+		Vector2(-8.86, -95.48), Vector2(-0.72, -85.65), Vector2(-1.54, -84.97), Vector2(-6.87, -80.57),
+		Vector2(-9.24, -78.61), Vector2(-17.29, -71.97), Vector2(-25.4, -81.77), Vector2(-24.66, -82.38),
+		Vector2(-34.31, -94.05), Vector2(-34.98, -93.5), Vector2(-37.37, -96.5), Vector2(-42.1, -102.21),
+		Vector2(-44.56, -105.09), Vector2(-43.94, -105.61), Vector2(-53.27, -116.89), Vector2(-53.92, -116.36),
+		Vector2(-62.47, -126.66), Vector2(-55.68, -132.27), Vector2(-54.23, -133.47), Vector2(-52.12, -135.21),
+		Vector2(-45.36, -140.79), Vector2(-36.73, -130.38), Vector2(-37.61, -129.66), Vector2(-30.03, -120.52),
+		Vector2(-28.29, -118.43), Vector2(-25.24, -120.96), Vector2(-20.21, -114.9),
+	])
+
+
+# ==============================================================================================================
 # Public API
-# ==============================================================================
+# ==============================================================================================================
 
-static func build() -> Node3D:
-	return build_hovde_hall(CANONICAL_POSITION)
-
-
-static func build_hovde(world_pos: Vector3 = CANONICAL_POSITION) -> Node3D:
-	return build_hovde_hall(world_pos)
+## Cached: first call (or prewarm) builds a template; later calls return template.duplicate() (~1 ms).
+static func build(bldg: Dictionary = {}) -> Node3D:
+	return Kit.cached_build(Kit.bkey("hovde", bldg), _build_impl.bind(bldg))
 
 
-static func build_hovde_hall(world_pos: Vector3 = CANONICAL_POSITION) -> Node3D:
+## Off-main-thread warm-up: call at registry init / when the chunk is queued.
+static func prewarm(bldg: Dictionary = {}) -> void:
+	Kit.prewarm(Kit.bkey("hovde", bldg), _build_impl.bind(bldg))
+
+
+## CampusLandmarkRegistry.prewarm_all() hook: non-blocking, builds the OSM-fitted template on a worker thread.
+static func prewarm_async() -> void:
+	Kit.prewarm_ids("hovde", [OSM_ID], _build_impl)
+
+
+static func is_prewarm_done() -> bool:
+	return Kit.tag_done("hovde")
+
+
+static func _build_impl(bldg: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	root.name = "HovdeHall"
-	root.position = world_pos if world_pos.is_finite() else CANONICAL_POSITION
-	root.set_meta(&"asset_id", ASSET_ID)
 	root.set_meta(&"landmark_id", &"hovde_hall")
-	root.set_meta(&"canonical_position", CANONICAL_POSITION)
+	root.set_meta(&"osm_id", OSM_ID)
+	var poly: PackedVector2Array = Kit.to_poly(bldg.get("footprint_xz", null))
+	if poly.size() < 3:
+		poly = footprint_fallback()
+	poly = Kit.ccw(poly)
+	var gm: Vector2 = Kit.ground_min_max(bldg, poly)
+	var base: float = gm.x + clampf(gm.y - gm.x, 0.0, 0.6)
+	var y0: float = gm.x - 0.4
 
-	var mesh: ArrayMesh = _get_or_build_mesh()
-	var mesh_inst: MeshInstance3D = _Arch.create_mesh_instance(
-		"HovdeHallMesh",
-		mesh,
-		Vector3.ZERO,
-		root
-	)
-	mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	# ---- frame: long axis of the minimum-area OBB, oriented so +n faces the Mall ----
+	var obb: Dictionary = Kit.obb_frame(poly, FRONT_HINT)
+	var f: Frame = obb.frame
+	var amin: float = obb.amin
+	var amax: float = obb.amax
+	var dmin: float = obb.dmin
+	var dmax: float = obb.dmax
+	# Portico = footprint vertices at the very front.
+	var pa0 := INF
+	var pa1 := -INF
+	for p in poly:
+		var l: Vector2 = Kit.to_local(f, p)
+		if l.y > dmax - 0.6:
+			pa0 = minf(pa0, l.x)
+			pa1 = maxf(pa1, l.x)
+	var d_rec_lo := INF
+	var d_rec_hi := -INF
+	for p in poly:
+		var l: Vector2 = Kit.to_local(f, p)
+		if (absf(l.x - pa0) < 0.4 or absf(l.x - pa1) < 0.4) and l.y < dmax - 1.0 and l.y > 0.0:
+			d_rec_lo = minf(d_rec_lo, l.y)
+			d_rec_hi = maxf(d_rec_hi, l.y)
+	if not is_finite(d_rec_lo):
+		d_rec_lo = dmax - 4.0
+		d_rec_hi = dmax - 4.0
+	var ac: float = (pa0 + pa1) * 0.5
+	root.set_meta(&"front_center", f.p(ac, base + H_MAIN, dmax))
+	root.set_meta(&"facing", Vector3(f.n.x, 0.0, f.n.z))
 
-	_attach_colliders(root)
-	_attach_sockets(root)
-	_attach_lights(root)
+	var k := Kit.new()
+	_define_materials(k)
+	var bh := func(h: float) -> float: return base + h
+
+	# ---- brick body with windows (portico edges skipped) ----
+	var skip := func(p0: Vector2, p1: Vector2) -> bool:
+		var m: Vector2 = Kit.to_local(f, (p0 + p1) * 0.5)
+		return m.x > pa0 - 0.3 and m.x < pa1 + 0.3 and m.y > d_rec_hi + 0.4
+	var win := {
+		"glass_key": "glass", "frame_key": "frame", "reveal_key": "limestone", "sill_key": "limestone",
+		"depth": 0.22, "frame_w": 0.075, "mull_v": 1, "mull_h": 1, "sill_proj": 0.09, "lintel_key": "limestone",
+		"keystone": true,
+	}
+	k.facade_ring(poly, {
+		"wall_key": "brick", "y0": y0, "y1": bh.call(H_EAVE - 0.5), "wall_h0": bh.call(0.55),
+		"bay": 3.45, "margin": 1.5, "min_edge": 4.0, "skip_edge": skip, "win": win,
+		"rows": [
+			{"sill": bh.call(0.75), "h": 1.7, "w": 1.35, "mull_h": 1},
+			{"sill": bh.call(3.85), "h": 2.55, "w": 1.5, "mull_h": 2, "head_cap": true},
+			{"sill": bh.call(7.8), "h": 2.3, "w": 1.5, "mull_h": 2},
+			{"sill": bh.call(11.35), "h": 2.0, "w": 1.45, "mull_h": 1},
+		],
+		"plinth": {"key": "limestone", "y1": bh.call(0.55), "proj": 0.07},
+		"belts": [
+			{"key": "limestone", "y": bh.call(2.8), "h": 0.42, "proj": 0.09},
+			{"key": "limestone", "y": bh.call(7.25), "h": 0.26, "proj": 0.06},
+			{"key": "limestone", "y": bh.call(H_EAVE - 1.1), "h": 0.6, "proj": 0.03},
+			{"key": "limestone", "y": bh.call(H_EAVE - 0.5), "h": 0.5, "proj": 0.42},
+		],
+		"quoins": {"key": "limestone", "h0": bh.call(3.25), "h1": bh.call(H_EAVE - 1.1), "course": 0.42,
+			"long": 1.05, "short": 0.6, "proj": 0.035, "min_edge": 6.0},
+	})
+
+	# ---- hip roof (red clay tile) ----
+	var front_roof_d: float = dmax - 4.0 + 1.1
+	k.hip_roof("tile", f, amin - 0.45, amax + 0.45, dmin - 0.45, front_roof_d + 0.45, bh.call(H_EAVE), ROOF_RISE,
+		"soffit", true)
+
+	# ---- portico ----
+	_build_portico(k, f, base, y0, pa0, pa1, d_rec_lo, d_rec_hi, dmax, ac)
+
+	# ---- collision: body prism with the portico carved back to the recessed wall ----
+	var cpoly := PackedVector2Array()
+	for p in poly:
+		var l: Vector2 = Kit.to_local(f, p)
+		if l.x > pa0 - 0.3 and l.x < pa1 + 0.3 and l.y > d_rec_hi + 0.4:
+			l.y = d_rec_lo
+		var w2: Vector2 = f.xz(l.x, l.y)
+		if cpoly.size() == 0 or cpoly[cpoly.size() - 1].distance_to(w2) > 0.05:
+			cpoly.append(w2)
+	if cpoly.size() > 3 and cpoly[0].distance_to(cpoly[cpoly.size() - 1]) < 0.05:
+		cpoly.remove_at(cpoly.size() - 1)
+	k.col_prism(cpoly, y0, bh.call(H_EAVE))
+	k.col_fbox(f, amin, amax, bh.call(H_EAVE), bh.call(H_EAVE + ROOF_RISE * 0.6), dmin + 3.0, front_roof_d - 3.0)
+
+	var mi: MeshInstance3D = k.finish(root, "HovdeHall")
+	root.set_meta(&"tri_count", k.tris)
+	mi.set_meta(&"tri_count", k.tris)
 	return root
 
 
+## Legacy entry points (old hard-coded layout) — kept compiling; they now build the OSM-fitted model.
+static func build_hovde(_world_pos: Vector3 = Vector3.ZERO) -> Node3D:
+	return build({})
+
+
+static func build_hovde_hall(_world_pos: Vector3 = Vector3.ZERO) -> Node3D:
+	return build({})
+
+
 static func clear_mesh_cache() -> void:
-	_cached_mesh = null
+	Kit.clear_cache()
 
 
-# ==============================================================================
-# Multi-Surface Procedural Mesh Assembly (10 Surfaces = 10 Draw Calls)
-# ==============================================================================
-
-static func _get_or_build_mesh() -> ArrayMesh:
-	if _cached_mesh != null and _cached_mesh.get_surface_count() > 0:
-		return _cached_mesh
-
-	var st_brick: SurfaceTool = _Arch.begin_surface()
-	var st_limestone: SurfaceTool = _Arch.begin_surface()
-	var st_trim: SurfaceTool = _Arch.begin_surface()
-	var st_portico: SurfaceTool = _Arch.begin_surface()
-	var st_dark_metal: SurfaceTool = _Arch.begin_surface()
-	var st_bronze: SurfaceTool = _Arch.begin_surface()
-	var st_window_warm: SurfaceTool = _Arch.begin_surface()
-	var st_window_cool: SurfaceTool = _Arch.begin_surface()
-	var st_cyber: SurfaceTool = _Arch.begin_surface()
-	var st_beacon: SurfaceTool = _Arch.begin_surface()
-
-	_build_plinths_and_watertables(st_limestone, st_trim)
-	_build_brick_massing_and_pilasters(st_brick, st_trim)
-	_build_belt_courses_and_quoins(st_trim)
-	_build_cornices_roofs_and_chimneys(st_brick, st_trim, st_dark_metal)
-	_build_south_ionic_portico(st_limestone, st_trim, st_portico, st_dark_metal, st_bronze, st_window_warm)
-	_build_east_west_side_articulation(st_portico)
-	_build_all_windows(st_trim, st_dark_metal, st_window_warm, st_window_cool)
-	_build_roof_cupola(st_limestone, st_trim, st_dark_metal, st_bronze, st_beacon)
-	_build_turret_pedestals_and_conduits(st_limestone, st_dark_metal, st_cyber)
-
-	var mesh := ArrayMesh.new()
-	mesh = _Arch.commit_surface(
-		st_brick,
-		_Materials.get_purdue_brick(&"default"),
-		mesh,
-		false
-	)
-	mesh = _Arch.commit_surface(
-		st_limestone,
-		_Materials.get_indiana_limestone(&"default"),
-		mesh,
-		false
-	)
-	mesh = _Arch.commit_surface(
-		st_trim,
-		_Materials.get_indiana_limestone(&"trim"),
-		mesh,
-		false
-	)
-	mesh = _Arch.commit_surface(
-		st_portico,
-		_Materials.get_indiana_limestone(&"portico"),
-		mesh,
-		true,
-		38.0
-	)
-	mesh = _Arch.commit_surface(
-		st_dark_metal,
-		_Materials.get_dark_metal(),
-		mesh,
-		false
-	)
-	mesh = _Arch.commit_surface(
-		st_bronze,
-		_Materials.get_bronze_gold_metal(),
-		mesh,
-		true,
-		42.0
-	)
-	mesh = _Arch.commit_surface(
-		st_window_warm,
-		_Materials.get_window_lit(true),
-		mesh,
-		false
-	)
-	mesh = _Arch.commit_surface(
-		st_window_cool,
-		_Materials.get_window_lit(false),
-		mesh,
-		false
-	)
-	mesh = _Arch.commit_surface(
-		st_cyber,
-		_Materials.get_cyber_corruption(0.55, 5.5),
-		mesh,
-		false
-	)
-	mesh = _Arch.commit_surface(
-		st_beacon,
-		_Materials.get_emissive_accent(Color(1.0, 0.78, 0.28), 3.6),
-		mesh,
-		true,
-		40.0
-	)
-
-	_cached_mesh = mesh
-	return _cached_mesh
+## MAIN THREAD. Waits for in-flight hall-kit prewarm tasks, then frees the cached template trees
+## (Hovde / PMU / Union Club / Armstrong / Elliott; never in the scene tree). Called from
+## CampusLandmarkRegistry.clear_cache() at world teardown. Without it the 5 templates (+ their
+## StaticBody3D/MeshInstance3D/OmniLight3D RIDs) were orphaned into engine finalize.
+static func clear_build_cache() -> void:
+	Kit.clear_build_cache()
 
 
-# ==============================================================================
-# Architectural Sub-Assemblies
-# ==============================================================================
+# ==============================================================================================================
+# Hovde internals
+# ==============================================================================================================
 
-static func _add_aabb_box(
-	st: SurfaceTool,
-	x0: float,
-	x1: float,
-	y0: float,
-	y1: float,
-	z0: float,
-	z1: float,
-	c_bot: Color,
-	c_top: Color,
-	uv_scale: float = 1.0
-) -> void:
-	var sx: float = x1 - x0
-	var sy: float = y1 - y0
-	var sz: float = z1 - z0
-	if sx <= 0.001 or sy <= 0.001 or sz <= 0.001:
-		return
-	_Arch.add_box(
-		st,
-		Vector3(0.5 * (x0 + x1), 0.5 * (y0 + y1), 0.5 * (z0 + z1)),
-		Vector3(sx, sy, sz),
-		c_bot,
-		c_top,
-		uv_scale,
-		Basis.IDENTITY
-	)
+static func _define_materials(k: Kit) -> void:
+	k.define("brick", Kit.mat_srgb("hovde_brick", 0, Color(0.56, 0.255, 0.185), Color(0.45, 0.19, 0.15), 0.88, 0.0,
+		Vector2(0.215, 0.077), 0.011, Color(0.64, 0.60, 0.53), 1.0, 0.2, 0.4))
+	k.define("limestone", Kit.mat_srgb("hovde_limestone", 1, Color(0.80, 0.75, 0.64), Color(0.72, 0.67, 0.56), 0.8, 0.0,
+		Vector2(1.2, 0.46), 0.008, Color(0.66, 0.60, 0.50), 0.6, 0.18, 0.3))
+	k.define("stone", Kit.mat_srgb("hovde_stone", 9, Color(0.82, 0.77, 0.66), Color(0.74, 0.69, 0.58), 0.7, 0.0,
+		Vector2(1.0, 1.0), 0.0, Color(0.7, 0.66, 0.57), 0.0, 0.12, 0.25))
+	# Linear-space albedo (shader uniforms are not source_color): deep red clay tile as in hovde_hall_1/2.
+	k.define("tile", Kit.mat_srgb("hovde_tile", 2, Color(0.64, 0.27, 0.19), Color(0.54, 0.22, 0.16), 0.78, 0.0,
+		Vector2(0.26, 0.38), 0.0, Color(0.4, 0.2, 0.1), 1.6, 0.25, 0.5))
+	k.define("glass", Kit.mat("hovde_glass", 4, Color(0.11, 0.15, 0.19), Color(1.0, 0.8, 0.55), 0.06, 0.3))
+	k.define("frame", Kit.mat("hovde_frame", 6, Color(0.90, 0.90, 0.87), Color(0.9, 0.9, 0.87), 0.5))
+	k.define("soffit", Kit.mat("hovde_soffit", 6, Color(0.78, 0.74, 0.66), Color(0.78, 0.74, 0.66), 0.8))
+	k.define("gold", Kit.mat("hovde_gold", 7, Color(1.0, 0.78, 0.36), Color(0.86, 0.64, 0.28), 0.28, 1.0))
+	k.define("door", Kit.mat("hovde_door", 4, Color(0.07, 0.08, 0.09), Color(1.0, 0.8, 0.55), 0.12, 0.2))
 
 
-static func _build_plinths_and_watertables(st_limestone: SurfaceTool, st_trim: SurfaceTool) -> void:
-	var c_lime_bot: Color = _Arch.encode_vcolor(0.56, 0.42, 0.0, _SUB_LIMESTONE)
-	var c_lime_top: Color = _Arch.encode_vcolor(0.92, 0.14, 0.0, _SUB_LIMESTONE)
-	var c_trim_bot: Color = _Arch.encode_vcolor(0.74, 0.24, 0.0, _SUB_TRIM)
-	var c_trim_top: Color = _Arch.encode_vcolor(0.96, 0.10, 0.0, _SUB_TRIM)
+static func _build_portico(k: Kit, f: Frame, base: float, y0: float, pa0: float, pa1: float, d_lo: float,
+		d_hi: float, dmax: float, ac: float) -> void:
+	var hp: float = base + H_MAIN
+	var top_e: float = base + PED_BASE
+	# Podium (portico floor) — limestone, from below grade to the main floor.
+	k.fbox("limestone", f, pa0, pa1, y0, hp, d_lo - 0.5, dmax)
+	k.fbox("stone", f, pa0 - 0.05, pa1 + 0.05, hp - 0.3, hp, dmax - 0.02, dmax + 0.08)
+	k.col_fbox(f, pa0, pa1, y0, hp, d_lo - 0.5, dmax)
 
-	# 1. Central Pavilion rusticated Indiana limestone plinth (Y = -0.25..+2.36)
-	_add_aabb_box(st_limestone, -14.24, 14.24, -0.25, 2.36, -14.24, 14.24, c_lime_bot, c_lime_top)
-
-	# 2. West & East Wing plinths (distinct Y = -0.23..+2.35, tucked 6cm inside pavilion plinth)
-	_add_aabb_box(st_limestone, -32.24, -14.18, -0.23, 2.35, -13.04, 13.04, c_lime_bot, c_lime_top)
-	_add_aabb_box(st_limestone, 14.18, 32.24, -0.23, 2.35, -13.04, 13.04, c_lime_bot, c_lime_top)
-
-	# 3. East & West Side Wing Projection plinths (distinct Y = -0.21..+2.34, tucked 6cm inside wing plinth)
-	_add_aabb_box(st_limestone, -32.84, -32.18, -0.21, 2.34, -7.24, 7.24, c_lime_bot, c_lime_top)
-	_add_aabb_box(st_limestone, 32.18, 32.84, -0.21, 2.34, -7.24, 7.24, c_lime_bot, c_lime_top)
-
-	# 4. Proud Plinth Watertable Caps (disjoint per section, split cleanly around South portico landing)
-	# Pavilion North/Middle cap
-	_add_aabb_box(st_trim, -14.36, 14.36, 2.36, 2.64, -14.36, 13.94, c_trim_bot, c_trim_top)
-	# Pavilion South-West & South-East cap segments (clear of portico landing X = [-10.84, +10.84])
-	_add_aabb_box(st_trim, -14.36, -10.88, 2.36, 2.64, 13.96, 14.36, c_trim_bot, c_trim_top)
-	_add_aabb_box(st_trim, 10.88, 14.36, 2.36, 2.64, 13.96, 14.36, c_trim_bot, c_trim_top)
-	# West & East Wing watertable caps (distinct Y = 2.35..2.63, tucked inside pavilion cap X)
-	_add_aabb_box(st_trim, -32.36, -14.26, 2.35, 2.63, -13.16, 13.16, c_trim_bot, c_trim_top)
-	_add_aabb_box(st_trim, 14.26, 32.36, 2.35, 2.63, -13.16, 13.16, c_trim_bot, c_trim_top)
-	# Side Wing Projection watertable caps (distinct Y = 2.34..2.62, tucked inside wing cap X)
-	_add_aabb_box(st_trim, -32.96, -32.28, 2.34, 2.62, -7.36, 7.36, c_trim_bot, c_trim_top)
-	_add_aabb_box(st_trim, 32.28, 32.96, 2.34, 2.62, -7.36, 7.36, c_trim_bot, c_trim_top)
-
-
-static func _build_brick_massing_and_pilasters(st_brick: SurfaceTool, st_trim: SurfaceTool) -> void:
-	var c_brick_bot: Color = _Arch.encode_vcolor(0.62, 0.30, 0.0, _SUB_BRICK)
-	var c_brick_top: Color = _Arch.encode_vcolor(0.98, 0.10, 0.0, _SUB_BRICK)
-	var c_trim_bot: Color = _Arch.encode_vcolor(0.72, 0.24, 0.0, _SUB_TRIM)
-	var c_trim_top: Color = _Arch.encode_vcolor(0.95, 0.10, 0.0, _SUB_TRIM)
-
-	# 1. Central Pavilion Purdue Brick (28.0m x 28.0m, Y = 2.32..16.84 tucked into plinth & cornice)
-	_add_aabb_box(st_brick, -14.00, 14.00, 2.32, 16.84, -14.00, 14.00, c_brick_bot, c_brick_top)
-
-	# 2. West & East Wings Purdue Brick (distinct Y = 2.30..16.24, tucked 6cm into central pavilion)
-	_add_aabb_box(st_brick, -32.00, -13.94, 2.30, 16.24, -12.80, 12.80, c_brick_bot, c_brick_top)
-	_add_aabb_box(st_brick, 13.94, 32.00, 2.30, 16.24, -12.80, 12.80, c_brick_bot, c_brick_top)
-
-	# 3. Hero East & West Side Wing Projections (distinct Y = 2.28..16.22, proud +0.60m on +/-X)
-	_add_aabb_box(st_brick, -32.60, -31.94, 2.28, 16.22, -7.00, 7.00, c_brick_bot, c_brick_top)
-	_add_aabb_box(st_brick, 31.94, 32.60, 2.28, 16.22, -7.00, 7.00, c_brick_bot, c_brick_top)
-
-	# 4. Re-Entrant Corner Limestone Pilasters sealing Pavilion-to-Wing transitions
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			var cx: float = sx * 14.02
-			var cz: float = sz * 12.80
-			_add_aabb_box(
-				st_trim,
-				cx - 0.18,
-				cx + 0.18,
-				2.64,
-				16.20,
-				cz - 0.18,
-				cz + 0.18,
-				c_trim_bot,
-				c_trim_top
-			)
-
-
-static func _build_belt_courses_and_quoins(st_trim: SurfaceTool) -> void:
-	var c_belt_bot: Color = _Arch.encode_vcolor(0.70, 0.28, 0.0, _SUB_TRIM)
-	var c_belt_top: Color = _Arch.encode_vcolor(0.98, 0.08, 0.0, _SUB_TRIM)
-	var c_quoin_bot: Color = _Arch.encode_vcolor(0.76, 0.22, 0.0, _SUB_TRIM)
-	var c_quoin_top: Color = _Arch.encode_vcolor(0.96, 0.10, 0.0, _SUB_TRIM)
-
-	# 1. Horizontal Belt Stringcourses (2F & 3F) — proud +0.16m, strictly clear of windows & pilasters
-	var pav_bands: Array[Vector2] = [Vector2(6.66, 7.04), Vector2(11.16, 11.44)]
-	for band_idx: int in range(pav_bands.size()):
-		var y0: float = pav_bands[band_idx].x
-		var y1: float = pav_bands[band_idx].y
-		# Pavilion North face
-		_add_aabb_box(st_trim, -14.16, 14.16, y0, y1, -14.16, -13.94, c_belt_bot, c_belt_top)
-		# Pavilion South face (2F band split around Executive Balcony doorway X in [-2.34, +2.34])
-		if band_idx == 0:
-			_add_aabb_box(st_trim, -14.16, -2.36, y0, y1, 13.94, 14.16, c_belt_bot, c_belt_top)
-			_add_aabb_box(st_trim, 2.36, 14.16, y0, y1, 13.94, 14.16, c_belt_bot, c_belt_top)
+	# Recessed limestone wall behind the colonnade (3 doors + windows, 5 bays).
+	var wall_d: float = d_hi
+	var n_bays := 5
+	var col_a0: float = pa0 + 0.95
+	var col_a1: float = pa1 - 0.95
+	var step: float = (col_a1 - col_a0) / float(n_bays)
+	var openings: Array = []
+	var wopt := {
+		"glass_key": "glass", "frame_key": "frame", "reveal_key": "limestone", "sill_key": "limestone",
+		"depth": 0.25, "frame_w": 0.075, "mull_v": 1, "mull_h": 2, "sill_proj": 0.06,
+	}
+	for i in n_bays:
+		var a: float = col_a0 + step * (float(i) + 0.5)
+		if i >= 1 and i <= 3:
+			var dopt := wopt.duplicate()
+			dopt["glass_key"] = "door"
+			dopt["mull_v"] = 1
+			dopt["mull_h"] = 1
+			dopt["arch"] = false
+			openings.append(k.window(f, a, hp, 1.75, 3.35, wall_d, dopt))
+			# transom
+			openings.append(k.window(f, a, hp + 3.55, 1.75, 0.75, wall_d, wopt))
 		else:
-			_add_aabb_box(st_trim, -14.16, 14.16, y0, y1, 13.94, 14.16, c_belt_bot, c_belt_top)
-		# Pavilion East & West upper exposed sides (tucked cleanly between N/S bars)
-		_add_aabb_box(st_trim, -14.16, -13.94, y0, y1, -13.92, -13.00, c_belt_bot, c_belt_top)
-		_add_aabb_box(st_trim, -14.16, -13.94, y0, y1, 13.00, 13.92, c_belt_bot, c_belt_top)
-		_add_aabb_box(st_trim, 13.94, 14.16, y0, y1, -13.92, -13.00, c_belt_bot, c_belt_top)
-		_add_aabb_box(st_trim, 13.94, 14.16, y0, y1, 13.00, 13.92, c_belt_bot, c_belt_top)
-
-		# Wings (distinct Y = y0 - 0.02 .. y1 - 0.02)
-		var wy0: float = y0 - 0.02
-		var wy1: float = y1 - 0.02
-		for sx: float in [-1.0, 1.0]:
-			var wx_in: float = sx * 14.22
-			var wx_out: float = sx * 32.16
-			var x_lo: float = minf(wx_in, wx_out)
-			var x_hi: float = maxf(wx_in, wx_out)
-			# Wing North & South belt bars
-			_add_aabb_box(st_trim, x_lo, x_hi, wy0, wy1, -12.96, -12.74, c_belt_bot, c_belt_top)
-			_add_aabb_box(st_trim, x_lo, x_hi, wy0, wy1, 12.74, 12.96, c_belt_bot, c_belt_top)
-			# Wing outer E/W face bars (split around Side Projection Z in [-7.00, +7.00])
-			var x_e0: float = 31.94 if sx > 0.0 else -32.16
-			var x_e1: float = 32.16 if sx > 0.0 else -31.94
-			_add_aabb_box(st_trim, x_e0, x_e1, wy0, wy1, -12.72, -7.04, c_belt_bot, c_belt_top)
-			_add_aabb_box(st_trim, x_e0, x_e1, wy0, wy1, 7.04, 12.72, c_belt_bot, c_belt_top)
-
-			# Side Projection belt bars (distinct Y = y0 - 0.04 .. y1 - 0.04)
-			var sy0: float = y0 - 0.04
-			var sy1: float = y1 - 0.04
-			var sp_x0: float = 32.54 if sx > 0.0 else -32.76
-			var sp_x1: float = 32.76 if sx > 0.0 else -32.54
-			_add_aabb_box(st_trim, sp_x0, sp_x1, sy0, sy1, -7.16, 7.16, c_belt_bot, c_belt_top)
-			var sr_x0: float = 32.02 if sx > 0.0 else -32.52
-			var sr_x1: float = 32.52 if sx > 0.0 else -32.02
-			_add_aabb_box(st_trim, sr_x0, sr_x1, sy0, sy1, -7.16, -6.94, c_belt_bot, c_belt_top)
-			_add_aabb_box(st_trim, sr_x0, sr_x1, sy0, sy1, 6.94, 7.16, c_belt_bot, c_belt_top)
-
-	# 2. Alternating Corner Ashlar Quoins (Pavilion corners, Wing outer corners, Side Projection corners)
-	var quoin_corners: Array[Dictionary] = [
-		{"x": -14.00, "z": -14.00, "sx": -1.0, "sz": -1.0, "y_max": 16.32},
-		{"x": 14.00, "z": -14.00, "sx": 1.0, "sz": -1.0, "y_max": 16.32},
-		{"x": -14.00, "z": 14.00, "sx": -1.0, "sz": 1.0, "y_max": 16.32},
-		{"x": 14.00, "z": 14.00, "sx": 1.0, "sz": 1.0, "y_max": 16.32},
-		{"x": -32.00, "z": -12.80, "sx": -1.0, "sz": -1.0, "y_max": 15.72},
-		{"x": 32.00, "z": -12.80, "sx": 1.0, "sz": -1.0, "y_max": 15.72},
-		{"x": -32.00, "z": 12.80, "sx": -1.0, "sz": 1.0, "y_max": 15.72},
-		{"x": 32.00, "z": 12.80, "sx": 1.0, "sz": 1.0, "y_max": 15.72},
-		{"x": -32.60, "z": -7.00, "sx": -1.0, "sz": -1.0, "y_max": 15.72},
-		{"x": 32.60, "z": -7.00, "sx": 1.0, "sz": -1.0, "y_max": 15.72},
-		{"x": -32.60, "z": 7.00, "sx": -1.0, "sz": 1.0, "y_max": 15.72},
-		{"x": 32.60, "z": 7.00, "sx": 1.0, "sz": 1.0, "y_max": 15.72},
-	]
-
-	for qinfo: Dictionary in quoin_corners:
-		var cx: float = float(qinfo["x"])
-		var cz: float = float(qinfo["z"])
-		var sx: float = float(qinfo["sx"])
-		var sz: float = float(qinfo["sz"])
-		var y_max: float = float(qinfo["y_max"])
-		var course: int = 0
-		var y_cur: float = 2.74
-		while y_cur + 0.44 <= y_max:
-			var y_top: float = y_cur + 0.44
-			# Skip courses intersecting 2F or 3F belt stringcourses
-			var hits_2f: bool = y_top >= 6.56 and y_cur <= 7.10
-			var hits_3f: bool = y_top >= 11.06 and y_cur <= 11.50
-			if not hits_2f and not hits_3f:
-				var len_x: float = 0.80 if (course % 2 == 0) else 0.50
-				var len_z: float = 0.50 if (course % 2 == 0) else 0.80
-				var x_out: float = cx + sx * 0.10
-				var x_in: float = cx - sx * (len_x - 0.10)
-				var z_out: float = cz + sz * 0.10
-				var z_in: float = cz - sz * (len_z - 0.10)
-				_add_aabb_box(
-					st_trim,
-					minf(x_in, x_out),
-					maxf(x_in, x_out),
-					y_cur,
-					y_top,
-					minf(z_in, z_out),
-					maxf(z_in, z_out),
-					c_quoin_bot,
-					c_quoin_top
-				)
-			y_cur += 0.50
-			course += 1
-
-
-static func _build_cornices_roofs_and_chimneys(
-	st_brick: SurfaceTool,
-	st_trim: SurfaceTool,
-	st_dark_metal: SurfaceTool
-) -> void:
-	var c_cornice: Color = _Arch.encode_vcolor(0.76, 0.30, 0.0, _SUB_TRIM)
-	var c_roof_bot: Color = _Arch.encode_vcolor(0.58, 0.32, 0.0, _SUB_METAL)
-	var c_roof_top: Color = _Arch.encode_vcolor(0.92, 0.12, 0.0, _SUB_METAL)
-	var c_brick_bot: Color = _Arch.encode_vcolor(0.68, 0.28, 0.0, _SUB_BRICK)
-	var c_brick_top: Color = _Arch.encode_vcolor(0.96, 0.14, 0.0, _SUB_BRICK)
-	var c_cap_bot: Color = _Arch.encode_vcolor(0.76, 0.22, 0.0, _SUB_TRIM)
-	var c_cap_top: Color = _Arch.encode_vcolor(0.98, 0.08, 0.0, _SUB_TRIM)
-
-	# 1. Central Pavilion Corbeled Cornice (Y = 16.80..17.70)
-	_Arch.add_corbeled_cornice(
-		st_trim,
-		Vector3(0.0, 16.80, 0.0),
-		Vector2(28.0, 28.0),
-		3,
-		0.30,
-		0.24,
-		c_cornice
-	)
-
-	# 2. West & East Wing Corbeled Cornices (Y = 16.20..17.04)
-	_Arch.add_corbeled_cornice(
-		st_trim,
-		Vector3(-23.02, 16.20, 0.0),
-		Vector2(17.96, 25.60),
-		3,
-		0.28,
-		0.22,
-		c_cornice
-	)
-	_Arch.add_corbeled_cornice(
-		st_trim,
-		Vector3(23.02, 16.20, 0.0),
-		Vector2(17.96, 25.60),
-		3,
-		0.28,
-		0.22,
-		c_cornice
-	)
-
-	# 3. Hipped Slate/Zinc Roofs (tucked 4cm inside cornice crowns -> zero coplanar overlap)
-	# Central Pavilion Roof: Y = 17.66..20.30 (canonical 20.3m ridge)
-	_Arch.add_tapered_prism(
-		st_dark_metal,
-		Vector3(0.0, 17.66, 0.0),
-		Vector2(28.60, 28.60),
-		Vector2(14.00, 12.00),
-		2.64,
-		c_roof_bot,
-		c_roof_top,
-		0.5
-	)
-	# West & East Wing Hipped Roofs: Y = 17.00..19.30
-	_Arch.add_tapered_prism(
-		st_dark_metal,
-		Vector3(-23.02, 17.00, 0.0),
-		Vector2(18.50, 26.00),
-		Vector2(10.00, 14.00),
-		2.30,
-		c_roof_bot,
-		c_roof_top,
-		0.5
-	)
-	_Arch.add_tapered_prism(
-		st_dark_metal,
-		Vector3(23.02, 17.00, 0.0),
-		Vector2(18.50, 26.00),
-		Vector2(10.00, 14.00),
-		2.30,
-		c_roof_bot,
-		c_roof_top,
-		0.5
-	)
-
-	# 4. Four Georgian Brick Chimneys w/ Limestone Caps & Metal Flue Crowns
-	var chimney_xs: Array[float] = [-27.5, -19.5, 19.5, 27.5]
-	for idx: int in range(chimney_xs.size()):
-		var cx: float = chimney_xs[idx]
-		var cz: float = -5.0 if (idx % 2 == 0) else 5.0
-		_add_aabb_box(st_brick, cx - 0.90, cx + 0.90, 18.60, 21.20, cz - 0.65, cz + 0.65, c_brick_bot, c_brick_top)
-		_add_aabb_box(st_trim, cx - 1.02, cx + 1.02, 21.20, 21.48, cz - 0.77, cz + 0.77, c_cap_bot, c_cap_top)
-		_add_aabb_box(st_dark_metal, cx - 0.70, cx + 0.70, 21.48, 21.64, cz - 0.45, cz + 0.45, c_roof_bot, c_roof_top)
-
-
-static func _build_south_ionic_portico(
-	st_limestone: SurfaceTool,
-	st_trim: SurfaceTool,
-	st_portico: SurfaceTool,
-	st_dark_metal: SurfaceTool,
-	st_bronze: SurfaceTool,
-	st_window_warm: SurfaceTool
-) -> void:
-	var c_lime_bot: Color = _Arch.encode_vcolor(0.58, 0.36, 0.0, _SUB_LIMESTONE)
-	var c_lime_top: Color = _Arch.encode_vcolor(0.94, 0.12, 0.0, _SUB_LIMESTONE)
-	var c_port_bot: Color = _Arch.encode_vcolor(0.76, 0.22, 0.0, _SUB_PORTICO)
-	var c_port_top: Color = _Arch.encode_vcolor(1.00, 0.08, 0.0, _SUB_PORTICO)
-	var c_trim_bot: Color = _Arch.encode_vcolor(0.74, 0.22, 0.0, _SUB_TRIM)
-	var c_trim_top: Color = _Arch.encode_vcolor(0.96, 0.10, 0.0, _SUB_TRIM)
-	var c_metal_bot: Color = _Arch.encode_vcolor(0.54, 0.24, 0.0, _SUB_METAL)
-	var c_metal_top: Color = _Arch.encode_vcolor(0.86, 0.12, 0.0, _SUB_METAL)
-	var c_bronze_bot: Color = _Arch.encode_vcolor(0.74, 0.18, 0.0, _SUB_BRONZE)
-	var c_bronze_top: Color = _Arch.encode_vcolor(1.00, 0.06, 0.0, _SUB_BRONZE)
-	var c_win: Color = _Arch.encode_vcolor(0.95, 0.05, 0.0, _SUB_WINDOW)
-
-	# 1. South Portico Deck Base & Landing Cap (Y_top = +2.40m exact deck grade)
-	_add_aabb_box(st_limestone, -10.80, 10.80, -0.23, 2.35, 14.20, 19.60, c_lime_bot, c_lime_top)
-	_add_aabb_box(st_limestone, -10.84, 10.84, 2.35, 2.40, 13.96, 19.64, c_lime_bot, c_lime_top)
-
-	# 2. Nine Ceremonial South Steps (10 equal 0.24m rises: grade 0.0 -> deck 2.40m, Z = 19.60..23.20)
-	for k: int in range(9):
-		var step_top: float = 2.40 - float(k + 1) * 0.24
-		var z0: float = 19.60 + float(k) * 0.40
-		var z1: float = z0 + 0.40
-		_add_aabb_box(st_limestone, -8.20, 8.20, -0.25, step_top, z0, z1, c_lime_bot, c_lime_top)
-
-	# Flanking Limestone Stair Cheek Walls w/ Proud Coping
-	for sx: float in [-1.0, 1.0]:
-		var x0: float = 8.20 if sx > 0.0 else -9.14
-		var x1: float = 9.14 if sx > 0.0 else -8.20
-		_add_aabb_box(st_limestone, x0, x1, -0.24, 3.10, 19.64, 23.28, c_lime_bot, c_lime_top)
-		_add_aabb_box(st_trim, x0 - 0.06, x1 + 0.06, 3.10, 3.26, 19.60, 23.34, c_trim_bot, c_trim_top)
-
-	# 3. Four Monumental Fluted Ionic Limestone Columns (Y = 2.40..13.80, volutes naturally face +Z)
-	var col_xs: Array[float] = [-7.80, -2.85, 2.85, 7.80]
-	for cx: float in col_xs:
-		_Arch.add_fluted_column(
-			st_portico,
-			Vector3(cx, 2.40, 18.30),
-			0.65,
-			11.40,
-			16,
-			&"ionic",
-			c_port_bot,
-			c_port_top
-		)
-
-	# Two Engaged South Wall Pilasters behind outer Ionic columns (tucked to Z=13.88, clear of belt stringcourse Z=13.94)
-	for sx: float in [-1.0, 1.0]:
-		var px: float = sx * 7.80
-		_add_aabb_box(st_portico, px - 0.55, px + 0.55, 2.40, 13.80, 13.88, 14.32, c_port_bot, c_port_top)
-
-	# 4. Portico Entablature (Architrave + Frieze + Bed Moulding, tucked 15cm into Z = +14.00)
-	_add_aabb_box(st_portico, -9.40, 9.40, 13.80, 14.42, 13.85, 19.20, c_port_bot, c_port_top)
-	_add_aabb_box(st_portico, -9.30, 9.30, 14.42, 15.16, 13.87, 19.16, c_port_bot, c_port_top)
-	_add_aabb_box(st_portico, -9.60, 9.60, 15.16, 15.60, 13.83, 19.38, c_port_bot, c_port_top)
-	# Bronze Purdue Administration Frieze Nameplate
-	_add_aabb_box(st_bronze, -6.20, 6.20, 14.62, 14.96, 19.16, 19.24, c_bronze_bot, c_bronze_top)
-
-	# 5. Grand South Gabled Pediment (facing +Z, tucked 15cm inside Pavilion wall)
-	_Arch.add_gabled_pediment(
-		st_portico,
-		Vector3(0.0, 15.60, 16.65),
-		19.40,
-		3.50,
-		5.60,
-		Vector3.BACK,
-		_Arch.encode_vcolor(0.90, 0.14, 0.0, _SUB_PORTICO)
-	)
-	# Bronze Purdue Seal Medallion centered in recessed South tympanum (tympanum front = +19.00)
-	var med_basis := Basis(Vector3.RIGHT, PI * 0.5)
-	_Arch.add_cylinder(
-		st_bronze,
-		Vector3(0.0, 17.15, 19.04),
-		0.78,
-		0.74,
-		0.14,
-		20,
-		true,
-		true,
-		c_bronze_bot,
-		c_bronze_top,
-		med_basis
-	)
-
-	# 6. Grand 1F South Entry Portal (beneath 2F Executive Balcony soffit Y = 4.90)
-	# Limestone portal jambs & header
-	_add_aabb_box(st_trim, -2.18, -1.68, 2.40, 4.88, 13.94, 14.28, c_trim_bot, c_trim_top)
-	_add_aabb_box(st_trim, 1.68, 2.18, 2.40, 4.88, 13.94, 14.28, c_trim_bot, c_trim_top)
-	# Recessed double bronze doors + central mullion + warm entry transom
-	_add_aabb_box(st_bronze, -1.58, -0.06, 2.40, 4.54, 14.02, 14.16, c_bronze_bot, c_bronze_top)
-	_add_aabb_box(st_bronze, 0.06, 1.58, 2.40, 4.54, 14.02, 14.16, c_bronze_bot, c_bronze_top)
-	_add_aabb_box(st_dark_metal, -0.05, 0.05, 2.40, 4.54, 14.04, 14.20, c_metal_bot, c_metal_top)
-	_add_aabb_box(st_dark_metal, -1.66, 1.66, 4.54, 4.62, 14.02, 14.22, c_metal_bot, c_metal_top)
-	_add_aabb_box(st_window_warm, -1.62, 1.62, 4.62, 4.88, 14.02, 14.09, c_win, c_win)
-
-	# 7. Walkable 2F Executive Balcony (Y_top = 5.20m, supporting Socket_Log_BS08 at (0, 5.50, 15.20))
-	_add_aabb_box(st_limestone, -5.40, 5.40, 4.90, 5.20, 13.96, 16.30, c_lime_bot, c_lime_top)
-	# Decorative limestone corbel brackets beneath balcony
-	for bx: float in [-4.50, -1.80, 1.80, 4.50]:
-		_add_aabb_box(st_trim, bx - 0.22, bx + 0.22, 4.46, 4.90, 14.00, 15.80, c_trim_bot, c_trim_top)
-	# Balcony Metal Balustrade (non-overlapping corner newels, top/bottom rails & balusters)
-	for sx: float in [-1.0, 1.0]:
-		var nx0: float = 5.24 if sx > 0.0 else -5.36
-		var nx1: float = 5.36 if sx > 0.0 else -5.24
-		# Front corner newels
-		_add_aabb_box(st_dark_metal, nx0, nx1, 5.20, 6.30, 16.14, 16.26, c_metal_bot, c_metal_top)
-		# Wall return posts
-		_add_aabb_box(st_dark_metal, nx0, nx1, 5.20, 6.30, 14.04, 14.16, c_metal_bot, c_metal_top)
-		# Side top & bottom rails strictly between wall post & front newel
-		_add_aabb_box(st_dark_metal, nx0 + 0.02, nx1 - 0.02, 6.16, 6.25, 14.16, 16.14, c_metal_bot, c_metal_top)
-		_add_aabb_box(st_dark_metal, nx0 + 0.02, nx1 - 0.02, 5.24, 5.32, 14.16, 16.14, c_metal_bot, c_metal_top)
-		# Side balusters
-		for bz: float in [14.60, 15.15, 15.70]:
-			_add_aabb_box(st_dark_metal, nx0 + 0.03, nx1 - 0.03, 5.32, 6.16, bz - 0.03, bz + 0.03, c_metal_bot, c_metal_top)
-	# Front top & bottom rails strictly between corner newels
-	_add_aabb_box(st_dark_metal, -5.24, 5.24, 6.16, 6.25, 16.16, 16.24, c_metal_bot, c_metal_top)
-	_add_aabb_box(st_dark_metal, -5.24, 5.24, 5.24, 5.32, 16.16, 16.24, c_metal_bot, c_metal_top)
-	# Front balusters
-	for bi: int in range(17):
-		var bx: float = -4.80 + float(bi) * 0.60
-		_add_aabb_box(st_dark_metal, bx - 0.03, bx + 0.03, 5.32, 6.16, 16.17, 16.23, c_metal_bot, c_metal_top)
-
-	# 2F Executive Suite French Balcony Doorway (Y = 5.20..8.60)
-	_add_aabb_box(st_trim, -2.18, -1.72, 5.20, 8.58, 13.94, 14.26, c_trim_bot, c_trim_top)
-	_add_aabb_box(st_trim, 1.72, 2.18, 5.20, 8.58, 13.94, 14.26, c_trim_bot, c_trim_top)
-	_add_aabb_box(st_trim, -2.32, 2.32, 8.58, 8.94, 13.92, 14.32, c_trim_bot, c_trim_top)
-	_add_aabb_box(st_window_warm, -1.68, 1.68, 5.24, 8.54, 14.02, 14.07, c_win, c_win)
-	_Arch.add_window_mullion_grid(
-		st_dark_metal,
-		Vector3(0.0, 6.89, 14.10),
-		3.40,
-		3.34,
-		4,
-		3,
-		0.22,
-		0.08,
-		Vector3.BACK,
-		_Arch.encode_vcolor(0.64, 0.18, 0.0, _SUB_METAL)
-	)
-
-
-static func _build_east_west_side_articulation(st_portico: SurfaceTool) -> void:
-	# Hero East (+X) & West (-X) side-wing pavilions (close-up hero facade for VP03!)
-	var c_port_bot: Color = _Arch.encode_vcolor(0.76, 0.22, 0.0, _SUB_PORTICO)
-	var c_port_top: Color = _Arch.encode_vcolor(1.00, 0.08, 0.0, _SUB_PORTICO)
-	var c_ped: Color = _Arch.encode_vcolor(0.90, 0.14, 0.0, _SUB_PORTICO)
-
-	var pilaster_zs: Array[float] = [-6.20, -2.20, 2.20, 6.20]
-	for sx: float in [-1.0, 1.0]:
-		# 4 Fluted/Articulated Limestone Pilasters per side standing on Side Projection cap (Y = 2.62..16.26)
-		# Inner tuck X=+/-32.48 stays clear of Side Projection belt stringcourse X=+/-32.54; base top Y=3.20 clear of quoin Y=3.24.
-		var x_inner: float = sx * 32.48
-		var x_outer: float = sx * 32.88
-		var x0: float = minf(x_inner, x_outer)
-		var x1: float = maxf(x_inner, x_outer)
-		for pz: float in pilaster_zs:
-			# Base pedestal block
-			_add_aabb_box(st_portico, x0 - 0.04, x1 + 0.04, 2.62, 3.20, pz - 0.48, pz + 0.48, c_port_bot, c_port_top)
-			# Pilaster shaft
-			_add_aabb_box(st_portico, x0, x1, 3.20, 15.56, pz - 0.38, pz + 0.38, c_port_bot, c_port_top)
-			# Pilaster Ionic-style capital necking & abacus
-			_add_aabb_box(st_portico, x0 - 0.04, x1 + 0.04, 15.56, 15.96, pz - 0.46, pz + 0.46, c_port_bot, c_port_top)
-			_add_aabb_box(st_portico, x0 - 0.06, x1 + 0.06, 15.96, 16.26, pz - 0.54, pz + 0.54, c_port_bot, c_port_top)
-
-		# Classical Side Gabled Pediment (base_y = 16.26 distinct from wing cornice 16.20 & brick 16.22/16.24)
-		var facing: Vector3 = Vector3.RIGHT if sx > 0.0 else Vector3.LEFT
-		_Arch.add_gabled_pediment(
-			st_portico,
-			Vector3(sx * 32.10, 16.26, 0.0),
-			14.20,
-			2.35,
-			1.60,
-			facing,
-			c_ped
-		)
-
-
-static func _emit_georgian_window(
-	st_trim: SurfaceTool,
-	st_dark_metal: SurfaceTool,
-	st_window_warm: SurfaceTool,
-	st_window_cool: SurfaceTool,
-	wall_pt: Vector3,
-	normal_dir: Vector3,
-	width: float,
-	height: float,
-	cols: int,
-	rows: int,
-	is_cool: bool
-) -> void:
-	# Zero-Z-fighting 10-plane offset formula along outward unit normal N:
-	# Wall = 0.000, Mullion grid center = +0.100 (fd=0.24, bw=0.09 -> frame [-0.020, +0.220],
-	# mullions [-0.008, +0.160], transoms [+0.002, +0.150], sill +0.297),
-	# Lit glass pane center = +0.045 (thickness 0.050 -> [+0.020, +0.070]).
-	var n: Vector3 = normal_dir.normalized()
-	var right: Vector3 = Vector3.UP.cross(n).normalized()
-	if right.length_squared() < 0.5:
-		right = Vector3.RIGHT
-	var basis := Basis(right, Vector3.UP, n)
-	if basis.determinant() < 0.0:
-		basis = Basis(-right, Vector3.UP, n)
-
-	var bw: float = 0.09
-	var glass_w: float = maxf(width - 2.0 * bw - 0.02, 0.20)
-	var glass_h: float = maxf(height - 2.0 * bw - 0.02, 0.20)
-	var st_glass: SurfaceTool = st_window_cool if is_cool else st_window_warm
-	var c_glass: Color = _Arch.encode_vcolor(0.95, 0.04, 0.0, _SUB_WINDOW)
-	_Arch.add_box(
-		st_glass,
-		wall_pt + n * 0.045,
-		Vector3(glass_w, glass_h, 0.050),
-		c_glass,
-		c_glass,
-		1.0,
-		basis
-	)
-
-	_Arch.add_window_mullion_grid(
-		st_dark_metal,
-		wall_pt + n * 0.100,
-		width,
-		height,
-		cols,
-		rows,
-		0.24,
-		bw,
-		n,
-		_Arch.encode_vcolor(0.65, 0.20, 0.0, _SUB_METAL)
-	)
-
-	# Flat-arch Indiana limestone keystoned lintel header above window (zero overlap with frame top)
-	var lintel_h: float = 0.28
-	var lintel_w: float = width + 0.24
-	var lintel_c: Vector3 = wall_pt + Vector3(0.0, 0.5 * height + 0.5 * lintel_h + 0.01, 0.0) + n * 0.07
-	var c_lt_bot: Color = _Arch.encode_vcolor(0.76, 0.22, 0.0, _SUB_TRIM)
-	var c_lt_top: Color = _Arch.encode_vcolor(0.96, 0.08, 0.0, _SUB_TRIM)
-	_Arch.add_box(st_trim, lintel_c, Vector3(lintel_w, lintel_h, 0.18), c_lt_bot, c_lt_top, 1.0, basis)
-	# Central proud keystone
-	var key_c: Vector3 = wall_pt + Vector3(0.0, 0.5 * height + 0.5 * lintel_h + 0.03, 0.0) + n * 0.14
-	_Arch.add_box(st_trim, key_c, Vector3(0.30, lintel_h + 0.10, 0.12), c_lt_bot, c_lt_top, 1.0, basis)
-
-
-static func _build_all_windows(
-	st_trim: SurfaceTool,
-	st_dark_metal: SurfaceTool,
-	st_window_warm: SurfaceTool,
-	st_window_cool: SurfaceTool
-) -> void:
-	# Floor window band centers & heights:
-	# 1F: Y=4.65 (h=2.85 -> 3.225..6.075), 2F: Y=9.05 (h=2.85 -> 7.625..10.475), 3F: Y=13.55 (h=2.35 -> 12.375..14.725)
-	var floor_ys: Array[float] = [4.65, 9.05, 13.55]
-	var floor_hs: Array[float] = [2.85, 2.85, 2.35]
-	var win_w: float = 1.95
-	var win_idx: int = 0
-
-	# --- 1. SOUTH FACADE (+Z) ---
-	# Wing bays on Z = +12.80 (4 bays per wing x 3 floors = 24 windows)
-	var wing_xs: Array[float] = [-29.2, -25.1, -21.0, -16.9, 16.9, 21.0, 25.1, 29.2]
-	for fi: int in range(3):
-		for wx: float in wing_xs:
-			var cool: bool = (fi >= 1) and ((win_idx % 7) == 2)
-			_emit_georgian_window(
-				st_trim, st_dark_metal, st_window_warm, st_window_cool,
-				Vector3(wx, floor_ys[fi], 12.80),
-				Vector3.BACK,
-				win_w,
-				floor_hs[fi],
-				2,
-				3 if fi < 2 else 2,
-				cool
-			)
-			win_idx += 1
-
-	# Pavilion South bays on Z = +14.00 (outside portico + clear bays inside portico)
-	# Outer Pavilion bays at X = +/-11.35 (all 3 floors, clear of pediment eave +/-10.15 & quoins +/-13.18)
-	for fi: int in range(3):
-		for wx: float in [-11.35, 11.35]:
-			var cool: bool = (fi == 2) and (wx > 0.0)
-			_emit_georgian_window(
-				st_trim, st_dark_metal, st_window_warm, st_window_cool,
-				Vector3(wx, floor_ys[fi], 14.00),
-				Vector3.BACK,
-				win_w,
-				floor_hs[fi],
-				2,
-				3 if fi < 2 else 2,
-				cool
-			)
-			win_idx += 1
-	# Portico 1F flanking windows strictly below balcony soffit (Y = 2.68..4.52)
-	for wx: float in [-4.20, 4.20]:
-		_emit_georgian_window(
-			st_trim, st_dark_metal, st_window_warm, st_window_cool,
-			Vector3(wx, 3.60, 14.00),
-			Vector3.BACK,
-			1.80,
-			1.84,
-			2,
-			2,
-			false
-		)
-		win_idx += 1
-	# Portico 2F flanking windows (Y = 7.62..10.48, clear of balcony French doors & engaged pilasters)
-	for wx: float in [-4.80, 4.80]:
-		_emit_georgian_window(
-			st_trim, st_dark_metal, st_window_warm, st_window_cool,
-			Vector3(wx, 9.05, 14.00),
-			Vector3.BACK,
-			1.90,
-			2.85,
-			2,
-			3,
-			false
-		)
-		win_idx += 1
-	# Portico 3F clerestory windows strictly below Entablature (Y = 11.75..13.35)
-	for wx: float in [-4.80, 0.0, 4.80]:
-		_emit_georgian_window(
-			st_trim, st_dark_metal, st_window_warm, st_window_cool,
-			Vector3(wx, 12.55, 14.00),
-			Vector3.BACK,
-			1.80,
-			1.50,
-			2,
-			2,
-			wx == 0.0
-		)
-		win_idx += 1
-
-	# --- 2. NORTH FACADE (-Z) ---
-	# Wings Z = -12.80 (8 bays x 3 floors = 24) + Pavilion Z = -14.00 (5 bays x 3 floors = 15) -> 39 windows
-	var pav_north_xs: Array[float] = [-10.4, -5.2, 0.0, 5.2, 10.4]
-	for fi: int in range(3):
-		for wx: float in wing_xs:
-			var cool: bool = (fi >= 1) and ((win_idx % 6) == 1)
-			_emit_georgian_window(
-				st_trim, st_dark_metal, st_window_warm, st_window_cool,
-				Vector3(wx, floor_ys[fi], -12.80),
-				Vector3.FORWARD,
-				win_w,
-				floor_hs[fi],
-				2,
-				3 if fi < 2 else 2,
-				cool
-			)
-			win_idx += 1
-		for wx: float in pav_north_xs:
-			var cool: bool = (fi == 1) and (absf(wx) < 1.0)
-			_emit_georgian_window(
-				st_trim, st_dark_metal, st_window_warm, st_window_cool,
-				Vector3(wx, floor_ys[fi], -14.00),
-				Vector3.FORWARD,
-				win_w,
-				floor_hs[fi],
-				2,
-				3 if fi < 2 else 2,
-				cool
-			)
-			win_idx += 1
-
-	# --- 3. EAST (+X) & WEST (-X) FACADES (15 windows per side — HERO for VP03!) ---
-	# Outer wing bays at Z = +/-9.80 sit on X = +/-32.00;
-	# Central side projection bays at Z = -4.20, 0.0, +4.20 sit on X = +/-32.60 cleanly between pilasters (+/-6.2, +/-2.2)!
-	var side_bays: Array[Dictionary] = [
-		{"z": -9.80, "x_abs": 32.00},
-		{"z": -4.20, "x_abs": 32.60},
-		{"z": 0.00, "x_abs": 32.60},
-		{"z": 4.20, "x_abs": 32.60},
-		{"z": 9.80, "x_abs": 32.00},
-	]
-	for sx: float in [-1.0, 1.0]:
-		var norm: Vector3 = Vector3.RIGHT if sx > 0.0 else Vector3.LEFT
-		for fi: int in range(3):
-			for bay: Dictionary in side_bays:
-				var wz: float = float(bay["z"])
-				var wx: float = sx * float(bay["x_abs"])
-				var cool: bool = (fi == 2) and (absf(wz) > 8.0)
-				_emit_georgian_window(
-					st_trim, st_dark_metal, st_window_warm, st_window_cool,
-					Vector3(wx, floor_ys[fi], wz),
-					norm,
-					1.85,
-					floor_hs[fi],
-					2,
-					3 if fi < 2 else 2,
-					cool
-				)
-				win_idx += 1
-
-
-static func _build_roof_cupola(
-	st_limestone: SurfaceTool,
-	st_trim: SurfaceTool,
-	st_dark_metal: SurfaceTool,
-	st_bronze: SurfaceTool,
-	st_beacon: SurfaceTool
-) -> void:
-	var c_lime_bot: Color = _Arch.encode_vcolor(0.70, 0.24, 0.0, _SUB_LIMESTONE)
-	var c_lime_top: Color = _Arch.encode_vcolor(0.96, 0.08, 0.0, _SUB_LIMESTONE)
-	var c_trim_bot: Color = _Arch.encode_vcolor(0.76, 0.22, 0.0, _SUB_TRIM)
-	var c_trim_top: Color = _Arch.encode_vcolor(0.98, 0.08, 0.0, _SUB_TRIM)
-	var c_metal: Color = _Arch.encode_vcolor(0.62, 0.20, 0.0, _SUB_METAL)
-	var c_bronze_bot: Color = _Arch.encode_vcolor(0.74, 0.16, 0.0, _SUB_BRONZE)
-	var c_bronze_top: Color = _Arch.encode_vcolor(1.00, 0.04, 0.0, _SUB_BRONZE)
-	var c_beacon: Color = _Arch.encode_vcolor(1.00, 0.00, 0.0, _SUB_WINDOW)
-
-	# 1. Square Limestone Pedestal (Y = 20.20..21.10, tucked 10cm into Pavilion roof top 20.30) + Cap (21.10..21.24)
-	_add_aabb_box(st_limestone, -2.70, 2.70, 20.20, 21.10, -2.70, 2.70, c_lime_bot, c_lime_top)
-	_add_aabb_box(st_trim, -2.82, 2.82, 21.10, 21.24, -2.82, 2.82, c_trim_bot, c_trim_top)
-
-	# 2. Four Corner Lantern Piers (X/Z in [+/-1.30, +/-2.20], Y = 21.24..23.70)
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			var x0: float = 1.30 if sx > 0.0 else -2.20
-			var x1: float = 2.20 if sx > 0.0 else -1.30
-			var z0: float = 1.30 if sz > 0.0 else -2.20
-			var z1: float = 2.20 if sz > 0.0 else -1.30
-			_add_aabb_box(st_limestone, x0, x1, 21.24, 23.70, z0, z1, c_lime_bot, c_lime_top)
-
-	# 3. Four Semicircular Voussoir Arched Lantern Openings (even segments = 12!)
-	var c_arch: Color = _Arch.encode_vcolor(0.88, 0.16, 0.0, _SUB_LIMESTONE)
-	var arch_specs: Array[Dictionary] = [
-		{"pos": Vector3(0.0, 21.24, 1.82), "axis": Vector3.BACK},
-		{"pos": Vector3(0.0, 21.24, -1.82), "axis": Vector3.FORWARD},
-		{"pos": Vector3(1.82, 21.24, 0.0), "axis": Vector3.RIGHT},
-		{"pos": Vector3(-1.82, 21.24, 0.0), "axis": Vector3.LEFT},
-	]
-	for spec: Dictionary in arch_specs:
-		_Arch.add_voussoir_arch(
-			st_limestone,
-			spec["pos"] as Vector3,
-			1.84,
-			2.16,
-			0.54,
-			0.24,
-			12,
-			spec["axis"] as Vector3,
-			false,
-			c_arch
-		)
-
-	# Thin decorative lower louver sills inside the 4 arched openings
-	_add_aabb_box(st_dark_metal, -0.88, 0.88, 21.26, 21.52, 1.72, 1.92, c_metal, c_metal)
-	_add_aabb_box(st_dark_metal, -0.88, 0.88, 21.26, 21.52, -1.92, -1.72, c_metal, c_metal)
-	_add_aabb_box(st_dark_metal, 1.72, 1.92, 21.26, 21.52, -0.88, 0.88, c_metal, c_metal)
-	_add_aabb_box(st_dark_metal, -1.92, -1.72, 21.26, 21.52, -0.88, 0.88, c_metal, c_metal)
-
-	# 4. Glowing Warm-Gold Cupola Beacon Core visible through all 4 arches (Y = 21.28..23.62)
-	_Arch.add_cylinder(
-		st_beacon,
-		Vector3(0.0, 21.28, 0.0),
-		1.06,
-		1.06,
-		2.34,
-		20,
-		true,
-		true,
-		c_beacon,
-		c_beacon
-	)
-
-	# 5. Upper Lantern Frieze Ring (Y = 23.70..23.86, clear above arch keystones at 23.67) + Cornice (23.86..24.18)
-	_add_aabb_box(st_limestone, -2.20, 2.20, 23.70, 23.86, -2.20, 2.20, c_lime_bot, c_lime_top)
-	_Arch.add_corbeled_cornice(
-		st_trim,
-		Vector3(0.0, 23.86, 0.0),
-		Vector2(4.40, 4.40),
-		2,
-		0.16,
-		0.16,
-		_Arch.encode_vcolor(0.78, 0.24, 0.0, _SUB_TRIM)
-	)
-
-	# 6. Copper-Bronze Ribbed Dome (4 smooth convex tiers, Y = 24.18..25.26, no internal caps)
-	_Arch.add_cylinder(st_bronze, Vector3(0.0, 24.18, 0.0), 2.04, 1.84, 0.34, 20, true, false, c_bronze_bot, c_bronze_top)
-	_Arch.add_cylinder(st_bronze, Vector3(0.0, 24.52, 0.0), 1.84, 1.44, 0.32, 20, false, false, c_bronze_bot, c_bronze_top)
-	_Arch.add_cylinder(st_bronze, Vector3(0.0, 24.84, 0.0), 1.44, 0.86, 0.26, 20, false, false, c_bronze_bot, c_bronze_top)
-	_Arch.add_cylinder(st_bronze, Vector3(0.0, 25.10, 0.0), 0.86, 0.26, 0.16, 20, false, true, c_bronze_bot, c_bronze_top)
-
-	# 7. Spire Finial & Purdue Gold Crown Orb (Y = 25.26..25.85)
-	_Arch.add_cylinder(st_bronze, Vector3(0.0, 25.26, 0.0), 0.20, 0.06, 0.34, 14, false, false, c_bronze_bot, c_bronze_top)
-	_Arch.add_cylinder(st_bronze, Vector3(0.0, 25.60, 0.0), 0.16, 0.16, 0.12, 14, true, false, c_bronze_top, c_bronze_top)
-	_Arch.add_cylinder(st_bronze, Vector3(0.0, 25.72, 0.0), 0.16, 0.03, 0.13, 14, false, true, c_bronze_top, c_bronze_top)
-
-
-static func _build_turret_pedestals_and_conduits(
-	st_limestone: SurfaceTool,
-	st_dark_metal: SurfaceTool,
-	st_cyber: SurfaceTool
-) -> void:
-	var c_lime_bot: Color = _Arch.encode_vcolor(0.58, 0.36, 0.0, _SUB_LIMESTONE)
-	var c_lime_top: Color = _Arch.encode_vcolor(0.94, 0.12, 0.0, _SUB_LIMESTONE)
-	var c_metal_bot: Color = _Arch.encode_vcolor(0.56, 0.26, 0.0, _SUB_METAL)
-	var c_metal_top: Color = _Arch.encode_vcolor(0.88, 0.12, 0.0, _SUB_METAL)
-	var c_cyber_ring: Color = _Arch.encode_vcolor(0.86, 0.12, 0.90, _SUB_CYBER)
-	var c_cyber_rail: Color = _Arch.encode_vcolor(0.82, 0.14, 0.85, _SUB_CYBER)
-
-	# 1. Dual Plasma Auto-Turret Armored Security Pedestals at (+/-13.80, Y, +17.80)
-	for sx: float in [-1.0, 1.0]:
-		var tx: float = sx * 13.80
-		var tz: float = 17.80
-		# Limestone plinth
-		_add_aabb_box(st_limestone, tx - 1.20, tx + 1.20, -0.25, 1.55, tz - 1.20, tz + 1.20, c_lime_bot, c_lime_top)
-		# Dark metal armored turret collar (Y_top = 2.05m)
-		_add_aabb_box(st_dark_metal, tx - 0.90, tx + 0.90, 1.55, 2.05, tz - 0.90, tz + 0.90, c_metal_bot, c_metal_top)
-		# Cyber-corrupted power band (4 non-overlapping proud strips around collar)
-		_add_aabb_box(st_cyber, tx - 0.98, tx + 0.98, 1.68, 1.92, tz + 0.90, tz + 0.98, c_cyber_ring, c_cyber_ring)
-		_add_aabb_box(st_cyber, tx - 0.98, tx + 0.98, 1.68, 1.92, tz - 0.98, tz - 0.90, c_cyber_ring, c_cyber_ring)
-		_add_aabb_box(st_cyber, tx - 0.98, tx - 0.90, 1.68, 1.92, tz - 0.88, tz + 0.88, c_cyber_ring, c_cyber_ring)
-		_add_aabb_box(st_cyber, tx + 0.90, tx + 0.98, 1.68, 1.92, tz - 0.88, tz + 0.88, c_cyber_ring, c_cyber_ring)
-
-	# 2. Subtle AURELIUS Upper-Cornice Security Conduit Rails (strictly below cornice soffits)
-	# Pavilion upper conduit (Y = 16.46..16.70, 10cm below cornice 16.80)
-	_add_aabb_box(st_cyber, -14.10, 14.10, 16.46, 16.70, 14.00, 14.10, c_cyber_rail, c_cyber_rail)
-	_add_aabb_box(st_cyber, -14.10, 14.10, 16.46, 16.70, -14.10, -14.00, c_cyber_rail, c_cyber_rail)
-	_add_aabb_box(st_cyber, -14.10, -14.00, 16.46, 16.70, -13.98, 13.98, c_cyber_rail, c_cyber_rail)
-	_add_aabb_box(st_cyber, 14.00, 14.10, 16.46, 16.70, -13.98, 13.98, c_cyber_rail, c_cyber_rail)
-
-	# Wing upper conduits (Y = 15.86..16.10, 10cm below wing cornice 16.20)
-	for sx: float in [-1.0, 1.0]:
-		var x_lo: float = 14.22 if sx > 0.0 else -32.10
-		var x_hi: float = 32.10 if sx > 0.0 else -14.22
-		_add_aabb_box(st_cyber, x_lo, x_hi, 15.86, 16.10, 12.80, 12.90, c_cyber_rail, c_cyber_rail)
-		_add_aabb_box(st_cyber, x_lo, x_hi, 15.86, 16.10, -12.90, -12.80, c_cyber_rail, c_cyber_rail)
-		var ox0: float = 32.00 if sx > 0.0 else -32.10
-		var ox1: float = 32.10 if sx > 0.0 else -32.00
-		_add_aabb_box(st_cyber, ox0, ox1, 15.86, 16.10, -12.78, -7.06, c_cyber_rail, c_cyber_rail)
-		_add_aabb_box(st_cyber, ox0, ox1, 15.86, 16.10, 7.06, 12.78, c_cyber_rail, c_cyber_rail)
-
-	# 3. Four Vertical Pavilion Corner Power Risers (segmented cleanly between belt stringcourses)
-	var v_segs: Array[Vector2] = [Vector2(2.68, 6.62), Vector2(7.08, 11.12), Vector2(11.48, 16.42)]
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			var rx: float = sx * 12.82
-			var z0: float = 14.00 if sz > 0.0 else -14.10
-			var z1: float = 14.10 if sz > 0.0 else -14.00
-			for seg: Vector2 in v_segs:
-				_add_aabb_box(st_cyber, rx - 0.07, rx + 0.07, seg.x, seg.y, z0, z1, c_cyber_rail, c_cyber_rail)
-
-
-# ==============================================================================
-# 19 Primitive Jolt WORLD_STATIC (0x01 / 0x00) Colliders
-# ==============================================================================
-
-static func _attach_colliders(root: Node3D) -> void:
-	# 1-3. Main Central Pavilion & West/East Wings
-	_Arch.create_static_box_collider(
-		"Col_PavilionMain",
-		Vector3(0.0, 10.025, 0.0),
-		Vector3(28.50, 20.55, 28.50),
-		root
-	)
-	_Arch.create_static_box_collider(
-		"Col_WestWing",
-		Vector3(-23.30, 9.525, 0.0),
-		Vector3(19.20, 19.55, 26.20),
-		root
-	)
-	_Arch.create_static_box_collider(
-		"Col_EastWing",
-		Vector3(23.30, 9.525, 0.0),
-		Vector3(19.20, 19.55, 26.20),
-		root
-	)
-
-	# 4. Walkable South Portico Deck (exact Y_top = +2.40m)
-	_Arch.create_static_box_collider(
-		"Col_PorticoDeck",
-		Vector3(0.0, 1.075, 16.80),
-		Vector3(21.68, 2.65, 5.60),
-		root
-	)
-
-	# 5. Smooth Walkable South Steps Ramp (Y=0.0 at Z=+23.60 -> Y=2.40 at Z=+19.60, aligned to step nosings)
-	var step_rise: float = 2.40
-	var step_run: float = 4.00
-	var ramp_theta: float = atan2(step_rise, step_run)
-	var ramp_hyp: float = sqrt(step_rise * step_rise + step_run * step_run)
-	var ramp_thick: float = 0.36
-	var ramp_basis := Basis(Vector3.RIGHT, ramp_theta)
-	var ramp_center := Vector3(
-		0.0,
-		0.5 * step_rise - 0.5 * ramp_thick * cos(ramp_theta),
-		21.60 - 0.5 * ramp_thick * sin(ramp_theta)
-	)
-	_Arch.create_static_box_collider(
-		"Col_SouthStepsRamp",
-		ramp_center,
-		Vector3(16.40, ramp_thick, ramp_hyp),
-		root,
-		ramp_basis
-	)
-
-	# 6-7. Stair Cheek Walls
-	_Arch.create_static_box_collider(
-		"Col_StepCheekL",
-		Vector3(-8.67, 1.425, 21.46),
-		Vector3(0.94, 3.35, 3.64),
-		root
-	)
-	_Arch.create_static_box_collider(
-		"Col_StepCheekR",
-		Vector3(8.67, 1.425, 21.46),
-		Vector3(0.94, 3.35, 3.64),
-		root
-	)
-
-	# 8-11. Four Walkable-Between Fluted Ionic Columns
-	var col_xs: Array[float] = [-7.80, -2.85, 2.85, 7.80]
-	for i: int in range(col_xs.size()):
-		_Arch.create_static_cylinder_collider(
-			"Col_IonicCol_%d" % i,
-			Vector3(col_xs[i], 8.10, 18.30),
-			0.72,
-			11.40,
-			root
-		)
-
-	# 12. Overhead Portico Entablature & Pediment
-	_Arch.create_static_box_collider(
-		"Col_PorticoEntablature",
-		Vector3(0.0, 16.45, 16.70),
-		Vector3(20.30, 5.30, 5.75),
-		root
-	)
-
-	# 13. Walkable 2F Executive Balcony (exact Y_top = +5.20m) + 3 Slim Balustrade Colliders (14-16)
-	_Arch.create_static_box_collider(
-		"Col_ExecutiveBalcony",
-		Vector3(0.0, 5.05, 15.13),
-		Vector3(10.80, 0.30, 2.34),
-		root
-	)
-	_Arch.create_static_box_collider(
-		"Col_BalconyRail_Front",
-		Vector3(0.0, 5.73, 16.20),
-		Vector3(10.72, 1.06, 0.12),
-		root
-	)
-	_Arch.create_static_box_collider(
-		"Col_BalconyRail_Left",
-		Vector3(-5.30, 5.73, 15.09),
-		Vector3(0.12, 1.06, 2.10),
-		root
-	)
-	_Arch.create_static_box_collider(
-		"Col_BalconyRail_Right",
-		Vector3(5.30, 5.73, 15.09),
-		Vector3(0.12, 1.06, 2.10),
-		root
-	)
-
-	# 17-18. Dual Plasma Auto-Turret Pedestals (Y_top = +2.05m)
-	_Arch.create_static_box_collider(
-		"Col_TurretPedestalL",
-		Vector3(-13.80, 0.90, 17.80),
-		Vector3(2.40, 2.30, 2.40),
-		root
-	)
-	_Arch.create_static_box_collider(
-		"Col_TurretPedestalR",
-		Vector3(13.80, 0.90, 17.80),
-		Vector3(2.40, 2.30, 2.40),
-		root
-	)
-
-	# 19. Roof Cupola & Bronze Dome
-	_Arch.create_static_box_collider(
-		"Col_Cupola",
-		Vector3(0.0, 23.025, 0.0),
-		Vector3(5.40, 5.65, 5.40),
-		root
-	)
-
-	# Verify every attached collider enforces PhysicsLayers WORLD_STATIC
-	for child: Node in root.get_children():
-		if child is CollisionObject3D:
-			_PhysicsLayers.configure_static(child as CollisionObject3D)
-
-
-# ==============================================================================
-# Standardized Sockets & Lightweight Non-Shadow Architectural Lights
-# ==============================================================================
-
-static func _attach_sockets(root: Node3D) -> void:
-	_Arch.add_socket(root, "Socket_MainEntrance", Vector3(0.0, 2.40, 15.00), Vector3(0.0, 180.0, 0.0))
-	_Arch.add_socket(root, "Socket_Turret_Left", Vector3(-13.80, 2.10, 17.80), Vector3(0.0, 180.0, 0.0))
-	_Arch.add_socket(root, "Socket_Turret_Right", Vector3(13.80, 2.10, 17.80), Vector3(0.0, 180.0, 0.0))
-	_Arch.add_socket(root, "Socket_Log_BS08", Vector3(0.0, 5.50, 15.20), Vector3.ZERO)
-	_Arch.add_socket(root, "Socket_RoofBeacon", Vector3(0.0, 25.85, 0.0), Vector3.ZERO)
-	_Arch.add_socket(root, "Socket_Bollard_Left", Vector3(-9.50, 0.0, 24.80), Vector3.ZERO)
-	_Arch.add_socket(root, "Socket_Bollard_Right", Vector3(9.50, 0.0, 24.80), Vector3.ZERO)
-
-
-static func _attach_lights(root: Node3D) -> void:
-	var cupola_light := OmniLight3D.new()
-	cupola_light.name = "CupolaBeaconLight"
-	cupola_light.position = Vector3(0.0, 22.70, 0.0)
-	cupola_light.light_color = Color(1.0, 0.78, 0.34, 1.0)
-	cupola_light.light_energy = 2.4
-	cupola_light.omni_range = 24.0
-	cupola_light.omni_attenuation = 1.4
-	cupola_light.shadow_enabled = false
-	cupola_light.distance_fade_enabled = true
-	cupola_light.distance_fade_begin = 110.0
-	cupola_light.distance_fade_length = 35.0
-	root.add_child(cupola_light)
-
-	var portico_light := OmniLight3D.new()
-	portico_light.name = "PorticoUplight"
-	portico_light.position = Vector3(0.0, 4.20, 17.40)
-	portico_light.light_color = Color(1.0, 0.80, 0.45, 1.0)
-	portico_light.light_energy = 2.0
-	portico_light.omni_range = 22.0
-	portico_light.omni_attenuation = 1.3
-	portico_light.shadow_enabled = false
-	portico_light.distance_fade_enabled = true
-	portico_light.distance_fade_begin = 95.0
-	portico_light.distance_fade_length = 30.0
-	root.add_child(portico_light)
+			openings.append(k.window(f, a, base + 3.85, 1.45, 2.55, wall_d, wopt))
+		openings.append(k.window(f, a, base + 7.8, 1.45, 2.3, wall_d, wopt))
+		openings.append(k.window(f, a, base + 11.35, 1.45, 2.0, wall_d, wopt))
+	k.wall_openings("limestone", f, pa0, pa1, hp, top_e - 1.8, wall_d, openings)
+	# jambs where the recessed wall meets the wings (footprint has 8.1 / 8.9 m set-backs)
+	k.fbox("limestone", f, pa0 - 0.6, pa0, hp, top_e - 1.8, d_lo - 0.4, wall_d)
+	k.fbox("limestone", f, pa1, pa1 + 0.6, hp, top_e - 1.8, d_lo - 0.4, wall_d)
+	k.col_fbox(f, pa0, pa1, hp, top_e, d_lo - 0.6, wall_d)
+	# Pilasters behind the end columns.
+	for a in [col_a0, col_a1]:
+		k.fbox("stone", f, a - 0.55, a + 0.55, hp, top_e - 1.8, wall_d, wall_d + 0.22)
+
+	# Six columns (Corinthian-type capitals as in the photos).
+	var d_col: float = dmax - 0.95
+	for i in 6:
+		var a: float = col_a0 + (col_a1 - col_a0) * float(i) / 5.0
+		_column(k, f.p(a, hp, d_col), base + 13.95, f)
+		k.col_box(f.p(a, (hp + top_e) * 0.5, d_col), f.basis(), Vector3(1.1, top_e - hp, 1.1))
+
+	# Entablature: architrave / frieze / cornice, wrapping the portico front and sides.
+	var e0: float = base + 13.95
+	k.fbox("stone", f, pa0 - 0.05, pa1 + 0.05, e0, e0 + 0.7, d_lo, dmax - 0.15)
+	k.fbox("limestone", f, pa0 - 0.1, pa1 + 0.1, e0 + 0.7, e0 + 1.35, d_lo, dmax - 0.1)
+	k.fbox("stone", f, pa0 - 0.4, pa1 + 0.4, e0 + 1.35, top_e, d_lo, dmax + 0.3)
+	k.fbox("stone", f, pa0 - 0.25, pa1 + 0.25, e0 + 1.35, e0 + 1.55, d_lo, dmax + 0.16)
+	# dentil course under the cornice
+	var nd := int((pa1 - pa0) / 0.36)
+	for i in nd:
+		var a: float = pa0 + 0.1 + (pa1 - pa0 - 0.2) * (float(i) + 0.5) / float(nd)
+		k.fbox("stone", f, a - 0.09, a + 0.09, e0 + 1.55, e0 + 1.72, dmax - 0.1, dmax + 0.12)
+
+	# Pediment: limestone tympanum block, raking cornices, clay-tile gable roof, gold-tipped finial.
+	var pw: float = (pa1 - pa0) * 0.5 + 0.4
+	var apex: float = top_e + PED_RISE
+	var tri_prof := PackedVector2Array([Vector2(-pw + 0.35, top_e), Vector2(pw - 0.35, top_e), Vector2(0.0, apex - 0.3)])
+	k.extrude_profile_ah("limestone", f, ac, tri_prof, d_lo, dmax - 0.25)
+	var slope_len: float = sqrt(pw * pw + PED_RISE * PED_RISE)
+	var ang: float = atan2(PED_RISE, pw)
+	for s in [-1.0, 1.0]:
+		var mid_a: float = ac + s * pw * 0.5
+		var mid_h: float = top_e + PED_RISE * 0.5
+		var along: Vector3 = (f.u * (-s) * pw + Vector3.UP * PED_RISE).normalized()
+		var upn: Vector3 = along.cross(f.n).normalized()
+		if upn.y < 0.0:
+			upn = -upn
+		var c: Vector3 = f.p(mid_a, mid_h + 0.18, (d_lo + dmax + 0.3) * 0.5)
+		k.box("stone", c, along * (slope_len * 0.5 + 0.35), upn * 0.27, f.n * ((dmax + 0.3 - d_lo) * 0.5))
+		# tile slope behind the pediment
+		var t0: Vector3 = f.p(ac, apex + 0.42, dmax + 0.2)
+		var t1: Vector3 = f.p(ac + s * (pw + 0.35), top_e + 0.2, dmax + 0.2)
+		var t2: Vector3 = f.p(ac + s * (pw + 0.35), top_e + 0.2, d_lo - 6.0)
+		var t3: Vector3 = f.p(ac, apex + 0.42, d_lo - 6.0)
+		k.quad("tile", t0, t1, t2, t3, Vector3.UP)
+	var _unused := ang
+	# Finial (acroterion) with gold tip.
+	k.fbox("stone", f, ac - 0.35, ac + 0.35, apex - 0.1, apex + 0.75, dmax - 0.1, dmax + 0.45)
+	k.cyl("stone", f.p(ac, apex + 0.75, dmax + 0.18), 0.3, 0.18, 0.35, 10)
+	k.sphere("gold", f.p(ac, apex + 1.32, dmax + 0.18), 0.22, 6, 10)
+	k.cyl("gold", f.p(ac, apex + 1.48, dmax + 0.18), 0.08, 0.0, 0.5, 8)
+
+	# Front stair from grade to the portico floor, with limestone cheek walls.
+	var foot_d0: float = dmax
+	var g_foot: float = Kit.ground_y(f.p(ac, 0.0, dmax + 6.0), base)
+	var rise: float = maxf(hp - g_foot, 0.4)
+	var n_steps: int = maxi(int(round(rise / 0.175)), 2)
+	var rr: float = rise / float(n_steps)
+	var run := 0.36
+	var sa0: float = ac - 6.3
+	var sa1: float = ac + 6.3
+	for i in n_steps:
+		var top: float = g_foot + rr * float(i + 1)
+		var dd: float = foot_d0 + run * float(n_steps - 1 - i) + run
+		k.fbox("limestone", f, sa0, sa1, g_foot - 0.5, top, foot_d0 - 0.2, dd, Color.WHITE, true)
+	var d_end: float = foot_d0 + run * float(n_steps)
+	for side in [[sa0 - 0.75, sa0], [sa1, sa1 + 0.75]]:
+		var prof := PackedVector2Array([
+			Vector2(foot_d0 - 0.2, g_foot - 0.5), Vector2(d_end + 1.1, g_foot - 0.5), Vector2(d_end + 1.1, g_foot + 1.15),
+			Vector2(d_end, g_foot + 1.15), Vector2(foot_d0, hp + 0.95), Vector2(foot_d0 - 0.2, hp + 0.95),
+		])
+		k.extrude_profile_dh("limestone", f, side[0], side[1], prof)
+		k.col_fbox(f, side[0], side[1], g_foot, g_foot + 1.15, foot_d0, d_end + 1.1)
+		# handrail posts / railing (white metal like the photo)
+	for ra in [ac - 2.2, ac + 2.2]:
+		var r0: Vector3 = f.p(ra, hp + 0.95, foot_d0 + 0.2)
+		var r1: Vector3 = f.p(ra, g_foot + 0.95, d_end - 0.2)
+		var dir: Vector3 = r1 - r0
+		k.box("frame", (r0 + r1) * 0.5, dir * 0.5, Vector3.UP * 0.025, f.u * 0.025)
+		for t in [0.0, 0.5, 1.0]:
+			var pp: Vector3 = r0.lerp(r1, t)
+			k.box("frame", pp - Vector3.UP * 0.475, f.u * 0.025, Vector3.UP * 0.475, f.n * 0.025)
+	# walkable ramp collision over the steps
+	k.col_ramp(f, sa0, sa1, foot_d0, hp, d_end, g_foot)
+
+	# Walk pedestals with domed caps (pairs flanking the walk, as in the photos).
+	var ped_d: float = d_end + 9.5
+	for pa in [ac - 4.9, ac - 3.75, ac + 3.75, ac + 4.9]:
+		var gy: float = Kit.ground_y(f.p(pa, 0.0, ped_d), g_foot)
+		k.fbox("limestone", f, pa - 0.36, pa + 0.36, gy - 0.3, gy + 0.95, ped_d - 0.36 + (0.9 if absf(pa - ac) > 4.0 else 0.0), ped_d + 0.36 + (0.9 if absf(pa - ac) > 4.0 else 0.0))
+		var dz: float = 0.9 if absf(pa - ac) > 4.0 else 0.0
+		k.fbox("stone", f, pa - 0.42, pa + 0.42, gy + 0.95, gy + 1.08, ped_d - 0.42 + dz, ped_d + 0.42 + dz)
+		k.sphere("stone", f.p(pa, gy + 1.08, ped_d + dz), 0.33, 4, 10, Color.WHITE, true)
+		k.col_box(f.p(pa, gy + 0.5, ped_d + dz), f.basis(), Vector3(0.8, 1.4, 0.8))
+
+
+static func _column(k: Kit, foot: Vector3, top_y: float, f: Frame) -> void:
+	# Attic base: plinth + two tori; entasis shaft in 3 frusta; bell capital with leaf rings + abacus.
+	var y: float = foot.y
+	k.box("stone", foot + Vector3(0, 0.12, 0), f.u * 0.72, Vector3.UP * 0.12, f.n * 0.72)
+	k.cyl("stone", foot + Vector3(0, 0.24, 0), 0.68, 0.64, 0.12, 16)
+	k.cyl("stone", foot + Vector3(0, 0.36, 0), 0.62, 0.57, 0.12, 16)
+	var cap_h := 1.05
+	var aba_h := 0.24
+	var shaft0: float = y + 0.48
+	var shaft1: float = top_y - cap_h - aba_h
+	var hs: float = shaft1 - shaft0
+	var r := [0.565, 0.565, 0.53, 0.475]
+	var hs3: float = hs / 3.0
+	for i in 3:
+		k.cyl("stone", Vector3(foot.x, shaft0 + hs3 * float(i), foot.z), r[i], r[i + 1], hs3, 16, Color.WHITE, false)
+	k.cyl("stone", Vector3(foot.x, shaft1 - 0.02, foot.z), 0.52, 0.5, 0.1, 16, Color.WHITE, false)
+	var cb: float = shaft1 + 0.08
+	k.cyl("stone", Vector3(foot.x, cb, foot.z), 0.48, 0.62, cap_h, 12, Color(0.96, 0.95, 0.92), false)
+	k.cyl("stone", Vector3(foot.x, cb + 0.05, foot.z), 0.56, 0.6, 0.32, 8, Color(0.93, 0.92, 0.88), false, 0.39)
+	k.cyl("stone", Vector3(foot.x, cb + 0.42, foot.z), 0.6, 0.66, 0.32, 8, Color(0.93, 0.92, 0.88), false, 0.0)
+	# corner volutes
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var vp: Vector3 = Vector3(foot.x, cb + cap_h - 0.2, foot.z) + f.u * (sx * 0.58) + f.n * (sz * 0.58)
+			k.sphere("stone", vp, 0.13, 3, 6)
+	k.box("stone", Vector3(foot.x, top_y - aba_h * 0.5, foot.z), f.u * 0.8, Vector3.UP * (aba_h * 0.5), f.n * 0.8)
+
+
+# ==============================================================================================================
+# Frame — local building frame (a along facade, h up, d outward)
+# ==============================================================================================================
+
+class Frame:
+	extends RefCounted
+	var o: Vector3
+	var u: Vector3
+	var n: Vector3
+
+	func _init(origin: Vector3, along: Vector3) -> void:
+		o = Vector3(origin.x, 0.0, origin.z)
+		u = Vector3(along.x, 0.0, along.z).normalized()
+		n = Vector3(u.z, 0.0, -u.x)
+
+	func p(a: float, h: float, d: float) -> Vector3:
+		return o + u * a + Vector3(0.0, h, 0.0) + n * d
+
+	func xz(a: float, d: float) -> Vector2:
+		var q: Vector3 = o + u * a + n * d
+		return Vector2(q.x, q.z)
+
+	func basis() -> Basis:
+		return Basis(u, Vector3.UP, -n)
+
+
+# ==============================================================================================================
+# Kit — tiny procedural mesh kit (multi-surface ArrayMesh + StaticBody3D), world-space geometry
+# ==============================================================================================================
+
+class Kit:
+	extends RefCounted
+
+	static var _shader: Shader = null
+	static var _mats: Dictionary = {}
+	static var _terrain: Variant = null
+	static var _terrain_tried: bool = false
+	static var _mlock: Mutex = Mutex.new()
+	static var _block: Mutex = Mutex.new()
+	static var _bcache: Dictionary = {}   # key -> Node3D template (never added to the tree)
+	static var _btasks: Dictionary = {}   # key -> WorkerThreadPool task id
+
+	var _st: Dictionary = {}
+	var _mat: Dictionary = {}
+	var _order: Array = []
+	var col_faces: PackedVector3Array = PackedVector3Array()
+	var col_boxes: Array = []
+	var tris: int = 0
+
+	# ---------------------------------------------------------------- materials / data helpers
+	static func clear_cache() -> void:
+		_mats.clear()
+
+	## Same as mat() but the colours are authored in sRGB (photo-picked / BuildingMaterials palette) and converted to
+	## linear here, because the kit shader's albedo uniforms are linear (not source_color).
+	static func mat_srgb(cache_key: String, mode: int, a: Color, a2: Color, rough: float, metal: float = 0.0,
+			unit: Vector2 = Vector2(0.215, 0.077), joint: float = 0.011, jcol: Color = Color(0.72, 0.68, 0.62),
+			bump: float = 1.0, grime: float = 0.22, variation: float = 0.35) -> ShaderMaterial:
+		return mat(cache_key, mode, a.srgb_to_linear(), a2.srgb_to_linear(), rough, metal, unit, joint,
+			jcol.srgb_to_linear(), bump, grime, variation)
+
+	static func mat(cache_key: String, mode: int, a: Color, a2: Color, rough: float, metal: float = 0.0,
+			unit: Vector2 = Vector2(0.215, 0.077), joint: float = 0.011, jcol: Color = Color(0.72, 0.68, 0.62),
+			bump: float = 1.0, grime: float = 0.22, variation: float = 0.35) -> ShaderMaterial:
+		_mlock.lock()
+		if _mats.has(cache_key):
+			var cm: ShaderMaterial = _mats[cache_key]
+			_mlock.unlock()
+			return cm
+		if _shader == null:
+			_shader = load(HovdeHallBuilder.SHADER_PATH) as Shader
+		var m := ShaderMaterial.new()
+		m.shader = _shader
+		m.set_shader_parameter("mode", mode)
+		m.set_shader_parameter("albedo", Vector3(a.r, a.g, a.b))
+		m.set_shader_parameter("albedo2", Vector3(a2.r, a2.g, a2.b))
+		m.set_shader_parameter("joint_color", Vector3(jcol.r, jcol.g, jcol.b))
+		m.set_shader_parameter("roughness_base", rough)
+		m.set_shader_parameter("metallic_base", metal)
+		m.set_shader_parameter("unit_size", unit)
+		m.set_shader_parameter("joint_width", joint)
+		m.set_shader_parameter("bump_strength", bump)
+		m.set_shader_parameter("grime", grime)
+		m.set_shader_parameter("variation", variation)
+		_mats[cache_key] = m
+		_mlock.unlock()
+		return m
+
+	# ---------------------------------------------------------------- build cache + off-main-thread prewarm
+	# Chunks are built on the main thread (25 ms budget). Each landmark build() goes through cached_build():
+	# the first result is kept as a template (never in the tree) and every call returns template.duplicate()
+	# (meshes/shapes shared; ~1 ms). prewarm() builds the template on a WorkerThreadPool thread ahead of time,
+	# so the chunk's main-thread cost is just the duplicate (waits for the task if still running).
+	static func bkey(tag: String, bldg: Dictionary) -> String:
+		# Terrain is static, so geometry depends only on id + footprint source (OSM ring vs hard-coded fallback);
+		# ground_min/max passed by the extruder are computed from the same TerrainData as Kit.ground_min_max().
+		var has_fp: bool = bldg.has("footprint_xz") or bldg.has("outer_ring")
+		return "%s|%s|%s" % [tag, str(bldg.get("id", "")), "osm" if has_fp else "fb"]
+
+	# ---- campus_osm.json lookup (parsed once, on whichever thread asks first; mutex-guarded) ----
+	const OSM_JSON := "res://data/purdue/campus_osm.json"
+	static var _olock: Mutex = Mutex.new()
+	static var _osm_by_id: Dictionary = {}
+	static var _osm_loaded: bool = false
+
+	static func osm_bldg(id: String) -> Dictionary:
+		_olock.lock()
+		if not _osm_loaded:
+			_osm_loaded = true
+			if FileAccess.file_exists(OSM_JSON):
+				var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(OSM_JSON))
+				var list: Array = []
+				if data is Dictionary:
+					list = (data as Dictionary).get("buildings", [])
+				elif data is Array:
+					list = data
+				for b: Variant in list:
+					if b is Dictionary:
+						var bid: String = str((b as Dictionary).get("id", ""))
+						if bid.begins_with("way/") or bid.begins_with("relation/"):
+							_osm_by_id[bid] = b
+		var r: Dictionary = _osm_by_id.get(id, {})
+		_olock.unlock()
+		return r
+
+	## No-arg prewarm used by CampusLandmarkRegistry.prewarm_all(): one WorkerThreadPool task per id that looks the
+	## building up in campus_osm.json and builds the template under the same key build(bldg) will use.
+	static func prewarm_ids(tag: String, ids: Array, impl: Callable) -> void:
+		terrain()   # lazy terrain load stays on the calling (main) thread
+		for id: String in ids:
+			var key: String = "%s|%s|osm" % [tag, id]
+			_block.lock()
+			if _bcache.has(key) or _btasks.has(key):
+				_block.unlock()
+				continue
+			var job := func() -> void:
+				var b: Dictionary = osm_bldg(id)
+				if b.is_empty():
+					return
+				var r: Node3D = impl.call(b)
+				if r != null:
+					_block.lock()
+					_bcache[key] = r
+					_block.unlock()
+			_btasks[key] = WorkerThreadPool.add_task(job, false, "landmark_prewarm " + key)
+			_block.unlock()
+
+	## True when no prewarm task for this tag is still running (completed tasks are reaped here; main thread).
+	static func tag_done(tag: String) -> bool:
+		var pre: String = tag + "|"
+		_block.lock()
+		var keys: Array = _btasks.keys()
+		_block.unlock()
+		for k: String in keys:
+			if not k.begins_with(pre):
+				continue
+			_block.lock()
+			var tid: int = int(_btasks.get(k, -1))
+			_block.unlock()
+			if tid < 0:
+				continue
+			if not WorkerThreadPool.is_task_completed(tid):
+				return false
+			WorkerThreadPool.wait_for_task_completion(tid)
+			_block.lock()
+			_btasks.erase(k)
+			_block.unlock()
+		return true
+
+	static func cached_build(key: String, builder: Callable) -> Node3D:
+		_block.lock()
+		var tid: int = int(_btasks.get(key, -1))
+		_block.unlock()
+		if tid >= 0:
+			WorkerThreadPool.wait_for_task_completion(tid)
+			_block.lock()
+			_btasks.erase(key)
+			_block.unlock()
+		_block.lock()
+		var tpl: Node3D = _bcache.get(key, null)
+		_block.unlock()
+		if tpl == null:
+			tpl = builder.call()
+			if tpl == null:
+				return null
+			_block.lock()
+			_bcache[key] = tpl
+			_block.unlock()
+		return tpl.duplicate() as Node3D
+
+	static func prewarm(key: String, builder: Callable) -> void:
+		terrain()   # lazy terrain load stays on the calling (main) thread
+		_block.lock()
+		if _bcache.has(key) or _btasks.has(key):
+			_block.unlock()
+			return
+		var job := func() -> void:
+			var r: Node3D = builder.call()
+			if r != null:
+				_block.lock()
+				_bcache[key] = r
+				_block.unlock()
+		_btasks[key] = WorkerThreadPool.add_task(job, false, "landmark_prewarm " + key)
+		_block.unlock()
+
+	static func is_warm(key: String) -> bool:
+		_block.lock()
+		var ok: bool = _bcache.has(key)
+		var tid: int = int(_btasks.get(key, -1))
+		_block.unlock()
+		return ok and (tid < 0 or WorkerThreadPool.is_task_completed(tid))
+
+	## MAIN THREAD, idempotent. Joins every prewarm task (re-checking until none is left, since a task may be
+	## added while we wait), then detaches the templates under the lock and frees them outside it.
+	static func clear_build_cache() -> void:
+		for _pass in 4:
+			_block.lock()
+			var pending: Array = _btasks.values()
+			_btasks.clear()
+			_block.unlock()
+			if pending.is_empty():
+				break
+			for t in pending:
+				var tid: int = int(t)
+				if tid >= 0:
+					WorkerThreadPool.wait_for_task_completion(tid)
+		_block.lock()
+		var tpls: Array = _bcache.values()
+		_bcache.clear()
+		_block.unlock()
+		for v in tpls:
+			if is_instance_valid(v) and v is Node and not (v as Node).is_inside_tree():
+				(v as Node).free()
+
+	static func terrain() -> Variant:
+		if not _terrain_tried:
+			_terrain_tried = true
+			if ResourceLoader.exists(HovdeHallBuilder.TERRAIN_PATH):
+				var s: Variant = load(HovdeHallBuilder.TERRAIN_PATH)
+				if s != null:
+					var ok: bool = s.ensure_loaded()
+					if ok:
+						_terrain = s
+		return _terrain
+
+	static func ground_y(p: Vector3, fallback: float) -> float:
+		var t: Variant = terrain()
+		if t == null:
+			return fallback
+		return t.height_at(p.x, p.z)
+
+	static func ground_min_max(bldg: Dictionary, poly: PackedVector2Array) -> Vector2:
+		if bldg.has("ground_min_y") and bldg.has("ground_max_y"):
+			return Vector2(float(bldg["ground_min_y"]), float(bldg["ground_max_y"]))
+		var t: Variant = terrain()
+		if t != null:
+			return t.min_max_under_polygon(poly)
+		var b: float = float(bldg.get("base_y", 0.0))
+		return Vector2(b, b)
+
+	static func to_poly(v: Variant) -> PackedVector2Array:
+		var out := PackedVector2Array()
+		if v == null:
+			return out
+		if v is PackedVector2Array:
+			out = v
+		elif v is Array:
+			for q in v:
+				if q is Vector2:
+					out.append(q)
+				elif q is Array and q.size() >= 2:
+					out.append(Vector2(float(q[0]), float(q[1])))
+				elif q is Dictionary and q.has("x"):
+					out.append(Vector2(float(q["x"]), float(q.get("z", q.get("y", 0.0)))))
+		if out.size() > 3 and out[0].distance_to(out[out.size() - 1]) < 0.01:
+			out.remove_at(out.size() - 1)
+		return out
+
+	static func signed_area(poly: PackedVector2Array) -> float:
+		var s := 0.0
+		var n := poly.size()
+		for i in n:
+			var a: Vector2 = poly[i]
+			var b: Vector2 = poly[(i + 1) % n]
+			s += a.x * b.y - b.x * a.y
+		return s * 0.5
+
+	static func ccw(poly: PackedVector2Array) -> PackedVector2Array:
+		# "CCW" in the (x, z) math sense -> outward edge normal = (e.z, -e.x).
+		if signed_area(poly) < 0.0:
+			var r := poly.duplicate()
+			r.reverse()
+			return r
+		return poly
+
+	static func to_local(f: Frame, p: Vector2) -> Vector2:
+		var dx: float = p.x - f.o.x
+		var dz: float = p.y - f.o.z
+		return Vector2(dx * f.u.x + dz * f.u.z, dx * f.n.x + dz * f.n.z)
+
+	## Minimum-area oriented bounding box; returns {frame, amin, amax, dmin, dmax} with frame.n closest to hint.
+	static func obb_frame(poly: PackedVector2Array, hint: Vector2) -> Dictionary:
+		var best_area := INF
+		var best_dir := Vector2(1, 0)
+		var n := poly.size()
+		for i in n:
+			var e: Vector2 = poly[(i + 1) % n] - poly[i]
+			if e.length() < 1.0:
+				continue
+			var u: Vector2 = e.normalized()
+			var v := Vector2(u.y, -u.x)
+			var a0 := INF
+			var a1 := -INF
+			var b0 := INF
+			var b1 := -INF
+			for p in poly:
+				var a: float = p.dot(u)
+				var b: float = p.dot(v)
+				a0 = minf(a0, a)
+				a1 = maxf(a1, a)
+				b0 = minf(b0, b)
+				b1 = maxf(b1, b)
+			var area: float = (a1 - a0) * (b1 - b0)
+			if area < best_area - 0.01:
+				best_area = area
+				best_dir = u
+		# Pick the one of the 4 rotations whose outward normal n = (u.y, -u.x) best matches hint.
+		var cands := [best_dir, -best_dir, Vector2(best_dir.y, -best_dir.x), Vector2(-best_dir.y, best_dir.x)]
+		var pick: Vector2 = cands[0]
+		var bd := -INF
+		for c in cands:
+			var nn := Vector2(c.y, -c.x)
+			var dd: float = nn.dot(hint.normalized())
+			if dd > bd:
+				bd = dd
+				pick = c
+		var cen := Vector2.ZERO
+		for p in poly:
+			cen += p
+		cen /= float(n)
+		var f := Frame.new(Vector3(cen.x, 0.0, cen.y), Vector3(pick.x, 0.0, pick.y))
+		var amin := INF
+		var amax := -INF
+		var dmin := INF
+		var dmax := -INF
+		for p in poly:
+			var l: Vector2 = to_local(f, p)
+			amin = minf(amin, l.x)
+			amax = maxf(amax, l.x)
+			dmin = minf(dmin, l.y)
+			dmax = maxf(dmax, l.y)
+		return {"frame": f, "amin": amin, "amax": amax, "dmin": dmin, "dmax": dmax}
+
+	# ---------------------------------------------------------------- low-level emit
+	func define(key: String, m: Material) -> void:
+		_mat[key] = m
+
+	# Per-surface buffers [verts, normals, colors] as reference-type Arrays (packed at finish(); avoids both
+	# SurfaceTool per-vertex call overhead and Packed*Array copy-on-write inside containers).
+	func _s(key: String) -> Array:
+		var s: Variant = _st.get(key, null)
+		if s == null:
+			s = [[], [], []]
+			_st[key] = s
+			_order.append(key)
+		return s
+
+	func _emit(key: String, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3, col: Color) -> void:
+		var s: Array = _s(key)
+		var v: Array = s[0]
+		var nn: Array = s[1]
+		var cc: Array = s[2]
+		v.append(a)
+		v.append(b)
+		v.append(c)
+		nn.append(na)
+		nn.append(nb)
+		nn.append(nc)
+		cc.append(col)
+		cc.append(col)
+		cc.append(col)
+		tris += 1
+
+	## Flat triangle; winding fixed automatically so the face normal agrees with `hint` (or a,b,c CCW if hint=0).
+	func tri(key: String, a: Vector3, b: Vector3, c: Vector3, hint: Vector3, col: Color = Color.WHITE) -> void:
+		var g: Vector3 = (b - a).cross(c - a)
+		var l: float = g.length()
+		if l < 1e-9:
+			return
+		var nn: Vector3 = g / l
+		if hint != Vector3.ZERO and nn.dot(hint) < 0.0:
+			_emit(key, a, b, c, -nn, -nn, -nn, col)
+		else:
+			_emit(key, a, c, b, nn, nn, nn, col)
+
+	func tri_s(key: String, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3, col: Color = Color.WHITE) -> void:
+		var g: Vector3 = (b - a).cross(c - a)
+		if g.length_squared() < 1e-18:
+			return
+		if g.dot(na + nb + nc) < 0.0:
+			_emit(key, a, b, c, na, nb, nc, col)
+		else:
+			_emit(key, a, c, b, na, nc, nb, col)
+
+	func quad(key: String, p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, hint: Vector3, col: Color = Color.WHITE) -> void:
+		tri(key, p0, p1, p2, hint, col)
+		tri(key, p0, p2, p3, hint, col)
+
+	func poly3(key: String, pts: PackedVector3Array, hint: Vector3, col: Color = Color.WHITE) -> void:
+		for i in range(1, pts.size() - 1):
+			tri(key, pts[0], pts[i], pts[i + 1], hint, col)
+
+	# ---------------------------------------------------------------- solids
+	func box(key: String, c: Vector3, ex: Vector3, ey: Vector3, ez: Vector3, col: Color = Color.WHITE,
+			skip_bottom: bool = false, skip_top: bool = false) -> void:
+		var axes := [ex, ey, ez]
+		for ax in 3:
+			var A: Vector3 = axes[ax]
+			var B: Vector3 = axes[(ax + 1) % 3]
+			var C: Vector3 = axes[(ax + 2) % 3]
+			for s in [-1.0, 1.0]:
+				if ax == 1 and s < 0.0 and skip_bottom:
+					continue
+				if ax == 1 and s > 0.0 and skip_top:
+					continue
+				var fc: Vector3 = c + A * s
+				quad(key, fc - B - C, fc + B - C, fc + B + C, fc - B + C, A * s, col)
+
+	func aabb(key: String, mn: Vector3, mx: Vector3, col: Color = Color.WHITE, skip_bottom: bool = true) -> void:
+		var h: Vector3 = (mx - mn) * 0.5
+		box(key, (mn + mx) * 0.5, Vector3(h.x, 0, 0), Vector3(0, h.y, 0), Vector3(0, 0, h.z), col, skip_bottom)
+
+	func fbox(key: String, f: Frame, a0: float, a1: float, h0: float, h1: float, d0: float, d1: float,
+			col: Color = Color.WHITE, skip_bottom: bool = false) -> void:
+		var c: Vector3 = f.p((a0 + a1) * 0.5, (h0 + h1) * 0.5, (d0 + d1) * 0.5)
+		box(key, c, f.u * ((a1 - a0) * 0.5), Vector3.UP * ((h1 - h0) * 0.5), f.n * ((d1 - d0) * 0.5), col, skip_bottom)
+
+	func cyl(key: String, base: Vector3, r0: float, r1: float, h: float, seg: int, col: Color = Color.WHITE,
+			cap_top: bool = true, phase: float = 0.0) -> void:
+		var slope: float = (r0 - r1) / maxf(h, 0.001)
+		for i in seg:
+			var t0: float = phase + TAU * float(i) / float(seg)
+			var t1: float = phase + TAU * float(i + 1) / float(seg)
+			var d0 := Vector3(cos(t0), 0.0, sin(t0))
+			var d1 := Vector3(cos(t1), 0.0, sin(t1))
+			var n0: Vector3 = (d0 + Vector3.UP * slope).normalized()
+			var n1: Vector3 = (d1 + Vector3.UP * slope).normalized()
+			var a: Vector3 = base + d0 * r0
+			var b: Vector3 = base + d1 * r0
+			var c: Vector3 = base + d1 * r1 + Vector3.UP * h
+			var e: Vector3 = base + d0 * r1 + Vector3.UP * h
+			if r0 > 0.0005:
+				tri_s(key, a, b, c, n0, n1, n1, col)
+			if r1 > 0.0005:
+				tri_s(key, a, c, e, n0, n1, n0, col)
+			if cap_top and r1 > 0.0005:
+				tri(key, base + Vector3.UP * h, c, e, Vector3.UP, col)
+
+	func sphere(key: String, c: Vector3, r: float, rings: int, seg: int, col: Color = Color.WHITE, hemi: bool = false) -> void:
+		var r0 := 0 if not hemi else rings
+		var total: int = rings * 2
+		for j in range(r0, total):
+			var p0: float = PI * float(j) / float(total) - PI * 0.5
+			var p1: float = PI * float(j + 1) / float(total) - PI * 0.5
+			for i in seg:
+				var t0: float = TAU * float(i) / float(seg)
+				var t1: float = TAU * float(i + 1) / float(seg)
+				var n00 := Vector3(cos(p0) * cos(t0), sin(p0), cos(p0) * sin(t0))
+				var n01 := Vector3(cos(p0) * cos(t1), sin(p0), cos(p0) * sin(t1))
+				var n10 := Vector3(cos(p1) * cos(t0), sin(p1), cos(p1) * sin(t0))
+				var n11 := Vector3(cos(p1) * cos(t1), sin(p1), cos(p1) * sin(t1))
+				if j > 0:
+					tri_s(key, c + n00 * r, c + n01 * r, c + n11 * r, n00, n01, n11, col)
+				if j < total - 1:
+					tri_s(key, c + n00 * r, c + n11 * r, c + n10 * r, n00, n11, n10, col)
+
+	func cap(key: String, poly: PackedVector2Array, y: float, up: bool, col: Color = Color.WHITE) -> void:
+		var idx: PackedInt32Array = Geometry2D.triangulate_polygon(poly)
+		var hint: Vector3 = Vector3.UP if up else Vector3.DOWN
+		for i in range(0, idx.size(), 3):
+			var a: Vector2 = poly[idx[i]]
+			var b: Vector2 = poly[idx[i + 1]]
+			var c: Vector2 = poly[idx[i + 2]]
+			tri(key, Vector3(a.x, y, a.y), Vector3(b.x, y, b.y), Vector3(c.x, y, c.y), hint, col)
+
+	## Vertical prism over a world (x,z) polygon, walls + optional caps. Edge keys may be overridden per edge.
+	func prism(key: String, poly_in: PackedVector2Array, y0: float, y1: float, top: bool = true,
+			bottom: bool = false, edge_keys: Array = [], col: Color = Color.WHITE) -> void:
+		var poly: PackedVector2Array = ccw(poly_in)
+		var flipped: bool = signed_area(poly_in) < 0.0
+		var n: int = poly.size()
+		for i in n:
+			var a: Vector2 = poly[i]
+			var b: Vector2 = poly[(i + 1) % n]
+			var e: Vector2 = b - a
+			if e.length() < 1e-4:
+				continue
+			var kk: String = key
+			if not edge_keys.is_empty():
+				var src_i: int = (n - 2 - i + n) % n if flipped else i
+				kk = str(edge_keys[src_i % edge_keys.size()])
+			quad(kk, Vector3(a.x, y0, a.y), Vector3(b.x, y0, b.y), Vector3(b.x, y1, b.y), Vector3(a.x, y1, a.y),
+				Vector3(e.y, 0.0, -e.x), col)
+		if top:
+			cap(key, poly, y1, true, col)
+		if bottom:
+			cap(key, poly, y0, false, col)
+
+	## Extrude a profile drawn in the frame's (d, h) plane across a ∈ [a0, a1].
+	func extrude_profile_dh(key: String, f: Frame, a0: float, a1: float, prof: PackedVector2Array, col: Color = Color.WHITE) -> void:
+		var idx: PackedInt32Array = Geometry2D.triangulate_polygon(prof)
+		for i in range(0, idx.size(), 3):
+			var p: Vector2 = prof[idx[i]]
+			var q: Vector2 = prof[idx[i + 1]]
+			var r: Vector2 = prof[idx[i + 2]]
+			tri(key, f.p(a0, p.y, p.x), f.p(a0, q.y, q.x), f.p(a0, r.y, r.x), -f.u, col)
+			tri(key, f.p(a1, p.y, p.x), f.p(a1, q.y, q.x), f.p(a1, r.y, r.x), f.u, col)
+		var ccw_sign: float = 1.0 if signed_area(prof) > 0.0 else -1.0
+		for i in prof.size():
+			var p: Vector2 = prof[i]
+			var q: Vector2 = prof[(i + 1) % prof.size()]
+			var e: Vector2 = q - p
+			if e.length() < 1e-5:
+				continue
+			var nrm2 := Vector2(e.y, -e.x) * ccw_sign   # outward in (d,h)
+			var hint: Vector3 = f.n * nrm2.x + Vector3.UP * nrm2.y
+			quad(key, f.p(a0, p.y, p.x), f.p(a1, p.y, p.x), f.p(a1, q.y, q.x), f.p(a0, q.y, q.x), hint, col)
+
+	## Extrude a profile drawn in the frame's (a - a_center, h) plane along d ∈ [d0, d1].
+	func extrude_profile_ah(key: String, f: Frame, ac: float, prof: PackedVector2Array, d0: float, d1: float, col: Color = Color.WHITE) -> void:
+		var idx: PackedInt32Array = Geometry2D.triangulate_polygon(prof)
+		for i in range(0, idx.size(), 3):
+			var p: Vector2 = prof[idx[i]]
+			var q: Vector2 = prof[idx[i + 1]]
+			var r: Vector2 = prof[idx[i + 2]]
+			tri(key, f.p(ac + p.x, p.y, d1), f.p(ac + q.x, q.y, d1), f.p(ac + r.x, r.y, d1), f.n, col)
+			tri(key, f.p(ac + p.x, p.y, d0), f.p(ac + q.x, q.y, d0), f.p(ac + r.x, r.y, d0), -f.n, col)
+		var ccw_sign: float = 1.0 if signed_area(prof) > 0.0 else -1.0
+		for i in prof.size():
+			var p: Vector2 = prof[i]
+			var q: Vector2 = prof[(i + 1) % prof.size()]
+			var e: Vector2 = q - p
+			if e.length() < 1e-5:
+				continue
+			var nrm2 := Vector2(e.y, -e.x) * ccw_sign
+			var hint: Vector3 = f.u * nrm2.x + Vector3.UP * nrm2.y
+			quad(key, f.p(ac + p.x, p.y, d0), f.p(ac + q.x, q.y, d0), f.p(ac + q.x, q.y, d1), f.p(ac + p.x, p.y, d1), hint, col)
+
+	## Hip roof over a frame-aligned rectangle (ridge along the longer side), with fascia + soffit.
+	func hip_roof(key: String, f: Frame, a0: float, a1: float, d0: float, d1: float, y: float, rise: float,
+			soffit_key: String = "", add_col: bool = false, col: Color = Color.WHITE) -> void:
+		var la: float = a1 - a0
+		var ld: float = d1 - d0
+		var yr: float = y + rise
+		var pts: Array = []
+		if la >= ld:
+			var hd: float = ld * 0.5
+			var r0: Vector3 = f.p(a0 + hd, yr, (d0 + d1) * 0.5)
+			var r1: Vector3 = f.p(a1 - hd, yr, (d0 + d1) * 0.5)
+			pts = [
+				[f.p(a0, y, d1), f.p(a1, y, d1), r1, r0, f.n],
+				[f.p(a1, y, d0), f.p(a0, y, d0), r0, r1, -f.n],
+				[f.p(a1, y, d1), f.p(a1, y, d0), r1, r1, f.u],
+				[f.p(a0, y, d0), f.p(a0, y, d1), r0, r0, -f.u],
+			]
+		else:
+			var ha: float = la * 0.5
+			var r0: Vector3 = f.p((a0 + a1) * 0.5, yr, d0 + ha)
+			var r1: Vector3 = f.p((a0 + a1) * 0.5, yr, d1 - ha)
+			pts = [
+				[f.p(a1, y, d0), f.p(a1, y, d1), r1, r0, f.u],
+				[f.p(a0, y, d1), f.p(a0, y, d0), r0, r1, -f.u],
+				[f.p(a0, y, d1), f.p(a1, y, d1), r1, r1, f.n],
+				[f.p(a1, y, d0), f.p(a0, y, d0), r0, r0, -f.n],
+			]
+		for q in pts:
+			var hint: Vector3 = (q[4] as Vector3) + Vector3.UP
+			if (q[2] as Vector3).distance_to(q[3]) < 0.01:
+				tri(key, q[0], q[1], q[2], hint, col)
+				if add_col:
+					col_faces.append_array(PackedVector3Array([q[0], q[1], q[2]]))
+			else:
+				quad(key, q[0], q[1], q[2], q[3], hint, col)
+				if add_col:
+					col_faces.append_array(PackedVector3Array([q[0], q[1], q[2], q[0], q[2], q[3]]))
+		if soffit_key != "":
+			var t := 0.18
+			quad(soffit_key, f.p(a0, y - t, d0), f.p(a1, y - t, d0), f.p(a1, y - t, d1), f.p(a0, y - t, d1), Vector3.DOWN)
+			quad(soffit_key, f.p(a0, y - t, d1), f.p(a1, y - t, d1), f.p(a1, y, d1), f.p(a0, y, d1), f.n)
+			quad(soffit_key, f.p(a1, y - t, d0), f.p(a0, y - t, d0), f.p(a0, y, d0), f.p(a1, y, d0), -f.n)
+			quad(soffit_key, f.p(a1, y - t, d1), f.p(a1, y - t, d0), f.p(a1, y, d0), f.p(a1, y, d1), f.u)
+			quad(soffit_key, f.p(a0, y - t, d0), f.p(a0, y - t, d1), f.p(a0, y, d1), f.p(a0, y, d0), -f.u)
+
+	## Truncated hip ("hip ring" with a flat deck) — for deep blocks with dark slate roofs (PMU).
+	func hip_ring_roof(key: String, deck_key: String, f: Frame, a0: float, a1: float, d0: float, d1: float,
+			y: float, rise: float, inset: float, soffit_key: String = "", col: Color = Color.WHITE) -> void:
+		var yt: float = y + rise
+		var i0 := f.p(a0 + inset, yt, d0 + inset)
+		var i1 := f.p(a1 - inset, yt, d0 + inset)
+		var i2 := f.p(a1 - inset, yt, d1 - inset)
+		var i3 := f.p(a0 + inset, yt, d1 - inset)
+		var o0 := f.p(a0, y, d0)
+		var o1 := f.p(a1, y, d0)
+		var o2 := f.p(a1, y, d1)
+		var o3 := f.p(a0, y, d1)
+		quad(key, o3, o2, i2, i3, f.n + Vector3.UP, col)
+		quad(key, o1, o0, i0, i1, -f.n + Vector3.UP, col)
+		quad(key, o2, o1, i1, i2, f.u + Vector3.UP, col)
+		quad(key, o0, o3, i3, i0, -f.u + Vector3.UP, col)
+		quad(deck_key, i0, i1, i2, i3, Vector3.UP, col)
+		col_faces.append_array(PackedVector3Array([o3, o2, i2, o3, i2, i3, o1, o0, i0, o1, i0, i1, o2, o1, i1, o2, i1, i2,
+			o0, o3, i3, o0, i3, i0, i0, i1, i2, i0, i2, i3]))
+		if soffit_key != "":
+			quad(soffit_key, f.p(a0, y - 0.2, d0), f.p(a1, y - 0.2, d0), f.p(a1, y - 0.2, d1), f.p(a0, y - 0.2, d1), Vector3.DOWN)
+			quad(soffit_key, f.p(a0, y - 0.2, d1), f.p(a1, y - 0.2, d1), o2, o3, f.n)
+			quad(soffit_key, f.p(a1, y - 0.2, d0), f.p(a0, y - 0.2, d0), o0, o1, -f.n)
+			quad(soffit_key, f.p(a1, y - 0.2, d1), f.p(a1, y - 0.2, d0), o1, o2, f.u)
+			quad(soffit_key, f.p(a0, y - 0.2, d0), f.p(a0, y - 0.2, d1), o3, o0, -f.u)
+
+	# ---------------------------------------------------------------- facades
+	## Wall plane d (normal +n) over a ∈ [a0,a1], h ∈ [h0,h1] with rectangular holes (Rect2: pos=(a,h), size).
+	func wall_openings(key: String, f: Frame, a0: float, a1: float, h0: float, h1: float, d: float, openings: Array,
+			col: Color = Color.WHITE) -> void:
+		var xs: Array = [a0, a1]
+		var ys: Array = [h0, h1]
+		var ops: Array = []
+		for r0 in openings:
+			var r: Rect2 = r0
+			var rx0: float = clampf(r.position.x, a0, a1)
+			var rx1: float = clampf(r.end.x, a0, a1)
+			var ry0: float = clampf(r.position.y, h0, h1)
+			var ry1: float = clampf(r.end.y, h0, h1)
+			if rx1 - rx0 < 0.01 or ry1 - ry0 < 0.01:
+				continue
+			ops.append(Rect2(rx0, ry0, rx1 - rx0, ry1 - ry0))
+			xs.append(rx0)
+			xs.append(rx1)
+			ys.append(ry0)
+			ys.append(ry1)
+		xs.sort()
+		ys.sort()
+		var ux: Array = []
+		for x in xs:
+			if ux.is_empty() or float(x) - float(ux[ux.size() - 1]) > 0.004:
+				ux.append(x)
+		var uy: Array = []
+		for yv in ys:
+			if uy.is_empty() or float(yv) - float(uy[uy.size() - 1]) > 0.004:
+				uy.append(yv)
+		for j in uy.size() - 1:
+			var y0: float = uy[j]
+			var y1: float = uy[j + 1]
+			var cy: float = (y0 + y1) * 0.5
+			var run_start := -1
+			for i in ux.size():
+				var solid := false
+				if i < ux.size() - 1:
+					var cx: float = (float(ux[i]) + float(ux[i + 1])) * 0.5
+					solid = true
+					for r1 in ops:
+						var rr: Rect2 = r1
+						if cx > rr.position.x and cx < rr.end.x and cy > rr.position.y and cy < rr.end.y:
+							solid = false
+							break
+				if solid and run_start < 0:
+					run_start = i
+				elif not solid and run_start >= 0:
+					var xa: float = ux[run_start]
+					var xb: float = ux[i]
+					quad(key, f.p(xa, y0, d), f.p(xb, y0, d), f.p(xb, y1, d), f.p(xa, y1, d), f.n, col)
+					run_start = -1
+
+	## Window/door in a wall plane at depth d: reveal, glass, frame + mullions, sill, optional lintel/keystone,
+	## round arch, head cap. Returns the opening Rect2 (frame a/h coords) for wall_openings().
+	func window(f: Frame, a: float, sill: float, w: float, h: float, d: float, o: Dictionary) -> Rect2:
+		var depth: float = o.get("depth", 0.2)
+		var glass_key: String = o.get("glass_key", "glass")
+		var frame_key: String = o.get("frame_key", "frame")
+		var reveal_key: String = o.get("reveal_key", "limestone")
+		var arch: bool = o.get("arch", false)
+		var fw: float = o.get("frame_w", 0.07)
+		var a0: float = a - w * 0.5
+		var a1: float = a + w * 0.5
+		var top: float = sill + h
+		var dg: float = d - depth
+		var rr: float = w * 0.5
+		var spring: float = top - rr if arch else top
+		# reveals (jambs face inward)
+		quad(reveal_key, f.p(a0, sill, d), f.p(a0, spring, d), f.p(a0, spring, dg), f.p(a0, sill, dg), f.u)
+		quad(reveal_key, f.p(a1, sill, d), f.p(a1, spring, d), f.p(a1, spring, dg), f.p(a1, sill, dg), -f.u)
+		quad(reveal_key, f.p(a0, sill, d), f.p(a1, sill, d), f.p(a1, sill, dg), f.p(a0, sill, dg), Vector3.UP)
+		var arc: Array = []
+		if arch:
+			var segs := 8
+			for i in segs + 1:
+				var t: float = PI * float(i) / float(segs)
+				arc.append(Vector2(a + cos(t) * rr, spring + sin(t) * rr))   # from right (t=0) to left (t=PI)
+			for i in segs:
+				var p: Vector2 = arc[i]
+				var q: Vector2 = arc[i + 1]
+				var cen := Vector2(a, spring)
+				var mid: Vector2 = (p + q) * 0.5
+				var inward: Vector2 = (cen - mid).normalized()
+				quad(reveal_key, f.p(p.x, p.y, d), f.p(q.x, q.y, d), f.p(q.x, q.y, dg), f.p(p.x, p.y, dg), f.u * inward.x + Vector3.UP * inward.y)
+			# spandrels (fill wall between the arc and the rectangular opening corners)
+			var wall_key: String = o.get("wall_key", "brick")
+			var cr := Vector2(a1, top)
+			var cl := Vector2(a0, top)
+			for i in segs:
+				var p: Vector2 = arc[i]
+				var q: Vector2 = arc[i + 1]
+				var corner: Vector2 = cr if i < segs / 2 else cl
+				tri(wall_key, f.p(corner.x, corner.y, d), f.p(p.x, p.y, d), f.p(q.x, q.y, d), f.n)
+			var gp := PackedVector3Array([f.p(a0, sill, dg), f.p(a1, sill, dg)])
+			for v in arc:
+				gp.append(f.p(v.x, v.y, dg))
+			poly3(glass_key, gp, f.n)
+		else:
+			quad(reveal_key, f.p(a0, top, d), f.p(a1, top, d), f.p(a1, top, dg), f.p(a0, top, dg), Vector3.DOWN)
+			quad(glass_key, f.p(a0, sill, dg), f.p(a1, sill, dg), f.p(a1, top, dg), f.p(a0, top, dg), f.n)
+		# frame + mullions
+		var df0: float = dg
+		var df1: float = dg + 0.06
+		if fw > 0.0:
+			fbox(frame_key, f, a0, a0 + fw, sill, spring, df0, df1)
+			fbox(frame_key, f, a1 - fw, a1, sill, spring, df0, df1)
+			fbox(frame_key, f, a0, a1, sill, sill + fw, df0, df1)
+			if not arch:
+				fbox(frame_key, f, a0, a1, top - fw, top, df0, df1)
+			var mv: int = o.get("mull_v", 1)
+			var mh: int = o.get("mull_h", 1)
+			for i in mv:
+				var x: float = a0 + w * float(i + 1) / float(mv + 1)
+				var yt: float = top
+				if arch:
+					var dx: float = x - a
+					yt = spring + sqrt(maxf(rr * rr - dx * dx, 0.0))
+				fbox(frame_key, f, x - fw * 0.4, x + fw * 0.4, sill, yt, df0, df1 - 0.01)
+			for j in mh:
+				var yy: float = sill + (spring - sill) * float(j + 1) / float(mh + 1)
+				fbox(frame_key, f, a0, a1, yy - fw * 0.4, yy + fw * 0.4, df0, df1 - 0.01)
+			if arch:
+				fbox(frame_key, f, a0, a1, spring - fw * 0.5, spring + fw * 0.5, df0, df1)
+		# sill
+		var sill_key: String = o.get("sill_key", "")
+		if sill_key != "":
+			var sp: float = o.get("sill_proj", 0.08)
+			fbox(sill_key, f, a0 - 0.1, a1 + 0.1, sill - 0.14, sill, dg + 0.02, d + sp)
+		# flat lintel with keystone
+		var lk: String = o.get("lintel_key", "")
+		if lk != "" and not arch:
+			fbox(lk, f, a0 - 0.14, a1 + 0.14, top, top + 0.3, d - 0.05, d + 0.025)
+			if o.get("keystone", false):
+				fbox(lk, f, a - 0.17, a + 0.17, top - 0.06, top + 0.38, d - 0.05, d + 0.06)
+		if o.get("head_cap", false) and lk != "":
+			fbox(lk, f, a0 - 0.28, a1 + 0.28, top + 0.3, top + 0.46, d - 0.05, d + 0.14)
+		var sk: String = o.get("surround_key", "")
+		if sk != "":
+			var sw: float = o.get("surround_w", 0.18)
+			var spr: float = o.get("surround_proj", 0.04)
+			fbox(sk, f, a0 - sw, a0, sill, spring, d - 0.05, d + spr)
+			fbox(sk, f, a1, a1 + sw, sill, spring, d - 0.05, d + spr)
+			if not arch:
+				fbox(sk, f, a0 - sw, a1 + sw, top, top + sw, d - 0.05, d + spr)
+			else:
+				for i in arc.size() - 1:
+					var p: Vector2 = arc[i]
+					var q: Vector2 = arc[i + 1]
+					var cen := Vector2(a, spring)
+					var po: Vector2 = cen + (p - cen) * ((rr + sw) / rr)
+					var qo: Vector2 = cen + (q - cen) * ((rr + sw) / rr)
+					quad(sk, f.p(p.x, p.y, d + spr), f.p(q.x, q.y, d + spr), f.p(qo.x, qo.y, d + spr), f.p(po.x, po.y, d + spr), f.n)
+					quad(sk, f.p(po.x, po.y, d - 0.05), f.p(qo.x, qo.y, d - 0.05), f.p(qo.x, qo.y, d + spr), f.p(po.x, po.y, d + spr), f.u * ((po + qo) * 0.5 - cen).normalized().x + Vector3.UP * ((po + qo) * 0.5 - cen).normalized().y)
+		return Rect2(a0, sill, w, h)
+
+	## Drop vertices where the ring barely turns (OSM split points), so window bays span the whole wall.
+	static func merge_collinear(poly: PackedVector2Array, max_deg: float) -> PackedVector2Array:
+		var out := poly.duplicate()
+		var changed := true
+		var lim: float = deg_to_rad(max_deg)
+		while changed and out.size() > 3:
+			changed = false
+			var n: int = out.size()
+			for i in n:
+				var pp: Vector2 = out[(i - 1 + n) % n]
+				var pc: Vector2 = out[i]
+				var pn: Vector2 = out[(i + 1) % n]
+				var e1: Vector2 = pc - pp
+				var e2: Vector2 = pn - pc
+				if e1.length() < 0.05 or e2.length() < 0.05 or absf(e1.angle_to(e2)) < lim:
+					out.remove_at(i)
+					changed = true
+					break
+		return out
+
+	## Brick (or any) facade around a footprint ring, with window rows, plinth, belt courses, quoins.
+	func facade_ring(poly_in: PackedVector2Array, cfg: Dictionary) -> void:
+		var poly: PackedVector2Array = ccw(poly_in)
+		if cfg.get("merge_collinear", true):
+			poly = merge_collinear(poly, float(cfg.get("merge_deg", 4.0)))
+		var n: int = poly.size()
+		var wall_key: String = cfg.get("wall_key", "brick")
+		var y0: float = cfg["y0"]
+		var y1: float = cfg["y1"]
+		var wall_h0: float = cfg.get("wall_h0", y0)
+		var rows: Array = cfg.get("rows", [])
+		var bay: float = cfg.get("bay", 3.6)
+		var margin: float = cfg.get("margin", 1.2)
+		var min_edge: float = cfg.get("min_edge", 3.0)
+		var wopt: Dictionary = cfg.get("win", {})
+		var skip: Callable = cfg.get("skip_edge", Callable())
+		var win_filter: Callable = cfg.get("win_filter", Callable())
+		var convex: Array = []
+		for i in n:
+			var pp: Vector2 = poly[(i - 1 + n) % n]
+			var pc: Vector2 = poly[i]
+			var pn: Vector2 = poly[(i + 1) % n]
+			var e1: Vector2 = pc - pp
+			var e2: Vector2 = pn - pc
+			convex.append(e1.x * e2.y - e1.y * e2.x >= 0.0)
+		for i in n:
+			var p0: Vector2 = poly[i]
+			var p1: Vector2 = poly[(i + 1) % n]
+			var e: Vector2 = p1 - p0
+			var L: float = e.length()
+			if L < 0.05:
+				continue
+			if skip.is_valid() and bool(skip.call(p0, p1)):
+				continue
+			var f := Frame.new(Vector3(p0.x, 0.0, p0.y), Vector3(e.x, 0.0, e.y))
+			var c0: bool = convex[i]
+			var c1: bool = convex[(i + 1) % n]
+			var openings: Array = []
+			if L >= min_edge and not rows.is_empty():
+				var usable: float = L - 2.0 * margin
+				var cnt: int = int(floor(usable / bay + 0.35))
+				if cnt < 1 and usable > 1.6:
+					cnt = 1
+				for kk in cnt:
+					var a: float = margin + usable * (float(kk) + 0.5) / float(cnt)
+					for r0 in rows:
+						var r: Dictionary = r0
+						var w: float = r.get("w", 1.4)
+						if a - w * 0.5 < 0.35 or a + w * 0.5 > L - 0.35:
+							continue
+						if win_filter.is_valid() and not bool(win_filter.call(f.xz(a, 0.0), r, L)):
+							continue
+						var o: Dictionary = wopt.duplicate()
+						o.merge(r, true)
+						o["wall_key"] = wall_key
+						openings.append(window(f, a, float(r["sill"]), w, float(r["h"]), 0.0, o))
+			wall_openings(wall_key, f, 0.0, L, wall_h0, y1, 0.0, openings)
+			if cfg.has("plinth"):
+				var pl: Dictionary = cfg["plinth"]
+				band(str(pl["key"]), f, L, c0, c1, y0, float(pl["y1"]), float(pl.get("proj", 0.06)))
+			for b0 in cfg.get("belts", []):
+				var b: Dictionary = b0
+				band(str(b["key"]), f, L, c0, c1, float(b["y"]), float(b["y"]) + float(b["h"]), float(b["proj"]))
+			if cfg.has("quoins") and L >= float(cfg["quoins"].get("min_edge", 5.0)):
+				var q: Dictionary = cfg["quoins"]
+				var qh0: float = q["h0"]
+				var qh1: float = q["h1"]
+				var course: float = q.get("course", 0.4)
+				var lq: float = q.get("long", 1.0)
+				var sq: float = q.get("short", 0.6)
+				var qp: float = q.get("proj", 0.035)
+				var nc: int = int(floor((qh1 - qh0) / course))
+				for kk in nc:
+					var hb: float = qh0 + course * float(kk) + 0.025
+					var ht: float = qh0 + course * float(kk + 1) - 0.025
+					if c0:
+						var ln0: float = lq if kk % 2 == 0 else sq
+						fbox(str(q["key"]), f, -qp, ln0, hb, ht, -0.05, qp)
+					if c1:
+						var ln1: float = lq if kk % 2 == 1 else sq
+						fbox(str(q["key"]), f, L - ln1, L + qp, hb, ht, -0.05, qp)
+		if cfg.get("collision", true):
+			col_prism(poly, y0, y1)
+
+	## Horizontal band along an edge (plinth, belt, cornice) with mitre-safe ends at convex/reflex corners.
+	func band(key: String, f: Frame, L: float, c0: bool, c1: bool, h0: float, h1: float, proj: float) -> void:
+		var a0: float = -proj if c0 else proj
+		var a1: float = L + proj if c1 else L - proj
+		if a1 - a0 < 0.02:
+			return
+		fbox(key, f, a0, a1, h0, h1, -0.3, proj)
+
+	# ---------------------------------------------------------------- collision
+	func col_prism(poly: PackedVector2Array, y0: float, y1: float) -> void:
+		var n: int = poly.size()
+		for i in n:
+			var a: Vector2 = poly[i]
+			var b: Vector2 = poly[(i + 1) % n]
+			var p0 := Vector3(a.x, y0, a.y)
+			var p1 := Vector3(b.x, y0, b.y)
+			var p2 := Vector3(b.x, y1, b.y)
+			var p3 := Vector3(a.x, y1, a.y)
+			col_faces.append_array(PackedVector3Array([p0, p1, p2, p0, p2, p3]))
+		var idx: PackedInt32Array = Geometry2D.triangulate_polygon(poly)
+		for i in range(0, idx.size(), 3):
+			for j in 3:
+				var q: Vector2 = poly[idx[i + j]]
+				col_faces.append(Vector3(q.x, y1, q.y))
+
+	func col_box(center: Vector3, basis: Basis, size: Vector3) -> void:
+		col_boxes.append([Transform3D(basis.orthonormalized(), center), size])
+
+	func col_fbox(f: Frame, a0: float, a1: float, h0: float, h1: float, d0: float, d1: float) -> void:
+		col_box(f.p((a0 + a1) * 0.5, (h0 + h1) * 0.5, (d0 + d1) * 0.5), f.basis(), Vector3(absf(a1 - a0), absf(h1 - h0), absf(d1 - d0)))
+
+	## Walkable ramp collider from (d_top, h_top) down to (d_foot, h_foot) across a ∈ [a0, a1].
+	func col_ramp(f: Frame, a0: float, a1: float, d_top: float, h_top: float, d_foot: float, h_foot: float) -> void:
+		var top: Vector3 = f.p((a0 + a1) * 0.5, h_top, d_top)
+		var foot: Vector3 = f.p((a0 + a1) * 0.5, h_foot, d_foot)
+		var r: Vector3 = (top - foot)
+		var length: float = r.length()
+		r = r / length
+		var yax: Vector3 = r.cross(f.u).normalized()
+		if yax.y < 0.0:
+			yax = -yax
+		var xax: Vector3 = yax.cross(r).normalized()
+		var th := 0.3
+		var c: Vector3 = (top + foot) * 0.5 - yax * (th * 0.5)
+		col_boxes.append([Transform3D(Basis(xax, yax, r), c), Vector3(a1 - a0, th, length)])
+
+	# ---------------------------------------------------------------- output
+	func finish(root: Node3D, name: String) -> MeshInstance3D:
+		var mesh := ArrayMesh.new()
+		for key in _order:
+			var s: Array = _st[key]
+			var arr: Array = []
+			arr.resize(Mesh.ARRAY_MAX)
+			arr[Mesh.ARRAY_VERTEX] = PackedVector3Array(s[0])
+			arr[Mesh.ARRAY_NORMAL] = PackedVector3Array(s[1])
+			arr[Mesh.ARRAY_COLOR] = PackedColorArray(s[2])
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			var m: Material = _mat.get(key, null)
+			if m != null:
+				mesh.surface_set_material(mesh.get_surface_count() - 1, m)
+			mesh.surface_set_name(mesh.get_surface_count() - 1, str(key))
+		var mi := MeshInstance3D.new()
+		mi.name = name + "Mesh"
+		mi.mesh = mesh
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		root.add_child(mi)
+		var body := StaticBody3D.new()
+		body.name = name + "Collision"
+		body.collision_layer = 1
+		body.collision_mask = 0
+		root.add_child(body)
+		if col_faces.size() >= 3:
+			var shp := ConcavePolygonShape3D.new()
+			shp.backface_collision = true
+			shp.set_faces(col_faces)
+			var cs := CollisionShape3D.new()
+			cs.name = "Shell"
+			cs.shape = shp
+			body.add_child(cs)
+		var bi := 0
+		for b in col_boxes:
+			var bs := BoxShape3D.new()
+			bs.size = b[1]
+			var cs2 := CollisionShape3D.new()
+			cs2.name = "Box%d" % bi
+			cs2.shape = bs
+			cs2.transform = b[0]
+			body.add_child(cs2)
+			bi += 1
+		return mi

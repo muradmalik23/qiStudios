@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "_doc": "GDD 1 Mods (economy worker). Sold at every open stop's Circuit Workbench as item id 'mod_<id>' (purchase opts: {weapon_id} or {slot}). Each mod rolls a quality in [0,1] on purchase; ranged effects {min,max} resolve as lerp(min,max,roll) (min = worse end). 'nominal' is the GDD value. Effects are additive deltas for the Weapons team: dmg +0.12 = +12% damage; reload_time -0.30 = 30% less reload time; *_chance are probabilities. A weapon holds at most rarity.mod_slots mods (1/1/2/2/3) with no duplicate category; buying a mod whose category is already fitted swaps it out.",
+  "_ids": ["overclocked_coil", "long_bore", "library_mode", "cryo_core", "emp_core", "plasma_core", "extended_mag", "speed_loader", "recycler", "squirrels_foot", "lucky_gold_rivet", "hail_purdue_keychain"],
+  "categories": {
+    "barrel": {"name": "Barrel", "color": "#C0C0C0"},
+    "core":   {"name": "Core",   "color": "#3D8BFF"},
+    "mag":    {"name": "Mag",    "color": "#B08D57"},
+    "charm":  {"name": "Charm",  "color": "#FFC629"}
+  },
+  "mods": {
+    "overclocked_coil": {"id": "overclocked_coil", "name": "Overclocked Coil", "category": "barrel", "price": 550,
+      "effects": {"dmg": {"min": 0.08, "max": 0.16, "nominal": 0.12}, "spread": {"min": 0.12, "max": 0.08, "nominal": 0.10}},
+      "summary": "+12% damage, +10% spread.", "flavor": "Voids the warranty. Also voids robots."},
+    "long_bore": {"id": "long_bore", "name": "Long Bore", "category": "barrel", "price": 400,
+      "effects": {"range": {"min": 0.22, "max": 0.38, "nominal": 0.30}},
+      "summary": "+30% range.", "flavor": "Longer barrel, longer reach, shorter robot lifespan."},
+    "library_mode": {"id": "library_mode", "name": "Suppressor \"Library Mode\"", "category": "barrel", "price": 450,
+      "effects": {"aggro_radius": {"min": -0.40, "max": -0.60, "nominal": -0.50}},
+      "summary": "-50% aggro radius.", "flavor": "Quiet-floor rules. Shhh... BANG... shhh."},
+    "cryo_core": {"id": "cryo_core", "name": "Cryo Core", "category": "core", "price": 700,
+      "effects": {"cryo_stacks_per_hit": {"min": 0.2, "max": 0.4, "nominal": 0.3}},
+      "summary": "Shots add 0.3 cryo stacks.", "flavor": "Stay frosty. Literally. Mandatory."},
+    "emp_core": {"id": "emp_core", "name": "EMP Core", "category": "core", "price": 750,
+      "effects": {"emp_stun_chance": {"min": 0.03, "max": 0.07, "nominal": 0.05}, "emp_stun_sec": 1.0},
+      "summary": "5% chance to stun for 1 s.", "flavor": "Have you tried turning them off and not on again?"},
+    "plasma_core": {"id": "plasma_core", "name": "Plasma Core", "category": "core", "price": 650,
+      "effects": {"shield_dmg": {"min": 0.18, "max": 0.32, "nominal": 0.25}, "hull_dmg": -0.10},
+      "summary": "+25% vs shields, -10% vs hull.", "flavor": "Shields hate this one weird trick."},
+    "extended_mag": {"id": "extended_mag", "name": "Extended Mag", "category": "mag", "price": 500,
+      "effects": {"mag": {"min": 0.25, "max": 0.45, "nominal": 0.35}},
+      "summary": "+35% magazine size.", "flavor": "More bullets, fewer feelings."},
+    "speed_loader": {"id": "speed_loader", "name": "Speed Loader", "category": "mag", "price": 450,
+      "effects": {"reload_time": {"min": -0.22, "max": -0.38, "nominal": -0.30}},
+      "summary": "-30% reload time.", "flavor": "Reloads faster than you can say 'office hours'."},
+    "recycler": {"id": "recycler", "name": "Recycler", "category": "mag", "price": 600,
+      "effects": {"ammo_save_chance": {"min": 0.05, "max": 0.11, "nominal": 0.08}},
+      "summary": "8% chance not to consume ammo.", "flavor": "Sustainability office approved. Robots not consulted."},
+    "squirrels_foot": {"id": "squirrels_foot", "name": "Squirrel's Foot", "category": "charm", "price": 300,
+      "effects": {"crit_chance": {"min": 0.03, "max": 0.07, "nominal": 0.05}},
+      "summary": "+5% crit chance. Squirrels follow you around.", "flavor": "The squirrel is fine. The squirrel is FINE. Stop asking."},
+    "lucky_gold_rivet": {"id": "lucky_gold_rivet", "name": "Lucky Gold Rivet", "category": "charm", "price": 800,
+      "effects": {"bb_kill_bonus": {"min": 0.10, "max": 0.20, "nominal": 0.15}},
+      "summary": "+15% BB from kills.", "flavor": "Pried off the Boilermaker Special. Don't tell the Reamer Club."},
+    "hail_purdue_keychain": {"id": "hail_purdue_keychain", "name": "Hail Purdue Keychain", "category": "charm", "price": 350,
+      "effects": {"revive_kill_heal": {"min": 3, "max": 7, "nominal": 5}},
+      "summary": "Kills during a revive heal the reviver for 5 HP.", "flavor": "Plays the fight song when shaken. Also when shot."}
+  },
+  "upgrade": {
+    "_doc": "Bench-only class-year upgrades (item id 'upgrade_tier', opts {weapon_id} or {slot}). Lower tiers level up by picking up duplicates (Weapons team).",
+    "rules": [
+      {"from_tier": 2, "to_tier": 3, "price": 1500, "label": "Junior -> Senior"},
+      {"from_tier": 3, "to_tier": 4, "price": 3000, "label": "Senior -> Grad Student"}
+    ]
+  },
+  "reroll": {
+    "_doc": "item id 'mod_reroll' (opts {weapon_id or slot, mod_id or mod_index}); re-rolls the mod's quality. Stocked where stops.json lists it (1Bowl).",
+    "price": 150
+  }
+}

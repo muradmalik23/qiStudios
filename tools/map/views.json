@@ -1,0 +1,2975 @@
+{
+ "comment": "lod worker. eye/target y = metres above TerrainData ground at that xz. topdown: straight down, north up. Groups: core, dorms, landmarks, audit, edges, all.",
+ "views": [
+  {
+   "name": "bld_wl_street",
+   "groups": [
+    "buildings"
+   ],
+   "eye": [
+    330,
+    1.7,
+    -500
+   ],
+   "target": [
+    440,
+    3,
+    -522
+   ],
+   "fov": 70,
+   "focus": [
+    395,
+    -510
+   ]
+  },
+  {
+   "name": "bld_slope_houses",
+   "groups": [
+    "buildings"
+   ],
+   "eye": [
+    1242,
+    1.8,
+    -1692
+   ],
+   "target": [
+    1226,
+    4.5,
+    -1762
+   ],
+   "fov": 70,
+   "focus": [
+    1235,
+    -1730
+   ]
+  },
+  {
+   "name": "bld_windsor_street",
+   "groups": [
+    "buildings"
+   ],
+   "eye": [
+    -500,
+    1.7,
+    40
+   ],
+   "target": [
+    -560,
+    9,
+    70
+   ],
+   "fov": 70
+  },
+  {
+   "name": "bld_cqs_gate",
+   "groups": [
+    "buildings"
+   ],
+   "eye": [
+    -300,
+    22,
+    -478
+   ],
+   "target": [
+    -335,
+    12,
+    -528
+   ],
+   "fov": 60
+  },
+  {
+   "name": "bld_hub_slope",
+   "groups": [
+    "buildings"
+   ],
+   "eye": [
+    625,
+    1.7,
+    595
+   ],
+   "target": [
+    672,
+    5,
+    543
+   ],
+   "fov": 70,
+   "focus": [
+    650,
+    565
+   ]
+  },
+  {
+   "name": "bld_garage_ground",
+   "groups": [
+    "buildings"
+   ],
+   "eye": [
+    300,
+    1.7,
+    272
+   ],
+   "target": [
+    365,
+    6,
+    229
+   ],
+   "fov": 70,
+   "focus": [
+    340,
+    245
+   ]
+  },
+  {
+   "name": "bld_hillenbrand_ground",
+   "groups": [
+    "buildings"
+   ],
+   "eye": [
+    -1015,
+    1.7,
+    15
+   ],
+   "target": [
+    -1074,
+    12,
+    69
+   ],
+   "fov": 70,
+   "focus": [
+    -1040,
+    40
+   ]
+  },
+  {
+   "name": "01_aerial_overview_full_campus",
+   "groups": [
+    "audit",
+    "core",
+    "edges"
+   ],
+   "eye": [
+    -300,
+    1100,
+    1900
+   ],
+   "target": [
+    -500,
+    0,
+    -150
+   ],
+   "fov": 60,
+   "focus": [
+    -300,
+    -100
+   ]
+  },
+  {
+   "name": "02_aerial_bell_tower_core",
+   "groups": [
+    "audit",
+    "core"
+   ],
+   "eye": [
+    190,
+    160,
+    330
+   ],
+   "target": [
+    0,
+    15,
+    0
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "03_ground_bell_tower",
+   "groups": [
+    "audit",
+    "core"
+   ],
+   "eye": [
+    0,
+    1.7,
+    42
+   ],
+   "target": [
+    0,
+    16,
+    -1
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "04_ground_engineering_mall",
+   "groups": [
+    "audit",
+    "core"
+   ],
+   "eye": [
+    32,
+    1.7,
+    -55
+   ],
+   "target": [
+    23,
+    5,
+    -152
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "05_aerial_engineering_mall",
+   "groups": [
+    "audit",
+    "core"
+   ],
+   "eye": [
+    160,
+    140,
+    10
+   ],
+   "target": [
+    20,
+    0,
+    -190
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "06_ground_memorial_mall",
+   "groups": [
+    "audit",
+    "core"
+   ],
+   "eye": [
+    -22,
+    1.7,
+    305
+   ],
+   "target": [
+    -22,
+    4,
+    200
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "07_aerial_memorial_mall",
+   "groups": [
+    "audit",
+    "core"
+   ],
+   "eye": [
+    110,
+    120,
+    390
+   ],
+   "target": [
+    -22,
+    0,
+    240
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "08_ground_pmu_front",
+   "groups": [
+    "audit",
+    "core",
+    "landmarks"
+   ],
+   "eye": [
+    243,
+    1.7,
+    350
+   ],
+   "target": [
+    243,
+    12,
+    268
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "09_aerial_pmu",
+   "groups": [
+    "audit",
+    "core",
+    "landmarks"
+   ],
+   "eye": [
+    370,
+    130,
+    410
+   ],
+   "target": [
+    243,
+    0,
+    268
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "10_ground_state_grant_intersection",
+   "groups": [
+    "audit"
+   ],
+   "eye": [
+    288,
+    1.7,
+    338
+   ],
+   "target": [
+    335,
+    2,
+    392
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "11_topdown_state_grant_intersection",
+   "groups": [
+    "audit"
+   ],
+   "eye": [
+    314.6,
+    160,
+    366.5
+   ],
+   "target": [
+    314.6,
+    0,
+    366.5
+   ],
+   "fov": 50,
+   "topdown": true
+  },
+  {
+   "name": "12_ground_mitch_daniels_univ_st",
+   "groups": [
+    "audit"
+   ],
+   "eye": [
+    -188,
+    1.7,
+    340
+   ],
+   "target": [
+    -262,
+    2,
+    356
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "13_topdown_mitch_daniels_univ_st",
+   "groups": [
+    "audit"
+   ],
+   "eye": [
+    -218.6,
+    200,
+    351
+   ],
+   "target": [
+    -218.6,
+    0,
+    351
+   ],
+   "fov": 50,
+   "topdown": true
+  },
+  {
+   "name": "14_ground_northwestern_stadium",
+   "groups": [
+    "audit"
+   ],
+   "eye": [
+    22,
+    1.7,
+    -428
+   ],
+   "target": [
+    -25,
+    2,
+    -475
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "15_topdown_northwestern_stadium",
+   "groups": [
+    "audit"
+   ],
+   "eye": [
+    -4.9,
+    160,
+    -455.2
+   ],
+   "target": [
+    -4.9,
+    0,
+    -455.2
+   ],
+   "fov": 50,
+   "topdown": true
+  },
+  {
+   "name": "16_ground_northwestern_grant",
+   "groups": [
+    "audit"
+   ],
+   "eye": [
+    288,
+    1.7,
+    -58
+   ],
+   "target": [
+    332,
+    2,
+    -112
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "17_ground_streaming_cutoff_mitch_daniels_west",
+   "groups": [
+    "audit"
+   ],
+   "eye": [
+    -300,
+    1.7,
+    348
+   ],
+   "target": [
+    -900,
+    2,
+    336
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "18_aerial_ground_sector_seam_x-280_z-85",
+   "groups": [
+    "audit"
+   ],
+   "eye": [
+    -170,
+    140,
+    20
+   ],
+   "target": [
+    -280,
+    0,
+    -85
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "19_aerial_map_edge_east",
+   "groups": [
+    "audit",
+    "edges"
+   ],
+   "eye": [
+    950,
+    220,
+    320
+   ],
+   "target": [
+    1550,
+    0,
+    300
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "20_aerial_map_edge_south",
+   "groups": [
+    "audit",
+    "edges"
+   ],
+   "eye": [
+    -600,
+    260,
+    1950
+   ],
+   "target": [
+    -600,
+    0,
+    2650
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "21_aerial_walkway_joins_walc",
+   "groups": [
+    "audit",
+    "core"
+   ],
+   "eye": [
+    160,
+    95,
+    85
+   ],
+   "target": [
+    69,
+    0,
+    -5
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "22_aerial_parking_grant_garage",
+   "groups": [
+    "audit"
+   ],
+   "eye": [
+    445,
+    95,
+    305
+   ],
+   "target": [
+    354.5,
+    0,
+    224.4
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "23_ground_dsai_hall",
+   "groups": [
+    "audit"
+   ],
+   "eye": [
+    0,
+    1.7,
+    -190
+   ],
+   "target": [
+    -64,
+    8,
+    -181
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "24_topdown_engineering_mall_walks",
+   "groups": [
+    "audit",
+    "core"
+   ],
+   "eye": [
+    25,
+    260,
+    -170
+   ],
+   "target": [
+    25,
+    0,
+    -170
+   ],
+   "fov": 50,
+   "topdown": true
+  },
+  {
+   "name": "25_aerial_chunk_boundary_x160_z160",
+   "groups": [
+    "audit"
+   ],
+   "eye": [
+    265,
+    120,
+    265
+   ],
+   "target": [
+    160,
+    0,
+    160
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "26_night_ground_state_street_pmu",
+   "groups": [
+    "audit",
+    "core"
+   ],
+   "eye": [
+    195,
+    1.7,
+    374
+   ],
+   "target": [
+    300,
+    5,
+    360
+   ],
+   "fov": 60.0,
+   "night": true
+  },
+  {
+   "name": "dorm_cary_quad",
+   "groups": [
+    "dorms"
+   ],
+   "eye": [
+    -200,
+    120,
+    -420
+   ],
+   "target": [
+    -330,
+    0,
+    -570
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "dorm_cary_quad_ground",
+   "groups": [
+    "dorms"
+   ],
+   "eye": [
+    -330,
+    1.7,
+    -470
+   ],
+   "target": [
+    -325,
+    10,
+    -540
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "dorm_tarkington_wiley",
+   "groups": [
+    "dorms"
+   ],
+   "eye": [
+    -420,
+    130,
+    -230
+   ],
+   "target": [
+    -566,
+    0,
+    -306
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "dorm_owen",
+   "groups": [
+    "dorms"
+   ],
+   "eye": [
+    -440,
+    110,
+    -470
+   ],
+   "target": [
+    -562,
+    0,
+    -554
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "dorm_hilltop",
+   "groups": [
+    "dorms"
+   ],
+   "eye": [
+    -440,
+    130,
+    -640
+   ],
+   "target": [
+    -590,
+    0,
+    -810
+   ],
+   "fov": 60.0,
+   "note": "Hilltop Apartments (campus_osm.json centroid of 37 blocks)"
+  },
+  {
+   "name": "dorm_parker_frieda_winifred",
+   "groups": [
+    "dorms"
+   ],
+   "eye": [
+    -380,
+    110,
+    0
+   ],
+   "target": [
+    -493,
+    0,
+    -81
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "dorm_honors_college",
+   "groups": [
+    "dorms"
+   ],
+   "eye": [
+    -340,
+    110,
+    220
+   ],
+   "target": [
+    -466,
+    0,
+    108
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "dorm_windsor",
+   "groups": [
+    "dorms"
+   ],
+   "eye": [
+    -450,
+    100,
+    230
+   ],
+   "target": [
+    -570,
+    0,
+    130
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "dorm_meredith",
+   "groups": [
+    "dorms"
+   ],
+   "eye": [
+    -660,
+    100,
+    250
+   ],
+   "target": [
+    -780,
+    0,
+    145
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "dorm_shreve_earhart_hillenbrand",
+   "groups": [
+    "dorms"
+   ],
+   "eye": [
+    -850,
+    160,
+    330
+   ],
+   "target": [
+    -1000,
+    0,
+    110
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "dorm_harrison_mccutcheon_griffin",
+   "groups": [
+    "dorms"
+   ],
+   "eye": [
+    -1000,
+    140,
+    400
+   ],
+   "target": [
+    -1120,
+    0,
+    200
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "dorm_first_street_towers",
+   "groups": [
+    "dorms"
+   ],
+   "eye": [
+    -860,
+    110,
+    400
+   ],
+   "target": [
+    -890,
+    0,
+    260
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "dorm_third_street_suites",
+   "groups": [
+    "dorms"
+   ],
+   "eye": [
+    -940,
+    120,
+    40
+   ],
+   "target": [
+    -1064,
+    0,
+    148
+   ],
+   "fov": 60.0,
+   "note": "Third Street Suites = Griffin South (data: South Hall) per osm-data"
+  },
+  {
+   "name": "dorm_aspire_discovery_park",
+   "groups": [
+    "dorms"
+   ],
+   "eye": [
+    -800,
+    110,
+    520
+   ],
+   "target": [
+    -909,
+    0,
+    402
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "dorm_hawkins",
+   "groups": [
+    "dorms"
+   ],
+   "eye": [
+    320,
+    110,
+    600
+   ],
+   "target": [
+    205,
+    0,
+    498
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "dorm_fowler_house",
+   "groups": [
+    "dorms"
+   ],
+   "eye": [
+    -620,
+    70,
+    340
+   ],
+   "target": [
+    -693,
+    0,
+    266
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "lm_bell_tower_close",
+   "groups": [
+    "landmarks",
+    "core"
+   ],
+   "eye": [
+    45,
+    25,
+    60
+   ],
+   "target": [
+    0,
+    25,
+    -1
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "lm_ross_ade",
+   "groups": [
+    "landmarks"
+   ],
+   "eye": [
+    -200,
+    180,
+    -660
+   ],
+   "target": [
+    -372,
+    0,
+    -819
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "lm_mackey",
+   "groups": [
+    "landmarks"
+   ],
+   "eye": [
+    -60,
+    90,
+    -580
+   ],
+   "target": [
+    -175,
+    5,
+    -673
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "lm_armstrong",
+   "groups": [
+    "landmarks"
+   ],
+   "eye": [
+    15,
+    1.7,
+    -476
+   ],
+   "target": [
+    -22,
+    15,
+    -428
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "lm_hovde",
+   "groups": [
+    "landmarks",
+    "core"
+   ],
+   "eye": [
+    -12,
+    1.7,
+    -190
+   ],
+   "target": [
+    -30,
+    8,
+    -107
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "lm_elliott",
+   "groups": [
+    "landmarks"
+   ],
+   "eye": [
+    -40,
+    6,
+    -10
+   ],
+   "target": [
+    -78,
+    8,
+    -65
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "lmb_armstrong_corner",
+   "groups": [
+    "landmarks_b"
+   ],
+   "eye": [
+    15,
+    1.7,
+    -476
+   ],
+   "target": [
+    -22,
+    15,
+    -428
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "lmb_elliott_front",
+   "groups": [
+    "landmarks_b"
+   ],
+   "eye": [
+    -26,
+    1.7,
+    -78
+   ],
+   "target": [
+    -50,
+    9,
+    -92
+   ],
+   "fov": 75.0
+  },
+  {
+   "name": "lmb_hovde_front",
+   "groups": [
+    "landmarks_b"
+   ],
+   "eye": [
+    10,
+    1.7,
+    -140
+   ],
+   "target": [
+    -50,
+    10,
+    -91
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "lmb_pmu_west",
+   "groups": [
+    "landmarks_b"
+   ],
+   "eye": [
+    171,
+    1.7,
+    242
+   ],
+   "target": [
+    205,
+    13,
+    239
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "lmb_hovde_portico",
+   "groups": [
+    "landmarks_b"
+   ],
+   "eye": [
+    -46,
+    1.7,
+    -162
+   ],
+   "target": [
+    -46,
+    9,
+    -112
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "lm_walc",
+   "groups": [
+    "landmarks"
+   ],
+   "eye": [
+    25,
+    1.7,
+    25
+   ],
+   "target": [
+    60,
+    8,
+    -10
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "lm_loeb_fountain",
+   "groups": [
+    "landmarks"
+   ],
+   "eye": [
+    -150,
+    1.7,
+    290
+   ],
+   "target": [
+    -150,
+    1,
+    252
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "lm_engineering_fountain",
+   "groups": [
+    "landmarks",
+    "core"
+   ],
+   "eye": [
+    62,
+    1.7,
+    -118
+   ],
+   "target": [
+    23,
+    6,
+    -152
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "lm_unfinished_p",
+   "groups": [
+    "landmarks"
+   ],
+   "eye": [
+    84,
+    1.7,
+    196
+   ],
+   "target": [
+    80,
+    1.5,
+    177
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "lm_slayter_hill",
+   "groups": [
+    "landmarks"
+   ],
+   "eye": [
+    -640,
+    1.7,
+    -440
+   ],
+   "target": [
+    -717,
+    6,
+    -513
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "lm_wabash_slope",
+   "groups": [
+    "landmarks",
+    "edges"
+   ],
+   "eye": [
+    900,
+    40,
+    200
+   ],
+   "target": [
+    1300,
+    0,
+    200
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "lm_airport",
+   "groups": [
+    "landmarks",
+    "edges"
+   ],
+   "eye": [
+    -1250,
+    160,
+    1050
+   ],
+   "target": [
+    -1550,
+    0,
+    1250
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "edge_north",
+   "groups": [
+    "edges"
+   ],
+   "eye": [
+    -500,
+    260,
+    -1700
+   ],
+   "target": [
+    -500,
+    0,
+    -2350
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "edge_west",
+   "groups": [
+    "edges"
+   ],
+   "eye": [
+    -2200,
+    260,
+    200
+   ],
+   "target": [
+    -2800,
+    0,
+    200
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "lm_a_eng_fountain_nne",
+   "groups": [
+    "landmarks",
+    "landmarks_a"
+   ],
+   "eye": [
+    31,
+    1.7,
+    -174
+   ],
+   "target": [
+    23,
+    5,
+    -151
+   ],
+   "fov": 55.0
+  },
+  {
+   "name": "lm_a_eng_fountain_south",
+   "groups": [
+    "landmarks",
+    "landmarks_a"
+   ],
+   "eye": [
+    23,
+    1.7,
+    -128
+   ],
+   "target": [
+    23,
+    5,
+    -151
+   ],
+   "fov": 55.0
+  },
+  {
+   "name": "lm_bell_door",
+   "groups": [
+    "landmarks",
+    "landmarks_a"
+   ],
+   "abs": true,
+   "eye": [
+    3.42,
+    1.78,
+    3.92
+   ],
+   "target": [
+    -0.19,
+    0.68,
+    -0.23
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "lm_bell_belfry",
+   "groups": [
+    "landmarks",
+    "landmarks_a"
+   ],
+   "abs": true,
+   "eye": [
+    15.0,
+    39.0,
+    14.0
+   ],
+   "target": [
+    0.0,
+    38.5,
+    -1.0
+   ],
+   "fov": 50.0
+  },
+  {
+   "name": "lm_bell_interior_gallery",
+   "groups": [
+    "landmarks_a"
+   ],
+   "abs": true,
+   "eye": [
+    -4.13,
+    -2.12,
+    -4.76
+   ],
+   "target": [
+    -12.02,
+    -2.52,
+    -13.8
+   ],
+   "fov": 70.0
+  },
+  {
+   "name": "lm_a_bell_mid",
+   "groups": [
+    "landmarks_a"
+   ],
+   "eye": [
+    6,
+    9,
+    80
+   ],
+   "target": [
+    0,
+    22,
+    0
+   ],
+   "fov": 55.0
+  },
+  {
+   "name": "lm_a_loeb_ground",
+   "groups": [
+    "landmarks",
+    "landmarks_a"
+   ],
+   "eye": [
+    -150,
+    1.7,
+    271
+   ],
+   "target": [
+    -150,
+    1.2,
+    252
+   ],
+   "fov": 55.0
+  },
+  {
+   "name": "lm_a_loeb_high",
+   "groups": [
+    "landmarks",
+    "landmarks_a"
+   ],
+   "eye": [
+    -137,
+    12,
+    270
+   ],
+   "target": [
+    -150,
+    0,
+    252
+   ],
+   "fov": 55.0
+  },
+  {
+   "name": "lm_a_unfinished_p",
+   "groups": [
+    "landmarks",
+    "landmarks_a"
+   ],
+   "eye": [
+    83,
+    1.7,
+    186
+   ],
+   "target": [
+    80,
+    1.4,
+    177
+   ],
+   "fov": 55.0
+  },
+  {
+   "name": "lm_a_john_purdue_statue",
+   "groups": [
+    "landmarks",
+    "landmarks_a"
+   ],
+   "eye": [
+    -45.5,
+    1.7,
+    231
+   ],
+   "target": [
+    -49,
+    2.6,
+    239
+   ],
+   "fov": 55.0
+  },
+  {
+   "name": "lm_a_jp_memorial_fountain",
+   "groups": [
+    "landmarks",
+    "landmarks_a"
+   ],
+   "eye": [
+    -59,
+    2.2,
+    214
+   ],
+   "target": [
+    -53.6,
+    0.6,
+    222.67
+   ],
+   "fov": 55.0
+  },
+  {
+   "name": "bld_flag_bhee",
+   "groups": [
+    "buildings"
+   ],
+   "eye": [
+    120,
+    1.7,
+    -120
+   ],
+   "target": [
+    180,
+    8,
+    -140
+   ],
+   "fov": 70,
+   "focus": [
+    180,
+    -140
+   ]
+  },
+  {
+   "name": "bld_flag_msee_air",
+   "groups": [
+    "buildings"
+   ],
+   "eye": [
+    60,
+    45,
+    -170
+   ],
+   "target": [
+    140,
+    5,
+    -200
+   ],
+   "fov": 70,
+   "focus": [
+    140,
+    -200
+   ]
+  },
+  {
+   "name": "bld_krannert",
+   "groups": [
+    "buildings"
+   ],
+   "eye": [
+    215,
+    9.0,
+    480
+   ],
+   "target": [
+    268,
+    16,
+    405
+   ],
+   "fov": 70,
+   "focus": [
+    271,
+    401
+   ]
+  },
+  {
+   "name": "bld_lawson",
+   "groups": [
+    "buildings"
+   ],
+   "eye": [
+    -195,
+    1.7,
+    -10
+   ],
+   "target": [
+    -244,
+    8,
+    -42
+   ],
+   "fov": 70,
+   "focus": [
+    -244,
+    -42
+   ]
+  },
+  {
+   "name": "bld_chaney_dsai",
+   "groups": [
+    "buildings"
+   ],
+   "eye": [
+    -60,
+    40,
+    -100
+   ],
+   "target": [
+    -95,
+    6,
+    -160
+   ],
+   "fov": 70,
+   "focus": [
+    -95,
+    -160
+   ]
+  },
+  {
+   "name": "perf_spawn",
+   "groups": [
+    "perf"
+   ],
+   "eye": [
+    0,
+    1.7,
+    42
+   ],
+   "target": [
+    0,
+    3,
+    0
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "dall_cqne",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -199.4,
+    45.0,
+    -508.9
+   ],
+   "target": [
+    -294.4,
+    6.3,
+    -603.9
+   ],
+   "fov": 55.0,
+   "focus": [
+    -294.4,
+    -603.9
+   ],
+   "note": "Cary Quadrangle Northeast (CQNE); ids=way/75498142; h=14.0 ext=63m occ=0.0"
+  },
+  {
+   "name": "dall_cqs",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -203.7,
+    45.0,
+    -388.0
+   ],
+   "target": [
+    -331.0,
+    9.9,
+    -515.3
+   ],
+   "fov": 62.0,
+   "focus": [
+    -331.0,
+    -515.3
+   ],
+   "note": "Cary Quadrangle South (CQS); ids=way/75498144; h=21.9 ext=170m occ=0.0"
+  },
+  {
+   "name": "dall_cqe",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -142.2,
+    45.0,
+    -462.2
+   ],
+   "target": [
+    -246.6,
+    6.3,
+    -566.5
+   ],
+   "fov": 55.0,
+   "focus": [
+    -246.6,
+    -566.5
+   ],
+   "note": "Cary Quadrangle East (CQE); ids=way/75498145; h=14.0 ext=82m occ=0.0"
+  },
+  {
+   "name": "dall_cqw",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -310.1,
+    45.0,
+    -465.2
+   ],
+   "target": [
+    -415.4,
+    6.3,
+    -570.5
+   ],
+   "fov": 55.0,
+   "focus": [
+    -415.4,
+    -570.5
+   ],
+   "note": "Cary Quadrangle West (CQW); ids=way/75498147; h=14.0 ext=84m occ=0.0"
+  },
+  {
+   "name": "dall_cqnw",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -272.2,
+    45.0,
+    -509.8
+   ],
+   "target": [
+    -368.2,
+    6.3,
+    -605.8
+   ],
+   "fov": 55.0,
+   "focus": [
+    -368.2,
+    -605.8
+   ],
+   "note": "Cary Quadrangle Northwest (CQNW); ids=way/75498148; h=14.0 ext=65m occ=0.0"
+  },
+  {
+   "name": "dall_hawk",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    316.6,
+    55.0,
+    607.7
+   ],
+   "target": [
+    205.4,
+    19.2,
+    496.5
+   ],
+   "fov": 55.0,
+   "focus": [
+    205.4,
+    496.5
+   ],
+   "note": "Hawkins Hall; ids=way/117396585; h=42.67 ext=96m occ=0.0"
+  },
+  {
+   "name": "dall_hill",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -948.3,
+    55.0,
+    187.0
+   ],
+   "target": [
+    -1070.2,
+    12.4,
+    65.1
+   ],
+   "fov": 55.0,
+   "focus": [
+    -1070.2,
+    65.1
+   ],
+   "note": "Hillenbrand Hall; ids=way/128487952; h=27.6 ext=118m occ=0.0"
+  },
+  {
+   "name": "dall_erht",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -816.4,
+    55.0,
+    267.7
+   ],
+   "target": [
+    -922.8,
+    14.2,
+    161.3
+   ],
+   "fov": 55.0,
+   "focus": [
+    -922.8,
+    161.3
+   ],
+   "note": "Earhart Hall; ids=way/128488694; h=31.5 ext=86m occ=0.0"
+  },
+  {
+   "name": "dall_shly",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -466.5,
+    45.0,
+    235.3
+   ],
+   "target": [
+    -563.6,
+    6.3,
+    138.1
+   ],
+   "fov": 55.0,
+   "focus": [
+    -563.6,
+    138.1
+   ],
+   "note": "Shealy (Frances M.) Residence Hall; ids=way/128488695; h=14.0 ext=68m occ=0.0"
+  },
+  {
+   "name": "dall_mrdh",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -670.7,
+    45.0,
+    221.5
+   ],
+   "target": [
+    -784.5,
+    6.3,
+    107.8
+   ],
+   "fov": 55.0,
+   "focus": [
+    -784.5,
+    107.8
+   ],
+   "note": "Meredith Hall; ids=way/128488696; h=14.0 ext=101m occ=0.0"
+  },
+  {
+   "name": "dall_wnds",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -458.1,
+    45.0,
+    211.4
+   ],
+   "target": [
+    -585.4,
+    6.3,
+    84.1
+   ],
+   "fov": 62.0,
+   "focus": [
+    -585.4,
+    84.1
+   ],
+   "note": "Windsor Halls; ids=way/128488698; h=14.0 ext=146m occ=0.0"
+  },
+  {
+   "name": "dall_shrv",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -817.0,
+    55.0,
+    161.2
+   ],
+   "target": [
+    -923.3,
+    14.2,
+    54.9
+   ],
+   "fov": 55.0,
+   "focus": [
+    -923.3,
+    54.9
+   ],
+   "note": "Shreve Hall; ids=way/128488704; h=31.5 ext=86m occ=0.0"
+  },
+  {
+   "name": "dall_fairway_cooperative_220568267",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -1015.5,
+    45.0,
+    -438.8
+   ],
+   "target": [
+    -1101.0,
+    5.1,
+    -524.3
+   ],
+   "fov": 55.0,
+   "focus": [
+    -1101.0,
+    -524.3
+   ],
+   "note": "Fairway Cooperative; ids=way/220568267; h=11.4 ext=44m occ=0.0"
+  },
+  {
+   "name": "dall_fstw",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -853.4,
+    45.0,
+    367.7
+   ],
+   "target": [
+    -954.2,
+    6.8,
+    266.9
+   ],
+   "fov": 55.0,
+   "focus": [
+    -954.2,
+    266.9
+   ],
+   "note": "First Street Towers, West (FSTW); ids=way/283274997; h=15.2 ext=75m occ=0.0"
+  },
+  {
+   "name": "dall_fstc",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -788.9,
+    45.0,
+    358.5
+   ],
+   "target": [
+    -889.3,
+    6.3,
+    258.1
+   ],
+   "fov": 55.0,
+   "focus": [
+    -889.3,
+    258.1
+   ],
+   "note": "First Street Towers, Central (FSTC); ids=way/283274998; h=14.0 ext=74m occ=0.0"
+  },
+  {
+   "name": "dall_fste",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -724.4,
+    45.0,
+    367.3
+   ],
+   "target": [
+    -824.7,
+    6.3,
+    267.0
+   ],
+   "fov": 55.0,
+   "focus": [
+    -824.7,
+    267.0
+   ],
+   "note": "First Street Towers, East (FSTE); ids=way/283274999; h=14.0 ext=74m occ=0.0"
+  },
+  {
+   "name": "dall_fwlr",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -598.6,
+    45.0,
+    361.4
+   ],
+   "target": [
+    -694.3,
+    7.6,
+    265.7
+   ],
+   "fov": 55.0,
+   "focus": [
+    -694.3,
+    265.7
+   ],
+   "note": "Fowler Memorial House; ids=way/283275001; h=16.8 ext=65m occ=0.0"
+  },
+  {
+   "name": "dall_twin_pines_cooperative_301934836",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -212.7,
+    45.0,
+    -0.7
+   ],
+   "target": [
+    -297.6,
+    3.0,
+    -85.6
+   ],
+   "fov": 55.0,
+   "focus": [
+    -297.6,
+    -85.6
+   ],
+   "note": "Twin Pines Cooperative; ids=way/301934836; h=6.6 ext=25m occ=0.0"
+  },
+  {
+   "name": "dall_wpkr",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -427.9,
+    45.0,
+    40.2
+   ],
+   "target": [
+    -531.0,
+    7.9,
+    -62.9
+   ],
+   "fov": 55.0,
+   "focus": [
+    -531.0,
+    -62.9
+   ],
+   "note": "Winifred Parker Hall; ids=way/327303065; h=17.5 ext=80m occ=0.0"
+  },
+  {
+   "name": "dall_hcrn",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -374.3,
+    45.0,
+    162.5
+   ],
+   "target": [
+    -480.9,
+    7.9,
+    55.9
+   ],
+   "fov": 55.0,
+   "focus": [
+    -480.9,
+    55.9
+   ],
+   "note": "Honors College and Residences North; ids=way/470285119; h=17.5 ext=87m occ=0.0"
+  },
+  {
+   "name": "dall_hcrs",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -349.3,
+    45.0,
+    276.6
+   ],
+   "target": [
+    -459.2,
+    7.9,
+    166.7
+   ],
+   "fov": 55.0,
+   "focus": [
+    -459.2,
+    166.7
+   ],
+   "note": "Honors College And Residences South; ids=way/518434567; h=17.5 ext=93m occ=0.0"
+  },
+  {
+   "name": "dall_mrds",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -643.7,
+    45.0,
+    314.4
+   ],
+   "target": [
+    -770.9,
+    7.9,
+    187.1
+   ],
+   "fov": 62.0,
+   "focus": [
+    -770.9,
+    187.1
+   ],
+   "note": "Meredith Hall South; ids=way/859157050; h=17.5 ext=148m occ=0.0"
+  },
+  {
+   "name": "dall_shoemaker_cooperative_860826642",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    462.2,
+    45.0,
+    118.4
+   ],
+   "target": [
+    377.4,
+    3.0,
+    33.6
+   ],
+   "fov": 55.0,
+   "focus": [
+    377.4,
+    33.6
+   ],
+   "note": "Shoemaker Cooperative; ids=way/860826642; h=6.6 ext=27m occ=0.0"
+  },
+  {
+   "name": "dall_fpkr",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -360.3,
+    45.0,
+    2.1
+   ],
+   "target": [
+    -473.1,
+    9.5,
+    -110.7
+   ],
+   "fov": 55.0,
+   "focus": [
+    -473.1,
+    -110.7
+   ],
+   "note": "Frieda Parker Hall; ids=way/886353320; h=21.0 ext=99m occ=0.0"
+  },
+  {
+   "name": "dall_duhm",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -466.9,
+    45.0,
+    285.4
+   ],
+   "target": [
+    -563.5,
+    6.3,
+    188.7
+   ],
+   "fov": 55.0,
+   "focus": [
+    -563.5,
+    188.7
+   ],
+   "note": "Duhme (Ophelia) Residence Hall; ids=way/936763597; h=14.0 ext=67m occ=0.0"
+  },
+  {
+   "name": "dall_3rdw",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -1213.3,
+    45.0,
+    162.6
+   ],
+   "target": [
+    -1330.6,
+    7.7,
+    45.3
+   ],
+   "fov": 55.0,
+   "focus": [
+    -1330.6,
+    45.3
+   ],
+   "note": "3rd and West; ids=way/1324500897; h=17.2 ext=108m occ=0.0"
+  },
+  {
+   "name": "dall_south",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -946.2,
+    55.0,
+    257.4
+   ],
+   "target": [
+    -1065.0,
+    12.4,
+    138.6
+   ],
+   "fov": 55.0,
+   "focus": [
+    -1065.0,
+    138.6
+   ],
+   "note": "South Hall; ids=way/1558636642; h=27.6 ext=112m occ=0.0"
+  },
+  {
+   "name": "dall_aspn",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -852.8,
+    45.0,
+    481.6
+   ],
+   "target": [
+    -945.7,
+    5.0,
+    388.8
+   ],
+   "fov": 55.0,
+   "focus": [
+    -945.7,
+    388.8
+   ],
+   "note": "Aspire at Discovery Park; ids=relation/12037636; h=11.1 ext=59m occ=0.0"
+  },
+  {
+   "name": "dall_aspire_at_discovery_park_12037689",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -753.9,
+    45.0,
+    532.7
+   ],
+   "target": [
+    -881.1,
+    4.5,
+    405.4
+   ],
+   "fov": 62.0,
+   "focus": [
+    -881.1,
+    405.4
+   ],
+   "note": "Aspire at Discovery Park; ids=relation/12037689; h=9.9 ext=189m occ=0.0"
+  },
+  {
+   "name": "dall_wily",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -440.7,
+    45.0,
+    -124.2
+   ],
+   "target": [
+    -563.6,
+    6.3,
+    -247.1
+   ],
+   "fov": 55.0,
+   "focus": [
+    -563.6,
+    -247.1
+   ],
+   "note": "Wiley (Harvey W.) Residence Hall (WILY); ids=relation/12647701; h=14.0 ext=120m occ=0.0"
+  },
+  {
+   "name": "dall_tark",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -440.7,
+    45.0,
+    -243.8
+   ],
+   "target": [
+    -563.4,
+    6.3,
+    -366.5
+   ],
+   "fov": 55.0,
+   "focus": [
+    -563.4,
+    -366.5
+   ],
+   "note": "Tarkington (Newton Booth) Residence Hall (TARK); ids=relation/12647702; h=14.0 ext=119m occ=0.0"
+  },
+  {
+   "name": "dall_owen",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -445.2,
+    45.0,
+    -435.8
+   ],
+   "target": [
+    -562.3,
+    6.3,
+    -552.9
+   ],
+   "fov": 55.0,
+   "focus": [
+    -562.3,
+    -552.9
+   ],
+   "note": "Owen (Richard) Residence Hall (OWEN); ids=relation/12647862; h=14.0 ext=108m occ=0.0"
+  },
+  {
+   "name": "dall_harr",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -969.4,
+    55.0,
+    353.8
+   ],
+   "target": [
+    -1076.0,
+    12.4,
+    247.2
+   ],
+   "fov": 55.0,
+   "focus": [
+    -1076.0,
+    247.2
+   ],
+   "note": "Harrison Hall; ids=relation/12652929; h=27.6 ext=87m occ=0.0"
+  },
+  {
+   "name": "dall_mcut",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -1079.7,
+    55.0,
+    354.4
+   ],
+   "target": [
+    -1186.1,
+    12.4,
+    247.9
+   ],
+   "fov": 55.0,
+   "focus": [
+    -1186.1,
+    247.9
+   ],
+   "note": "McCutcheon Hall; ids=relation/12652930; h=27.6 ext=86m occ=0.0"
+  },
+  {
+   "name": "dall_hilltop_1",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -670.0,
+    45.0,
+    -1010.0
+   ],
+   "target": [
+    -522.8,
+    6.3,
+    -920.5
+   ],
+   "fov": 62.0,
+   "focus": [
+    -522.8,
+    -920.5
+   ],
+   "note": "Hilltop Apartments part 1; ids=way/301842059,way/301842056,way/301842058,way/301842055,way/301842057,way/301842053,way/1095763308,way/301842049,way/301842061,way/301842051,way/1095763307; h=14.0 ext=187m occ=0.0"
+  },
+  {
+   "name": "dall_hilltop_2",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -483.0,
+    45.0,
+    -679.4
+   ],
+   "target": [
+    -610.3,
+    6.7,
+    -806.7
+   ],
+   "fov": 62.0,
+   "focus": [
+    -610.3,
+    -806.7
+   ],
+   "note": "Hilltop Apartments part 2; ids=way/301842858,way/301842050,way/301841839,way/301842060,way/301842052,way/301842859,way/301841838,way/301842862,way/301841841,way/301841846,way/301841842; h=14.8 ext=213m occ=0.0"
+  },
+  {
+   "name": "dall_hilltop_3",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -486.9,
+    45.0,
+    -584.4
+   ],
+   "target": [
+    -614.1,
+    6.7,
+    -711.7
+   ],
+   "fov": 62.0,
+   "focus": [
+    -614.1,
+    -711.7
+   ],
+   "note": "Hilltop Apartments part 3; ids=way/301842863,way/301842860,way/301841845,way/301842864,way/301841840,way/301841843,way/301841844,way/301842861,way/301842866,way/301842867,way/301842868,way/301842865; h=14.8 ext=264m occ=0.0"
+  },
+  {
+   "name": "dall_provenance",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -1376.1,
+    45.0,
+    608.0
+   ],
+   "target": [
+    -1503.3,
+    4.6,
+    480.7
+   ],
+   "fov": 62.0,
+   "focus": [
+    -1503.3,
+    480.7
+   ],
+   "note": "Provenance Apartments (private, not HFS); ids=way/1101856208,way/1101856209,way/1101856210,way/1101856211,way/1101856213,way/1101856214,way/1261877815; h=10.2 ext=254m occ=0.0"
+  },
+  {
+   "name": "dall_purdue_village_admin",
+   "groups": [
+    "dorms_all"
+   ],
+   "eye": [
+    -739.3,
+    45.0,
+    883.0
+   ],
+   "target": [
+    -837.7,
+    5.7,
+    784.6
+   ],
+   "fov": 55.0,
+   "focus": [
+    -837.7,
+    784.6
+   ],
+   "note": "Purdue Village admin bldg (village demolished); ids=way/283274993; h=12.6 ext=70m occ=0.0"
+  },
+  {
+   "name": "dallg_cary_quad",
+   "groups": [
+    "dorms_all",
+    "dorms_all_ground"
+   ],
+   "eye": [
+    -213.7,
+    1.7,
+    -442.9
+   ],
+   "target": [
+    -306.0,
+    9.9,
+    -535.2
+   ],
+   "fov": 70.0,
+   "focus": [
+    -306.0,
+    -535.2
+   ],
+   "note": "ground: Cary Quad South/East; occ=0.0; ids=way/75498144,way/75498145"
+  },
+  {
+   "name": "dallg_hawkins",
+   "groups": [
+    "dorms_all",
+    "dorms_all_ground"
+   ],
+   "eye": [
+    278.8,
+    1.7,
+    566.5
+   ],
+   "target": [
+    206.5,
+    14,
+    494.2
+   ],
+   "fov": 70.0,
+   "focus": [
+    206.5,
+    494.2
+   ],
+   "note": "ground: Hawkins Hall; occ=0.0; ids=way/117396585"
+  },
+  {
+   "name": "dallg_honors_n",
+   "groups": [
+    "dorms_all",
+    "dorms_all_ground"
+   ],
+   "eye": [
+    -414.2,
+    1.7,
+    119.5
+   ],
+   "target": [
+    -478.4,
+    7.9,
+    55.2
+   ],
+   "fov": 70.0,
+   "focus": [
+    -478.4,
+    55.2
+   ],
+   "note": "ground: Honors College N; occ=0.0; ids=way/470285119"
+  },
+  {
+   "name": "dallg_earhart",
+   "groups": [
+    "dorms_all",
+    "dorms_all_ground"
+   ],
+   "eye": [
+    -850.0,
+    1.7,
+    161.0
+   ],
+   "target": [
+    -923.0,
+    12.0,
+    161.0
+   ],
+   "fov": 70.0,
+   "focus": [
+    -890.0,
+    161.0
+   ],
+   "note": "ground: Earhart Hall; occ=0.0; ids=way/128488694"
+  },
+  {
+   "name": "dallg_tarkington",
+   "groups": [
+    "dorms_all",
+    "dorms_all_ground"
+   ],
+   "eye": [
+    -640.0,
+    1.7,
+    -370.0
+   ],
+   "target": [
+    -564.0,
+    7.0,
+    -370.0
+   ],
+   "fov": 70.0,
+   "focus": [
+    -590.0,
+    -370.0
+   ],
+   "note": "ground: Tarkington Hall; occ=0.0; ids=relation/12647702"
+  },
+  {
+   "name": "dallg_winifred_parker",
+   "groups": [
+    "dorms_all",
+    "dorms_all_ground"
+   ],
+   "eye": [
+    -600.0,
+    1.7,
+    -90.0
+   ],
+   "target": [
+    -523.0,
+    8.0,
+    -57.0
+   ],
+   "fov": 70.0,
+   "focus": [
+    -555.0,
+    -70.0
+   ],
+   "note": "ground: Winifred Parker (ex Third Street Suites); occ=0.0; ids=way/327303065"
+  },
+  {
+   "name": "rd_windsor_northwestern_top",
+   "groups": [
+    "roads"
+   ],
+   "eye": [
+    -776.5,
+    170,
+    -2300.0
+   ],
+   "target": [
+    -776.5,
+    0,
+    -2300.0
+   ],
+   "fov": 50,
+   "topdown": true
+  },
+  {
+   "name": "lm_c_slayter_front",
+   "groups": [
+    "landmarks_c"
+   ],
+   "eye": [
+    -760,
+    2.0,
+    -536
+   ],
+   "target": [
+    -719,
+    7,
+    -509
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "lm_c_slayter_aerial",
+   "groups": [
+    "landmarks_c"
+   ],
+   "eye": [
+    -800,
+    60,
+    -600
+   ],
+   "target": [
+    -719,
+    0,
+    -509
+   ],
+   "fov": 55.0
+  },
+  {
+   "name": "lm_c_gateway_arch",
+   "groups": [
+    "landmarks_c"
+   ],
+   "eye": [
+    -226,
+    1.7,
+    -455
+   ],
+   "target": [
+    -190,
+    4,
+    -412
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "lm_c_gateway_arch_aerial",
+   "groups": [
+    "landmarks_c"
+   ],
+   "eye": [
+    -250,
+    40,
+    -480
+   ],
+   "target": [
+    -205,
+    0,
+    -430
+   ],
+   "fov": 55.0
+  },
+  {
+   "name": "lm_c_corec_aerial",
+   "groups": [
+    "landmarks_c"
+   ],
+   "eye": [
+    -560,
+    120,
+    -60
+   ],
+   "target": [
+    -708,
+    0,
+    -132
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "lm_c_corec_street",
+   "groups": [
+    "landmarks_c"
+   ],
+   "eye": [
+    -640,
+    1.7,
+    -250
+   ],
+   "target": [
+    -690,
+    8,
+    -180
+   ],
+   "fov": 65.0
+  },
+  {
+   "name": "lm_c_airport_terminal",
+   "groups": [
+    "landmarks_c"
+   ],
+   "eye": [
+    -1380,
+    40,
+    1160
+   ],
+   "target": [
+    -1432,
+    4,
+    1226
+   ],
+   "fov": 55.0
+  },
+  {
+   "name": "bld_c_krannert_n",
+   "groups": [
+    "bld_c"
+   ],
+   "eye": [
+    262,
+    1.7,
+    322
+   ],
+   "target": [
+    268,
+    15,
+    392
+   ],
+   "fov": 65.0
+  },
+  {
+   "name": "bld_c_krannert_s",
+   "groups": [
+    "bld_c"
+   ],
+   "eye": [
+    282,
+    1.7,
+    470
+   ],
+   "target": [
+    268,
+    14,
+    400
+   ],
+   "fov": 65.0
+  },
+  {
+   "name": "bld_c_krannert_air",
+   "groups": [
+    "bld_c"
+   ],
+   "eye": [
+    200,
+    70,
+    320
+   ],
+   "target": [
+    268,
+    10,
+    400
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "bld_c_lawson_photo",
+   "groups": [
+    "bld_c"
+   ],
+   "eye": [
+    -206,
+    7,
+    8
+   ],
+   "target": [
+    -242,
+    6,
+    -30
+   ],
+   "fov": 65.0
+  },
+  {
+   "name": "bld_c_lawson_air",
+   "groups": [
+    "bld_c"
+   ],
+   "eye": [
+    -180,
+    60,
+    10
+   ],
+   "target": [
+    -248,
+    5,
+    -56
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "bld_c_msee_se",
+   "groups": [
+    "bld_c"
+   ],
+   "eye": [
+    163,
+    10,
+    -266
+   ],
+   "target": [
+    130,
+    8,
+    -236
+   ],
+   "fov": 65.0
+  },
+  {
+   "name": "bld_c_msee_nw",
+   "groups": [
+    "bld_c"
+   ],
+   "eye": [
+    86,
+    6,
+    -200
+   ],
+   "target": [
+    105,
+    8,
+    -220
+   ],
+   "fov": 65.0
+  },
+  {
+   "name": "bld_c_msee_air",
+   "groups": [
+    "bld_c"
+   ],
+   "eye": [
+    200,
+    70,
+    -300
+   ],
+   "target": [
+    118,
+    5,
+    -229
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "bld_univ",
+   "groups": [
+    "buildings"
+   ],
+   "eye": [
+    -127.0,
+    2.2,
+    236.0
+   ],
+   "target": [
+    -96.0,
+    15.0,
+    222.0
+   ],
+   "fov": 70,
+   "focus": [
+    -95,
+    223
+   ]
+  },
+  {
+   "name": "bld_univ_air",
+   "groups": [
+    "buildings"
+   ],
+   "eye": [
+    -150.0,
+    32.0,
+    212.0
+   ],
+   "target": [
+    -96.0,
+    14.0,
+    223.0
+   ],
+   "fov": 70,
+   "focus": [
+    -95,
+    223
+   ]
+  },
+  {
+   "name": "bld_cary_air",
+   "groups": [
+    "buildings"
+   ],
+   "eye": [
+    -200,
+    90,
+    -440
+   ],
+   "target": [
+    -330,
+    10,
+    -570
+   ],
+   "fov": 70,
+   "focus": [
+    -330,
+    -570
+   ]
+  },
+  {
+   "name": "bld_hawk_top",
+   "groups": [
+    "buildings"
+   ],
+   "eye": [
+    205,
+    190,
+    560
+   ],
+   "target": [
+    205,
+    0,
+    497
+   ],
+   "fov": 70,
+   "focus": [
+    205,
+    497
+   ]
+  },
+  {
+   "name": "rd_brown_street_top",
+   "groups": [
+    "roads"
+   ],
+   "eye": [
+    1368.4,
+    150,
+    584.9
+   ],
+   "target": [
+    1368.4,
+    0,
+    584.9
+   ],
+   "fov": 50,
+   "topdown": true
+  },
+  {
+   "name": "rd_service_988_647_top",
+   "groups": [
+    "roads"
+   ],
+   "eye": [
+    988.2,
+    90,
+    647.4
+   ],
+   "target": [
+    988.2,
+    0,
+    647.4
+   ],
+   "fov": 50,
+   "topdown": true
+  },
+  {
+   "name": "terrain_river_south_top",
+   "groups": [
+    "terrain"
+   ],
+   "eye": [
+    300,
+    1400,
+    2550
+   ],
+   "target": [
+    300.5,
+    0,
+    2551
+   ],
+   "fov": 60.0
+  },
+  {
+   "name": "terrain_river_south_oblique",
+   "groups": [
+    "terrain"
+   ],
+   "eye": [
+    -200,
+    220,
+    2250
+   ],
+   "target": [
+    400,
+    0,
+    2750
+   ],
+   "fov": 60.0
+  }
+ ]
+}

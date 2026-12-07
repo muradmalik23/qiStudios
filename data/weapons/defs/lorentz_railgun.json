@@ -1,0 +1,61 @@
+{
+  "id": "lorentz_railgun",
+  "name": "Lorentz Lab Railgun",
+  "nickname": "railGun_final_FINAL_v4.sv",
+  "slot": "heavy",
+  "kind": "rail",
+  "fire_mode": "charge",
+  "damage_type": "railgun",
+  "damage": 260,
+  "pellets": 1,
+  "rpm": 45,
+  "mag": 5,
+  "reserve": 20,
+  "infinite_reserve": false,
+  "reload_sec": 2.4,
+  "ammo_per_shot": 1,
+  "range_m": 220,
+  "spread_deg": 0,
+  "ads_spread_mult": 1.0,
+  "crit_mult": 2.0,
+  "shield_mult": 1.0,
+  "frozen_mult": 1.0,
+  "muzzle_speed": 0,
+  "charge_sec": 0.35,
+  "recoil": { "kick": 0.12, "pitch": 6.0, "yaw": 1.0, "trauma": 0.4 },
+  "price": 2600,
+  "starter": false,
+  "flavor": "Version 4. Final. FINAL. Do not touch.",
+  "feel": "A capacitor whine, then a white beam that leaves a lingering ion trail. Emits a sticky note \"DO NOT DELETE\".",
+  "color": "#F4F8FF",
+  "color2": "#7DF9FF",
+  "sfx": {
+    "fire": "wpn_rail_fire",
+    "fire_alt": "",
+    "charge": "wpn_rail_charge",
+    "reload": "wpn_rail_reload",
+    "dry": "wpn_dry_fire",
+    "equip": "wpn_rail_equip",
+    "impact": "wpn_rail_impact",
+    "overcharge": "wpn_rail_overcharge",
+    "sticky_note": "wpn_rail_sticky"
+  },
+  "params": { "pierce": 3, "overcharge_sec": 1.5, "overcharge_mult": 1.55, "wall_pierce_m": 0.5 },
+  "perks": {
+    "senior": {
+      "id": "merge_conflict",
+      "name": "Merge Conflict",
+      "desc": "Overcharge kicks in after 1.0 s instead of 1.5 s. You resolved it by force-pushing.",
+      "params": { "overcharge_sec": 1.0 },
+      "overrides": { "overcharge_sec": 1.0 }
+    },
+    "grad": {
+      "id": "thesis_defense",
+      "name": "Thesis Defense",
+      "desc": "Killing with a shot refunds that round. Your committee has no further questions.",
+      "params": { "kill_refund": 1 },
+      "overrides": {}
+    }
+  },
+  "notes": "pierce = max targets hit by one shot. Thesis Defense: one refund per shot (not per kill) to keep it sane; tell A if you want per-kill."
+}

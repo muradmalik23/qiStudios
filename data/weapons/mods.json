@@ -1,0 +1,77 @@
+{
+  "_doc": "BOILER DOWN mods (GDD §1). category: barrel|core|mag|charm; a weapon holds at most mod_slots (tier: 1,1,2,2,3) and never two mods of the same category. slots = weapon slots the mod fits ('gadget' = gadget1/gadget2). requires: 'mag' = weapon must have mag>0 or params.battery/fuel/charges. stats = multipliers/adds baked into compute_stats; effects = aggregated into stats.mod_effects (read by WeaponContext.deal_damage / rig). Rolls: optional entry.state.mod_rolls {mod_id: 0..1} scale each mod's magnitude by 1 + roll_spread*(2*roll-1) (roll_spread per mod, default 0.2; 0.5 or no roll = the listed value; mults scale their deviation from 1).",
+  "mods": {
+    "overclocked_coil": {
+      "id": "overclocked_coil", "name": "Overclocked Coil", "category": "barrel", "price": 550,
+      "slots": ["primary", "secondary", "heavy"], "requires": "",
+      "desc": "+12% damage, +10% spread. Runs hot. Smells like ECE lab.",
+      "stats": { "damage_mult": 1.12, "spread_mult": 1.10 }, "effects": {}
+    },
+    "long_bore": {
+      "id": "long_bore", "name": "Long Bore", "category": "barrel", "price": 400,
+      "slots": ["primary", "secondary", "heavy"], "requires": "",
+      "desc": "+30% range. For people who sit in the back of the lecture hall.",
+      "stats": { "range_mult": 1.30 }, "effects": {}
+    },
+    "library_mode": {
+      "id": "library_mode", "name": "Suppressor \"Library Mode\"", "category": "barrel", "price": 450,
+      "slots": ["primary", "secondary", "heavy"], "requires": "",
+      "desc": "-50% aggro radius. Shhh. This is a quiet floor.",
+      "stats": {}, "effects": { "aggro_radius_mult": 0.5 }
+    },
+    "cryo_core": {
+      "id": "cryo_core", "name": "Cryo Core", "category": "core", "price": 700,
+      "slots": ["primary", "secondary", "heavy", "melee"], "requires": "",
+      "desc": "Shots add 0.3 cryo stacks. Leftover LN2 from the ice cream social.",
+      "stats": {}, "effects": { "cryo_on_hit": 0.3 }
+    },
+    "emp_core": {
+      "id": "emp_core", "name": "EMP Core", "category": "core", "price": 750,
+      "slots": ["primary", "secondary", "heavy", "melee"], "requires": "",
+      "desc": "5% chance to stun for 1 s. Have you tried turning it off and on again?",
+      "stats": {}, "effects": { "emp_proc_chance": 0.05, "emp_proc_sec": 1.0 }
+    },
+    "plasma_core": {
+      "id": "plasma_core", "name": "Plasma Core", "category": "core", "price": 650,
+      "slots": ["primary", "secondary", "heavy", "melee"], "requires": "",
+      "desc": "+25% vs shields, -10% vs hull. Great at peeling, worse at finishing.",
+      "stats": {}, "effects": { "shield_dmg_mult": 1.25, "hull_dmg_mult": 0.9 }
+    },
+    "extended_mag": {
+      "id": "extended_mag", "name": "Extended Mag", "category": "mag", "price": 500,
+      "slots": ["primary", "secondary", "heavy"], "requires": "mag",
+      "desc": "+35% magazine (or battery/fuel/charges). More rounds, more problems solved.",
+      "stats": { "mag_mult": 1.35 }, "effects": {}
+    },
+    "speed_loader": {
+      "id": "speed_loader", "name": "Speed Loader", "category": "mag", "price": 450,
+      "slots": ["primary", "secondary", "heavy"], "requires": "mag",
+      "desc": "-30% reload time (also per-round loads and charge regen). Speedrunning the lab practical.",
+      "stats": { "reload_mult": 0.70 }, "effects": {}
+    },
+    "recycler": {
+      "id": "recycler", "name": "Recycler", "category": "mag", "price": 600,
+      "slots": ["primary", "secondary", "heavy"], "requires": "mag",
+      "desc": "8% chance not to consume ammo. Purdue Sustainability approves.",
+      "stats": {}, "effects": { "ammo_save_chance": 0.08 }
+    },
+    "squirrels_foot": {
+      "id": "squirrels_foot", "name": "Squirrel's Foot", "category": "charm", "price": 300,
+      "slots": ["primary", "secondary", "heavy", "melee", "gadget"], "requires": "",
+      "desc": "+5% crit chance. Squirrels follow you around. They know what you did.",
+      "stats": { "crit_chance_add": 0.05 }, "effects": { "squirrel_followers": 1 }
+    },
+    "lucky_gold_rivet": {
+      "id": "lucky_gold_rivet", "name": "Lucky Gold Rivet", "category": "charm", "price": 300, "roll_spread": 0,
+      "slots": ["primary", "secondary", "heavy", "melee", "gadget"], "requires": "",
+      "desc": "+3 Boiler Bucks per kill. Rubbed for luck by four generations of engineers.",
+      "stats": {}, "effects": { "bb_per_kill": 3 }
+    },
+    "hail_purdue_keychain": {
+      "id": "hail_purdue_keychain", "name": "Hail Purdue Keychain", "category": "charm", "price": 350,
+      "slots": ["primary", "secondary", "heavy", "melee", "gadget"], "requires": "",
+      "desc": "Kills while a teammate is reviving heal the reviver 5 HP. Hail, hail to old Purdue!",
+      "stats": {}, "effects": { "revive_kill_heal": 5 }
+    }
+  }
+}
